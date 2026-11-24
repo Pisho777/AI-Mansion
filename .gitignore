@@ -1,0 +1,113 @@
+# AI MANSION — .gitignore
+
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+build/
+out/
+*.exe
+*.msi
+*.app
+*.dmg
+*.deb
+*.rpm
+*.snap
+*.AppImage
+
+# IDE/Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*.crt
+secrets/
+credentials/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Test coverage
+coverage/
+.nyc_output/
+
+# Cache
+.cache/
+.eslintcache
+.stylelintcache
+.tsbuildinfo
+*.tsbuildinfo
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.temp
+
+# OS
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Project specific
+assets/          # Assets finais (usar Git LFS se necessário)
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.svg
+*.ico
+*.ttf
+*.otf
+*.woff
+*.woff2
+*.mp3
+*.wav
+*.ogg
+*.mp4
+*.webm
+
+# Database
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+
+# Hermes / Agent configs (contêm caminhos locais)
+hermes_config.yaml
+agents/*/config.yaml
+agents/*/.env
+
+# Research references (já clonados separadamente)
+Referencia/
+
+# OS generated files
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# IDE/Editor specific
+*.code-workspace
+*.sublime-workspace
+*.sublime-project
