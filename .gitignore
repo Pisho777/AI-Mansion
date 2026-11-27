@@ -46,9 +46,11 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-# Test coverage
+# Test coverage & reports
 coverage/
 .nyc_output/
+playwright-report/
+test-results/
 
 # Cache
 .cache/
@@ -56,12 +58,15 @@ coverage/
 .stylelintcache
 .tsbuildinfo
 *.tsbuildinfo
+.turbo/
 
-# Temporary files
+# Temporary files & Backups
 tmp/
 temp/
 *.tmp
 *.temp
+*.backup
+*.bak
 
 # OS
 .DS_Store

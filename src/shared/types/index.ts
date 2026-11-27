@@ -1,0 +1,569 @@
+/**
+ * Shared Types — AI MANSION
+ * Base types used across main, renderer, and adapters.
+ * Single source of truth for all type definitions.
+ */
+
+// ============================================================================
+// Agent & Adapter Types (from ADR-009)
+// ============================================================================
+
+/** Unique identifier for an agent adapter */
+export type AdapterId = string;
+
+/** Normalized agent status for UI representation */
+export type AgentStatus =
+  | 'offline'
+  | 'initializing'
+  | 'idle'
+  | 'thinking'
+  | 'working'
+  | 'researching'
+  | 'waiting_response'
+  | 'waiting_approval'
+  | 'finalizing'
+  | 'error'
+  | 'disconnected';
+
+/** Behavioral state for visual representation in the mansion (Camada A) */
+export type BehavioralState =
+  | 'idle'
+  | 'walking'
+  | 'seated'
+  | 'working_at_computer'
+  | 'conversing'
+  | 'reading'
+  | 'resting'
+  | 'sleeping'
+  | 'drinking_coffee'
+  | 'interacting_with_object';
+
+/** Capabilities declared by an adapter (dynamic via healthCheck) */
+export interface AgentCapabilities {
+  streaming: boolean;
+  tools: boolean;
+  approvals: boolean;
+  fileOperations: boolean;
+  webSearch: boolean;
+  subagents: boolean;
+  reasoning: boolean;
+  sessionPersistence: boolean;
+  cancellation: boolean;
+}
+
+/** Discriminated union for type-safe agent events */
+export type TypedAgentEvent =
+  | {
+      type: 'status_change';
+      payload: { status: AgentStatus; previous: AgentStatus };
+      source: AdapterId;
+      timestamp: number;
+      correlationId?: string;
+    }
+  | {
+      type: 'message_delta';
+      payload: { text: string; alreadyStreamed: boolean };
+      source: AdapterId;
+      timestamp: number;
+      correlationId?: string;
+    }
+  | {
+      type: 'message_complete';
+      payload: { text: string; usage?: TokenUsage };
+      source: AdapterId;
+      timestamp: number;
+      correlationId?: string;
+    }
+  | {
+      type: 'tool_start';
+      payload: { tool: string; preview: string; toolCallId: string };
+      source: AdapterId;
+      timestamp: number;
+      correlationId?: string;
+    }
+  | {
+      type: 'tool_complete';
+      payload: {
+        tool: string;
+        duration: number;
+        preview: string;
+        error?: boolean;
+        toolCallId: string;
+      };
+      source: AdapterId;
+      timestamp: number;
+      correlationId?: string;
+    }
+  | {
+      type: 'tool_error';
+      payload: { tool: string; error: string; toolCallId: string };
+      source: AdapterId;
+      timestamp: number;
+      correlationId?: string;
+    }
+  | {
+      type: 'approval_request';
+      payload: { approvalId: string; tool: string; preview: string; toolCallId: string };
+      source: AdapterId;
+      timestamp: number;
+      correlationId?: string;
+    }
+  | {
+      type: 'turn_complete';
+      payload: { status: 'completed' | 'failed' | 'cancelled'; usage?: TokenUsage };
+      source: AdapterId;
+      timestamp: number;
+      correlationId?: string;
+    }
+  | {
+      type: 'error';
+      payload: { message: string; code?: string; recoverable: boolean };
+      source: AdapterId;
+      timestamp: number;
+      correlationId?: string;
+    };
+
+export type AgentEventType = TypedAgentEvent['type'];
+
+export interface TokenUsage {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+}
+
+/** Configuration for creating a session with an agent */
+export interface SessionConfig {
+  sessionId: string;
+  characterId: string;
+  model?: string;
+  instructions?: string;
+  tools?: string[];
+  permissions?: PermissionSet;
+  metadata?: Record<string, unknown>;
+}
+
+/** Options for sending a message */
+export interface MessageOptions {
+  attachments?: Attachment[];
+  priority?: 'normal' | 'high';
+  stream?: boolean;
+}
+
+export interface Attachment {
+  name: string;
+  mimeType: string;
+  data: string | Uint8Array; // base64 or binary
+}
+
+/** Permission set for sandbox enforcement */
+export interface PermissionSet {
+  allowRead?: string[];
+  allowWrite?: string[];
+  denyPaths?: string[];
+  allowCommands?: string[];
+  denyCommands?: string[];
+  allowDomains?: string[];
+  allowPorts?: number[];
+  denyAllNetwork?: boolean;
+  allowTools?: string[];
+  denyTools?: string[];
+}
+
+/** Adapter configuration (per-agent) */
+export interface AdapterConfig {
+  id: AdapterId;
+  name: string;
+  enabled: boolean;
+  hermes?: { baseURL: string; apiKey: string };
+  codex?: { codexHome?: string };
+  ollama?: { baseURL: string; defaultModel: string };
+  lmstudio?: { baseURL: string; defaultModel: string };
+  mock?: { latencyMs?: number; errorRate?: number };
+}
+
+// ============================================================================
+// Character / Waifu Types
+// ============================================================================
+
+export interface Character {
+  id: string;
+  name: string;
+  description: string;
+  personality: string;
+  appearance: CharacterAppearance;
+  function: string;
+  department: string;
+  agentId: AdapterId;
+  modelId?: string;
+  tools: string[];
+  memory: CharacterMemory;
+  visualPreferences: VisualPreferences;
+  workstation: string; // location ID in mansion
+  restLocation: string; // location ID in mansion
+  animationConfig: AnimationConfig;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CharacterAppearance {
+  // World (Camada A) - chibi pixel art
+  worldSprite: string; // path to sprite sheet
+  worldSpriteConfig: SpriteSheetConfig;
+  // VN (Camada B) - high-res anime
+  vnSprites: Record<string, string>; // expression -> image path
+  vnBackground: string; // background image path
+  vnPoses?: Record<string, string>; // pose -> image path
+}
+
+export interface SpriteSheetConfig {
+  frameWidth: number;
+  frameHeight: number;
+  animations: Record<string, AnimationFrameConfig>;
+}
+
+export interface AnimationFrameConfig {
+  frames: number[];
+  frameRate: number;
+  repeat: boolean;
+  directions?: number; // 1, 4, or 8
+}
+
+export interface AnimationConfig {
+  idle: string;
+  walk: string;
+  sit: string;
+  work: string;
+  sleep: string;
+  drink: string;
+  interact: string;
+}
+
+export interface CharacterMemory {
+  conversationHistory: ConversationEntry[];
+  taskHistory: TaskEntry[];
+  preferences: Record<string, unknown>;
+  facts: string[];
+}
+
+export interface ConversationEntry {
+  id: string;
+  timestamp: number;
+  role: 'user' | 'assistant';
+  content: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface TaskEntry {
+  id: string;
+  timestamp: number;
+  description: string;
+  status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+  result?: string;
+  agentId: AdapterId;
+}
+
+export interface VisualPreferences {
+  theme?: 'dark' | 'light' | 'auto';
+  animationSpeed?: number;
+  reducedMotion?: boolean;
+  highContrast?: boolean;
+}
+
+// ============================================================================
+// Mansion / World Types
+// ============================================================================
+
+export interface MansionMap {
+  id: string;
+  name: string;
+  tilemap: TilemapConfig;
+  locations: Location[];
+  spawnPoints: SpawnPoint[];
+  navigationGraph: NavigationGraph;
+}
+
+export interface TilemapConfig {
+  width: number;
+  height: number;
+  tileWidth: number;
+  tileHeight: number;
+  layers: TilemapLayer[];
+  tilesets: TilesetConfig[];
+}
+
+export interface TilemapLayer {
+  name: string;
+  data: number[]; // tile indices
+  visible: boolean;
+  collision?: boolean;
+}
+
+export interface TilesetConfig {
+  name: string;
+  image: string;
+  firstGid: number;
+  tileWidth: number;
+  tileHeight: number;
+  spacing: number;
+  margin: number;
+}
+
+export interface Location {
+  id: string;
+  name: string;
+  type: 'room' | 'corridor' | 'outdoor' | 'special';
+  bounds: Rectangle;
+  properties: Record<string, unknown>;
+  connectedLocations: string[]; // location IDs
+}
+
+export interface Rectangle {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface SpawnPoint {
+  id: string;
+  locationId: string;
+  position: Point;
+  direction: number; // radians
+  characterTypes?: string[]; // which characters can spawn here
+}
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface NavigationGraph {
+  nodes: NavigationNode[];
+  edges: NavigationEdge[];
+}
+
+export interface NavigationNode {
+  id: string;
+  position: Point;
+  locationId: string;
+  type: 'waypoint' | 'door' | 'interactable' | 'spawn';
+}
+
+export interface NavigationEdge {
+  from: string;
+  to: string;
+  cost: number;
+  bidirectional: boolean;
+}
+
+// ============================================================================
+// Task / Orchestration Types
+// ============================================================================
+
+export interface Task {
+  id: string;
+  title: string;
+  description: string;
+  priority: 'low' | 'normal' | 'high' | 'critical';
+  status: TaskStatus;
+  assignee?: AdapterId;
+  creator: 'master' | 'hermes' | 'system';
+  createdAt: number;
+  updatedAt: number;
+  startedAt?: number;
+  completedAt?: number;
+  dueAt?: number;
+  dependencies: string[]; // task IDs
+  subtasks: Subtask[];
+  acceptanceCriteria: string[];
+  result?: TaskResult;
+  metadata: Record<string, unknown>;
+}
+
+export type TaskStatus =
+  | 'pending'
+  | 'assigned'
+  | 'running'
+  | 'waiting_approval'
+  | 'paused'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'rejected';
+
+export interface Subtask {
+  id: string;
+  taskId: string;
+  title: string;
+  description: string;
+  assignee?: AdapterId;
+  status: TaskStatus;
+  acceptanceCriteria: string[];
+  result?: TaskResult;
+}
+
+export interface TaskResult {
+  success: boolean;
+  output?: string;
+  files?: string[];
+  error?: string;
+  reviewedBy?: 'master' | 'hermes';
+  reviewedAt?: number;
+  reviewNotes?: string;
+}
+
+// ============================================================================
+// IPC / Communication Types
+// ============================================================================
+
+export interface IPCMessage<T = unknown> {
+  channel: string;
+  payload: T;
+  requestId?: string;
+  timestamp: number;
+}
+
+export interface IPCRequest<T = unknown> extends IPCMessage<T> {
+  requestId: string;
+}
+
+export interface IPCResponse<T = unknown> {
+  requestId: string;
+  success: boolean;
+  data?: T;
+  error?: string;
+}
+
+// Channel names (main ↔ renderer)
+export const IPCChannels = {
+  // Character management
+  'character:list': 'character:list',
+  'character:get': 'character:get',
+  'character:create': 'character:create',
+  'character:update': 'character:update',
+  'character:delete': 'character:delete',
+
+  // Agent management
+  'agent:list': 'agent:list',
+  'agent:get': 'agent:get',
+  'agent:health': 'agent:health',
+  'agent:sendMessage': 'agent:sendMessage',
+  'agent:resolveApproval': 'agent:resolveApproval',
+  'agent:cancelTurn': 'agent:cancelTurn',
+
+  // Session management
+  'session:create': 'session:create',
+  'session:close': 'session:close',
+
+  // Task management
+  'task:list': 'task:list',
+  'task:create': 'task:create',
+  'task:update': 'task:update',
+  'task:cancel': 'task:cancel',
+
+  // World/Mansion
+  'world:state': 'world:state',
+  'world:characterMoved': 'world:characterMoved',
+  'world:characterStateChanged': 'world:characterStateChanged',
+
+  // VN Overlay
+  'vn:open': 'vn:open',
+  'vn:close': 'vn:close',
+  'vn:message': 'vn:message',
+
+  // Config
+  'config:get': 'config:get',
+  'config:set': 'config:set',
+
+  // System
+  'system:shutdown': 'system:shutdown',
+  'system:restart': 'system:restart',
+} as const;
+
+export type IPCChannel = (typeof IPCChannels)[keyof typeof IPCChannels];
+
+// ============================================================================
+// Configuration Types
+// ============================================================================
+
+export interface AppConfig {
+  version: string;
+  window: WindowConfig;
+  mansion: MansionConfig;
+  agents: Record<AdapterId, AdapterConfig>;
+  security: SecurityConfig;
+  vn: VNConfig;
+  performance: PerformanceConfig;
+}
+
+export interface WindowConfig {
+  width: number;
+  height: number;
+  minWidth: number;
+  minHeight: number;
+  fullscreen: boolean;
+  resizable: boolean;
+  title: string;
+  icon: string;
+}
+
+export interface MansionConfig {
+  defaultMap: string;
+  tileSize: number;
+  camera: CameraConfig;
+  dayNightCycle: boolean;
+  timeScale: number; // 1 = realtime, 60 = 1 min = 1 hour
+}
+
+export interface CameraConfig {
+  zoom: number;
+  minZoom: number;
+  maxZoom: number;
+  smoothing: number;
+  bounds?: Rectangle;
+}
+
+export interface SecurityConfig {
+  permissionProfiles: Record<string, PermissionSet>;
+  approvalTimeoutMs: number;
+  defaultDeny: boolean;
+  auditLogEnabled: boolean;
+  auditLogRetentionDays: number;
+}
+
+export interface VNConfig {
+  typingSpeedMin: number; // ms per char
+  typingSpeedMax: number;
+  defaultExpression: string;
+  transitionDuration: number;
+  historyLimit: number;
+  autoScroll: boolean;
+  soundEnabled: boolean;
+}
+
+export interface PerformanceConfig {
+  targetFPS: number;
+  maxCharacters: number;
+  textureAtlasSize: number;
+  chunkLoadRadius: number;
+  gcIntervalMs: number;
+}
+
+// ============================================================================
+// Utility Types
+// ============================================================================
+
+export type DeepPartial<T> = {
+  [P in keyof T]?: T[P] extends object ? DeepPartial<T[P]> : T[P];
+};
+
+export type NonEmptyArray<T> = [T, ...T[]];
+
+export type Branded<T, Brand> = T & { __brand: Brand };
+
+export type AdapterIdBrand = Branded<string, 'AdapterId'>;
+export type CharacterIdBrand = Branded<string, 'CharacterId'>;
+export type SessionIdBrand = Branded<string, 'SessionId'>;
+export type TaskIdBrand = Branded<string, 'TaskId'>;
+export type LocationIdBrand = Branded<string, 'LocationId'>;
+export type RunIdBrand = Branded<string, 'RunId'>;
