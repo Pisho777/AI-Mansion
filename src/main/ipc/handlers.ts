@@ -6,8 +6,10 @@
 
 import { z } from 'zod';
 import type {
+  AdapterId,
   AdapterPublicInfo,
   ApprovalDecision,
+  ApprovalType,
   HealthCheckResult,
   MessageOptions,
   SessionConfig,
@@ -69,6 +71,10 @@ export class AgentIPCHandlers {
   private readonly logger: StructuredLogger;
   private readonly getEventSender: () => EventSender | null;
   private readonly sessions = new Map<string, SessionMapping>();
+  private readonly pendingExternalApprovals = new Map<
+    string,
+    { adapterId: AdapterId; resolved: boolean }
+  >();
 
   constructor(deps: AgentIPCHandlersDeps) {
     this.registry = deps.registry;
@@ -195,6 +201,9 @@ export class AgentIPCHandlers {
           ...rawEvent,
           correlationId: rawEvent.correlationId ?? traceId,
         };
+        if (event.type === 'approval_request') {
+          this.registerExternalApproval(event, adapterId);
+        }
         sender?.send(AGENT_IPC_CHANNELS.AGENT_EVENT, event);
       }
 
@@ -214,14 +223,21 @@ export class AgentIPCHandlers {
     }
 
     return TraceContext.runWith({}, async () => {
+      const tracked = this.pendingExternalApprovals.get(parsed.data.approvalId);
       const resolvedInManager = this.approvalManager.resolve(
         parsed.data.approvalId,
         parsed.data.decision,
         parsed.data.reason
       );
 
-      if (parsed.data.adapterId) {
-        const adapter = this.registry.getAdapter(parsed.data.adapterId);
+      // If tracked through registerExternalApproval, resolve in adapter when not yet forwarded
+      const targetAdapterId = parsed.data.adapterId ?? tracked?.adapterId;
+      if (targetAdapterId && (!tracked || !tracked.resolved)) {
+        if (tracked) {
+          tracked.resolved = true;
+          this.pendingExternalApprovals.delete(parsed.data.approvalId);
+        }
+        const adapter = this.registry.getAdapter(targetAdapterId);
         if (adapter) {
           const adapterDecision = parsed.data.decision === 'reject' ? 'reject' : 'approve';
           await adapter.resolveApproval(
@@ -232,8 +248,50 @@ export class AgentIPCHandlers {
         }
       }
 
-      return { success: resolvedInManager || Boolean(parsed.data.adapterId) };
+      return { success: resolvedInManager || Boolean(targetAdapterId) };
     });
+  }
+
+  private registerExternalApproval(
+    event: Extract<TypedAgentEvent, { type: 'approval_request' }>,
+    adapterId: AdapterId
+  ): void {
+    const { approvalId, tool, preview } = event.payload;
+    if (this.pendingExternalApprovals.has(approvalId)) return;
+
+    this.pendingExternalApprovals.set(approvalId, { adapterId, resolved: false });
+
+    void this.approvalManager
+      .request({
+        id: approvalId,
+        agentId: event.source,
+        type: inferApprovalType(tool),
+        resource: tool,
+        preview,
+        correlationId: event.correlationId,
+      })
+      .then(async decision => {
+        const entry = this.pendingExternalApprovals.get(approvalId);
+        if (!entry || entry.resolved) return;
+        entry.resolved = true;
+        this.pendingExternalApprovals.delete(approvalId);
+
+        const adapter = this.registry.getAdapter(entry.adapterId);
+        if (!adapter) return;
+        const adapterDecision = decision === 'reject' ? 'reject' : 'approve';
+        try {
+          await adapter.resolveApproval(approvalId, adapterDecision, 'ApprovalManager resolution');
+        } catch (err) {
+          this.logger.warn({
+            action: 'external_approval_forward_failed',
+            agentId: entry.adapterId,
+            payload: {
+              approvalId,
+              error: err instanceof Error ? err.message : 'Unknown error',
+            },
+          });
+        }
+      });
   }
 
   async cancelTurn(sessionId: string): Promise<{ success: boolean; error?: string }> {
@@ -257,4 +315,16 @@ export class AgentIPCHandlers {
       return { success: true };
     });
   }
+}
+
+function inferApprovalType(tool: string): ApprovalType {
+  const lower = tool.toLowerCase();
+  if (lower.includes('delete') || lower.includes('remove')) return 'delete';
+  if (lower.includes('write') || lower.includes('file') || lower.includes('patch')) {
+    return 'file_write';
+  }
+  if (lower.includes('net') || lower.includes('http') || lower.includes('fetch')) {
+    return 'network_request';
+  }
+  return 'command_exec';
 }

@@ -219,7 +219,18 @@ export const adapterConfigSchema = z.object({
   name: z.string(),
   enabled: z.boolean(),
   hermes: z.object({ baseURL: z.string().url(), apiKey: z.string() }).optional(),
-  codex: z.object({ codexHome: z.string().optional() }).optional(),
+  codex: z
+    .object({
+      codexHome: z.string().optional(),
+      binaryPath: z.string().optional(),
+      defaultModel: z.string().optional(),
+      cwd: z.string().optional(),
+      approvalPolicy: z.enum(['untrusted', 'on-request', 'never']).optional(),
+      sandbox: z.enum(['read-only', 'workspace-write', 'danger-full-access']).optional(),
+      requestTimeoutMs: z.number().int().positive().optional(),
+      maxPendingRequests: z.number().int().positive().optional(),
+    })
+    .optional(),
   ollama: z
     .object({
       baseURL: z.string().url(),

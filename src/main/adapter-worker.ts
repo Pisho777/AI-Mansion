@@ -11,6 +11,7 @@ import type {
   SessionConfig,
   TypedAgentEvent,
 } from '@shared/types';
+import CodexAdapter from './adapters/codex-adapter';
 import HermesAdapter from './adapters/hermes-adapter';
 import LMStudioAdapter from './adapters/lmstudio-adapter';
 import MockAdapter from './adapters/mock-adapter';
@@ -43,19 +44,51 @@ export interface ParentPortLike {
   on(event: 'message', listener: (ev: { data: unknown }) => void): void;
 }
 
+export type WorkerAdapterFactory = () => AgentAdapter;
+
+const SAFE_ADAPTER_ID_PATTERN = /^[a-z0-9_-]+$/i;
+
+const WORKER_ADAPTER_FACTORIES = new Map<string, WorkerAdapterFactory>([
+  ['mock', () => new MockAdapter()],
+  ['hermes', () => new HermesAdapter()],
+  ['ollama', () => new OllamaAdapter()],
+  ['lmstudio', () => new LMStudioAdapter()],
+  ['codex', () => new CodexAdapter()],
+]);
+
+export function registerWorkerAdapterFactory(id: string, factory: WorkerAdapterFactory): void {
+  WORKER_ADAPTER_FACTORIES.set(id, factory);
+}
+
 export function resolveAdapterById(adapterId: string): AgentAdapter {
-  switch (adapterId) {
-    case 'mock':
-      return new MockAdapter();
-    case 'hermes':
-      return new HermesAdapter();
-    case 'ollama':
-      return new OllamaAdapter();
-    case 'lmstudio':
-      return new LMStudioAdapter();
-    default:
-      throw new Error(`Adapter "${adapterId}" is not available or pending ADR approval`);
+  const factory = WORKER_ADAPTER_FACTORIES.get(adapterId);
+  if (factory) {
+    return factory();
   }
+  throw new Error(`Adapter "${adapterId}" is not available or pending ADR approval`);
+}
+
+export async function resolveAdapterByIdAsync(adapterId: string): Promise<AgentAdapter> {
+  const existing = WORKER_ADAPTER_FACTORIES.get(adapterId);
+  if (existing) {
+    return existing();
+  }
+  if (!SAFE_ADAPTER_ID_PATTERN.test(adapterId)) {
+    throw new Error(`Invalid adapter identifier "${adapterId}"`);
+  }
+  try {
+    const mod = (await import(`./adapters/${adapterId}-adapter.js`)) as {
+      default?: new () => AgentAdapter;
+    };
+    if (typeof mod.default === 'function') {
+      const AdapterClass = mod.default;
+      WORKER_ADAPTER_FACTORIES.set(adapterId, () => new AdapterClass());
+      return new AdapterClass();
+    }
+  } catch {
+    // Fall through to uniform error
+  }
+  throw new Error(`Adapter "${adapterId}" is not available or pending ADR approval`);
 }
 
 export function createWorkerMessageHandler(
@@ -146,9 +179,10 @@ export function createWorkerMessageHandler(
 const runtimePort = (process as unknown as { parentPort?: ParentPortLike }).parentPort;
 if (runtimePort) {
   const adapterId = process.env.ADAPTER_ID ?? 'mock';
-  const adapter = resolveAdapterById(adapterId);
-  const handler = createWorkerMessageHandler(adapter, msg => runtimePort.postMessage(msg));
-  runtimePort.on('message', ev => {
-    void handler(ev.data);
+  void resolveAdapterByIdAsync(adapterId).then(adapter => {
+    const handler = createWorkerMessageHandler(adapter, msg => runtimePort.postMessage(msg));
+    runtimePort.on('message', ev => {
+      void handler(ev.data);
+    });
   });
 }

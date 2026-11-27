@@ -41,6 +41,11 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
   const [localModels, setLocalModels] = useState<string[]>([]);
   const [savingLocal, setSavingLocal] = useState(false);
 
+  const [codexBinary, setCodexBinary] = useState('');
+  const [codexModel, setCodexModel] = useState('gpt-6-luna');
+  const [codexEnabled, setCodexEnabled] = useState(false);
+  const [savingCodex, setSavingCodex] = useState(false);
+
   if (activePanel === 'none') {
     return null;
   }
@@ -302,6 +307,7 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                 >
                   <option value="mock">Aria (Mock)</option>
                   <option value="hermes">Hermes</option>
+                  <option value="codex">Codex</option>
                 </select>
                 <button
                   type="submit"
@@ -627,6 +633,89 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                 Modelos: {localModels.join(', ')}
               </div>
             )}
+
+            <hr style={{ borderColor: '#2D2D5E', width: '100%', margin: '10px 0' }} />
+            <strong style={{ fontSize: '0.875rem', color: '#FF79C6' }}>
+              Codex CLI (ADR-006: stdio JSON-RPC)
+            </strong>
+            <label style={{ fontSize: '0.8125rem' }}>
+              Caminho do Executável (opcional)
+              <input
+                value={codexBinary}
+                onChange={e => setCodexBinary(e.target.value)}
+                placeholder="Autodetectar codex.exe"
+                style={{
+                  width: '100%',
+                  marginTop: '4px',
+                  padding: '8px',
+                  borderRadius: '6px',
+                  border: '1px solid #2D2D5E',
+                  backgroundColor: '#0F0F23',
+                  color: '#F0F0F5',
+                }}
+              />
+            </label>
+            <label style={{ fontSize: '0.8125rem' }}>
+              Modelo Padrão Codex
+              <input
+                value={codexModel}
+                onChange={e => setCodexModel(e.target.value)}
+                style={{
+                  width: '100%',
+                  marginTop: '4px',
+                  padding: '8px',
+                  borderRadius: '6px',
+                  border: '1px solid #2D2D5E',
+                  backgroundColor: '#0F0F23',
+                  color: '#F0F0F5',
+                }}
+              />
+            </label>
+            <label
+              style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8125rem' }}
+            >
+              <input
+                type="checkbox"
+                checked={codexEnabled}
+                onChange={e => setCodexEnabled(e.target.checked)}
+              />
+              Habilitar Codex CLI
+            </label>
+            <button
+              type="button"
+              disabled={savingCodex}
+              onClick={() => {
+                void (async () => {
+                  setSavingCodex(true);
+                  try {
+                    const res = await window.aiMansion.agents.configureCodex({
+                      binaryPath: codexBinary || undefined,
+                      defaultModel: codexModel || undefined,
+                      enabled: codexEnabled,
+                    });
+                    if (res.success) {
+                      onNotification('Codex CLI configurado', 'success');
+                      await refreshAgents();
+                    } else {
+                      onNotification(res.error ?? 'Falha ao configurar Codex', 'error');
+                    }
+                  } finally {
+                    setSavingCodex(false);
+                  }
+                })();
+              }}
+              style={{
+                padding: '10px',
+                borderRadius: '6px',
+                border: 'none',
+                backgroundColor: '#FF79C6',
+                color: '#0F0F23',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              {savingCodex ? 'Conectando...' : 'Salvar e Conectar Codex'}
+            </button>
           </form>
         )}
       </div>

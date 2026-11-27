@@ -46,6 +46,9 @@ export interface AdapterHostOptions {
   workerPath?: string;
   forker?: UtilityProcessForker;
   logger?: StructuredLogger;
+  autoRestart?: boolean;
+  maxRestarts?: number;
+  restartBaseDelayMs?: number;
 }
 
 interface PendingRequest {
@@ -73,6 +76,17 @@ const DEFAULT_CAPABILITIES: AgentCapabilities = {
 
 function createSanitizedWorkerEnv(adapterId: string): Record<string, string> {
   const safeKeys = ['PATH', 'SYSTEMROOT', 'COMSPEC', 'TEMP', 'TMP', 'NODE_ENV'];
+  if (adapterId === 'codex') {
+    safeKeys.push(
+      'USERPROFILE',
+      'HOMEDRIVE',
+      'HOMEPATH',
+      'APPDATA',
+      'LOCALAPPDATA',
+      'HOME',
+      'CODEX_HOME'
+    );
+  }
   const env: Record<string, string> = {
     ADAPTER_ID: adapterId,
   };
@@ -117,6 +131,13 @@ export class AdapterHost implements AgentAdapter {
   private streams = new Map<string, StreamQueue>();
   private listeners = new Set<(event: TypedAgentEvent) => void>();
   private alive = false;
+  private shuttingDown = false;
+  private lastConfig: AdapterConfig | null = null;
+  private readonly autoRestart: boolean;
+  private readonly maxRestarts: number;
+  private readonly restartBaseDelayMs: number;
+  private restartAttempts = 0;
+  private restartTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: AdapterHostOptions) {
     this.id = options.adapterId;
@@ -125,6 +146,9 @@ export class AdapterHost implements AgentAdapter {
     this.workerPath = options.workerPath ?? join(__dirname, 'adapter-worker.js');
     this.forker = options.forker ?? defaultElectronForker();
     this.logger = options.logger;
+    this.autoRestart = options.autoRestart ?? true;
+    this.maxRestarts = options.maxRestarts ?? 3;
+    this.restartBaseDelayMs = options.restartBaseDelayMs ?? 500;
   }
 
   get capabilities(): AgentCapabilities {
@@ -136,6 +160,13 @@ export class AdapterHost implements AgentAdapter {
   }
 
   async initialize(config: AdapterConfig): Promise<void> {
+    this.shuttingDown = false;
+    this.lastConfig = config;
+    this.restartAttempts = 0;
+    if (this.restartTimer) {
+      clearTimeout(this.restartTimer);
+      this.restartTimer = null;
+    }
     if (!this.child) {
       this.spawnWorker();
     }
@@ -158,6 +189,11 @@ export class AdapterHost implements AgentAdapter {
   }
 
   async shutdown(): Promise<void> {
+    this.shuttingDown = true;
+    if (this.restartTimer) {
+      clearTimeout(this.restartTimer);
+      this.restartTimer = null;
+    }
     if (!this.child) return;
     try {
       if (this.alive) {
@@ -239,10 +275,11 @@ export class AdapterHost implements AgentAdapter {
 
     this.child.on('exit', code => {
       this.alive = false;
+      this.child = null;
       this.logger?.warn({
         action: 'adapter_worker_exited',
         agentId: this.id,
-        payload: { exitCode: code },
+        payload: { exitCode: code, shuttingDown: this.shuttingDown },
       });
 
       const exitError = new AdapterError(
@@ -269,7 +306,66 @@ export class AdapterHost implements AgentAdapter {
         source: this.id,
         timestamp: Date.now(),
       });
+
+      this.scheduleRestartIfNeeded();
     });
+  }
+
+  private scheduleRestartIfNeeded(): void {
+    if (
+      this.shuttingDown ||
+      !this.autoRestart ||
+      !this.lastConfig ||
+      this.restartAttempts >= this.maxRestarts
+    ) {
+      return;
+    }
+
+    const attempt = ++this.restartAttempts;
+    const delayMs = this.restartBaseDelayMs * Math.pow(2, attempt - 1);
+    const configToRestore = this.lastConfig;
+
+    this.logger?.info({
+      action: 'adapter_worker_restart_scheduled',
+      agentId: this.id,
+      payload: { attempt, maxRestarts: this.maxRestarts, delayMs },
+    });
+
+    this.restartTimer = setTimeout(() => {
+      this.restartTimer = null;
+      if (this.shuttingDown) return;
+      this.spawnWorker();
+      void this.invoke('initialize', configToRestore)
+        .then(() => this.healthCheck())
+        .then(health => {
+          if (health.capabilities) {
+            this._capabilities = { ...this._capabilities, ...health.capabilities };
+          }
+          this.restartAttempts = 0;
+          this.emitEvent({
+            type: 'status_change',
+            payload: { status: 'idle', previous: 'disconnected' },
+            source: this.id,
+            timestamp: Date.now(),
+          });
+          this.logger?.info({
+            action: 'adapter_worker_restarted',
+            agentId: this.id,
+            payload: { healthy: health.healthy },
+          });
+        })
+        .catch(err => {
+          this.alive = false;
+          this.logger?.error({
+            action: 'adapter_worker_restart_failed',
+            agentId: this.id,
+            payload: {
+              attempt,
+              error: err instanceof Error ? err.message : 'Unknown restart error',
+            },
+          });
+        });
+    }, delayMs);
   }
 
   private invoke(method: WorkerMethod, payload?: unknown): Promise<unknown> {

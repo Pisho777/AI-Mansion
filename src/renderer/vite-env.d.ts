@@ -52,6 +52,14 @@ declare global {
           apiKey?: string;
           enabled: boolean;
         }) => Promise<{ success: boolean; error?: string }>;
+        configureCodex: (payload: {
+          binaryPath?: string;
+          codexHome?: string;
+          defaultModel?: string;
+          approvalPolicy?: 'untrusted' | 'on-request' | 'never';
+          sandbox?: 'read-only' | 'workspace-write' | 'danger-full-access';
+          enabled: boolean;
+        }) => Promise<{ success: boolean; error?: string }>;
         configureLocalLLM: (payload: {
           provider: 'ollama' | 'lmstudio';
           baseURL: string;

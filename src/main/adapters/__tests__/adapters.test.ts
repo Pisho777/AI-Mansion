@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { EventEmitter } from 'node:events';
 import type { TypedAgentEvent } from '@shared/types';
 import { AdapterHost, type UtilityProcessLike } from '../../adapter-host';
-import { createWorkerMessageHandler } from '../../adapter-worker';
+import { createWorkerMessageHandler, resolveAdapterByIdAsync } from '../../adapter-worker';
 import { AgentIPCHandlers } from '../../ipc/handlers';
 import { StructuredLogger } from '../../observability/structured-logger';
 import { TraceContext } from '../../observability/trace-context';
@@ -202,6 +202,81 @@ describe('Adapters: MockAdapter, AdapterHost, AdapterRegistry & IPC', () => {
       decision: 'approve',
     });
     expect(badApproval.success).toBe(false);
+
+    await registry.shutdownAll();
+  });
+
+  it('recovers crashed AdapterHost worker via autoRestart and centralizes approvals in ApprovalManager', async () => {
+    let forks = 0;
+    const procs: FakeUtilityProcess[] = [];
+
+    const host = new AdapterHost({
+      adapterId: 'mock',
+      name: 'Mock Agent',
+      capabilities: new MockAdapter().capabilities,
+      autoRestart: true,
+      maxRestarts: 2,
+      restartBaseDelayMs: 10,
+      forker: (_modulePath, _args, options) => {
+        forks++;
+        const proc = new FakeUtilityProcess(new MockAdapter(), options.env);
+        procs.push(proc);
+        return proc;
+      },
+    });
+
+    await host.initialize({
+      id: 'mock',
+      name: 'Mock Agent',
+      enabled: true,
+      mock: { latencyMs: 1 },
+    });
+
+    const states: string[] = [];
+    host.onEvent(ev => {
+      if (ev.type === 'status_change') states.push(ev.payload.status);
+    });
+
+    procs[0]!.emit('exit', 1);
+    expect(host.isAlive()).toBe(false);
+
+    await new Promise(r => setTimeout(r, 80));
+    expect(forks).toBe(2);
+    expect(host.isAlive()).toBe(true);
+    expect(states).toContain('disconnected');
+    expect(states).toContain('idle');
+    await host.shutdown();
+
+    // R-01: async worker resolution rejects unknown / unsafe IDs
+    const resolvedMock = await resolveAdapterByIdAsync('mock');
+    expect(resolvedMock.id).toBe('mock');
+    await expect(resolveAdapterByIdAsync('../evil')).rejects.toThrow();
+
+    // R-02: AgentIPCHandlers forwards ApprovalManager decisions/timeouts to adapter
+    const logger = new StructuredLogger({ component: 'test-r02' });
+    const approvalManager = new ApprovalManager({
+      logger,
+      defaultTimeoutsMs: { command_exec: 25, file_write: 25 },
+    });
+    const registry = new AdapterRegistry({ logger, useUtilityProcess: false });
+    await registry.initialize([
+      { id: 'mock', name: 'Mock', enabled: true, mock: { latencyMs: 1 } },
+    ]);
+
+    const ipc = new AgentIPCHandlers({
+      registry,
+      approvalManager,
+      logger,
+      getEventSender: () => null,
+    });
+
+    const sid = await ipc.createSession('mock', {
+      characterId: '66666666-6666-4666-8666-666666666666',
+    });
+    const sendPromise = ipc.sendMessage({ sessionId: sid, message: 'Run [approval]' });
+    // Do not answer manually — ApprovalManager timeout (25ms) rejects and unblocks adapter cleanly
+    const timedOutResult = await sendPromise;
+    expect(timedOutResult.success).toBe(true);
 
     await registry.shutdownAll();
   });

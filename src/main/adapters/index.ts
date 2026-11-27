@@ -16,6 +16,7 @@ import type {
 } from '@shared/types';
 import { AdapterHost, type UtilityProcessForker } from '../adapter-host';
 import type { StructuredLogger } from '../observability/structured-logger';
+import CodexAdapter from './codex-adapter';
 import HermesAdapter from './hermes-adapter';
 import LMStudioAdapter from './lmstudio-adapter';
 import MockAdapter from './mock-adapter';
@@ -60,6 +61,7 @@ export class AdapterRegistry {
       'lmstudio',
       () => new LMStudioAdapter({ logger: this.logger?.child('lmstudio') })
     );
+    this.registerFactory('codex', () => new CodexAdapter({ logger: this.logger?.child('codex') }));
   }
 
   registerFactory(id: AdapterId, factory: AdapterFactory): void {

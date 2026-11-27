@@ -599,16 +599,16 @@ Os IDs são estáveis e devem ser usados nos relatórios e no histórico. As che
 
 ### 14.2. OpenAI Codex
 
-- [ ] `F08-COD-001` Investigar Codex CLI.
-- [ ] `F08-COD-002` Investigar Codex App Server.
+- [x] `F08-COD-001` Investigar Codex CLI (`codex-cli 0.162.0-alpha.17.2` localizado e schema TypeScript extraído via `codex app-server generate-ts`).
+- [x] `F08-COD-002` Investigar Codex App Server (handshake real `initialize`/`initialized`, `model/list`, `thread/start`, `turn/start`, notificações e server requests validados).
 - [ ] `F08-COD-003` Investigar SDK oficial.
-- [ ] `F08-COD-004` Implementar comunicação suportada.
-- [ ] `F08-COD-005` Criar sessão.
-- [ ] `F08-COD-006` Enviar solicitações.
-- [ ] `F08-COD-007` Receber respostas.
-- [ ] `F08-COD-008` Acompanhar execução.
+- [x] `F08-COD-004` Implementar comunicação suportada (`src/main/adapters/codex-protocol.ts`, `src/main/adapters/codex-adapter.ts`).
+- [x] `F08-COD-005` Criar sessão (`CodexAdapter.createSession` com mapeamento distinto `sessionId` ↔ `codexThreadId` ↔ `codexSessionId`).
+- [x] `F08-COD-006` Enviar solicitações (`CodexAdapter.sendMessage` via `turn/start`).
+- [x] `F08-COD-007` Receber respostas (`item/agentMessage/delta`, `turn/completed`, `thread/tokenUsage/updated`).
+- [x] `F08-COD-008` Acompanhar execução (`item/started`, `item/completed`, `status_change`).
 - [ ] `F08-COD-009` Consultar histórico.
-- [ ] `F08-COD-010` Receber solicitações de aprovação.
+- [x] `F08-COD-010` Receber solicitações de aprovação (`item/commandExecution/requestApproval` e `item/fileChange/requestApproval` via `ServerRequest` JSON-RPC + `resolveApproval`).
 - [ ] `F08-COD-011` Exibir resultados.
 - [ ] `F08-COD-012` Permitir abrir aplicativo original.
 
@@ -1088,7 +1088,7 @@ Esta parte espelha `docs/Progress/Divisão.md`. Os blocos organizam a execução
 - [x] `A-ANT-001` Corrigir problemas reproduzíveis de lint e formatação.
   - Evidência: `.eslintrc.cjs`, `.prettierrc`, `Phase 01-Stage B-Audit-Report.md`, `Phase 01-Stage B1-Resolution-Report.md`.
   - Validação: `npm.cmd run lint` (0 warnings) e `npm.cmd run format:check` aprovados nos commits `323ab5e` e `3018812`.
-- [ ] `A-ANT-002` Corrigir/validar separação entre módulos compartilhados e Phaser.
+- [x] `A-ANT-002` Corrigir/validar separação entre módulos compartilhados e Phaser (zero referências a `phaser` em `src/shared/` e `src/main/`).
 - [x] `A-ANT-003` Corrigir/validar caminhos de build Vite e Electron.
   - Evidência: `vite.config.ts` + `F01-STR-015` + `scripts/diagnostics/test-electron-runtime.js`.
 - [x] `A-ANT-004` Validar compilação TypeScript após limpeza controlada.
@@ -1148,11 +1148,11 @@ Esta parte espelha `docs/Progress/Divisão.md`. Os blocos organizam a execução
 
 ### Antigravity
 
-- [ ] `B-ANT-001` Revisar se os contratos podem ser consumidos pela aplicação desktop.
-- [ ] `B-ANT-002` Definir como o frontend receberá eventos.
-- [ ] `B-ANT-003` Definir como a interface solicitará operações ao backend.
-- [ ] `B-ANT-004` Identificar necessidades específicas da engine e da interface.
-- [ ] `B-ANT-005` Apontar incompatibilidades antes da aprovação dos contratos.
+- [x] `B-ANT-001` Revisar se os contratos podem ser consumidos pela aplicação desktop (`@shared/types` consumidos no Renderer via `ControlDrawer.tsx`, `VNOverlay.tsx`, `ApprovalPanel.tsx`, `useMansionStore.ts`).
+- [x] `B-ANT-002` Definir como o frontend receberá eventos (`window.aiMansion.agents.onEvent`, `approvals.onRequest/onResolved` via `preload.ts`).
+- [x] `B-ANT-003` Definir como a interface solicitará operações ao backend (`ipcMain.handle` validado via `AgentIPCHandlers` + `preload.ts`).
+- [x] `B-ANT-004` Identificar necessidades específicas da engine e da interface (`BehavioralState` reservado para animações Phaser em `MansionScene.ts`, separado de `AgentStatus`).
+- [x] `B-ANT-005` Apontar incompatibilidades antes da aprovação dos contratos (ressalvas `R-01` discovery dinâmico no worker, `R-02` coordenação central em `ApprovalManager`, `R-04` auto-restart controlado em `AdapterHost` resolvidas e validadas em `adapters.test.ts`).
 
 ### Entregáveis compartilhados
 
@@ -1203,7 +1203,13 @@ Esta parte espelha `docs/Progress/Divisão.md`. Os blocos organizam a execução
     - Evidência: `src/main/adapters/__tests__/hermes-adapter.test.ts` (6/6 testes aprovados) e suíte completa `npm.cmd test` (5 arquivos, 42/42 testes aprovados), `typecheck`, `lint` (`0` warnings), `format:check` e `build` aprovados.
   - [x] `C-009e` Executar smoke test com gateway Hermes real em `127.0.0.1:8642` (quando disponível). Responsável: Antigravity. Depende de: `C-009c`.
     - Evidência: Smoke test real executado contra `APIServerAdapter` do `Hermes Agent v0.23.4` (`F:\Hermes\hermes-agent\gateway\platforms\api_server.py`) em instância isolada `127.0.0.1:18642` (preservando `F:\Hermes\config.yaml` e `.env`): validados `GET /health` (`200`), rejeição `401` (`AUTH_ERROR`) em `/v1/capabilities`, `GET /v1/capabilities`, `POST /v1/runs` (`202`), e stream SSE real (`status_change`, `message_delta`, `message_complete`, `turn_complete` com `usage`).
-- [ ] `C-010` Investigar integração suportada com Codex.
+- [x] `C-010` Investigar e implementar integração suportada com Codex (ADR-006 aprovada).
+  - [x] `C-010a` Implementar transporte bidirecional stdio JSONL (`codex-protocol.ts`) com backpressure (`maxPendingRequests` + `drain`), timeouts, classificação response/notification/server-request e isolamento de env/`shell: false`. Responsável: Antigravity. Depende de: ADR-006.
+    - Evidência: `src/main/adapters/codex-protocol.ts` (`CodexJsonRpcTransport`, `resolveCodexExecutable`, `createCodexProcessEnv`, alinhado a `codex-cli 0.162.0-alpha.17.2`).
+  - [x] `C-010b` Implementar `CodexAdapter` (`codex-adapter.ts`) com handshake `initialize`/`initialized`, mapeamento distinto `sessionId`/`codexThreadId`/`codexSessionId`, turns concorrentes, `turn/interrupt`, `ServerRequest` approvals, recuperação com `thread/resume` e integração Worker/Registry/IPC/UI (`ControlDrawer.tsx`). Responsável: Antigravity. Depende de: `C-010a`.
+    - Evidência: `src/main/adapters/codex-adapter.ts`, `src/main/adapter-worker.ts`, `src/main/adapters/index.ts`, `src/main/index.ts`, `src/renderer/components/ControlDrawer.tsx`.
+  - [x] `C-010c` Executar suíte automatizada Vitest (55/55 testes aprovados) e smoke test real contra `codex app-server --listen stdio://` (`codex-cli 0.162.0-alpha.17.2`). Responsável: Antigravity.
+    - Evidência: `src/main/adapters/__tests__/codex-adapter.test.ts`; smoke test real validou `initialize`/`initialized`, `model/list` (`3` modelos em `353ms`), `thread/start` (`01a21f63-406f-7143-8a45-25b6f0fef806`), `turn/start` e tratamento limpo do erro real de cota da conta seguida de `shutdown()` sem processos órfãos.
 - [ ] `C-011` Investigar possibilidades tecnicamente permitidas para Antigravity.
 - [ ] `C-012` Padronizar mensagens, respostas, erros, cancelamentos e aprovações.
 - [ ] `C-013` Implementar monitoramento de conexão.
@@ -1569,7 +1575,7 @@ Manter apenas atividades realmente em execução. Não usar esta seção como li
 | JOINT-001 | Revisão conjunta dos contratos arquiteturais (Hermes + Antigravity) | Hermes | 27/11/2026 | **Concluída** — Auditoria técnica dos 7 domínios finalizada; 59 contratos examinados; checklist Antigravity preparado | Aguardar revisão do Antigravity e alinhamento sobre ressalvas R-01 a R-05 |
 | ADR-005-CONSOLIDATION | Consolidação técnica da ADR-005 (Hermes Runs API) | Hermes | 27/11/2026 | **Concluída** — ADR-005 consolidada com 8 refinamentos técnicos (subagent events, estados visuais, concorrência, aprovação MVP, SSE reconnection, falhas, segurança, matriz testes) | Verificar se implementação HermesAdapter corresponde à especificação consolidada |
 | ADR-006-CONSOLIDATION | Consolidação técnica da ADR-006 (Codex stdio Transport) | Hermes | 27/11/2026 | **Concluída** — ADR-006 consolidada: transporte stdio JSONL aprovado; protocolo JSON-RPC bidirecional detalhado (requests, responses, notifications, server requests); handshake; modelo de sessões/threads/turns/items; concorrência; aprovações; ciclo de vida do processo; backpressure; segurança; schemas; observabilidade; especificação CodexAdapter; matriz de 19 testes. ADR-006 status alterado para `approved`. | Verificar se implementação CodexAdapter corresponde à especificação consolidada |
-| ADR-008-INVESTIGATION | Investigação e POC de integração do Google Antigravity | Hermes | 27/11/2026 | **Em andamento** — Iniciando investigação de ACP, Headless Stream JSON, SDK Python, Google One; preparando POC | Investigar ACP, Headless, SDK; verificar Google One; executar POC; produzir relatórios |
+| ADR-008-INVESTIGATION | Investigação e POC de integração do Google Antigravity | Hermes | 27/11/2026 | **Concluída** — ADR-008 revisada (substitui decisão anterior Pós-MVP); ACP, Headless Stream JSON e SDK Python investigados; Google One analisado; POC não executável (CLI `agy` não instalado); recomendação: Opção C (inviável no momento) | `docs/Planejamento/ADR-008-Antigravity-Integration.md`; `docs/Planejamento/Antigravity-POC-Report.md`; verificar instalação CLI `agy` para reavaliação |
 
 ## 40. Histórico de atualizações
 
@@ -1598,6 +1604,8 @@ Adicionar uma linha a cada atualização relevante. Não apagar entradas anterio
 | 27/11/2026 | Hermes | ADR-006-CONSOLIDATION | **Consolidação técnica da ADR-006 (Codex stdio Transport)** — Transporte stdio JSONL aprovado; protocolo JSON-RPC bidirecional detalhado: (1) requests/responses/notifications/server requests; (2) handshake `initialize`/`initialized`; (3) modelo sessões/threads/turns/items; (4) concorrência por thread/turn; (5) aprovações e server requests; (6) ciclo de vida do processo (spawn, monitoramento, encerramento, recuperação); (7) backpressure e controle de requisições; (8) segurança (processo, credenciais, IPC, operacional); (9) geração/versionamento de schemas; (10) observabilidade; (11) especificação CodexAdapter (componentes, fluxo); (12) matriz de 19 testes automatizados. ADR-006 status alterado para `approved`. | `docs/arquitetura/ADR/006-codex-stdio-transport.md`; `docs/Progress/progresso.md` (ADR-006-CONSOLIDATION); 45/45 testes passam |
 | 27/11/2026 | Master / Antigravity | DEC-005; ADR-007 | Aprovação formal da ADR-007 (Alternativa C: Ollama primário + LM Studio alternativa de primeira classe) e abertura das subtarefas `C-005a`–`C-007a` | `docs/arquitetura/ADR/007-ollama-vs-lmstudio.md` |
 | 27/11/2026 | Antigravity | `F07-LOC-001`; `F07-LOC-002`; `C-005`–`C-007` | Implementação completa da ADR-007: `local-llm-common.ts`, `local-llm-manager.ts`, `ollama-adapter.ts`, `lmstudio-adapter.ts`, integração Worker/IPC/UI (`ControlDrawer.tsx`), `local-llm.test.ts` (50/50 testes Vitest), build verde e smoke test real com LM Studio `127.0.0.1:1234` (Ollama CLI ausente no host) | `src/main/adapters/local-llm-*.ts`, `src/main/adapters/ollama-adapter.ts`, `src/main/adapters/lmstudio-adapter.ts`, `src/main/adapters/__tests__/local-llm.test.ts` |
+| 27/11/2026 | Hermes | ADR-008-INVESTIGATION | **Investigação e POC de integração do Google Antigravity** concluída: ADR-008 revisada (substitui decisão anterior Pós-MVP); ACP, Headless Stream JSON e SDK Python investigados; Google One analisado (Google One ≠ Google AI Pro/Ultro); POC não executável (CLI `agy` não instalado; `Antigravity.exe` é GUI Electron); recomendação: Opção C (inviável no momento) | `docs/Planejamento/ADR-008-Antigravity-Integration.md`; `docs/Planejamento/Antigravity-POC-Report.md`; verificar instalação CLI `agy` para reavaliação |
+| 27/11/2026 | Antigravity | `C-010`; `F08-COD-001`…`010`; `B-ANT-001`…`005`; `A-ANT-002` | Implementação completa da ADR-006 (`CodexAdapter` + `codex-protocol.ts` sobre stdio JSON-RPC alinhado a `codex-cli 0.162.0-alpha.17.2`), resolução das ressalvas `R-01` (`resolveAdapterByIdAsync`), `R-02` (`ApprovalManager` central para aprovações externas) e `R-04` (auto-restart controlado em `AdapterHost`), UI/IPC (`agent:configureCodex`), `codex-adapter.test.ts` (55/55 testes Vitest), build verde e smoke test real com `codex.exe app-server --listen stdio://` | `src/main/adapters/codex-protocol.ts`, `src/main/adapters/codex-adapter.ts`, `src/main/adapters/__tests__/codex-adapter.test.ts`, `src/main/adapter-host.ts`, `src/main/adapter-worker.ts`, `src/main/ipc/handlers.ts` |
 
 ## 40.1. Observações da Auditoria de Progresso (27/11/2026)
 

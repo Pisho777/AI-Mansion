@@ -259,6 +259,7 @@ function registerIPCHandlers(): void {
   ipcMain.handle('conversation:clear', handleConversationClear);
   ipcMain.handle('audit:list', handleAuditList);
   ipcMain.handle('agent:configureHermes', handleConfigureHermes);
+  ipcMain.handle('agent:configureCodex', handleConfigureCodex);
   ipcMain.handle('agent:configureLocalLLM', handleConfigureLocalLLM);
   ipcMain.handle('agent:listLocalModels', handleListLocalModels);
 
@@ -446,6 +447,44 @@ async function handleConfigureHermes(
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Failed to configure Hermes',
+    };
+  }
+}
+
+async function handleConfigureCodex(
+  _event: Electron.IpcMainInvokeEvent,
+  payload: {
+    binaryPath?: string;
+    codexHome?: string;
+    defaultModel?: string;
+    approvalPolicy?: 'untrusted' | 'on-request' | 'never';
+    sandbox?: 'read-only' | 'workspace-write' | 'danger-full-access';
+    enabled: boolean;
+  }
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    config.agents.codex = {
+      id: 'codex',
+      name: 'Codex CLI',
+      enabled: payload.enabled,
+      codex: {
+        binaryPath: payload.binaryPath?.trim().length ? payload.binaryPath.trim() : undefined,
+        codexHome: payload.codexHome?.trim().length ? payload.codexHome.trim() : undefined,
+        defaultModel: payload.defaultModel?.trim().length ? payload.defaultModel.trim() : undefined,
+        approvalPolicy: payload.approvalPolicy ?? 'on-request',
+        sandbox: payload.sandbox ?? 'workspace-write',
+      },
+    };
+    await writeConfig(config);
+
+    if (payload.enabled) {
+      await adapterRegistry.initialize([config.agents.codex]);
+    }
+    return { success: true };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to configure Codex',
     };
   }
 }

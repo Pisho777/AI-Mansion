@@ -83,6 +83,14 @@ contextBridge.exposeInMainWorld('aiMansion', {
     cancelTurn: (sessionId: string) => ipc.invoke('agent:cancelTurn', sessionId),
     configureHermes: (payload: { baseURL: string; apiKey?: string; enabled: boolean }) =>
       ipc.invoke('agent:configureHermes', payload),
+    configureCodex: (payload: {
+      binaryPath?: string;
+      codexHome?: string;
+      defaultModel?: string;
+      approvalPolicy?: 'untrusted' | 'on-request' | 'never';
+      sandbox?: 'read-only' | 'workspace-write' | 'danger-full-access';
+      enabled: boolean;
+    }) => ipc.invoke('agent:configureCodex', payload),
     configureLocalLLM: (payload: {
       provider: 'ollama' | 'lmstudio';
       baseURL: string;

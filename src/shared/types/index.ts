@@ -175,7 +175,16 @@ export interface AdapterConfig {
   name: string;
   enabled: boolean;
   hermes?: { baseURL: string; apiKey: string };
-  codex?: { codexHome?: string };
+  codex?: {
+    codexHome?: string;
+    binaryPath?: string;
+    defaultModel?: string;
+    cwd?: string;
+    approvalPolicy?: 'untrusted' | 'on-request' | 'never';
+    sandbox?: 'read-only' | 'workspace-write' | 'danger-full-access';
+    requestTimeoutMs?: number;
+    maxPendingRequests?: number;
+  };
   ollama?: {
     baseURL: string;
     defaultModel: string;
