@@ -21,6 +21,7 @@ import { AgentIPCHandlers } from './ipc/handlers';
 import { AGENT_IPC_CHANNELS } from './ipc/channels';
 import { StructuredLogger } from './observability/structured-logger';
 import { ApprovalManager } from './security/approval-manager';
+import { SecretsManager } from './security/secrets-manager';
 
 // ============================================================================
 // Global State
@@ -459,8 +460,29 @@ function startBackgroundServices(): void {
     getEventSender: () => mainWindow?.webContents ?? null,
   });
 
-  const configuredAdapters = Object.values(config.agents);
-  void adapterRegistry.initialize(configuredAdapters).catch(err => {
+  const secretsManager = new SecretsManager({
+    userDataPath: app.getPath('userData'),
+    logger: logger.child('secrets-manager'),
+  });
+
+  void (async () => {
+    const configuredAdapters = await Promise.all(
+      Object.values(config.agents).map(async agentCfg => {
+        if (agentCfg.id === 'hermes' && agentCfg.enabled && agentCfg.hermes) {
+          const storedKey = await secretsManager.retrieve('hermes_api_key').catch(() => null);
+          return {
+            ...agentCfg,
+            hermes: {
+              ...agentCfg.hermes,
+              apiKey: storedKey ?? agentCfg.hermes.apiKey,
+            },
+          };
+        }
+        return agentCfg;
+      })
+    );
+    await adapterRegistry.initialize(configuredAdapters);
+  })().catch(err => {
     logger.error({
       action: 'adapter_registry_init_failed',
       payload: { error: err instanceof Error ? err.message : 'Unknown error' },

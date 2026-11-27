@@ -11,6 +11,7 @@ import type {
   SessionConfig,
   TypedAgentEvent,
 } from '@shared/types';
+import HermesAdapter from './adapters/hermes-adapter';
 import MockAdapter from './adapters/mock-adapter';
 
 export type WorkerMethod =
@@ -44,6 +45,8 @@ export function resolveAdapterById(adapterId: string): AgentAdapter {
   switch (adapterId) {
     case 'mock':
       return new MockAdapter();
+    case 'hermes':
+      return new HermesAdapter();
     default:
       throw new Error(`Adapter "${adapterId}" is not available or pending ADR approval`);
   }

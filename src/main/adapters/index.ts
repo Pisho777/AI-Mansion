@@ -16,6 +16,7 @@ import type {
 } from '@shared/types';
 import { AdapterHost, type UtilityProcessForker } from '../adapter-host';
 import type { StructuredLogger } from '../observability/structured-logger';
+import HermesAdapter from './hermes-adapter';
 import MockAdapter from './mock-adapter';
 
 export type AdapterFactory = () => AgentAdapter;
@@ -43,8 +44,12 @@ export class AdapterRegistry {
     this.forker = options.forker;
     this.adaptersDir = options.adaptersDir ?? __dirname;
 
-    // Built-in MockAdapter factory for testing and validation
+    // Built-in approved adapter factories
     this.registerFactory('mock', () => new MockAdapter());
+    this.registerFactory(
+      'hermes',
+      () => new HermesAdapter({ logger: this.logger?.child('hermes') })
+    );
   }
 
   registerFactory(id: AdapterId, factory: AdapterFactory): void {
