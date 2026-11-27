@@ -43,11 +43,20 @@ declare global {
         sendMessage: (sessionId: string, message: string, options?: unknown) => Promise<unknown>;
         resolveApproval: (
           approvalId: string,
-          decision: 'approve' | 'reject',
+          decision: 'approve' | 'reject' | 'approve_always',
           reason?: string
         ) => Promise<unknown>;
         cancelTurn: (sessionId: string) => Promise<unknown>;
+        configureHermes: (payload: {
+          baseURL: string;
+          apiKey?: string;
+          enabled: boolean;
+        }) => Promise<{ success: boolean; error?: string }>;
         onEvent: (listener: (event: unknown) => void) => () => void;
+      };
+      approvals: {
+        onRequest: (listener: (request: unknown) => void) => () => void;
+        onResolved: (listener: (resolution: unknown) => void) => () => void;
       };
       sessions: {
         create: (config: unknown) => Promise<string>;
@@ -58,6 +67,14 @@ declare global {
         create: (data: unknown) => Promise<unknown>;
         update: (id: string, data: unknown) => Promise<unknown>;
         cancel: (id: string) => Promise<boolean>;
+      };
+      conversations: {
+        list: (characterId: string) => Promise<unknown[]>;
+        append: (entry: unknown) => Promise<unknown>;
+        clear: (characterId: string) => Promise<number>;
+      };
+      logs: {
+        list: (limit?: number) => Promise<unknown[]>;
       };
       config: {
         get: () => Promise<unknown>;

@@ -81,6 +81,8 @@ contextBridge.exposeInMainWorld('aiMansion', {
     resolveApproval: (approvalId: string, decision: ApprovalDecision, reason?: string) =>
       ipc.invoke('agent:resolveApproval', { approvalId, decision, reason }),
     cancelTurn: (sessionId: string) => ipc.invoke('agent:cancelTurn', sessionId),
+    configureHermes: (payload: { baseURL: string; apiKey?: string; enabled: boolean }) =>
+      ipc.invoke('agent:configureHermes', payload),
 
     // Events
     onEvent: (listener: (event: TypedAgentEvent) => void) => {
@@ -88,6 +90,16 @@ contextBridge.exposeInMainWorld('aiMansion', {
         listener(payload as TypedAgentEvent);
       });
     },
+  },
+
+  // ========================================
+  // Approvals
+  // ========================================
+  approvals: {
+    onRequest: (listener: (request: unknown) => void) =>
+      ipc.on('approval:request', (_e, req) => listener(req)),
+    onResolved: (listener: (resolution: unknown) => void) =>
+      ipc.on('approval:resolved', (_e, res) => listener(res)),
   },
 
   // ========================================
@@ -106,6 +118,18 @@ contextBridge.exposeInMainWorld('aiMansion', {
     create: (data: Partial<Task>) => ipc.invoke('task:create', data),
     update: (id: string, data: Partial<Task>) => ipc.invoke('task:update', id, data),
     cancel: (id: string) => ipc.invoke('task:cancel', id),
+  },
+
+  // ========================================
+  // Conversations & Audit Logs
+  // ========================================
+  conversations: {
+    list: (characterId: string) => ipc.invoke('conversation:list', characterId),
+    append: (entry: unknown) => ipc.invoke('conversation:append', entry),
+    clear: (characterId: string) => ipc.invoke('conversation:clear', characterId),
+  },
+  logs: {
+    list: (limit?: number) => ipc.invoke('audit:list', limit),
   },
 
   // ========================================

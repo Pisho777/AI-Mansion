@@ -14,12 +14,13 @@ import {
   DEFAULT_VN_CONFIG,
   DEFAULT_PERFORMANCE_CONFIG,
 } from '@shared/constants';
-import { generateUUID, sanitizeForLogging } from '@shared/utils';
+import { sanitizeForLogging } from '@shared/utils';
 import { appConfigSchema } from '@shared/schemas';
 import { AdapterRegistry } from './adapters';
 import { AgentIPCHandlers } from './ipc/handlers';
 import { AGENT_IPC_CHANNELS } from './ipc/channels';
 import { StructuredLogger } from './observability/structured-logger';
+import { MansionDatabase, type StoredConversationMessage } from './persistence/database';
 import { ApprovalManager } from './security/approval-manager';
 import { SecretsManager } from './security/secrets-manager';
 
@@ -31,6 +32,8 @@ let mainWindow: BrowserWindow | null = null;
 let config: AppConfig;
 let isQuitting = false;
 let logger: StructuredLogger;
+let database: MansionDatabase;
+let secretsManager: SecretsManager;
 let adapterRegistry: AdapterRegistry;
 let approvalManager: ApprovalManager;
 let agentIPCHandlers: AgentIPCHandlers;
@@ -98,7 +101,14 @@ async function initializeConfig(): Promise<void> {
     version: '0.1.0',
     window: DEFAULT_WINDOW_CONFIG,
     mansion: DEFAULT_MANSION_CONFIG,
-    agents: {},
+    agents: {
+      mock: {
+        id: 'mock',
+        name: 'Mock Agent',
+        enabled: true,
+        mock: { latencyMs: 10 },
+      },
+    },
     security: DEFAULT_SECURITY_CONFIG,
     vn: DEFAULT_VN_CONFIG,
     performance: DEFAULT_PERFORMANCE_CONFIG,
@@ -240,6 +250,13 @@ function registerIPCHandlers(): void {
   ipcMain.handle('task:update', handleTaskUpdate);
   ipcMain.handle('task:cancel', handleTaskCancel);
 
+  // Conversations & Audit Logs
+  ipcMain.handle('conversation:list', handleConversationList);
+  ipcMain.handle('conversation:append', handleConversationAppend);
+  ipcMain.handle('conversation:clear', handleConversationClear);
+  ipcMain.handle('audit:list', handleAuditList);
+  ipcMain.handle('agent:configureHermes', handleConfigureHermes);
+
   // Config
   ipcMain.handle('config:get', handleConfigGet);
   ipcMain.handle('config:set', handleConfigSet);
@@ -263,38 +280,30 @@ function registerIPCHandlers(): void {
 // ============================================================================
 
 function handleCharacterList(): unknown[] {
-  // TODO: Implement with persistence layer
-  return [];
+  return database.listCharacters();
 }
 
-function handleCharacterGet(_event: Electron.IpcMainInvokeEvent, _id: string): unknown {
-  return null;
+function handleCharacterGet(_event: Electron.IpcMainInvokeEvent, id: string): unknown {
+  return database.getCharacter(id);
 }
 
 function handleCharacterCreate(
   _event: Electron.IpcMainInvokeEvent,
   data: Record<string, unknown>
-): Record<string, unknown> {
-  const character = {
-    ...data,
-    id: generateUUID(),
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-  };
-  // TODO: Persist
-  return character;
+): unknown {
+  return database.createCharacter(data);
 }
 
 function handleCharacterUpdate(
   _event: Electron.IpcMainInvokeEvent,
   id: string,
   data: Record<string, unknown>
-): Record<string, unknown> {
-  return { ...data, id, updatedAt: Date.now() };
+): unknown {
+  return database.updateCharacter(id, data);
 }
 
-function handleCharacterDelete(_event: Electron.IpcMainInvokeEvent, _id: string): boolean {
-  return true;
+function handleCharacterDelete(_event: Electron.IpcMainInvokeEvent, id: string): boolean {
+  return database.deleteCharacter(id);
 }
 
 function handleAgentList(): unknown[] {
@@ -353,26 +362,87 @@ function handleSessionClose(_event: Electron.IpcMainInvokeEvent, sessionId: stri
 }
 
 function handleTaskList(): unknown[] {
-  return [];
+  return database.listTasks();
 }
 
 function handleTaskCreate(
   _event: Electron.IpcMainInvokeEvent,
   data: Record<string, unknown>
-): Record<string, unknown> {
-  return { ...data, id: generateUUID(), createdAt: Date.now() };
+): unknown {
+  return database.createTask(data);
 }
 
 function handleTaskUpdate(
   _event: Electron.IpcMainInvokeEvent,
   id: string,
   data: Record<string, unknown>
-): Record<string, unknown> {
-  return { ...data, id };
+): unknown {
+  return database.updateTask(id, data);
 }
 
-function handleTaskCancel(_event: Electron.IpcMainInvokeEvent, _id: string): boolean {
-  return true;
+function handleTaskCancel(_event: Electron.IpcMainInvokeEvent, id: string): boolean {
+  return database.cancelTask(id);
+}
+
+function handleConversationList(
+  _event: Electron.IpcMainInvokeEvent,
+  characterId: string
+): StoredConversationMessage[] {
+  return database.getConversationHistory(characterId);
+}
+
+function handleConversationAppend(
+  _event: Electron.IpcMainInvokeEvent,
+  entry: StoredConversationMessage
+): StoredConversationMessage {
+  return database.appendConversationMessage(entry);
+}
+
+function handleConversationClear(_event: Electron.IpcMainInvokeEvent, characterId: string): number {
+  return database.clearConversationHistory(characterId);
+}
+
+function handleAuditList(_event: Electron.IpcMainInvokeEvent, limit?: number): unknown[] {
+  return database.listAuditLogs(limit ?? 100);
+}
+
+async function handleConfigureHermes(
+  _event: Electron.IpcMainInvokeEvent,
+  payload: { baseURL: string; apiKey?: string; enabled: boolean }
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    if (payload.apiKey && payload.apiKey.trim().length > 0) {
+      await secretsManager.store('hermes_api_key', payload.apiKey.trim());
+    }
+    config.agents.hermes = {
+      id: 'hermes',
+      name: 'Hermes Agent',
+      enabled: payload.enabled,
+      hermes: {
+        baseURL: payload.baseURL.trim(),
+        apiKey: '', // Never persist plaintext apiKey in settings.json
+      },
+    };
+    await writeConfig(config);
+
+    if (payload.enabled) {
+      const storedKey = (await secretsManager.retrieve('hermes_api_key').catch(() => null)) ?? '';
+      await adapterRegistry.initialize([
+        {
+          id: 'hermes',
+          name: 'Hermes Agent',
+          enabled: true,
+          hermes: { baseURL: payload.baseURL.trim(), apiKey: storedKey },
+        },
+      ]);
+    }
+    return { success: true };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to configure Hermes',
+    };
+  }
 }
 
 function handleConfigGet(): unknown {
@@ -433,9 +503,27 @@ function setupProtocolHandlers(): void {
 
 function startBackgroundServices(): void {
   const logsPath = join(app.getPath('userData'), 'logs', 'ai-mansion.jsonl');
+  const dbPath = join(app.getPath('userData'), 'data', 'ai-mansion.sqlite');
+
+  database = new MansionDatabase(dbPath);
+  database.seedDefaultCharacters();
+
   logger = new StructuredLogger({
     component: 'main',
     logFilePath: logsPath,
+    sink: (_line, entry) => {
+      try {
+        database.appendAuditLog({
+          traceId: entry.traceId,
+          component: entry.component,
+          action: entry.action,
+          agentId: entry.agentId,
+          payload: entry.payload,
+        });
+      } catch {
+        // Never crash on audit log persistence
+      }
+    },
   });
 
   approvalManager = new ApprovalManager({
@@ -460,7 +548,7 @@ function startBackgroundServices(): void {
     getEventSender: () => mainWindow?.webContents ?? null,
   });
 
-  const secretsManager = new SecretsManager({
+  secretsManager = new SecretsManager({
     userDataPath: app.getPath('userData'),
     logger: logger.child('secrets-manager'),
   });
@@ -493,4 +581,5 @@ function startBackgroundServices(): void {
 function shutdownBackgroundServices(): void {
   approvalManager.cancelAll('Application shutting down');
   void adapterRegistry.shutdownAll();
+  database.close();
 }
