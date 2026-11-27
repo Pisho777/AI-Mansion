@@ -17,7 +17,9 @@ import type {
 import { AdapterHost, type UtilityProcessForker } from '../adapter-host';
 import type { StructuredLogger } from '../observability/structured-logger';
 import HermesAdapter from './hermes-adapter';
+import LMStudioAdapter from './lmstudio-adapter';
 import MockAdapter from './mock-adapter';
+import OllamaAdapter from './ollama-adapter';
 
 export type AdapterFactory = () => AgentAdapter;
 
@@ -49,6 +51,14 @@ export class AdapterRegistry {
     this.registerFactory(
       'hermes',
       () => new HermesAdapter({ logger: this.logger?.child('hermes') })
+    );
+    this.registerFactory(
+      'ollama',
+      () => new OllamaAdapter({ logger: this.logger?.child('ollama') })
+    );
+    this.registerFactory(
+      'lmstudio',
+      () => new LMStudioAdapter({ logger: this.logger?.child('lmstudio') })
     );
   }
 

@@ -34,6 +34,13 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
   const [hermesEnabled, setHermesEnabled] = useState(true);
   const [savingHermes, setSavingHermes] = useState(false);
 
+  const [localProvider, setLocalProvider] = useState<'ollama' | 'lmstudio'>('ollama');
+  const [localUrl, setLocalUrl] = useState('http://127.0.0.1:11434');
+  const [localModel, setLocalModel] = useState('llama3.2');
+  const [localEnabled, setLocalEnabled] = useState(true);
+  const [localModels, setLocalModels] = useState<string[]>([]);
+  const [savingLocal, setSavingLocal] = useState(false);
+
   if (activePanel === 'none') {
     return null;
   }
@@ -474,6 +481,152 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
             >
               {savingHermes ? 'Salvando...' : 'Salvar e Conectar'}
             </button>
+
+            <hr style={{ borderColor: '#2D2D5E', width: '100%', margin: '10px 0' }} />
+            <strong style={{ fontSize: '0.875rem', color: '#00BCD4' }}>
+              LLM Local (ADR-007: Ollama / LM Studio)
+            </strong>
+            <label style={{ fontSize: '0.8125rem' }}>
+              Provedor Local
+              <select
+                value={localProvider}
+                onChange={e => {
+                  const next = e.target.value as 'ollama' | 'lmstudio';
+                  setLocalProvider(next);
+                  setLocalUrl(
+                    next === 'ollama' ? 'http://127.0.0.1:11434' : 'http://127.0.0.1:1234'
+                  );
+                }}
+                style={{
+                  width: '100%',
+                  marginTop: '4px',
+                  padding: '8px',
+                  borderRadius: '6px',
+                  border: '1px solid #2D2D5E',
+                  backgroundColor: '#0F0F23',
+                  color: '#F0F0F5',
+                }}
+              >
+                <option value="ollama">Ollama (Padrão)</option>
+                <option value="lmstudio">LM Studio (Alternativa)</option>
+              </select>
+            </label>
+            <label style={{ fontSize: '0.8125rem' }}>
+              Endpoint Loopback
+              <input
+                value={localUrl}
+                onChange={e => setLocalUrl(e.target.value)}
+                style={{
+                  width: '100%',
+                  marginTop: '4px',
+                  padding: '8px',
+                  borderRadius: '6px',
+                  border: '1px solid #2D2D5E',
+                  backgroundColor: '#0F0F23',
+                  color: '#F0F0F5',
+                }}
+              />
+            </label>
+            <label style={{ fontSize: '0.8125rem' }}>
+              Modelo Padrão
+              <input
+                value={localModel}
+                onChange={e => setLocalModel(e.target.value)}
+                style={{
+                  width: '100%',
+                  marginTop: '4px',
+                  padding: '8px',
+                  borderRadius: '6px',
+                  border: '1px solid #2D2D5E',
+                  backgroundColor: '#0F0F23',
+                  color: '#F0F0F5',
+                }}
+              />
+            </label>
+            <label
+              style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8125rem' }}
+            >
+              <input
+                type="checkbox"
+                checked={localEnabled}
+                onChange={e => setLocalEnabled(e.target.checked)}
+              />
+              Habilitar Provedor Local
+            </label>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  void (async () => {
+                    const res = await window.aiMansion.agents.listLocalModels({
+                      provider: localProvider,
+                      baseURL: localUrl,
+                    });
+                    if (res.success) {
+                      const names = (res.models as Array<{ id: string }>).map(m => m.id);
+                      setLocalModels(names);
+                      onNotification(`${names.length} modelo(s) detectado(s)`, 'success');
+                    } else {
+                      onNotification(res.error ?? 'Provedor indisponível', 'warning');
+                    }
+                  })();
+                }}
+                style={{
+                  flex: 1,
+                  padding: '8px',
+                  borderRadius: '6px',
+                  border: '1px solid #00BCD4',
+                  backgroundColor: 'transparent',
+                  color: '#00BCD4',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Listar Modelos
+              </button>
+              <button
+                type="button"
+                disabled={savingLocal}
+                onClick={() => {
+                  void (async () => {
+                    setSavingLocal(true);
+                    try {
+                      const res = await window.aiMansion.agents.configureLocalLLM({
+                        provider: localProvider,
+                        baseURL: localUrl,
+                        defaultModel: localModel,
+                        enabled: localEnabled,
+                      });
+                      if (res.success) {
+                        onNotification(`${localProvider} configurado`, 'success');
+                        await refreshAgents();
+                      } else {
+                        onNotification(res.error ?? 'Falha na configuração', 'error');
+                      }
+                    } finally {
+                      setSavingLocal(false);
+                    }
+                  })();
+                }}
+                style={{
+                  flex: 1,
+                  padding: '8px',
+                  borderRadius: '6px',
+                  border: 'none',
+                  backgroundColor: '#00BCD4',
+                  color: '#0F0F23',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                {savingLocal ? 'Salvando...' : 'Conectar Local'}
+              </button>
+            </div>
+            {localModels.length > 0 && (
+              <div style={{ fontSize: '0.75rem', color: '#A0A0B8' }}>
+                Modelos: {localModels.join(', ')}
+              </div>
+            )}
           </form>
         )}
       </div>

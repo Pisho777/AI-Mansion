@@ -220,8 +220,23 @@ export const adapterConfigSchema = z.object({
   enabled: z.boolean(),
   hermes: z.object({ baseURL: z.string().url(), apiKey: z.string() }).optional(),
   codex: z.object({ codexHome: z.string().optional() }).optional(),
-  ollama: z.object({ baseURL: z.string().url(), defaultModel: z.string() }).optional(),
-  lmstudio: z.object({ baseURL: z.string().url(), defaultModel: z.string() }).optional(),
+  ollama: z
+    .object({
+      baseURL: z.string().url(),
+      defaultModel: z.string(),
+      keepAlive: z.union([z.string(), z.number()]).optional(),
+      requestTimeoutMs: z.number().int().positive().optional(),
+      allowRemoteHost: z.boolean().optional(),
+    })
+    .optional(),
+  lmstudio: z
+    .object({
+      baseURL: z.string().url(),
+      defaultModel: z.string(),
+      requestTimeoutMs: z.number().int().positive().optional(),
+      allowRemoteHost: z.boolean().optional(),
+    })
+    .optional(),
   mock: z.object({ latencyMs: z.number().optional(), errorRate: z.number().optional() }).optional(),
 });
 

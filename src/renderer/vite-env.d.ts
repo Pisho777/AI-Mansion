@@ -52,6 +52,17 @@ declare global {
           apiKey?: string;
           enabled: boolean;
         }) => Promise<{ success: boolean; error?: string }>;
+        configureLocalLLM: (payload: {
+          provider: 'ollama' | 'lmstudio';
+          baseURL: string;
+          defaultModel: string;
+          enabled: boolean;
+          keepAlive?: string | number;
+        }) => Promise<{ success: boolean; error?: string }>;
+        listLocalModels: (payload: {
+          provider: 'ollama' | 'lmstudio';
+          baseURL?: string;
+        }) => Promise<{ success: boolean; models: unknown[]; resources?: unknown; error?: string }>;
         onEvent: (listener: (event: unknown) => void) => () => void;
       };
       approvals: {

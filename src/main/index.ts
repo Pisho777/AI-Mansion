@@ -17,6 +17,9 @@ import {
 import { sanitizeForLogging } from '@shared/utils';
 import { appConfigSchema } from '@shared/schemas';
 import { AdapterRegistry } from './adapters';
+import LMStudioAdapter from './adapters/lmstudio-adapter';
+import OllamaAdapter from './adapters/ollama-adapter';
+import { ResourceMonitor } from './adapters/local-llm-manager';
 import { AgentIPCHandlers } from './ipc/handlers';
 import { AGENT_IPC_CHANNELS } from './ipc/channels';
 import { StructuredLogger } from './observability/structured-logger';
@@ -256,6 +259,8 @@ function registerIPCHandlers(): void {
   ipcMain.handle('conversation:clear', handleConversationClear);
   ipcMain.handle('audit:list', handleAuditList);
   ipcMain.handle('agent:configureHermes', handleConfigureHermes);
+  ipcMain.handle('agent:configureLocalLLM', handleConfigureLocalLLM);
+  ipcMain.handle('agent:listLocalModels', handleListLocalModels);
 
   // Config
   ipcMain.handle('config:get', handleConfigGet);
@@ -441,6 +446,86 @@ async function handleConfigureHermes(
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Failed to configure Hermes',
+    };
+  }
+}
+
+async function handleConfigureLocalLLM(
+  _event: Electron.IpcMainInvokeEvent,
+  payload: {
+    provider: 'ollama' | 'lmstudio';
+    baseURL: string;
+    defaultModel: string;
+    enabled: boolean;
+    keepAlive?: string | number;
+  }
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const baseURL = payload.baseURL.trim();
+    const defaultModel = payload.defaultModel.trim();
+    if (payload.provider === 'ollama') {
+      config.agents.ollama = {
+        id: 'ollama',
+        name: 'Ollama (Local)',
+        enabled: payload.enabled,
+        ollama: { baseURL, defaultModel, keepAlive: payload.keepAlive },
+      };
+    } else {
+      config.agents.lmstudio = {
+        id: 'lmstudio',
+        name: 'LM Studio (Local)',
+        enabled: payload.enabled,
+        lmstudio: { baseURL, defaultModel },
+      };
+    }
+    await writeConfig(config);
+
+    if (payload.enabled) {
+      await adapterRegistry.initialize([config.agents[payload.provider]!]);
+    }
+    return { success: true };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to configure local LLM provider',
+    };
+  }
+}
+
+async function handleListLocalModels(
+  _event: Electron.IpcMainInvokeEvent,
+  payload: { provider: 'ollama' | 'lmstudio'; baseURL?: string }
+): Promise<{ success: boolean; models: unknown[]; resources?: unknown; error?: string }> {
+  try {
+    const adapter = payload.provider === 'ollama' ? new OllamaAdapter() : new LMStudioAdapter();
+    const baseURL =
+      payload.baseURL?.trim() ??
+      (payload.provider === 'ollama' ? 'http://127.0.0.1:11434' : 'http://127.0.0.1:1234');
+
+    await adapter.initialize(
+      payload.provider === 'ollama'
+        ? {
+            id: 'ollama',
+            name: 'Ollama',
+            enabled: true,
+            ollama: { baseURL, defaultModel: 'llama3.2' },
+          }
+        : {
+            id: 'lmstudio',
+            name: 'LM Studio',
+            enabled: true,
+            lmstudio: { baseURL, defaultModel: 'default' },
+          }
+    );
+    const models = await adapter.listModels();
+    const resources = await new ResourceMonitor().inspectProvider(adapter);
+    await adapter.shutdown();
+    return { success: true, models, resources };
+  } catch (error) {
+    return {
+      success: false,
+      models: [],
+      error: error instanceof Error ? error.message : 'Provider unreachable',
     };
   }
 }

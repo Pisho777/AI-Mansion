@@ -12,7 +12,9 @@ import type {
   TypedAgentEvent,
 } from '@shared/types';
 import HermesAdapter from './adapters/hermes-adapter';
+import LMStudioAdapter from './adapters/lmstudio-adapter';
 import MockAdapter from './adapters/mock-adapter';
+import OllamaAdapter from './adapters/ollama-adapter';
 
 export type WorkerMethod =
   | 'initialize'
@@ -47,6 +49,10 @@ export function resolveAdapterById(adapterId: string): AgentAdapter {
       return new MockAdapter();
     case 'hermes':
       return new HermesAdapter();
+    case 'ollama':
+      return new OllamaAdapter();
+    case 'lmstudio':
+      return new LMStudioAdapter();
     default:
       throw new Error(`Adapter "${adapterId}" is not available or pending ADR approval`);
   }

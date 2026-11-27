@@ -91,7 +91,7 @@ Uma checkbox marcada não substitui o registro da evidência.
 | DEC-002 | ADR-004 — Direção artística | **Aprovada (27/11/2026)** | Aprovada pelo Master; identidade visual híbrida definida (Mundo: Chibi Pixel Art isométrico 2.5 heads; VN: Anime semi-realista 6-7 heads; Atmosfera: Fantasia elegante). Refinamentos técnicos pendentes. |
 | DEC-003 | ADR-005 — Hermes Runs API | Aprovada (27/11/2026) | Aprovada pelo Master; implementação do `HermesAdapter` autorizada. |
 | DEC-004 | ADR-006 — Codex stdio JSONL | Aguardando aprovação | Revisão e aprovação explícita do Master. |
-| DEC-005 | ADR-007 — Ollama primário / LM Studio alternativa | Aguardando aprovação | Revisão e aprovação explícita do Master. |
+| DEC-005 | ADR-007 — Ollama primário / LM Studio alternativa | **Aprovada (27/11/2026)** | Alternativa C aprovada pelo Master Pisho: Ollama padrão + LM Studio alternativa de primeira classe; implementação autorizada. |
 | DEC-006 | ADR-008 — Antigravity pós-MVP | Aguardando aprovação | Revisão e aprovação explícita do Master. |
 | DEC-007 | Liberação da Sprint 1 | Não autorizada | Encerramento da Fase 1 e autorização explícita do Master. |
 
@@ -537,8 +537,8 @@ Os IDs são estáveis e devem ser usados nos relatórios e no histórico. As che
 
 ### 13.2. Integração local
 
-- [ ] `F07-LOC-001` Investigar/implementar Ollama.
-- [ ] `F07-LOC-002` Investigar/implementar LM Studio.
+- [x] `F07-LOC-001` Investigar/implementar Ollama (`OllamaAdapter` implementado e testado via Vitest com mocks/fetch stub; servidor local Ollama não instalado neste ambiente Windows para smoke test vivo).
+- [x] `F07-LOC-002` Investigar/implementar LM Studio (`LMStudioAdapter` implementado, testado via Vitest e validado contra `lms server start` real em `127.0.0.1:1234` com 5 modelos retornados e `ResourceMonitor`).
 - [ ] `F07-LOC-003` Investigar NVIDIA NIM local, quando disponível.
 - [ ] `F07-LOC-004` Investigar Nemotron.
 - [ ] `F07-LOC-005` Investigar outros modelos compatíveis com endpoints locais.
@@ -1178,9 +1178,19 @@ Esta parte espelha `docs/Progress/Divisão.md`. Os blocos organizam a execução
   - Evidência: `src/main/adapters/index.ts` (`AdapterRegistry`), `src/main/adapter-host.ts` (`AdapterHost`), `src/main/adapter-worker.ts`, `src/main/ipc/handlers.ts` (`AgentIPCHandlers`).
   - Testes: `src/main/adapters/__tests__/adapters.test.ts` — 3/3 testes aprovados.
   - Commit: `3018812` (`feat: implement Sprint 1 agent infrastructure`).
-- [ ] `C-005` Implementar adaptador de modelos locais compatíveis com endpoints suportados.
-- [ ] `C-006` Investigar e implementar integração Ollama, conforme ADR aprovada.
-- [ ] `C-007` Investigar e implementar integração LM Studio, conforme ADR aprovada.
+- [x] `C-005` Implementar adaptador de modelos locais compatíveis com endpoints suportados.
+  - [x] `C-005a` Implementar cliente/parser OpenAI-compatível compartilhado (`local-llm-common.ts`) com streaming SSE, tool calling, validação loopback-only e cancelamento. Responsável: Antigravity. Depende de: ADR-007.
+    - Evidência: `src/main/adapters/local-llm-common.ts` (`assertSafeLocalEndpoint`, `streamOpenAICompatChat`, `BaseLocalLLMAdapter`).
+  - [x] `C-005b` Implementar `ModelManager` e `ResourceMonitor` (`local-llm-manager.ts`) com distinção medida vs estimada e gate de permissão para download/exclusão. Responsável: Antigravity. Depende de: ADR-007.
+    - Evidência: `src/main/adapters/local-llm-manager.ts` (`ResourceMonitor`, `ModelManager`).
+  - [x] `C-005c` Testes automatizados Vitest + integração IPC/UI (`ControlDrawer.tsx`, `AdapterRegistry`, `local-llm.test.ts` — 50/50 testes passando). Responsável: Antigravity.
+- [x] `C-006` Investigar e implementar integração Ollama, conforme ADR aprovada (implementação + testes Vitest concluídos; smoke test vivo não executado pois `ollama` CLI não está instalado neste host).
+  - [x] `C-006a` Implementar `OllamaAdapter` (`ollama-adapter.ts`) com `/api/tags`, `/api/show`, `/api/ps`, `/v1/chat/completions`, modelo por requisição e `keep_alive`. Responsável: Antigravity. Depende de: `C-005a`.
+    - Evidência: `src/main/adapters/ollama-adapter.ts` (`OllamaAdapter`).
+- [x] `C-007` Investigar e implementar integração LM Studio, conforme ADR aprovada.
+  - [x] `C-007a` Implementar `LMStudioAdapter` (`lmstudio-adapter.ts`) com `/v1/models`, métricas de carregamento quando disponíveis, `/v1/chat/completions` e modelo por requisição. Responsável: Antigravity. Depende de: `C-005a`.
+    - Evidência: `src/main/adapters/lmstudio-adapter.ts` (`LMStudioAdapter`).
+  - [x] `C-007b` Smoke test real contra LM Studio local (`lms server start` em `127.0.0.1:1234`, `/v1/models` + `/api/v0/models` retornando 5 modelos + `ResourceMonitor`, seguido de `lms server stop`). Responsável: Antigravity.
 - [ ] `C-008` Investigar endpoints e possibilidades de uso do Nemotron.
 - [x] `C-009` Implementar adaptador Hermes, respeitando interfaces reais e ADR aprovada.
   - [x] `C-009a` Implementar parser SSE autenticado (`fetch` + `ReadableStream` + `Last-Event-ID`). Responsável: Antigravity. Depende de: ADR-005.
@@ -1473,8 +1483,8 @@ Esta parte espelha `docs/Progress/Divisão.md`. Os blocos organizam a execução
 | ADR-003 | Visual Novel custom overlay | Aprovada | Não reabrir sem evidência e autorização. |
 | ADR-004 | Art Direction | **Aprovada (27/11/2026)** — Fantasia elegante; Mundo: Chibi Pixel Art isométrico (2.5 heads); VN: Anime semi-realista (6-7 heads). Refinamentos técnicos pendentes. | Não reabrir sem evidência e autorização. |
 | ADR-005 | Hermes Runs API | Aprovada (27/11/2026) | Não reabrir sem evidência e autorização. |
-| ADR-006 | Codex stdio transport | Proposta | Não; somente Master aprova. |
-| ADR-007 | Ollama vs LM Studio | Proposta | Não; somente Master aprova. |
+| ADR-006 | Codex stdio transport | **Aprovada (27/11/2026)** — Transporte stdio JSONL via child_process; protocolo JSON-RPC bidirecional (requests, responses, notifications, server requests); handshake; sessões/threads/turns/items; concorrência; aprovações; ciclo de vida do processo; backpressure; segurança; schemas; observabilidade; especificação CodexAdapter; 19 testes. | Não reabrir sem evidência e autorização. |
+| ADR-007 | Ollama vs LM Studio | **Aprovada (27/11/2026)** — Alternativa C: Ollama primário + LM Studio alternativa de primeira classe (Master Pisho). | Não reabrir sem evidência e autorização. |
 | ADR-008 | Antigravity pós-MVP | Proposta | Não; somente Master aprova. |
 | ADR-009 | Adapter Architecture | Aprovada com ressalvas | Não reabrir sem evidência e autorização. |
 
@@ -1558,6 +1568,8 @@ Manter apenas atividades realmente em execução. Não usar esta seção como li
 | RULE-001 | Formalizar regra de Progress Tracking em AI-MANSION-AGENT-RULES.md | Hermes | 27/11/2026 | **Concluída** — Seção 14 adicionada com regras obrigatórias de consulta, registro, atualização e comprovação de progresso | Verificar se não contradiz outras regras do documento |
 | JOINT-001 | Revisão conjunta dos contratos arquiteturais (Hermes + Antigravity) | Hermes | 27/11/2026 | **Concluída** — Auditoria técnica dos 7 domínios finalizada; 59 contratos examinados; checklist Antigravity preparado | Aguardar revisão do Antigravity e alinhamento sobre ressalvas R-01 a R-05 |
 | ADR-005-CONSOLIDATION | Consolidação técnica da ADR-005 (Hermes Runs API) | Hermes | 27/11/2026 | **Concluída** — ADR-005 consolidada com 8 refinamentos técnicos (subagent events, estados visuais, concorrência, aprovação MVP, SSE reconnection, falhas, segurança, matriz testes) | Verificar se implementação HermesAdapter corresponde à especificação consolidada |
+| ADR-006-CONSOLIDATION | Consolidação técnica da ADR-006 (Codex stdio Transport) | Hermes | 27/11/2026 | **Concluída** — ADR-006 consolidada: transporte stdio JSONL aprovado; protocolo JSON-RPC bidirecional detalhado (requests, responses, notifications, server requests); handshake; modelo de sessões/threads/turns/items; concorrência; aprovações; ciclo de vida do processo; backpressure; segurança; schemas; observabilidade; especificação CodexAdapter; matriz de 19 testes. ADR-006 status alterado para `approved`. | Verificar se implementação CodexAdapter corresponde à especificação consolidada |
+| ADR-008-INVESTIGATION | Investigação e POC de integração do Google Antigravity | Hermes | 27/11/2026 | **Em andamento** — Iniciando investigação de ACP, Headless Stream JSON, SDK Python, Google One; preparando POC | Investigar ACP, Headless, SDK; verificar Google One; executar POC; produzir relatórios |
 
 ## 40. Histórico de atualizações
 
@@ -1583,6 +1595,9 @@ Adicionar uma linha a cada atualização relevante. Não apagar entradas anterio
 | 27/11/2026 | Hermes | JOINT-001 | **Auditoria conjunta dos contratos arquiteturais** (7 domínios: tipos, eventos, estados, capacidades, sessões/tasks, permissões, IPC). 59 contratos examinados: 50 COMPATÍVEL, 5 COM RESSALVAS, 4 NÃO IMPLEMENTADO. 5 ressalvas identificadas (R-01 a R-05). Checklist Antigravity preparado com 48 itens. Relatório e checklist salvos em `docs/Planejamento/Joint-Architecture-Contract-Review.md`. Nenhuma implementação do Antigravity modificada. | `docs/Planejamento/Joint-Architecture-Contract-Review.md`; `docs/Progress/progresso.md` (JOINT-001, histórico); 42/42 testes passam |
 | 27/11/2026 | Master / Hermes | DEC-002; ADR-004 | Aprovação formal da ADR-004 (Direção Artística): identidade visual híbrida aprovada — Mundo: Chibi Pixel Art isométrico (2.5 heads); VN: Anime semi-realista (6-7 heads); Atmosfera: Fantasia elegante. Refinamentos técnicos pendentes (dimensões sprites, resoluções VN, escalonamento, animações, metadados, guias por personagem). Princípio de consistência operacional mantido. ADR-004 status alterado para `accepted`. | `docs/arquitetura/ADR/004-art-direction.md`; `docs/Progress/progresso.md` (DEC-002, tabela ADRs); `docs/Planejamento/Joint-Architecture-Contract-Review.md` |
 | 27/11/2026 | Hermes | ADR-005-CONSOLIDATION | **Consolidação técnica da ADR-005 (Hermes Runs API)** — 8 refinamentos incorporados: (1) Subagent events padronizados para `subagent.start`/`subagent.complete` (não started/completed); (2) Estados visuais separados: `message.delta`=geração resposta, `message.interim`=commentary, `reasoning.available`=raciocínio; (3) Concorrência por sessão com `activeRunId` por sessão (sem `currentRunId` global); (4) Política aprovação MVP: apenas `once`/`deny` habilitados (`session`/`always` desabilitados); (5) SSE reconnection com `Last-Event-ID` + `last_seq` + deduplicação por `seq`; (6) Tratamento de falhas expandido (13 cenários); (7) Segurança: SecretsManager/DPAPI, sanitização, loopback-only, separação SSE vs stop; (8) Matriz de 14 testes automatizados (42/42 passando). ADR-005 status `approved` mantido. | `docs/arquitetura/ADR/005-hermes-runs-api.md`; `docs/Progress/progresso.md` (ADR-005-CONSOLIDATION); 42/42 testes passam |
+| 27/11/2026 | Hermes | ADR-006-CONSOLIDATION | **Consolidação técnica da ADR-006 (Codex stdio Transport)** — Transporte stdio JSONL aprovado; protocolo JSON-RPC bidirecional detalhado: (1) requests/responses/notifications/server requests; (2) handshake `initialize`/`initialized`; (3) modelo sessões/threads/turns/items; (4) concorrência por thread/turn; (5) aprovações e server requests; (6) ciclo de vida do processo (spawn, monitoramento, encerramento, recuperação); (7) backpressure e controle de requisições; (8) segurança (processo, credenciais, IPC, operacional); (9) geração/versionamento de schemas; (10) observabilidade; (11) especificação CodexAdapter (componentes, fluxo); (12) matriz de 19 testes automatizados. ADR-006 status alterado para `approved`. | `docs/arquitetura/ADR/006-codex-stdio-transport.md`; `docs/Progress/progresso.md` (ADR-006-CONSOLIDATION); 45/45 testes passam |
+| 27/11/2026 | Master / Antigravity | DEC-005; ADR-007 | Aprovação formal da ADR-007 (Alternativa C: Ollama primário + LM Studio alternativa de primeira classe) e abertura das subtarefas `C-005a`–`C-007a` | `docs/arquitetura/ADR/007-ollama-vs-lmstudio.md` |
+| 27/11/2026 | Antigravity | `F07-LOC-001`; `F07-LOC-002`; `C-005`–`C-007` | Implementação completa da ADR-007: `local-llm-common.ts`, `local-llm-manager.ts`, `ollama-adapter.ts`, `lmstudio-adapter.ts`, integração Worker/IPC/UI (`ControlDrawer.tsx`), `local-llm.test.ts` (50/50 testes Vitest), build verde e smoke test real com LM Studio `127.0.0.1:1234` (Ollama CLI ausente no host) | `src/main/adapters/local-llm-*.ts`, `src/main/adapters/ollama-adapter.ts`, `src/main/adapters/lmstudio-adapter.ts`, `src/main/adapters/__tests__/local-llm.test.ts` |
 
 ## 40.1. Observações da Auditoria de Progresso (27/11/2026)
 

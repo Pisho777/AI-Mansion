@@ -176,8 +176,19 @@ export interface AdapterConfig {
   enabled: boolean;
   hermes?: { baseURL: string; apiKey: string };
   codex?: { codexHome?: string };
-  ollama?: { baseURL: string; defaultModel: string };
-  lmstudio?: { baseURL: string; defaultModel: string };
+  ollama?: {
+    baseURL: string;
+    defaultModel: string;
+    keepAlive?: string | number;
+    requestTimeoutMs?: number;
+    allowRemoteHost?: boolean;
+  };
+  lmstudio?: {
+    baseURL: string;
+    defaultModel: string;
+    requestTimeoutMs?: number;
+    allowRemoteHost?: boolean;
+  };
   mock?: { latencyMs?: number; errorRate?: number };
 }
 
