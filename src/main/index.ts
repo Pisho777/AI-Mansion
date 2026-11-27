@@ -6,7 +6,7 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron';
 import { join } from 'node:path';
 import { existsSync, mkdirSync } from 'node:fs';
-import type { AppConfig } from '@shared/types';
+import type { AppConfig, SessionConfig } from '@shared/types';
 import {
   DEFAULT_WINDOW_CONFIG,
   DEFAULT_MANSION_CONFIG,
@@ -16,6 +16,11 @@ import {
 } from '@shared/constants';
 import { generateUUID, sanitizeForLogging } from '@shared/utils';
 import { appConfigSchema } from '@shared/schemas';
+import { AdapterRegistry } from './adapters';
+import { AgentIPCHandlers } from './ipc/handlers';
+import { AGENT_IPC_CHANNELS } from './ipc/channels';
+import { StructuredLogger } from './observability/structured-logger';
+import { ApprovalManager } from './security/approval-manager';
 
 // ============================================================================
 // Global State
@@ -24,6 +29,10 @@ import { appConfigSchema } from '@shared/schemas';
 let mainWindow: BrowserWindow | null = null;
 let config: AppConfig;
 let isQuitting = false;
+let logger: StructuredLogger;
+let adapterRegistry: AdapterRegistry;
+let approvalManager: ApprovalManager;
+let agentIPCHandlers: AgentIPCHandlers;
 
 // ============================================================================
 // Security: Context Isolation & CSP
@@ -287,62 +296,59 @@ function handleCharacterDelete(_event: Electron.IpcMainInvokeEvent, _id: string)
   return true;
 }
 
-function handleAgentList(): Array<{ id: string; name: string; enabled: boolean }> {
-  // Return configured agents
-  return Object.entries(config.agents)
-    .filter(([, agentConfig]) => agentConfig.enabled)
-    .map(([id, agentConfig]) => ({
-      id,
-      name: agentConfig.name,
-      enabled: agentConfig.enabled,
-    }));
+function handleAgentList(): unknown[] {
+  return agentIPCHandlers.listAgents();
 }
 
-function handleAgentGet(
-  _event: Electron.IpcMainInvokeEvent,
-  id: string
-): Record<string, unknown> | null {
-  const agentConfig = config.agents[id];
-  if (!agentConfig) return null;
-  return { ...agentConfig };
+function handleAgentGet(_event: Electron.IpcMainInvokeEvent, id: string): unknown {
+  return agentIPCHandlers.getAgent(id);
 }
 
-function handleAgentHealth(
-  _event: Electron.IpcMainInvokeEvent,
-  _id: string
-): { healthy: boolean; details: string } {
-  // TODO: Implement health check via adapter
-  return { healthy: false, details: 'Not implemented' };
+function handleAgentHealth(_event: Electron.IpcMainInvokeEvent, id: string): Promise<unknown> {
+  return agentIPCHandlers.checkHealth(id);
 }
 
 function handleAgentSendMessage(
   _event: Electron.IpcMainInvokeEvent,
-  _payload: { sessionId: string; message: string; options?: unknown }
-): { success: boolean; error: string } {
-  // TODO: Implement via adapter
-  return { success: false, error: 'Not implemented' };
+  payload: {
+    sessionId: string;
+    message: string;
+    options?: Record<string, unknown>;
+    adapterId?: string;
+  }
+): Promise<unknown> {
+  return agentIPCHandlers.sendMessage(payload);
 }
 
 function handleAgentResolveApproval(
   _event: Electron.IpcMainInvokeEvent,
-  _payload: { approvalId: string; decision: 'approve' | 'reject'; reason?: string }
-): { success: boolean; error: string } {
-  return { success: false, error: 'Not implemented' };
+  payload: {
+    approvalId: string;
+    decision: 'approve' | 'reject';
+    reason?: string;
+    adapterId?: string;
+  }
+): Promise<unknown> {
+  return agentIPCHandlers.resolveApproval(payload);
 }
 
 function handleAgentCancelTurn(
   _event: Electron.IpcMainInvokeEvent,
-  _sessionId: string
-): { success: boolean; error: string } {
-  return { success: false, error: 'Not implemented' };
+  sessionId: string
+): Promise<unknown> {
+  return agentIPCHandlers.cancelTurn(sessionId);
 }
 
-function handleSessionCreate(_event: Electron.IpcMainInvokeEvent, _data: unknown): string {
-  return generateUUID();
+function handleSessionCreate(
+  _event: Electron.IpcMainInvokeEvent,
+  data: Omit<SessionConfig, 'sessionId'> & { sessionId?: string; adapterId?: string }
+): Promise<string> {
+  const adapterId = data.adapterId ?? 'mock';
+  return agentIPCHandlers.createSession(adapterId, data);
 }
 
-function handleSessionClose(_event: Electron.IpcMainInvokeEvent, _sessionId: string): boolean {
-  return true;
+function handleSessionClose(_event: Electron.IpcMainInvokeEvent, sessionId: string): boolean {
+  return agentIPCHandlers.closeSession(sessionId);
 }
 
 function handleTaskList(): unknown[] {
@@ -425,11 +431,44 @@ function setupProtocolHandlers(): void {
 // ============================================================================
 
 function startBackgroundServices(): void {
-  // Initialize adapter registry
-  // Start health check intervals
-  // Start auto-save
+  const logsPath = join(app.getPath('userData'), 'logs', 'ai-mansion.jsonl');
+  logger = new StructuredLogger({
+    component: 'main',
+    logFilePath: logsPath,
+  });
+
+  approvalManager = new ApprovalManager({
+    logger: logger.child('approval-manager'),
+    onRequest: request => {
+      mainWindow?.webContents.send(AGENT_IPC_CHANNELS.APPROVAL_REQUEST, request);
+    },
+    onResolved: resolution => {
+      mainWindow?.webContents.send(AGENT_IPC_CHANNELS.APPROVAL_RESOLVED, resolution);
+    },
+  });
+
+  adapterRegistry = new AdapterRegistry({
+    logger: logger.child('adapter-registry'),
+    useUtilityProcess: true,
+  });
+
+  agentIPCHandlers = new AgentIPCHandlers({
+    registry: adapterRegistry,
+    approvalManager,
+    logger: logger.child('ipc-handlers'),
+    getEventSender: () => mainWindow?.webContents ?? null,
+  });
+
+  const configuredAdapters = Object.values(config.agents);
+  void adapterRegistry.initialize(configuredAdapters).catch(err => {
+    logger.error({
+      action: 'adapter_registry_init_failed',
+      payload: { error: err instanceof Error ? err.message : 'Unknown error' },
+    });
+  });
 }
 
 function shutdownBackgroundServices(): void {
-  // Cleanup
+  approvalManager.cancelAll('Application shutting down');
+  void adapterRegistry.shutdownAll();
 }

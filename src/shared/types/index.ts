@@ -567,3 +567,25 @@ export type SessionIdBrand = Branded<string, 'SessionId'>;
 export type TaskIdBrand = Branded<string, 'TaskId'>;
 export type LocationIdBrand = Branded<string, 'LocationId'>;
 export type RunIdBrand = Branded<string, 'RunId'>;
+
+export type {
+  AdapterApprovalDecision,
+  AdapterPublicInfo,
+  AgentAdapter,
+  AgentAdapterConstructor,
+  HealthCheckResult,
+  MockAdapterConfig,
+} from './agent-adapter';
+
+export type {
+  ApprovalDecision,
+  ApprovalRequest,
+  ApprovalResolution,
+  ApprovalType,
+  PathValidationOptions,
+  PathValidationResult,
+  PermissionAction,
+  PermissionCheckResult,
+  PermissionOperationType,
+  PermissionProfile,
+} from './security';

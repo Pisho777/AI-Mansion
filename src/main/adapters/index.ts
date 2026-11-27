@@ -1,0 +1,214 @@
+/**
+ * Adapter Registry — AI MANSION
+ * Discovers, initializes, monitors, and manages modular AgentAdapter instances (ADR-009).
+ */
+
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import type {
+  AdapterConfig,
+  AdapterId,
+  AdapterPublicInfo,
+  AgentAdapter,
+  AgentAdapterConstructor,
+  AgentCapabilities,
+  HealthCheckResult,
+} from '@shared/types';
+import { AdapterHost, type UtilityProcessForker } from '../adapter-host';
+import type { StructuredLogger } from '../observability/structured-logger';
+import MockAdapter from './mock-adapter';
+
+export type AdapterFactory = () => AgentAdapter;
+
+export interface AdapterRegistryOptions {
+  logger?: StructuredLogger;
+  useUtilityProcess?: boolean;
+  forker?: UtilityProcessForker;
+  adaptersDir?: string;
+}
+
+export class AdapterRegistry {
+  private readonly factories = new Map<AdapterId, AdapterFactory>();
+  private readonly adapters = new Map<AdapterId, AgentAdapter>();
+  private readonly configs = new Map<AdapterId, AdapterConfig>();
+  private readonly healthCache = new Map<AdapterId, HealthCheckResult>();
+  private readonly logger?: StructuredLogger;
+  private readonly useUtilityProcess: boolean;
+  private readonly forker?: UtilityProcessForker;
+  private readonly adaptersDir: string;
+
+  constructor(options: AdapterRegistryOptions = {}) {
+    this.logger = options.logger;
+    this.useUtilityProcess = options.useUtilityProcess ?? false;
+    this.forker = options.forker;
+    this.adaptersDir = options.adaptersDir ?? __dirname;
+
+    // Built-in MockAdapter factory for testing and validation
+    this.registerFactory('mock', () => new MockAdapter());
+  }
+
+  registerFactory(id: AdapterId, factory: AdapterFactory): void {
+    this.factories.set(id, factory);
+  }
+
+  /** Register a pre-built adapter instance (useful for testing or custom wiring) */
+  registerAdapter(adapter: AgentAdapter, config?: AdapterConfig): void {
+    this.adapters.set(adapter.id, adapter);
+    if (config) {
+      this.configs.set(adapter.id, config);
+    }
+  }
+
+  /** Discover `*-adapter.ts` / `*-adapter.js` modules in the adapters directory */
+  async discoverAdapters(): Promise<string[]> {
+    const discovered: string[] = [];
+    if (!existsSync(this.adaptersDir)) {
+      return discovered;
+    }
+
+    const entries = readdirSync(this.adaptersDir);
+    for (const file of entries) {
+      const match = /^([a-z0-9_-]+)-adapter\.(ts|js)$/i.exec(file);
+      if (!match) continue;
+      const adapterId = match[1]!;
+      if (this.factories.has(adapterId)) {
+        discovered.push(adapterId);
+        continue;
+      }
+
+      try {
+        const mod = (await import(join(this.adaptersDir, file))) as {
+          default?: AgentAdapterConstructor;
+        };
+        if (typeof mod.default === 'function') {
+          const AdapterClass = mod.default;
+          this.registerFactory(adapterId, () => new AdapterClass());
+          discovered.push(adapterId);
+        }
+      } catch (error) {
+        this.logger?.warn({
+          action: 'adapter_discovery_failed',
+          agentId: adapterId,
+          payload: { file, error: error instanceof Error ? error.message : 'Unknown error' },
+        });
+      }
+    }
+
+    return discovered;
+  }
+
+  /** Initialize all enabled adapters from config */
+  async initialize(configs: AdapterConfig[]): Promise<void> {
+    await this.discoverAdapters();
+
+    for (const config of configs) {
+      if (!config.enabled) {
+        this.logger?.debug({
+          action: 'adapter_skipped_disabled',
+          agentId: config.id,
+        });
+        continue;
+      }
+
+      const adapter = this.createAdapterInstance(config);
+      if (!adapter) {
+        this.logger?.warn({
+          action: 'adapter_not_found',
+          agentId: config.id,
+        });
+        continue;
+      }
+
+      await adapter.initialize(config);
+      const health = await adapter.healthCheck();
+
+      this.adapters.set(config.id, adapter);
+      this.configs.set(config.id, config);
+      this.healthCache.set(config.id, health);
+
+      this.logger?.info({
+        action: 'adapter_initialized',
+        agentId: config.id,
+        payload: {
+          healthy: health.healthy,
+          version: health.version,
+          isolatedProcess: this.useUtilityProcess,
+        },
+      });
+    }
+  }
+
+  getAdapter(id: AdapterId): AgentAdapter | undefined {
+    return this.adapters.get(id);
+  }
+
+  getAllAdapters(): AgentAdapter[] {
+    return Array.from(this.adapters.values());
+  }
+
+  getByCapability(capability: keyof AgentCapabilities): AgentAdapter[] {
+    return this.getAllAdapters().filter(adapter => adapter.capabilities[capability]);
+  }
+
+  listPublicInfo(): AdapterPublicInfo[] {
+    return this.getAllAdapters().map(adapter => {
+      const cfg = this.configs.get(adapter.id);
+      const health = this.healthCache.get(adapter.id);
+      return {
+        id: adapter.id,
+        name: adapter.name,
+        enabled: cfg?.enabled ?? true,
+        status: health?.healthy ? 'idle' : 'offline',
+        capabilities: adapter.capabilities,
+        healthy: health?.healthy ?? false,
+        version: health?.version,
+      };
+    });
+  }
+
+  async healthCheckAll(): Promise<Record<AdapterId, HealthCheckResult>> {
+    const results: Record<AdapterId, HealthCheckResult> = {};
+    for (const [id, adapter] of this.adapters.entries()) {
+      const res = await adapter.healthCheck();
+      this.healthCache.set(id, res);
+      results[id] = res;
+    }
+    return results;
+  }
+
+  async shutdownAll(): Promise<void> {
+    for (const [id, adapter] of this.adapters.entries()) {
+      try {
+        await adapter.shutdown();
+      } catch (error) {
+        this.logger?.error({
+          action: 'adapter_shutdown_failed',
+          agentId: id,
+          payload: { error: error instanceof Error ? error.message : 'Unknown error' },
+        });
+      }
+    }
+    this.adapters.clear();
+    this.healthCache.clear();
+  }
+
+  private createAdapterInstance(config: AdapterConfig): AgentAdapter | null {
+    const factory = this.factories.get(config.id);
+    if (!factory) {
+      return null;
+    }
+
+    if (this.useUtilityProcess) {
+      const template = factory();
+      return new AdapterHost({
+        adapterId: config.id,
+        name: config.name || template.name,
+        capabilities: template.capabilities,
+        forker: this.forker,
+        logger: this.logger,
+      });
+    }
+
+    return factory();
+  }
+}

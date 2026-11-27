@@ -5,7 +5,13 @@
  */
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import type { TypedAgentEvent, Character, SessionConfig, Task } from '@shared/types';
+import type {
+  ApprovalDecision,
+  Character,
+  SessionConfig,
+  Task,
+  TypedAgentEvent,
+} from '@shared/types';
 
 // ============================================================================
 // Type-Safe IPC Wrapper
@@ -72,15 +78,15 @@ contextBridge.exposeInMainWorld('aiMansion', {
     health: (id: string) => ipc.invoke('agent:health', id),
     sendMessage: (sessionId: string, message: string, options?: unknown) =>
       ipc.invoke('agent:sendMessage', { sessionId, message, options }),
-    resolveApproval: (approvalId: string, decision: 'approve' | 'reject', reason?: string) =>
+    resolveApproval: (approvalId: string, decision: ApprovalDecision, reason?: string) =>
       ipc.invoke('agent:resolveApproval', { approvalId, decision, reason }),
     cancelTurn: (sessionId: string) => ipc.invoke('agent:cancelTurn', sessionId),
 
     // Events
-    onEvent: (_listener: (event: TypedAgentEvent) => void) => {
-      // This would need a custom event bridge implementation
-      // For now, events come through the main process to renderer
-      return () => {};
+    onEvent: (listener: (event: TypedAgentEvent) => void) => {
+      return ipc.on('agent:event', (_event, payload) => {
+        listener(payload as TypedAgentEvent);
+      });
     },
   },
 

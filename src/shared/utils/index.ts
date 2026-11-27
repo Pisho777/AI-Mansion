@@ -489,3 +489,15 @@ export async function tryCatch<T, E = Error>(promise: Promise<T>): Promise<Resul
     return err(error as E);
   }
 }
+
+export {
+  CORRELATION_ID_HEADER,
+  SPAN_ID_HEADER,
+  TRACE_ID_HEADER,
+  createTraceContext,
+  extractHeaders,
+  generateSpanId,
+  generateTraceId,
+  injectHeaders,
+  type TraceContextData,
+} from './trace-context';
