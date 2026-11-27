@@ -71,6 +71,24 @@ export default defineConfig({
           },
         },
       },
+      {
+        // Adapter Worker (UtilityProcess entry)
+        entry: resolve(__dirname, 'src/main/adapter-worker.ts'),
+        vite: {
+          build: {
+            outDir: resolve(__dirname, 'dist/main'),
+            rollupOptions: {
+              external: ['electron'],
+            },
+          },
+          resolve: {
+            alias: {
+              '@shared': resolve(__dirname, 'src/shared'),
+              '@main': resolve(__dirname, 'src/main'),
+            },
+          },
+        },
+      },
     ]),
     renderer(),
   ],

@@ -233,6 +233,8 @@ Os IDs são estáveis e devem ser usados nos relatórios e no histórico. As che
 - [x] `F01-ENV-010` Validar typecheck, lint, format:check, testes e build.
 - [x] `F01-ENV-011` Validar inicialização do Electron real.
 - [x] `F01-ENV-012` Validar SQLite dentro do Electron real (teste registrado com persistência após reabertura).
+- [x] `F01-ENV-013` Validar `UtilityProcess` nativo (`AdapterHost` + `adapter-worker.js`) e `safeStorage`/DPAPI (`SecretsManager`) dentro do runtime real do Electron. Responsável: Antigravity. Depende de: `3018812`.
+  - Evidência: `scripts/diagnostics/test-electron-runtime.js`, `vite.config.ts` (empacotamento de `adapter-worker.ts` em `dist/main/adapter-worker.js`). Resultado: `DPAPI_AVAILABLE: true`, `DPAPI_SECRETS_OK: true`, `UTILITY_PROCESS_HEALTH` `healthy: true`, `ELECTRON_RUNTIME_VALIDATION: PASSED`.
 
 ### 7.3. Estrutura inicial
 
@@ -250,7 +252,8 @@ Os IDs são estáveis e devem ser usados nos relatórios e no histórico. As che
 - [x] `F01-STR-012` Criar preload/IPC bridge.
 - [ ] `F01-STR-013` Concluir implementação dos IPC handlers; os handlers existentes foram descritos como stubs.
 - [ ] `F01-STR-014` Concluir auditoria de separação entre módulos compartilhados e Phaser.
-- [ ] `F01-STR-015` Concluir auditoria/correção dos caminhos de build Vite e Electron.
+- [x] `F01-STR-015` Concluir auditoria/correção dos caminhos de build Vite e Electron.
+  - Evidência: `vite.config.ts` (adicionado entry `src/main/adapter-worker.ts` ao `vite-plugin-electron`), `npm.cmd run build` (`dist/main/index.js`, `dist/main/preload.js`, `dist/main/adapter-worker.js`, `dist/renderer/`) e `scripts/diagnostics/test-electron-runtime.js`.
 - [ ] `F01-STR-016` Concluir auditoria técnica final da fundação.
 - [ ] `F01-STR-017` Atualizar checklist e relatório final da Fase 1.
 - [ ] `F01-STR-018` Validar todos os critérios de conclusão da Fase 1.
@@ -1083,7 +1086,8 @@ Esta parte espelha `docs/Progress/Divisão.md`. Os blocos organizam a execução
   - Evidência: `.eslintrc.cjs`, `.prettierrc`, `Phase 01-Stage B-Audit-Report.md`, `Phase 01-Stage B1-Resolution-Report.md`.
   - Validação: `npm.cmd run lint` (0 warnings) e `npm.cmd run format:check` aprovados nos commits `323ab5e` e `3018812`.
 - [ ] `A-ANT-002` Corrigir/validar separação entre módulos compartilhados e Phaser.
-- [ ] `A-ANT-003` Corrigir/validar caminhos de build Vite e Electron.
+- [x] `A-ANT-003` Corrigir/validar caminhos de build Vite e Electron.
+  - Evidência: `vite.config.ts` + `F01-STR-015` + `scripts/diagnostics/test-electron-runtime.js`.
 - [x] `A-ANT-004` Validar compilação TypeScript após limpeza controlada.
   - Evidência: `tsconfig.json`, `tsconfig.shared.json`, `tsconfig.main.json`, `tsconfig.renderer.json`.
   - Validação: `npm.cmd run typecheck` e `npm.cmd run build` aprovados nos commits `323ab5e` e `3018812`.
@@ -1556,7 +1560,8 @@ Adicionar uma linha a cada atualização relevante. Não apagar entradas anterio
 | 27/11/2026 | Antigravity | A-ANT-005; A-ANT-006; Auditoria | Auditoria completa de progresso comparando `progresso.md` com commits e evidências reais | `docs/Progress/Auditoria-Progresso-Antigravity.md` |
 | 27/11/2026 | Master / Antigravity | DEC-003; ADR-005 | Aprovação formal da ADR-005 (Hermes Runs API) e abertura das subtarefas `C-009a`–`C-009e` | `docs/arquitetura/ADR/005-hermes-runs-api.md` |
 | 27/11/2026 | Antigravity | C-009a…C-009d | Implementação do parser SSE (`hermes-sse.ts`), `HermesAdapter` (`hermes-adapter.ts`), integração `AdapterHost`/`AdapterRegistry`/`SecretsManager` e testes Vitest (42/42 aprovados); `C-009e` pendente por gateway offline em `127.0.0.1:8642` | `src/main/adapters/hermes-sse.ts`; `src/main/adapters/hermes-adapter.ts`; `src/main/adapters/__tests__/hermes-adapter.test.ts`; `docs/Progress/HermesAdapter-Implementation-Report.md` |
-| 27/11/2026 | Antigravity | C-009; C-009e; F08-HER-002…007 | Auditoria final, correção de rejeição 401 em `refreshCapabilities()` e smoke test real contra `Hermes Agent v0.23.4` (`APIServerAdapter`) concluído com sucesso | `src/main/adapters/hermes-adapter.ts`; `docs/Progress/HermesAdapter-Implementation-Report.md` |
+| 27/11/2026 | Antigravity | C-009; C-009e; F08-HER-002…007 | Auditoria final, correção de rejeição 401 em `refreshCapabilities()` e smoke test real contra `Hermes Agent v0.23.4` (`APIServerAdapter`) concluído com sucesso; commit `282a100` enviado para `origin/master` | `282a100`; `src/main/adapters/hermes-adapter.ts`; `docs/Progress/HermesAdapter-Implementation-Report.md` |
+| 27/11/2026 | Antigravity | F01-ENV-013; F01-STR-015; A-ANT-003 | Validação real do runtime Electron (`UtilityProcess` nativo + `safeStorage`/DPAPI) e correção do bundle `adapter-worker.ts` em `vite.config.ts` | `scripts/diagnostics/test-electron-runtime.js`; `vite.config.ts` |
 | 27/11/2026 | Hermes | A-HER-001…006; B-HER-001; B-HER-002/003/005/006/008 (parciais) | Auditoria e atualização do `progresso.md`: checkboxes do Bloco A confirmadas com evidências; B-HER-001 marcada como concluída com evidência; B-HER-002/003/005/006/008 documentadas como parciais (definidas em código/docs mas aguardam aprovação ADRs); histórico atualizado | `docs/Progress/progresso.md` (esta atualização); `docs/Planejamento/Architecture-Consistency-Review.md`; `docs/Planejamento/Agent-Integration-Architecture-Analysis.md`; `src/shared/types/index.ts`; ADR-009 |
 | 27/11/2026 | Hermes | RULE-001; B-HER-001…009 (revisão completa) | **1.** Atualização de `AI-MANSION-AGENT-RULES.md`: seção 14 "Progress Tracking — Mandatory Continuous Updates" adicionada com regras obrigatórias de consulta, registro, atualização e comprovação de progresso contínuo para todos os agentes. **2.** Revisão completa das 9 tarefas B-HER: todas possuem estrutura técnica implementada nos arquivos `src/shared/types/index.ts`, `src/shared/types/agent-adapter.ts`, `src/main/adapters/index.ts`, `src/main/adapters/hermes-adapter.ts`, `src/main/adapters/mock-adapter.ts`. Checkboxes atualizadas de `[ ]`/`Parcial` para `[x]` com evidências. **3.** Investigação do commit `3018812`: arquivo `src/shared/types/agent-adapter.ts` **existe** (foi criado no commit e permanece); inconsistência no histórico do Antigravity resolvida. **4.** Adição de tarefa RULE-001 no progresso. | `docs/seguranca/AI-MANSION-AGENT-RULES.md` (seção 14); `docs/Progress/progresso.md` (B-HER atualizadas, RULE-001, histórico); `src/shared/types/agent-adapter.ts`; `src/shared/types/index.ts`; `src/main/adapters/`; commit `3018812` |
 | 27/11/2026 | Hermes | JOINT-001 | **Auditoria conjunta dos contratos arquiteturais** (7 domínios: tipos, eventos, estados, capacidades, sessões/tasks, permissões, IPC). 59 contratos examinados: 50 COMPATÍVEL, 5 COM RESSALVAS, 4 NÃO IMPLEMENTADO. 5 ressalvas identificadas (R-01 a R-05). Checklist Antigravity preparado com 48 itens. Relatório e checklist salvos em `docs/Planejamento/Joint-Architecture-Contract-Review.md`. Nenhuma implementação do Antigravity modificada. | `docs/Planejamento/Joint-Architecture-Contract-Review.md`; `docs/Progress/progresso.md` (JOINT-001, histórico); 42/42 testes passam |
