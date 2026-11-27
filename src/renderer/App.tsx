@@ -1,45 +1,35 @@
 /**
  * Main React App — AI MANSION
- * VN Overlay (Camada B) + HUD integration
+ * Orchestrates Phaser World (Camada A), HUD, ControlDrawer, ApprovalPanel, and VNOverlay (Camada B).
  */
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-// import { VNOverlay } from './components/VNOverlay';
+import React, { useEffect, useCallback, useState } from 'react';
+import type { ApprovalRequest, TypedAgentEvent } from '@shared/types';
+import { ApprovalPanel } from './components/ApprovalPanel';
+import { ControlDrawer } from './components/ControlDrawer';
 import { HUD } from './components/HUD';
 import { NotificationToast } from './components/NotificationToast';
+import { VNOverlay } from './components/VNOverlay';
+import { useMansionStore } from './store/useMansionStore';
 
 interface AppProps {
   game: Phaser.Game;
 }
 
 export const App: React.FC<AppProps> = ({ game }) => {
-  const [, setVnOpen] = useState(false);
-  const [, setVnCharacter] = useState<{ characterId: string; sessionId: string } | null>(null);
+  const vnOpen = useMansionStore(s => s.vnOpen);
+  const vnCharacterId = useMansionStore(s => s.vnCharacterId);
+  const vnSessionId = useMansionStore(s => s.vnSessionId);
+  const openVN = useMansionStore(s => s.openVN);
+  const closeVN = useMansionStore(s => s.closeVN);
+  const refreshAll = useMansionStore(s => s.refreshAll);
+  const handleAgentEvent = useMansionStore(s => s.handleAgentEvent);
+  const addApprovalRequest = useMansionStore(s => s.addApprovalRequest);
+  const removeApprovalRequest = useMansionStore(s => s.removeApprovalRequest);
+
   const [notifications, setNotifications] = useState<
     Array<{ id: string; message: string; type: 'info' | 'success' | 'warning' | 'error' }>
   >([]);
-  const vnOverlayRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    // Listen for VN events from Phaser
-    const handleVNOpen = (event: CustomEvent<{ characterId: string; sessionId: string }>) => {
-      setVnCharacter(event.detail);
-      setVnOpen(true);
-    };
-
-    const handleVNClose = () => {
-      setVnOpen(false);
-      setVnCharacter(null);
-    };
-
-    window.addEventListener('vn:open', handleVNOpen as EventListener);
-    window.addEventListener('vn:close', handleVNClose as EventListener);
-
-    return () => {
-      window.removeEventListener('vn:open', handleVNOpen as EventListener);
-      window.removeEventListener('vn:close', handleVNClose as EventListener);
-    };
-  }, []);
 
   const showNotification = useCallback(
     (message: string, type: 'info' | 'success' | 'warning' | 'error' = 'info') => {
@@ -52,20 +42,55 @@ export const App: React.FC<AppProps> = ({ game }) => {
     []
   );
 
-  // Expose notification API globally
   useEffect(() => {
     window.showNotification = showNotification;
   }, [showNotification]);
 
+  useEffect(() => {
+    void refreshAll();
+
+    const unsubAgent = window.aiMansion.agents.onEvent(ev => {
+      handleAgentEvent(ev as TypedAgentEvent);
+    });
+    const unsubAppReq = window.aiMansion.approvals.onRequest(req => {
+      addApprovalRequest(req as ApprovalRequest);
+    });
+    const unsubAppRes = window.aiMansion.approvals.onResolved(res => {
+      const resolved = res as { approvalId: string };
+      removeApprovalRequest(resolved.approvalId);
+    });
+
+    const handleVNOpen = (event: CustomEvent<{ characterId: string; sessionId?: string }>) => {
+      void openVN(event.detail.characterId, event.detail.sessionId);
+    };
+    const handleVNClose = () => closeVN();
+
+    window.addEventListener('vn:open', handleVNOpen as EventListener);
+    window.addEventListener('vn:close', handleVNClose as EventListener);
+
+    return () => {
+      unsubAgent();
+      unsubAppReq();
+      unsubAppRes();
+      window.removeEventListener('vn:open', handleVNOpen as EventListener);
+      window.removeEventListener('vn:close', handleVNClose as EventListener);
+    };
+  }, [
+    addApprovalRequest,
+    closeVN,
+    handleAgentEvent,
+    openVN,
+    refreshAll,
+    removeApprovalRequest,
+    showNotification,
+  ]);
+
   return (
     <div id="app-root" style={{ width: '100%', height: '100%', position: 'relative' }}>
-      {/* Phaser Game Container */}
       <div id="game-container" style={{ width: '100%', height: '100%' }} />
 
-      {/* React Overlay Layer */}
       <div
         id="vn-overlay"
-        ref={vnOverlayRef}
         style={{
           position: 'absolute',
           top: 0,
@@ -75,20 +100,20 @@ export const App: React.FC<AppProps> = ({ game }) => {
           pointerEvents: 'none',
         }}
       >
-        {/* {vnOpen && vnCharacter && (
+        <HUD game={game} onNotification={showNotification} style={{ pointerEvents: 'auto' }} />
+        <ControlDrawer onNotification={showNotification} />
+        <ApprovalPanel />
+
+        {vnOpen && vnCharacterId && vnSessionId && (
           <VNOverlay
-            characterId={vnCharacter.characterId}
-            sessionId={vnCharacter.sessionId}
-            onClose={() => setVnOpen(false)}
+            characterId={vnCharacterId}
+            sessionId={vnSessionId}
+            onClose={closeVN}
             style={{ pointerEvents: 'auto' }}
           />
-        )} */}
+        )}
 
-        {/* HUD */}
-        <HUD game={game} onNotification={showNotification} style={{ pointerEvents: 'auto' }} />
-
-        {/* Notifications */}
-        <div style={{ position: 'fixed', top: 20, right: 20, zIndex: 1200, pointerEvents: 'auto' }}>
+        <div style={{ position: 'fixed', top: 72, right: 20, zIndex: 1200, pointerEvents: 'auto' }}>
           {notifications.map(n => (
             <NotificationToast
               key={n.id}
@@ -103,7 +128,6 @@ export const App: React.FC<AppProps> = ({ game }) => {
   );
 };
 
-// Type augmentation for Phaser
 declare global {
   interface Window {
     showNotification: (message: string, type: 'info' | 'success' | 'warning' | 'error') => void;

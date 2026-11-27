@@ -4,6 +4,8 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
+import type { TypedAgentEvent } from '@shared/types';
+import { useMansionStore } from '../store/useMansionStore';
 import '../styles/vn-overlay.css';
 
 interface VNOverlayProps {
@@ -18,65 +20,129 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({ characterId, sessionId, on
   const [messages, setMessages] = useState<
     Array<{ id: string; role: 'user' | 'assistant'; content: string; timestamp: number }>
   >([]);
+  const [streamingText, setStreamingText] = useState('');
   const [inputValue, setInputValue] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
 
-  // Character data (mock for Fase 1)
-  const characterData: Record<string, { name: string; model: string; role: string }> = {
-    hermes: { name: 'Hermes', model: 'hermes-agent', role: 'Maid-Chefe / Orquestradora' },
-    codex: { name: 'Codex', model: 'GPT-6.1 Sol', role: 'Engenheira de Código' },
-    ollama: { name: 'Nemotron', model: 'Nemotron 3 Ultra', role: 'Pesquisadora Local' },
-  };
+  const characters = useMansionStore(s => s.characters);
+  const charRecord = characters.find(c => c.id === characterId);
 
-  const character = characterData[characterId] ?? {
-    name: characterId,
-    model: 'Unknown',
-    role: 'Agente',
+  const character = {
+    name: charRecord?.name ?? characterId,
+    model: charRecord?.modelId ?? 'default',
+    role: charRecord?.function ?? 'Agente Integrado',
+    agentId: charRecord?.agentId ?? characterId,
   };
 
   useEffect(() => {
-    // Focus input on open
+    void (async () => {
+      try {
+        const history = (await window.aiMansion.conversations.list(characterId)) as Array<{
+          id: string;
+          role: 'user' | 'assistant';
+          content: string;
+          timestamp: number;
+        }>;
+        setMessages(history);
+      } catch {
+        // Ignore if DB unavailable
+      }
+    })();
+
     const input = document.getElementById('vn-input');
     input?.focus();
 
-    // Handle escape key
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, [characterId, onClose]);
 
   useEffect(() => {
-    // Auto-scroll to bottom
+    const unsub = window.aiMansion.agents.onEvent(raw => {
+      const ev = raw as TypedAgentEvent;
+      if (ev.source !== character.agentId) return;
+
+      if (ev.type === 'message_delta') {
+        setExpression('thinking');
+        setStreamingText(prev => prev + ev.payload.text);
+      } else if (ev.type === 'tool_start') {
+        setExpression('concentrating');
+      } else if (ev.type === 'message_complete') {
+        const finalMsg = {
+          id: crypto.randomUUID(),
+          role: 'assistant' as const,
+          content: ev.payload.text,
+          timestamp: Date.now(),
+        };
+        setStreamingText('');
+        setMessages(prev => [...prev, finalMsg]);
+        void window.aiMansion.conversations.append({
+          ...finalMsg,
+          characterId,
+          sessionId,
+        });
+      } else if (ev.type === 'turn_complete') {
+        setExpression(ev.payload.status === 'completed' ? 'happy' : 'idle');
+        setIsTyping(false);
+      } else if (ev.type === 'error') {
+        setExpression('worried');
+        setIsTyping(false);
+      }
+    });
+    return unsub;
+  }, [character.agentId, characterId, sessionId]);
+
+  useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages, streamingText]);
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputValue.trim() || isTyping) return;
 
-    const userMessage = inputValue.trim();
+    const userText = inputValue.trim();
+    const userMsg = {
+      id: crypto.randomUUID(),
+      role: 'user' as const,
+      content: userText,
+      timestamp: Date.now(),
+    };
+
     setInputValue('');
-    setMessages(prev => [
-      ...prev,
-      { id: crypto.randomUUID(), role: 'user', content: userMessage, timestamp: Date.now() },
-    ]);
+    setStreamingText('');
+    setMessages(prev => [...prev, userMsg]);
     setIsTyping(true);
+    setExpression('thinking');
+
+    void window.aiMansion.conversations.append({
+      ...userMsg,
+      characterId,
+      sessionId,
+    });
 
     try {
-      // Call agent via preload API
-      await window.aiMansion.agents.sendMessage(sessionId, userMessage);
-      // For Fase 1, simulate response
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      const response = `Resposta simulada de ${character.name} para: "${userMessage}"`;
-      setMessages(prev => [
-        ...prev,
-        { id: crypto.randomUUID(), role: 'assistant', content: response, timestamp: Date.now() },
-      ]);
-    } catch (error) {
+      const res = (await window.aiMansion.agents.sendMessage(sessionId, userText)) as {
+        success: boolean;
+        error?: string;
+      };
+      if (!res.success) {
+        setMessages(prev => [
+          ...prev,
+          {
+            id: crypto.randomUUID(),
+            role: 'assistant',
+            content: `Falha ao enviar: ${res.error ?? 'Agente indisponível'}`,
+            timestamp: Date.now(),
+          },
+        ]);
+        setIsTyping(false);
+        setExpression('worried');
+      }
+    } catch {
       setMessages(prev => [
         ...prev,
         {
@@ -86,8 +152,8 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({ characterId, sessionId, on
           timestamp: Date.now(),
         },
       ]);
-    } finally {
       setIsTyping(false);
+      setExpression('worried');
     }
   };
 
@@ -330,6 +396,33 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({ characterId, sessionId, on
                   </span>
                 </div>
               ))}
+              {streamingText && (
+                <div
+                  className="vn-message assistant"
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    maxWidth: '85%',
+                    alignSelf: 'flex-start',
+                    gap: '4px',
+                  }}
+                >
+                  <div
+                    className="vn-message-bubble"
+                    style={{
+                      padding: '12px 16px',
+                      borderRadius: '18px 18px 18px 4px',
+                      backgroundColor: '#1A1A2E',
+                      border: '1px solid #7C5CFF',
+                      color: '#F0F0F5',
+                    }}
+                  >
+                    <p style={{ margin: 0, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
+                      {streamingText}
+                    </p>
+                  </div>
+                </div>
+              )}
               <div ref={messagesEndRef} />
             </div>
 
@@ -341,47 +434,30 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({ characterId, sessionId, on
                   padding: '12px 24px',
                   display: 'flex',
                   alignItems: 'center',
+                  justifyContent: 'space-between',
                   gap: '8px',
                   color: '#A0A0B8',
                   fontSize: '0.875rem',
                 }}
               >
-                <span
-                  className="vn-typing-dots"
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span>{character.name} está respondendo...</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void window.aiMansion.agents.cancelTurn(sessionId)}
                   style={{
-                    display: 'inline-flex',
-                    gap: '4px',
+                    padding: '4px 10px',
+                    borderRadius: '6px',
+                    border: '1px solid #FF5252',
+                    backgroundColor: 'transparent',
+                    color: '#FF5252',
+                    fontSize: '0.75rem',
+                    cursor: 'pointer',
                   }}
                 >
-                  <span
-                    style={{
-                      width: '6px',
-                      height: '6px',
-                      borderRadius: '50%',
-                      backgroundColor: '#7C5CFF',
-                      animation: 'bounce 1.4s infinite ease-in-out',
-                    }}
-                  />
-                  <span
-                    style={{
-                      width: '6px',
-                      height: '6px',
-                      borderRadius: '50%',
-                      backgroundColor: '#7C5CFF',
-                      animation: 'bounce 1.4s infinite ease-in-out 0.2s',
-                    }}
-                  />
-                  <span
-                    style={{
-                      width: '6px',
-                      height: '6px',
-                      borderRadius: '50%',
-                      backgroundColor: '#7C5CFF',
-                      animation: 'bounce 1.4s infinite ease-in-out 0.4s',
-                    }}
-                  />
-                </span>
-                <span>Digitando...</span>
+                  Interromper
+                </button>
               </div>
             )}
 

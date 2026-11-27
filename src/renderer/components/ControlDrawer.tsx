@@ -1,0 +1,482 @@
+/**
+ * Control Drawer — AI MANSION
+ * Unified desktop side panel for Agents, Tasks, Audit Logs, and Hermes Settings.
+ */
+
+import React, { useState } from 'react';
+import { useMansionStore } from '../store/useMansionStore';
+
+interface ControlDrawerProps {
+  onNotification: (message: string, type: 'info' | 'success' | 'warning' | 'error') => void;
+}
+
+export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) => {
+  const activePanel = useMansionStore(s => s.activePanel);
+  const setActivePanel = useMansionStore(s => s.setActivePanel);
+  const agents = useMansionStore(s => s.agents);
+  const agentStatuses = useMansionStore(s => s.agentStatuses);
+  const characters = useMansionStore(s => s.characters);
+  const tasks = useMansionStore(s => s.tasks);
+  const logs = useMansionStore(s => s.logs);
+  const refreshAgents = useMansionStore(s => s.refreshAgents);
+  const refreshLogs = useMansionStore(s => s.refreshLogs);
+  const createTask = useMansionStore(s => s.createTask);
+  const cancelTask = useMansionStore(s => s.cancelTask);
+  const completeTask = useMansionStore(s => s.completeTask);
+  const openVN = useMansionStore(s => s.openVN);
+
+  const [taskTitle, setTaskTitle] = useState('');
+  const [taskDesc, setTaskDesc] = useState('');
+  const [taskAssignee, setTaskAssignee] = useState('mock');
+
+  const [hermesUrl, setHermesUrl] = useState('http://127.0.0.1:8642');
+  const [hermesKey, setHermesKey] = useState('');
+  const [hermesEnabled, setHermesEnabled] = useState(true);
+  const [savingHermes, setSavingHermes] = useState(false);
+
+  if (activePanel === 'none') {
+    return null;
+  }
+
+  const handleHealthCheck = async (agentId: string) => {
+    const res = (await window.aiMansion.agents.health(agentId)) as {
+      healthy: boolean;
+      details?: string;
+    };
+    onNotification(
+      `${agentId}: ${res.healthy ? 'Saudável' : 'Indisponível'} (${res.details ?? ''})`,
+      res.healthy ? 'success' : 'warning'
+    );
+    await refreshAgents();
+  };
+
+  const handleCreateTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!taskTitle.trim()) return;
+    await createTask({
+      title: taskTitle.trim(),
+      description: taskDesc.trim(),
+      priority: 'normal',
+      assignee: taskAssignee,
+    });
+    setTaskTitle('');
+    setTaskDesc('');
+    onNotification('Tarefa criada no SQLite', 'success');
+  };
+
+  const handleSaveHermes = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingHermes(true);
+    try {
+      const res = await window.aiMansion.agents.configureHermes({
+        baseURL: hermesUrl,
+        apiKey: hermesKey || undefined,
+        enabled: hermesEnabled,
+      });
+      setHermesKey('');
+      if (res.success) {
+        onNotification('Configuração do Hermes salva com DPAPI', 'success');
+        await refreshAgents();
+      } else {
+        onNotification(res.error ?? 'Falha ao configurar Hermes', 'error');
+      }
+    } finally {
+      setSavingHermes(false);
+    }
+  };
+
+  return (
+    <aside
+      style={{
+        position: 'fixed',
+        top: 68,
+        right: 20,
+        bottom: 20,
+        width: '380px',
+        backgroundColor: 'rgba(18, 18, 36, 0.96)',
+        border: '1px solid #2D2D5E',
+        borderRadius: '12px',
+        padding: '16px',
+        zIndex: 900,
+        display: 'flex',
+        flexDirection: 'column',
+        color: '#F0F0F5',
+        pointerEvents: 'auto',
+        boxShadow: '0 12px 32px rgba(0,0,0,0.45)',
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: '14px',
+          paddingBottom: '10px',
+          borderBottom: '1px solid #2D2D5E',
+        }}
+      >
+        <strong style={{ fontSize: '1rem', color: '#7C5CFF', textTransform: 'uppercase' }}>
+          {activePanel === 'agents' && 'Agentes & Personagens'}
+          {activePanel === 'tasks' && 'Gerenciador de Tarefas'}
+          {activePanel === 'logs' && 'Logs & Auditoria'}
+          {activePanel === 'settings' && 'Configuração Hermes'}
+        </strong>
+        <button
+          type="button"
+          onClick={() => setActivePanel('none')}
+          style={{
+            background: 'transparent',
+            border: 'none',
+            color: '#A0A0B8',
+            fontSize: '1.125rem',
+            cursor: 'pointer',
+          }}
+        >
+          ✕
+        </button>
+      </div>
+
+      <div
+        style={{
+          flex: 1,
+          overflowY: 'auto',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '10px',
+        }}
+      >
+        {activePanel === 'agents' && (
+          <>
+            <div style={{ fontSize: '0.75rem', color: '#A0A0B8' }}>
+              Adaptadores Conectados ({agents.length})
+            </div>
+            {agents.map(agent => (
+              <div
+                key={agent.id}
+                style={{
+                  padding: '10px',
+                  borderRadius: '8px',
+                  backgroundColor: '#1A1A2E',
+                  border: '1px solid #2D2D5E',
+                }}
+              >
+                <div
+                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                >
+                  <strong>{agent.name}</strong>
+                  <span
+                    style={{ fontSize: '0.75rem', color: agent.healthy ? '#00C853' : '#FF5252' }}
+                  >
+                    {agentStatuses[agent.id] ?? agent.status}
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.75rem', color: '#A0A0B8', marginTop: '4px' }}>
+                  ID: {agent.id} {agent.version ? `• v${agent.version}` : ''}
+                </div>
+                <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={() => void handleHealthCheck(agent.id)}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '6px',
+                      border: '1px solid #2D2D5E',
+                      backgroundColor: '#0F0F23',
+                      color: '#F0F0F5',
+                      fontSize: '0.75rem',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Health Check
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void openVN(agent.id)}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '6px',
+                      border: 'none',
+                      backgroundColor: '#7C5CFF',
+                      color: '#FFFFFF',
+                      fontSize: '0.75rem',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Conversar (VN)
+                  </button>
+                </div>
+              </div>
+            ))}
+
+            <div style={{ fontSize: '0.75rem', color: '#A0A0B8', marginTop: '8px' }}>
+              Personagens Cadastradas ({characters.length})
+            </div>
+            {characters.map(c => (
+              <div
+                key={c.id}
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: '8px',
+                  backgroundColor: '#151528',
+                  border: '1px solid #25254A',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>{c.name}</div>
+                  <div style={{ fontSize: '0.75rem', color: '#A0A0B8' }}>
+                    {c.function} • Agente: {c.agentId}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void openVN(c.id)}
+                  style={{
+                    padding: '4px 8px',
+                    borderRadius: '6px',
+                    border: '1px solid #7C5CFF',
+                    backgroundColor: 'transparent',
+                    color: '#7C5CFF',
+                    fontSize: '0.75rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Abrir
+                </button>
+              </div>
+            ))}
+          </>
+        )}
+
+        {activePanel === 'tasks' && (
+          <>
+            <form
+              onSubmit={e => void handleCreateTask(e)}
+              style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '8px' }}
+            >
+              <input
+                value={taskTitle}
+                onChange={e => setTaskTitle(e.target.value)}
+                placeholder="Título da tarefa..."
+                style={{
+                  padding: '8px',
+                  borderRadius: '6px',
+                  border: '1px solid #2D2D5E',
+                  backgroundColor: '#0F0F23',
+                  color: '#F0F0F5',
+                }}
+              />
+              <input
+                value={taskDesc}
+                onChange={e => setTaskDesc(e.target.value)}
+                placeholder="Descrição opcional..."
+                style={{
+                  padding: '8px',
+                  borderRadius: '6px',
+                  border: '1px solid #2D2D5E',
+                  backgroundColor: '#0F0F23',
+                  color: '#F0F0F5',
+                }}
+              />
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <select
+                  value={taskAssignee}
+                  onChange={e => setTaskAssignee(e.target.value)}
+                  style={{
+                    flex: 1,
+                    padding: '8px',
+                    borderRadius: '6px',
+                    border: '1px solid #2D2D5E',
+                    backgroundColor: '#0F0F23',
+                    color: '#F0F0F5',
+                  }}
+                >
+                  <option value="mock">Aria (Mock)</option>
+                  <option value="hermes">Hermes</option>
+                </select>
+                <button
+                  type="submit"
+                  style={{
+                    padding: '8px 14px',
+                    borderRadius: '6px',
+                    border: 'none',
+                    backgroundColor: '#7C5CFF',
+                    color: '#FFFFFF',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Criar
+                </button>
+              </div>
+            </form>
+
+            {tasks.map(t => (
+              <div
+                key={t.id}
+                style={{
+                  padding: '10px',
+                  borderRadius: '8px',
+                  backgroundColor: '#1A1A2E',
+                  border: '1px solid #2D2D5E',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <strong style={{ fontSize: '0.875rem' }}>{t.title}</strong>
+                  <span style={{ fontSize: '0.75rem', color: '#A0A0B8' }}>{t.status}</span>
+                </div>
+                {t.description && (
+                  <div style={{ fontSize: '0.75rem', color: '#A0A0B8', marginTop: '4px' }}>
+                    {t.description}
+                  </div>
+                )}
+                <div style={{ display: 'flex', gap: '6px', marginTop: '8px' }}>
+                  {t.status !== 'completed' && t.status !== 'cancelled' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void completeTask(t.id)}
+                        style={{
+                          padding: '3px 8px',
+                          borderRadius: '4px',
+                          border: 'none',
+                          backgroundColor: '#00C853',
+                          color: '#0F0F23',
+                          fontSize: '0.75rem',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Concluir
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void cancelTask(t.id)}
+                        style={{
+                          padding: '3px 8px',
+                          borderRadius: '4px',
+                          border: 'none',
+                          backgroundColor: '#FF5252',
+                          color: '#FFFFFF',
+                          fontSize: '0.75rem',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Cancelar
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+          </>
+        )}
+
+        {activePanel === 'logs' && (
+          <>
+            <button
+              type="button"
+              onClick={() => void refreshLogs()}
+              style={{
+                padding: '6px 10px',
+                borderRadius: '6px',
+                border: '1px solid #2D2D5E',
+                backgroundColor: '#0F0F23',
+                color: '#F0F0F5',
+                cursor: 'pointer',
+                alignSelf: 'flex-start',
+              }}
+            >
+              Atualizar Logs
+            </button>
+            {logs.map(log => (
+              <div
+                key={log.id}
+                style={{
+                  padding: '8px',
+                  borderRadius: '6px',
+                  backgroundColor: '#151528',
+                  fontSize: '0.75rem',
+                  fontFamily: 'monospace',
+                }}
+              >
+                <div style={{ color: '#7C5CFF' }}>
+                  [{new Date(log.timestamp).toLocaleTimeString()}] {log.component}.{log.action}
+                </div>
+                {log.agentId && <div style={{ color: '#A0A0B8' }}>agent: {log.agentId}</div>}
+              </div>
+            ))}
+          </>
+        )}
+
+        {activePanel === 'settings' && (
+          <form
+            onSubmit={e => void handleSaveHermes(e)}
+            style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
+          >
+            <label style={{ fontSize: '0.8125rem' }}>
+              Hermes Base URL
+              <input
+                value={hermesUrl}
+                onChange={e => setHermesUrl(e.target.value)}
+                style={{
+                  width: '100%',
+                  marginTop: '4px',
+                  padding: '8px',
+                  borderRadius: '6px',
+                  border: '1px solid #2D2D5E',
+                  backgroundColor: '#0F0F23',
+                  color: '#F0F0F5',
+                }}
+              />
+            </label>
+            <label style={{ fontSize: '0.8125rem' }}>
+              API_SERVER_KEY (protegida via DPAPI; nunca exibida)
+              <input
+                type="password"
+                value={hermesKey}
+                onChange={e => setHermesKey(e.target.value)}
+                placeholder="Digite para atualizar..."
+                style={{
+                  width: '100%',
+                  marginTop: '4px',
+                  padding: '8px',
+                  borderRadius: '6px',
+                  border: '1px solid #2D2D5E',
+                  backgroundColor: '#0F0F23',
+                  color: '#F0F0F5',
+                }}
+              />
+            </label>
+            <label
+              style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8125rem' }}
+            >
+              <input
+                type="checkbox"
+                checked={hermesEnabled}
+                onChange={e => setHermesEnabled(e.target.checked)}
+              />
+              Habilitar HermesAdapter
+            </label>
+            <button
+              type="submit"
+              disabled={savingHermes}
+              style={{
+                padding: '8px 14px',
+                borderRadius: '6px',
+                border: 'none',
+                backgroundColor: '#7C5CFF',
+                color: '#FFFFFF',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              {savingHermes ? 'Salvando...' : 'Salvar e Conectar'}
+            </button>
+          </form>
+        )}
+      </div>
+    </aside>
+  );
+};

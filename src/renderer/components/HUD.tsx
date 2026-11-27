@@ -1,9 +1,11 @@
 /**
  * HUD Component — AI MANSION
- * Heads-up display for agent status, tasks, and system info
+ * Heads-up display for live agent status, navigation panels, approvals, and FPS.
  */
 
 import React, { useState, useEffect } from 'react';
+import type { AgentStatus } from '@shared/types';
+import { useMansionStore, type ActiveDrawerPanel } from '../store/useMansionStore';
 
 interface HUDProps {
   game: Phaser.Game;
@@ -12,17 +14,43 @@ interface HUDProps {
 }
 
 export const HUD: React.FC<HUDProps> = ({ game, onNotification: _onNotification, style }) => {
-  const [activeTask] = useState<{ title: string; progress: number } | null>(null);
   const [fps, setFps] = useState(60);
+  const agents = useMansionStore(s => s.agents);
+  const agentStatuses = useMansionStore(s => s.agentStatuses);
+  const activePanel = useMansionStore(s => s.activePanel);
+  const setActivePanel = useMansionStore(s => s.setActivePanel);
+  const pendingApprovals = useMansionStore(s => s.pendingApprovals);
+  const openVN = useMansionStore(s => s.openVN);
 
   useEffect(() => {
-    // FPS counter
     const interval = setInterval(() => {
       setFps(game.loop.actualFps || 60);
     }, 1000);
-
     return () => clearInterval(interval);
   }, [game]);
+
+  const navItems: Array<{ id: ActiveDrawerPanel; label: string }> = [
+    { id: 'agents', label: 'Agentes' },
+    { id: 'tasks', label: 'Tarefas' },
+    { id: 'logs', label: 'Logs' },
+    { id: 'settings', label: 'Hermes' },
+  ];
+
+  const displayedBadges =
+    agents.length > 0
+      ? agents.map(a => ({ id: a.id, name: a.name, status: agentStatuses[a.id] ?? a.status }))
+      : [
+          {
+            id: 'hermes',
+            name: 'Hermes',
+            status: (agentStatuses.hermes ?? 'offline') as AgentStatus,
+          },
+          {
+            id: 'mock',
+            name: 'Aria (Mock)',
+            status: (agentStatuses.mock ?? 'idle') as AgentStatus,
+          },
+        ];
 
   return (
     <div
@@ -44,103 +72,97 @@ export const HUD: React.FC<HUDProps> = ({ game, onNotification: _onNotification,
           alignItems: 'center',
           maxWidth: '1400px',
           margin: '0 auto',
+          gap: '12px',
         }}
       >
-        {/* Left: Title & Version */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <div
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '8px 16px',
+            backgroundColor: 'rgba(26, 26, 46, 0.9)',
+            borderRadius: '8px',
+            border: '1px solid #2D2D5E',
+          }}
+        >
+          <span style={{ fontSize: '1.125rem', fontWeight: 700, color: '#7C5CFF' }}>
+            AI MANSION
+          </span>
+          <span
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '8px 16px',
-              backgroundColor: 'rgba(26, 26, 46, 0.9)',
-              borderRadius: '8px',
-              border: '1px solid #2D2D5E',
+              fontSize: '0.75rem',
+              color: '#6E6E8C',
+              backgroundColor: '#0F0F23',
+              padding: '2px 8px',
+              borderRadius: '4px',
             }}
           >
-            <span style={{ fontSize: '1.125rem', fontWeight: 700, color: '#7C5CFF' }}>
-              AI MANSION
-            </span>
-            <span
-              style={{
-                fontSize: '0.75rem',
-                color: '#6E6E8C',
-                backgroundColor: '#0F0F23',
-                padding: '2px 8px',
-                borderRadius: '4px',
-              }}
-            >
-              v0.1.0-dev
-            </span>
-          </div>
+            v0.1.0
+          </span>
         </div>
 
-        {/* Center: Agent Status */}
-        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', justifyContent: 'center' }}>
-          {Object.entries({
-            hermes: { name: 'Hermes', role: 'Maid-Chefe' },
-            codex: { name: 'Codex', role: 'Engenheira' },
-            ollama: { name: 'Nemotron', role: 'Pesquisadora' },
-          }).map(([id, info]) => (
-            <AgentStatusBadge key={id} id={id} name={info.name} role={info.role} />
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'center' }}>
+          {displayedBadges.map(badge => (
+            <AgentStatusBadge
+              key={badge.id}
+              id={badge.id}
+              name={badge.name}
+              status={badge.status}
+              onClick={() => void openVN(badge.id)}
+            />
           ))}
         </div>
 
-        {/* Right: FPS & Active Task */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          {activeTask && (
-            <div
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          {navItems.map(item => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActivePanel(item.id)}
               style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                padding: '8px 16px',
-                backgroundColor: 'rgba(26, 26, 46, 0.9)',
+                padding: '6px 12px',
                 borderRadius: '8px',
-                border: '1px solid #2D2D5E',
+                border: `1px solid ${activePanel === item.id ? '#7C5CFF' : '#2D2D5E'}`,
+                backgroundColor:
+                  activePanel === item.id ? 'rgba(124, 92, 255, 0.25)' : 'rgba(26, 26, 46, 0.9)',
+                color: '#F0F0F5',
+                fontSize: '0.8125rem',
+                fontWeight: 600,
+                cursor: 'pointer',
               }}
             >
-              <span style={{ fontSize: '0.75rem', color: '#A0A0B8' }}>Tarefa:</span>
-              <span style={{ fontSize: '0.875rem', fontWeight: 500, color: '#F0F0F5' }}>
-                {activeTask.title}
-              </span>
-              <div
-                style={{
-                  width: '120px',
-                  height: '6px',
-                  backgroundColor: '#0F0F23',
-                  borderRadius: '3px',
-                  overflow: 'hidden',
-                }}
-              >
-                <div
-                  style={{
-                    width: `${activeTask.progress}%`,
-                    height: '100%',
-                    backgroundColor: '#7C5CFF',
-                    transition: 'width 0.3s ease',
-                  }}
-                />
-              </div>
-            </div>
+              {item.label}
+            </button>
+          ))}
+
+          {pendingApprovals.length > 0 && (
+            <span
+              style={{
+                padding: '6px 10px',
+                borderRadius: '8px',
+                backgroundColor: '#FFB300',
+                color: '#0F0F23',
+                fontWeight: 700,
+                fontSize: '0.75rem',
+              }}
+            >
+              {pendingApprovals.length} Aprovação(ões)
+            </span>
           )}
+
           <div
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
               padding: '6px 12px',
               backgroundColor: 'rgba(26, 26, 46, 0.9)',
               borderRadius: '8px',
               border: '1px solid #2D2D5E',
-              fontSize: '0.875rem',
-              fontFamily: 'monospace',
+              fontSize: '0.75rem',
+              color: fps >= 50 ? '#00C853' : fps >= 30 ? '#FFB300' : '#FF5252',
               fontWeight: 600,
-              color: fps >= 55 ? '#4ADE80' : fps >= 30 ? '#FBBF24' : '#F87171',
             }}
           >
-            {fps} FPS
+            {Math.round(fps)} FPS
           </div>
         </div>
       </div>
@@ -148,65 +170,56 @@ export const HUD: React.FC<HUDProps> = ({ game, onNotification: _onNotification,
   );
 };
 
-interface AgentStatusBadgeProps {
+const STATUS_COLORS: Record<string, string> = {
+  idle: '#00C853',
+  thinking: '#7C5CFF',
+  working: '#2196F3',
+  researching: '#00BCD4',
+  waiting_approval: '#FFB300',
+  waiting_response: '#FFB300',
+  error: '#FF5252',
+  offline: '#6E6E8C',
+  disconnected: '#FF5252',
+  initializing: '#FF9800',
+  finalizing: '#00C853',
+};
+
+const AgentStatusBadge: React.FC<{
   id: string;
   name: string;
-  role: string;
-}
-
-const AgentStatusBadge: React.FC<AgentStatusBadgeProps> = ({ id: _id, name, role }) => {
-  const statusColors = {
-    idle: '#4ADE80',
-    thinking: '#60A5FA',
-    working: '#FBBF24',
-    working_at_computer: '#FBBF24',
-    researching: '#60A5FA',
-    sleeping: '#A0A0B8',
-    offline: '#6E6E8C',
-    error: '#F87171',
-  };
-
-  // Mock status - in real implementation, this would come from agent events
-  const status = 'idle';
-
+  status: AgentStatus;
+  onClick: () => void;
+}> = ({ id: _id, name, status, onClick }) => {
+  const color = STATUS_COLORS[status] ?? '#6E6E8C';
   return (
-    <div
+    <button
+      type="button"
+      onClick={onClick}
       style={{
         display: 'flex',
         alignItems: 'center',
         gap: '8px',
-        padding: '8px 12px',
+        padding: '6px 12px',
         backgroundColor: 'rgba(26, 26, 46, 0.9)',
         borderRadius: '8px',
         border: '1px solid #2D2D5E',
-        transition: 'all 0.2s',
+        color: '#F0F0F5',
+        cursor: 'pointer',
       }}
     >
-      <span
+      <div
         style={{
           width: '8px',
           height: '8px',
           borderRadius: '50%',
-          backgroundColor: statusColors[status as keyof typeof statusColors] || '#6E6E8C',
-          boxShadow: `0 0 8px ${statusColors[status as keyof typeof statusColors] || '#6E6E8C'}`,
+          backgroundColor: color,
+          boxShadow: `0 0 8px ${color}`,
         }}
       />
-      <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
-        <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#F0F0F5' }}>{name}</span>
-        <span style={{ fontSize: '0.625rem', color: '#6E6E8C', textTransform: 'capitalize' }}>
-          {role}
-        </span>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+        <span style={{ fontSize: '0.8125rem', fontWeight: 600 }}>{name}</span>
+        <span style={{ fontSize: '0.6875rem', color: '#A0A0B8' }}>{status}</span>
       </div>
-      <span
-        style={{
-          fontSize: '0.625rem',
-          color: statusColors[status as keyof typeof statusColors] || '#6E6E8C',
-          fontWeight: 500,
-          textTransform: 'capitalize',
-        }}
-      >
-        {status.replace('_', ' ')}
-      </span>
-    </div>
+    </button>
   );
 };

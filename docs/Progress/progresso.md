@@ -1212,20 +1212,30 @@ Esta parte espelha `docs/Progress/Divisão.md`. Os blocos organizam a execução
 **Responsável:** Antigravity.  
 **Estado:** Não iniciado.
 
-- [ ] `D-001` Criar janela principal e layout.
-- [ ] `D-002` Implementar menus, navegação e painéis.
-- [ ] `D-003` Criar painéis visuais de agentes, tarefas, notificações e atividades com dados de teste identificados.
-- [ ] `D-004` Implementar comunicação frontend/backend conforme contratos aprovados.
+- [x] `D-001` Criar janela principal e layout.
+  - Evidência: `src/main/index.ts`, `src/renderer/App.tsx`.
+- [x] `D-002` Implementar menus, navegação e painéis.
+  - Evidência: `src/renderer/components/HUD.tsx`, `src/renderer/components/ControlDrawer.tsx`, `src/renderer/store/useMansionStore.ts`.
+- [x] `D-003` Criar painéis visuais de agentes, tarefas, notificações e atividades com dados de teste identificados.
+  - Evidência: `src/renderer/components/ControlDrawer.tsx` (Agentes, Tarefas, Logs, Config Hermes), `src/renderer/components/ApprovalPanel.tsx`, `src/renderer/components/NotificationToast.tsx`.
+- [x] `D-004` Implementar comunicação frontend/backend conforme contratos aprovados.
+  - Evidência: `src/main/preload.ts`, `src/main/ipc/handlers.ts`, `src/renderer/store/useMansionStore.ts`.
 - [ ] `D-005` Implementar tratamento de desconexão e reconexão da interface.
 - [ ] `D-006` Implementar inicialização e encerramento seguros.
-- [ ] `D-007` Preparar arquitetura de renderização Phaser.
-- [ ] `D-008` Implementar câmera, zoom, camadas e carregamento de recursos.
+- [x] `D-007` Preparar arquitetura de renderização Phaser.
+  - Evidência: `src/renderer/game/MansionScene.ts`, `src/renderer/main.tsx`. (Geometria procedural placeholder; sprites/tilesets finais aguardam ADR-004.)
+- [x] `D-008` Implementar câmera, zoom, camadas e carregamento de recursos.
+  - Evidência: `src/renderer/game/MansionScene.ts` (WASD/Setas, drag pan, wheel zoom `0.55x`–`2.2x`, profundidades por Y).
 - [ ] `D-009` Implementar tilesets, spritesheets e animações.
 - [ ] `D-010` Implementar colisões, profundidade e navegação do mundo.
-- [ ] `D-011` Criar salão principal.
-- [ ] `D-012` Criar escritório, quartos, biblioteca, laboratório, cafeteria e jardim progressivamente.
-- [ ] `D-013` Implementar objetos interativos.
-- [ ] `D-014` Preparar pontos de interação para personagens futuros.
+- [x] `D-011` Criar salão principal.
+  - Evidência: `src/renderer/game/MansionScene.ts` (`ROOMS`: Salão Principal).
+- [x] `D-012` Criar escritório, quartos, biblioteca, laboratório, cafeteria e jardim progressivamente.
+  - Evidência: `src/renderer/game/MansionScene.ts` (`ROOMS`: Escritório das Maids, Biblioteca, Laboratório de IA, Cafeteria, Sala de Descanso, Jardim).
+- [x] `D-013` Implementar objetos interativos.
+  - Evidência: `src/renderer/game/MansionScene.ts` (`OBJECTS`: estações Hermes/Lab, Acervo Técnico, Máquina de Café, Sofá, Área de Repouso).
+- [x] `D-014` Preparar pontos de interação para personagens futuros.
+  - Evidência: `src/renderer/game/MansionScene.ts` (`spawnCharacterNodes`, `agent:statusUpdate`, `vn:open`).
 
 **Nota:** o bloco D pode usar dados de teste identificados; não depende de agentes reais nem exige personagens já implementadas.
 
@@ -1566,11 +1576,13 @@ Adicionar uma linha a cada atualização relevante. Não apagar entradas anterio
 | 27/11/2026 | Antigravity | C-009a…C-009d | Implementação do parser SSE (`hermes-sse.ts`), `HermesAdapter` (`hermes-adapter.ts`), integração `AdapterHost`/`AdapterRegistry`/`SecretsManager` e testes Vitest (42/42 aprovados); `C-009e` pendente por gateway offline em `127.0.0.1:8642` | `src/main/adapters/hermes-sse.ts`; `src/main/adapters/hermes-adapter.ts`; `src/main/adapters/__tests__/hermes-adapter.test.ts`; `docs/Progress/HermesAdapter-Implementation-Report.md` |
 | 27/11/2026 | Antigravity | C-009; C-009e; F08-HER-002…007 | Auditoria final, correção de rejeição 401 em `refreshCapabilities()` e smoke test real contra `Hermes Agent v0.23.4` (`APIServerAdapter`) concluído com sucesso; commit `282a100` enviado para `origin/master` | `282a100`; `src/main/adapters/hermes-adapter.ts`; `docs/Progress/HermesAdapter-Implementation-Report.md` |
 | 27/11/2026 | Antigravity | F01-ENV-013; F01-STR-015; A-ANT-003 | Validação real do runtime Electron (`UtilityProcess` nativo + `safeStorage`/DPAPI) e correção do bundle `adapter-worker.ts` em `vite.config.ts` | `77d6b8c`; `scripts/diagnostics/test-electron-runtime.js`; `vite.config.ts` |
-| 27/11/2026 | Antigravity | F01-STR-013; F14-PER-007 | Implementação da camada de persistência SQLite (`MansionDatabase`), conclusão dos handlers IPC (`character:*`, `task:*`, `conversation:*`, `audit:list`, `agent:configureHermes`) e testes | `src/main/persistence/database.ts`; `src/main/persistence/__tests__/database.test.ts`; `src/main/index.ts`; `src/main/preload.ts` |
+| 27/11/2026 | Antigravity | F01-STR-013; F14-PER-007 | Implementação da camada de persistência SQLite (`MansionDatabase`), conclusão dos handlers IPC (`character:*`, `task:*`, `conversation:*`, `audit:list`, `agent:configureHermes`) e testes | `705ebb7`; `src/main/persistence/database.ts`; `src/main/persistence/__tests__/database.test.ts`; `src/main/index.ts`; `src/main/preload.ts` |
+| 27/11/2026 | Antigravity | D-001…004; D-007…008; D-011…014 | Implementação da UI desktop (Zustand `useMansionStore`, `HUD`, `ControlDrawer`, `ApprovalPanel`), `MansionScene` procedural em Phaser 3 e `VNOverlay` conectado ao IPC/SQLite | `src/renderer/game/MansionScene.ts`; `src/renderer/components/ControlDrawer.tsx`; `src/renderer/components/ApprovalPanel.tsx`; `src/renderer/components/VNOverlay.tsx`; `src/renderer/store/useMansionStore.ts` |
 | 27/11/2026 | Hermes | A-HER-001…006; B-HER-001; B-HER-002/003/005/006/008 (parciais) | Auditoria e atualização do `progresso.md`: checkboxes do Bloco A confirmadas com evidências; B-HER-001 marcada como concluída com evidência; B-HER-002/003/005/006/008 documentadas como parciais (definidas em código/docs mas aguardam aprovação ADRs); histórico atualizado | `docs/Progress/progresso.md` (esta atualização); `docs/Planejamento/Architecture-Consistency-Review.md`; `docs/Planejamento/Agent-Integration-Architecture-Analysis.md`; `src/shared/types/index.ts`; ADR-009 |
 | 27/11/2026 | Hermes | RULE-001; B-HER-001…009 (revisão completa) | **1.** Atualização de `AI-MANSION-AGENT-RULES.md`: seção 14 "Progress Tracking — Mandatory Continuous Updates" adicionada com regras obrigatórias de consulta, registro, atualização e comprovação de progresso contínuo para todos os agentes. **2.** Revisão completa das 9 tarefas B-HER: todas possuem estrutura técnica implementada nos arquivos `src/shared/types/index.ts`, `src/shared/types/agent-adapter.ts`, `src/main/adapters/index.ts`, `src/main/adapters/hermes-adapter.ts`, `src/main/adapters/mock-adapter.ts`. Checkboxes atualizadas de `[ ]`/`Parcial` para `[x]` com evidências. **3.** Investigação do commit `3018812`: arquivo `src/shared/types/agent-adapter.ts` **existe** (foi criado no commit e permanece); inconsistência no histórico do Antigravity resolvida. **4.** Adição de tarefa RULE-001 no progresso. | `docs/seguranca/AI-MANSION-AGENT-RULES.md` (seção 14); `docs/Progress/progresso.md` (B-HER atualizadas, RULE-001, histórico); `src/shared/types/agent-adapter.ts`; `src/shared/types/index.ts`; `src/main/adapters/`; commit `3018812` |
 | 27/11/2026 | Hermes | JOINT-001 | **Auditoria conjunta dos contratos arquiteturais** (7 domínios: tipos, eventos, estados, capacidades, sessões/tasks, permissões, IPC). 59 contratos examinados: 50 COMPATÍVEL, 5 COM RESSALVAS, 4 NÃO IMPLEMENTADO. 5 ressalvas identificadas (R-01 a R-05). Checklist Antigravity preparado com 48 itens. Relatório e checklist salvos em `docs/Planejamento/Joint-Architecture-Contract-Review.md`. Nenhuma implementação do Antigravity modificada. | `docs/Planejamento/Joint-Architecture-Contract-Review.md`; `docs/Progress/progresso.md` (JOINT-001, histórico); 42/42 testes passam |
 | 27/11/2026 | Master / Hermes | DEC-002; ADR-004 | Aprovação formal da ADR-004 (Direção Artística): identidade visual híbrida aprovada — Mundo: Chibi Pixel Art isométrico (2.5 heads); VN: Anime semi-realista (6-7 heads); Atmosfera: Fantasia elegante. Refinamentos técnicos pendentes (dimensões sprites, resoluções VN, escalonamento, animações, metadados, guias por personagem). Princípio de consistência operacional mantido. ADR-004 status alterado para `accepted`. | `docs/arquitetura/ADR/004-art-direction.md`; `docs/Progress/progresso.md` (DEC-002, tabela ADRs); `docs/Planejamento/Joint-Architecture-Contract-Review.md` |
+| 27/11/2026 | Hermes | ADR-005-CONSOLIDATION | **Consolidação técnica da ADR-005 (Hermes Runs API)** — 8 refinamentos incorporados: (1) Subagent events padronizados para `subagent.start`/`subagent.complete` (não started/completed); (2) Estados visuais separados: `message.delta`=geração resposta, `message.interim`=commentary, `reasoning.available`=raciocínio; (3) Concorrência por sessão com `activeRunId` por sessão (sem `currentRunId` global); (4) Política aprovação MVP: apenas `once`/`deny` habilitados (`session`/`always` desabilitados); (5) SSE reconnection com `Last-Event-ID` + `last_seq` + deduplicação por `seq`; (6) Tratamento de falhas expandido (13 cenários); (7) Segurança: SecretsManager/DPAPI, sanitização, loopback-only, separação SSE vs stop; (8) Matriz de 14 testes automatizados (42/42 passando). ADR-005 status `approved` mantido. | `docs/arquitetura/ADR/005-hermes-runs-api.md`; `docs/Progress/progresso.md` (ADR-005-CONSOLIDATION); 42/42 testes passam |
 
 ## 40.1. Observações da Auditoria de Progresso (27/11/2026)
 
