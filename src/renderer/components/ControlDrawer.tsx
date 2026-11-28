@@ -4,10 +4,48 @@
  */
 
 import React, { useState } from 'react';
+import type { Task } from '@shared/types';
 import { useMansionStore } from '../store/useMansionStore';
 
 interface ControlDrawerProps {
   onNotification: (message: string, type: 'info' | 'success' | 'warning' | 'error') => void;
+}
+
+function getTaskVisualState(
+  task: Task,
+  tasksById: ReadonlyMap<string, Task>
+): { label: string; color: string } {
+  if (task.status === 'running') {
+    return { label: 'Em execução', color: '#2196F3' };
+  }
+  if (task.status === 'waiting_approval') {
+    return { label: 'Aguardando aprovação', color: '#FFB300' };
+  }
+  if (task.status === 'pending' && task.metadata.inReview === true) {
+    return { label: 'Em revisão', color: '#FFCA28' };
+  }
+  if (task.status === 'cancelled') {
+    return { label: 'Cancelado', color: '#9E9E9E' };
+  }
+  if (task.status === 'completed') {
+    return { label: 'Concluído', color: '#00C853' };
+  }
+  if (task.status === 'failed' && task.metadata.recoveredFromCrash === true) {
+    return { label: 'Recuperado após interrupção', color: '#FF7043' };
+  }
+  const hasFailedBlockedMeta =
+    Array.isArray(task.metadata.blockedByDependency) &&
+    task.metadata.blockedByDependency.length > 0;
+  const waitingOnDeps =
+    (task.status === 'pending' || task.status === 'assigned') &&
+    task.dependencies.some(depId => tasksById.get(depId)?.status !== 'completed');
+  if (hasFailedBlockedMeta || waitingOnDeps) {
+    return { label: 'Bloqueado', color: '#FFA726' };
+  }
+  if (task.status === 'failed' || task.status === 'rejected') {
+    return { label: 'Falhou', color: '#FF5252' };
+  }
+  return { label: 'Aguardando agente', color: '#00BCD4' };
 }
 
 export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) => {
@@ -19,6 +57,8 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
   const tasks = useMansionStore(s => s.tasks);
   const orchestrationStatus = useMansionStore(s => s.orchestrationStatus);
   const orchestrationMessages = useMansionStore(s => s.orchestrationMessages);
+  const orchestrationValidations = useMansionStore(s => s.orchestrationValidations);
+  const pendingApprovals = useMansionStore(s => s.pendingApprovals);
   const logs = useMansionStore(s => s.logs);
   const refreshAgents = useMansionStore(s => s.refreshAgents);
   const refreshLogs = useMansionStore(s => s.refreshLogs);
@@ -680,148 +720,260 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
               </div>
             </form>
 
-            {tasks.map(t => (
+            {pendingApprovals.length > 0 && (
               <div
-                key={t.id}
                 style={{
-                  padding: '10px',
-                  borderRadius: '8px',
-                  backgroundColor: '#1A1A2E',
-                  border: '1px solid #2D2D5E',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '6px',
+                  padding: '8px',
+                  borderRadius: '6px',
+                  backgroundColor: 'rgba(255, 179, 0, 0.14)',
+                  border: '1px solid #FFB300',
+                  color: '#FFECB3',
+                  fontSize: '0.72rem',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '6px' }}>
-                  <strong style={{ fontSize: '0.85rem' }}>{t.title}</strong>
-                  <span style={{ fontSize: '0.72rem', color: '#00BCD4' }}>{t.status}</span>
-                </div>
-                <div style={{ fontSize: '0.7rem', color: '#A0A0B8' }}>
-                  Agente: {t.assignee ?? 'não atribuído'} • Criador: {t.creator}
-                  {t.dependencies.length > 0 && ` • Deps: ${t.dependencies.length}`}
-                </div>
-                {t.description && (
-                  <div style={{ fontSize: '0.75rem', color: '#C0C0D8' }}>{t.description}</div>
-                )}
-                {t.result?.output && (
+                Aprovações humanas pendentes: {pendingApprovals.length}
+              </div>
+            )}
+
+            {(() => {
+              const tasksById = new Map(tasks.map(item => [item.id, item]));
+              return tasks.map(t => {
+                const visualState = getTaskVisualState(t, tasksById);
+                const taskValidations =
+                  t.result?.validationRuns ??
+                  orchestrationValidations.filter(v => v.taskId === t.id);
+                const deliv = t.result?.deliverableVerification;
+                const goalTitle =
+                  typeof t.metadata.goalTitle === 'string' ? t.metadata.goalTitle : null;
+                const plannerSource =
+                  typeof t.metadata.plannerSource === 'string' ? t.metadata.plannerSource : null;
+                const revCount =
+                  typeof t.metadata.revisionCount === 'number' ? t.metadata.revisionCount : 0;
+                const revFeedback =
+                  typeof t.metadata.lastReviewFeedback === 'string'
+                    ? t.metadata.lastReviewFeedback
+                    : null;
+
+                return (
                   <div
+                    key={t.id}
                     style={{
-                      fontSize: '0.72rem',
-                      color: '#E0E0F5',
-                      backgroundColor: '#0F0F23',
-                      padding: '6px',
-                      borderRadius: '4px',
-                      maxHeight: '72px',
-                      overflowY: 'auto',
-                      whiteSpace: 'pre-wrap',
+                      padding: '10px',
+                      borderRadius: '8px',
+                      backgroundColor: '#1A1A2E',
+                      border: '1px solid #2D2D5E',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '6px',
                     }}
                   >
-                    {t.result.output}
-                  </div>
-                )}
-                {t.result?.error && (
-                  <div style={{ fontSize: '0.72rem', color: '#FF8A80' }}>
-                    Erro/Nota: {t.result.error}
-                  </div>
-                )}
-                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                  {(t.status === 'pending' || t.status === 'assigned' || t.status === 'failed') && (
-                    <button
-                      type="button"
-                      onClick={() => void runTask(t.id)}
+                    <div
                       style={{
-                        padding: '3px 8px',
-                        borderRadius: '4px',
-                        border: 'none',
-                        backgroundColor: '#2196F3',
-                        color: '#FFFFFF',
-                        fontSize: '0.72rem',
-                        cursor: 'pointer',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        gap: '6px',
+                        alignItems: 'center',
                       }}
                     >
-                      Executar
-                    </button>
-                  )}
-                  {t.status !== 'running' && t.status !== 'cancelled' && (
-                    <select
-                      value={t.assignee ?? ''}
-                      onChange={e => {
-                        if (e.target.value) void reassignTask(t.id, e.target.value);
-                      }}
-                      style={{
-                        padding: '3px 6px',
-                        borderRadius: '4px',
-                        border: '1px solid #2D2D5E',
-                        backgroundColor: '#0F0F23',
-                        color: '#F0F0F5',
-                        fontSize: '0.7rem',
-                      }}
-                    >
-                      <option value="">Reatribuir...</option>
-                      <option value="hermes">hermes</option>
-                      <option value="codex">codex</option>
-                      <option value="ollama">ollama</option>
-                      <option value="lmstudio">lmstudio</option>
-                      <option value="mock">mock</option>
-                    </select>
-                  )}
-                  {t.status === 'completed' && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void reviewTask(t.id, 'request_revision', 'Nova revisão solicitada')
-                      }
-                      style={{
-                        padding: '3px 8px',
-                        borderRadius: '4px',
-                        border: '1px solid #FFB300',
-                        backgroundColor: 'transparent',
-                        color: '#FFB300',
-                        fontSize: '0.72rem',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Pedir Correção
-                    </button>
-                  )}
-                  {t.status !== 'completed' && t.status !== 'cancelled' && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => void reviewTask(t.id, 'approve', 'Aprovado pelo Master')}
+                      <strong style={{ fontSize: '0.85rem' }}>{t.title}</strong>
+                      <span
                         style={{
-                          padding: '3px 8px',
-                          borderRadius: '4px',
-                          border: 'none',
-                          backgroundColor: '#00C853',
-                          color: '#0F0F23',
-                          fontSize: '0.72rem',
-                          cursor: 'pointer',
+                          fontSize: '0.7rem',
+                          color: visualState.color,
+                          fontWeight: 600,
                         }}
                       >
-                        Aprovar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void cancelTask(t.id)}
+                        {visualState.label}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.7rem', color: '#A0A0B8' }}>
+                      Agente: {t.assignee ?? 'não atribuído'} • Criador: {t.creator}
+                      {t.dependencies.length > 0 && ` • Deps: ${t.dependencies.length}`}
+                      {revCount > 0 && ` • Revisões: ${revCount}`}
+                    </div>
+                    {goalTitle && (
+                      <div style={{ fontSize: '0.68rem', color: '#8E8EB8' }}>
+                        Objetivo: {goalTitle}
+                        {plannerSource ? ` (plano: ${plannerSource})` : ''}
+                      </div>
+                    )}
+                    {t.description && (
+                      <div style={{ fontSize: '0.75rem', color: '#C0C0D8' }}>{t.description}</div>
+                    )}
+                    {revFeedback && (
+                      <div style={{ fontSize: '0.7rem', color: '#FFCA28' }}>
+                        Revisão solicitada: {revFeedback}
+                      </div>
+                    )}
+                    {deliv && (
+                      <div
                         style={{
-                          padding: '3px 8px',
+                          fontSize: '0.7rem',
+                          padding: '5px 6px',
                           borderRadius: '4px',
-                          border: 'none',
-                          backgroundColor: '#FF5252',
-                          color: '#FFFFFF',
-                          fontSize: '0.72rem',
-                          cursor: 'pointer',
+                          backgroundColor: '#121226',
+                          border: `1px solid ${deliv.status === 'valid' ? '#1B5E20' : '#B71C1C'}`,
+                          color: deliv.status === 'valid' ? '#A5D6A7' : '#FFAB91',
                         }}
                       >
-                        Cancelar
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            ))}
+                        Entregáveis ({deliv.status}): {deliv.notes}
+                        {deliv.items.length > 0 && (
+                          <div style={{ marginTop: '3px', color: '#B0B0D0' }}>
+                            {deliv.items
+                              .map(
+                                item =>
+                                  `${item.requestedPath}: ${item.status}${item.sizeBytes !== undefined ? ` (${item.sizeBytes}B)` : ''}`
+                              )
+                              .join(' | ')}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {taskValidations.length > 0 && (
+                      <div
+                        style={{
+                          fontSize: '0.7rem',
+                          padding: '5px 6px',
+                          borderRadius: '4px',
+                          backgroundColor: '#121226',
+                          border: '1px solid #2D2D5E',
+                          color: '#C5CAE9',
+                        }}
+                      >
+                        Testes/Validações:{' '}
+                        {taskValidations
+                          .map(v => `${v.commandId}: ${v.status} (${v.durationMs}ms)`)
+                          .join(' | ')}
+                      </div>
+                    )}
+                    {t.result?.output && (
+                      <div
+                        style={{
+                          fontSize: '0.72rem',
+                          color: '#E0E0F5',
+                          backgroundColor: '#0F0F23',
+                          padding: '6px',
+                          borderRadius: '4px',
+                          maxHeight: '72px',
+                          overflowY: 'auto',
+                          whiteSpace: 'pre-wrap',
+                        }}
+                      >
+                        {t.result.output}
+                      </div>
+                    )}
+                    {t.result?.reviewNotes && (
+                      <div style={{ fontSize: '0.68rem', color: '#80DEEA' }}>
+                        QA ({t.result.qaDecision ?? t.result.reviewedBy ?? 'qa'}):{' '}
+                        {t.result.reviewNotes}
+                      </div>
+                    )}
+                    {t.result?.error && (
+                      <div style={{ fontSize: '0.72rem', color: '#FF8A80' }}>
+                        Erro/Nota: {t.result.error}
+                      </div>
+                    )}
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      {(t.status === 'pending' ||
+                        t.status === 'assigned' ||
+                        t.status === 'failed') && (
+                        <button
+                          type="button"
+                          onClick={() => void runTask(t.id)}
+                          style={{
+                            padding: '3px 8px',
+                            borderRadius: '4px',
+                            border: 'none',
+                            backgroundColor: '#2196F3',
+                            color: '#FFFFFF',
+                            fontSize: '0.72rem',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Executar
+                        </button>
+                      )}
+                      {t.status !== 'running' && t.status !== 'cancelled' && (
+                        <select
+                          value={t.assignee ?? ''}
+                          onChange={e => {
+                            if (e.target.value) void reassignTask(t.id, e.target.value);
+                          }}
+                          style={{
+                            padding: '3px 6px',
+                            borderRadius: '4px',
+                            border: '1px solid #2D2D5E',
+                            backgroundColor: '#0F0F23',
+                            color: '#F0F0F5',
+                            fontSize: '0.7rem',
+                          }}
+                        >
+                          <option value="">Reatribuir...</option>
+                          <option value="hermes">hermes</option>
+                          <option value="codex">codex</option>
+                          <option value="ollama">ollama</option>
+                          <option value="lmstudio">lmstudio</option>
+                          <option value="mock">mock</option>
+                        </select>
+                      )}
+                      {t.status === 'completed' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void reviewTask(t.id, 'request_revision', 'Nova revisão solicitada')
+                          }
+                          style={{
+                            padding: '3px 8px',
+                            borderRadius: '4px',
+                            border: '1px solid #FFB300',
+                            backgroundColor: 'transparent',
+                            color: '#FFB300',
+                            fontSize: '0.72rem',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Pedir Correção
+                        </button>
+                      )}
+                      {t.status !== 'completed' && t.status !== 'cancelled' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => void reviewTask(t.id, 'approve', 'Aprovado pelo Master')}
+                            style={{
+                              padding: '3px 8px',
+                              borderRadius: '4px',
+                              border: 'none',
+                              backgroundColor: '#00C853',
+                              color: '#0F0F23',
+                              fontSize: '0.72rem',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Aprovar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void cancelTask(t.id)}
+                            style={{
+                              padding: '3px 8px',
+                              borderRadius: '4px',
+                              border: 'none',
+                              backgroundColor: '#FF5252',
+                              color: '#FFFFFF',
+                              fontSize: '0.72rem',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Cancelar
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              });
+            })()}
 
             {orchestrationMessages.length > 0 && (
               <div style={{ fontSize: '0.7rem', color: '#A0A0B8', marginTop: '6px' }}>

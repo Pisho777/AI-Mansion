@@ -110,6 +110,7 @@ declare global {
         status: () => Promise<unknown>;
         listExecutions: (taskId?: string) => Promise<unknown[]>;
         listMessages: (taskId?: string) => Promise<unknown[]>;
+        listValidations: (taskId?: string) => Promise<unknown[]>;
         onOrchestrationEvent: (listener: (event: unknown) => void) => () => void;
       };
       conversations: {

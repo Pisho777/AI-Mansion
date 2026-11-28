@@ -449,6 +449,92 @@ export interface Subtask {
   result?: TaskResult;
 }
 
+export type DeliverableType =
+  | 'typescript'
+  | 'javascript'
+  | 'python'
+  | 'java'
+  | 'documentation'
+  | 'config'
+  | 'application'
+  | 'generic';
+
+export interface DeliverableSpec {
+  path: string;
+  kind?: 'file' | 'directory';
+  required?: boolean;
+  expectedExtensions?: string[];
+  minBytes?: number;
+  description?: string;
+}
+
+export type DeliverableCheckStatus =
+  | 'valid'
+  | 'missing'
+  | 'invalid_path'
+  | 'access_denied'
+  | 'empty_or_invalid'
+  | 'inconclusive'
+  | 'validation_error';
+
+export interface DeliverableCheckItem {
+  requestedPath: string;
+  resolvedPath?: string;
+  kind: 'file' | 'directory';
+  status: DeliverableCheckStatus;
+  required: boolean;
+  sizeBytes?: number;
+  sha256?: string;
+  isTemporary?: boolean;
+  extension?: string;
+  readable: boolean;
+  error?: string;
+}
+
+export interface DeliverableVerificationSummary {
+  status: DeliverableCheckStatus;
+  checkedAt: number;
+  totalExpected: number;
+  validCount: number;
+  failedCount: number;
+  inconclusiveCount: number;
+  items: DeliverableCheckItem[];
+  notes: string;
+}
+
+export type ValidationCommandId =
+  | 'node_check'
+  | 'tsc_typecheck'
+  | 'eslint_check'
+  | 'prettier_check'
+  | 'vitest_run'
+  | 'python_py_compile'
+  | 'pytest_run'
+  | 'maven_test'
+  | 'doc_check'
+  | 'config_check';
+
+export type ValidationRunStatus =
+  'passed' | 'failed' | 'timed_out' | 'cancelled' | 'denied' | 'inconclusive' | 'skipped';
+
+export interface ValidationRunResult {
+  id: string;
+  taskId: string;
+  executionId?: string;
+  commandId: string;
+  executable: string;
+  args: string[];
+  cwd: string;
+  status: ValidationRunStatus;
+  exitCode?: number | null;
+  stdout: string;
+  stderr: string;
+  durationMs: number;
+  startedAt: number;
+  completedAt: number;
+  notes?: string;
+}
+
 export interface TaskResult {
   success: boolean;
   output?: string;
@@ -457,6 +543,10 @@ export interface TaskResult {
   reviewedBy?: 'master' | 'hermes';
   reviewedAt?: number;
   reviewNotes?: string;
+  deliverableVerification?: DeliverableVerificationSummary;
+  validationRuns?: ValidationRunResult[];
+  validationStatus?: 'passed' | 'failed' | 'inconclusive';
+  qaDecision?: 'approved' | 'rejected' | 'revision_requested' | 'inconclusive';
 }
 
 export interface OrchestrationGoalRequest {
@@ -513,6 +603,8 @@ export interface OrchestrationEvent {
     | 'goal_planned'
     | 'execution_started'
     | 'execution_progress'
+    | 'deliverables_verified'
+    | 'validations_completed'
     | 'execution_completed'
     | 'execution_failed'
     | 'execution_cancelled'

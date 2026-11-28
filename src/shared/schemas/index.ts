@@ -467,25 +467,67 @@ export const taskStatusSchema = z.enum([
   'rejected',
 ]);
 
-export const subtaskSchema = z.object({
-  id: uuidSchema,
-  taskId: uuidSchema,
-  title: z.string(),
-  description: z.string(),
-  assignee: adapterIdSchema.optional(),
-  status: taskStatusSchema,
-  acceptanceCriteria: z.array(z.string()),
-  result: z
-    .object({
-      success: z.boolean(),
-      output: z.string().optional(),
-      files: z.array(z.string()).optional(),
-      error: z.string().optional(),
-      reviewedBy: z.enum(['master', 'hermes']).optional(),
-      reviewedAt: z.number().optional(),
-      reviewNotes: z.string().optional(),
-    })
-    .optional(),
+export const deliverableCheckStatusSchema = z.enum([
+  'valid',
+  'missing',
+  'invalid_path',
+  'access_denied',
+  'empty_or_invalid',
+  'inconclusive',
+  'validation_error',
+]);
+
+export const deliverableCheckItemSchema = z.object({
+  requestedPath: z.string(),
+  resolvedPath: z.string().optional(),
+  kind: z.enum(['file', 'directory']),
+  status: deliverableCheckStatusSchema,
+  required: z.boolean(),
+  sizeBytes: z.number().optional(),
+  sha256: z.string().optional(),
+  isTemporary: z.boolean().optional(),
+  extension: z.string().optional(),
+  readable: z.boolean(),
+  error: z.string().optional(),
+});
+
+export const deliverableVerificationSummarySchema = z.object({
+  status: deliverableCheckStatusSchema,
+  checkedAt: z.number(),
+  totalExpected: z.number().int().nonnegative(),
+  validCount: z.number().int().nonnegative(),
+  failedCount: z.number().int().nonnegative(),
+  inconclusiveCount: z.number().int().nonnegative(),
+  items: z.array(deliverableCheckItemSchema),
+  notes: z.string(),
+});
+
+export const validationRunStatusSchema = z.enum([
+  'passed',
+  'failed',
+  'timed_out',
+  'cancelled',
+  'denied',
+  'inconclusive',
+  'skipped',
+]);
+
+export const validationRunResultSchema = z.object({
+  id: z.string(),
+  taskId: z.string(),
+  executionId: z.string().optional(),
+  commandId: z.string(),
+  executable: z.string(),
+  args: z.array(z.string()),
+  cwd: z.string(),
+  status: validationRunStatusSchema,
+  exitCode: z.number().nullable().optional(),
+  stdout: z.string(),
+  stderr: z.string(),
+  durationMs: z.number(),
+  startedAt: z.number(),
+  completedAt: z.number(),
+  notes: z.string().optional(),
 });
 
 export const taskResultSchema = z.object({
@@ -496,6 +538,21 @@ export const taskResultSchema = z.object({
   reviewedBy: z.enum(['master', 'hermes']).optional(),
   reviewedAt: z.number().optional(),
   reviewNotes: z.string().optional(),
+  deliverableVerification: deliverableVerificationSummarySchema.optional(),
+  validationRuns: z.array(validationRunResultSchema).optional(),
+  validationStatus: z.enum(['passed', 'failed', 'inconclusive']).optional(),
+  qaDecision: z.enum(['approved', 'rejected', 'revision_requested', 'inconclusive']).optional(),
+});
+
+export const subtaskSchema = z.object({
+  id: uuidSchema,
+  taskId: uuidSchema,
+  title: z.string(),
+  description: z.string(),
+  assignee: adapterIdSchema.optional(),
+  status: taskStatusSchema,
+  acceptanceCriteria: z.array(z.string()),
+  result: taskResultSchema.optional(),
 });
 
 export const taskSchema = z.object({

@@ -152,6 +152,7 @@ contextBridge.exposeInMainWorld('aiMansion', {
     status: () => ipc.invoke('orchestration:status'),
     listExecutions: (taskId?: string) => ipc.invoke('orchestration:listExecutions', taskId),
     listMessages: (taskId?: string) => ipc.invoke('orchestration:listMessages', taskId),
+    listValidations: (taskId?: string) => ipc.invoke('orchestration:listValidations', taskId),
     onOrchestrationEvent: (listener: (event: unknown) => void) =>
       ipc.on('orchestration:event', (_e, ev) => listener(ev)),
   },

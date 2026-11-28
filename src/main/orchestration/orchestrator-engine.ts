@@ -18,6 +18,7 @@ import type {
   PermissionSet,
   Task,
   TypedAgentEvent,
+  ValidationRunResult,
 } from '@shared/types';
 import { generateUUID } from '@shared/utils';
 import type { AdapterRegistry } from '../adapters';
@@ -25,7 +26,9 @@ import type { StructuredLogger } from '../observability/structured-logger';
 import { TraceContext } from '../observability/trace-context';
 import type { MansionDatabase } from '../persistence/database';
 import type { ApprovalManager } from '../security/approval-manager';
+import { PathValidator } from '../security/path-validator';
 import type { PermissionManager } from '../security/permission-manager';
+import { verifyDeliverables } from './deliverable-verifier';
 import { analyzeAndPlanGoal, evaluateDeliverable, toTaskResult } from './supervisor-planner';
 import {
   evaluateDependencies,
@@ -33,13 +36,18 @@ import {
   selectRunnableTasks,
   validateDelegationHop,
 } from './task-graph';
+import { runPostDeliveryValidations } from './validation-runner';
 
 export interface OrchestratorEngineOptions {
   registry: AdapterRegistry;
   database: MansionDatabase;
   permissionManager?: PermissionManager;
   approvalManager?: ApprovalManager;
+  pathValidator?: PathValidator;
   logger?: StructuredLogger;
+  allowedRoots?: string[];
+  additionalProtectedPaths?: string[];
+  projectRoot?: string;
   maxConcurrentExecutions?: number;
   maxDelegationDepth?: number;
   maxRevisions?: number;
@@ -56,6 +64,7 @@ interface ActiveRunControl {
   cancelled: boolean;
   timedOut: boolean;
   timer?: ReturnType<typeof setTimeout>;
+  validationAbort?: AbortController;
 }
 
 export class OrchestratorEngine {
@@ -63,7 +72,11 @@ export class OrchestratorEngine {
   private readonly database: MansionDatabase;
   private readonly permissionManager?: PermissionManager;
   private readonly approvalManager?: ApprovalManager;
+  private readonly pathValidator: PathValidator;
   private readonly logger?: StructuredLogger;
+  private readonly allowedRoots: string[];
+  private readonly additionalProtectedPaths: string[];
+  private readonly projectRoot?: string;
   private readonly maxConcurrentExecutions: number;
   private readonly maxDelegationDepth: number;
   private readonly maxRevisions: number;
@@ -79,7 +92,11 @@ export class OrchestratorEngine {
     this.database = options.database;
     this.permissionManager = options.permissionManager;
     this.approvalManager = options.approvalManager;
+    this.pathValidator = options.pathValidator ?? new PathValidator(options.logger);
     this.logger = options.logger;
+    this.allowedRoots = options.allowedRoots ?? [];
+    this.additionalProtectedPaths = options.additionalProtectedPaths ?? [];
+    this.projectRoot = options.projectRoot;
     this.maxConcurrentExecutions = options.maxConcurrentExecutions ?? 2;
     this.maxDelegationDepth = options.maxDelegationDepth ?? 5;
     this.maxRevisions = options.maxRevisions ?? 1;
@@ -225,6 +242,10 @@ export class OrchestratorEngine {
           this.database.updateTask(task.id, {
             status: 'failed',
             completedAt: Date.now(),
+            metadata: {
+              ...task.metadata,
+              blockedByDependency: depState.failedDeps,
+            },
             result: {
               success: false,
               error: `Bloqueada por falha/cancelamento da dependência: ${depState.failedDeps.join(', ')}`,
@@ -495,8 +516,106 @@ export class OrchestratorEngine {
       return updated;
     }
 
-    // Evaluate deliverable against acceptance criteria (H-011 / F09-QA)
-    const review = evaluateDeliverable(task, accumulatedText, streamError);
+    // F09-QA-003 + F09-QA-004: Verify deliverables on disk & run allowlisted post-delivery checks
+    const effectiveRoots = this.resolveEffectiveAllowedRoots(task);
+    let deliverableVerification: Awaited<ReturnType<typeof verifyDeliverables>> | undefined;
+    let validationSummary: Awaited<ReturnType<typeof runPostDeliveryValidations>> | undefined;
+
+    let validationAborted = false;
+
+    if (!streamError && accumulatedText.trim().length > 0 && !control.timedOut) {
+      deliverableVerification = await verifyDeliverables({
+        task,
+        agentId: assignedAgent,
+        outputText: accumulatedText,
+        allowedRoots: effectiveRoots,
+        additionalProtectedPaths: this.additionalProtectedPaths,
+        pathValidator: this.pathValidator,
+        permissionManager: this.permissionManager,
+        database: this.database,
+        logger: this.logger,
+      });
+
+      if (deliverableVerification.totalExpected > 0 || deliverableVerification.status !== 'valid') {
+        this.emitOrchestration({
+          type: 'deliverables_verified',
+          taskId: task.id,
+          executionId,
+          agentId: assignedAgent,
+          message: deliverableVerification.notes,
+          timestamp: Date.now(),
+        });
+      }
+
+      if (deliverableVerification.status === 'valid') {
+        const valAbort = new AbortController();
+        control.validationAbort = valAbort;
+        this.activeRuns.set(task.id, control);
+        try {
+          validationSummary = await runPostDeliveryValidations({
+            task,
+            executionId,
+            agentId: assignedAgent,
+            deliverableSummary: deliverableVerification,
+            allowedRoots: effectiveRoots,
+            additionalProtectedPaths: this.additionalProtectedPaths,
+            projectRoot: this.projectRoot,
+            pathValidator: this.pathValidator,
+            permissionManager: this.permissionManager,
+            approvalManager: this.approvalManager,
+            database: this.database,
+            logger: this.logger,
+            signal: valAbort.signal,
+          });
+        } finally {
+          validationAborted = valAbort.signal.aborted;
+          this.activeRuns.delete(task.id);
+        }
+
+        if (validationSummary.runs.length > 0 || validationSummary.status !== 'passed') {
+          this.emitOrchestration({
+            type: 'validations_completed',
+            taskId: task.id,
+            executionId,
+            agentId: assignedAgent,
+            message: validationSummary.notes,
+            timestamp: Date.now(),
+          });
+        }
+      }
+    }
+
+    if (validationAborted || this.database.getTask(task.id)?.status === 'cancelled') {
+      const updated = this.database.updateTask(task.id, {
+        status: 'cancelled',
+        completedAt: Date.now(),
+        result: { success: false, output: accumulatedText, error: 'Validação cancelada' },
+      });
+      this.database.saveExecution({
+        ...execRecord,
+        status: 'cancelled',
+        completedAt: Date.now(),
+        durationMs: Date.now() - now,
+        error: 'Validação cancelada',
+      });
+      this.emitOrchestration({
+        type: 'execution_cancelled',
+        taskId: task.id,
+        executionId,
+        agentId: task.assignee,
+        timestamp: Date.now(),
+      });
+      void this.processQueue();
+      return updated;
+    }
+
+    // Evaluate deliverable against acceptance criteria, disk verification (F09-QA-003) & tests (F09-QA-004)
+    const review = evaluateDeliverable(task, accumulatedText, streamError, {
+      deliverableVerification,
+      validationStatus: validationSummary?.status,
+      validationNotes: validationSummary?.notes,
+      validationRuns: validationSummary?.runs,
+    });
     const revisionCount =
       typeof task.metadata.revisionCount === 'number' ? task.metadata.revisionCount : 0;
 
@@ -527,16 +646,29 @@ export class OrchestratorEngine {
         status: 'pending',
         metadata: {
           ...task.metadata,
+          inReview: true,
           revisionCount: revisionCount + 1,
           lastReviewFeedback: review.notes,
         },
+        result: toTaskResult(review, accumulatedText, {
+          deliverableVerification,
+          validationRuns: validationSummary?.runs,
+        }),
       });
       void this.processQueue();
       return retried;
     }
 
-    const finalStatus = review.approved ? 'completed' : 'failed';
-    const taskResult = toTaskResult(review, accumulatedText);
+    const finalStatus =
+      review.qaDecision === 'inconclusive'
+        ? 'waiting_approval'
+        : review.approved
+          ? 'completed'
+          : 'failed';
+    const taskResult = toTaskResult(review, accumulatedText, {
+      deliverableVerification,
+      validationRuns: validationSummary?.runs,
+    });
 
     this.logMessage({
       taskId: task.id,
@@ -551,30 +683,44 @@ export class OrchestratorEngine {
     this.database.saveExecution({
       ...execRecord,
       status: finalStatus,
-      completedAt,
-      durationMs,
+      completedAt: Date.now(),
+      durationMs: Date.now() - now,
       output: accumulatedText,
       error: taskResult.error,
     });
     const finalTask = this.database.updateTask(task.id, {
       status: finalStatus,
-      completedAt,
+      completedAt: finalStatus === 'waiting_approval' ? undefined : Date.now(),
+      metadata: {
+        ...task.metadata,
+        inReview: finalStatus === 'waiting_approval',
+      },
       result: taskResult,
     });
 
     this.emitOrchestration({
-      type: review.approved ? 'execution_completed' : 'execution_failed',
+      type:
+        finalStatus === 'completed'
+          ? 'execution_completed'
+          : finalStatus === 'waiting_approval'
+            ? 'task_reviewed'
+            : 'execution_failed',
       taskId: task.id,
       executionId,
       agentId: task.assignee,
       message: review.notes,
-      timestamp: completedAt,
+      timestamp: Date.now(),
     });
 
     this.logger?.info({
-      action: review.approved ? 'orchestration_task_completed' : 'orchestration_task_failed',
+      action:
+        finalStatus === 'completed'
+          ? 'orchestration_task_completed'
+          : finalStatus === 'waiting_approval'
+            ? 'orchestration_task_inconclusive'
+            : 'orchestration_task_failed',
       agentId: task.assignee,
-      payload: { taskId: task.id, executionId, durationMs },
+      payload: { taskId: task.id, executionId, durationMs: Date.now() - now },
     });
 
     void this.processQueue();
@@ -587,6 +733,7 @@ export class OrchestratorEngine {
     if (control) {
       control.cancelled = true;
       if (control.timer) clearTimeout(control.timer);
+      control.validationAbort?.abort();
       if (control.sessionId) {
         const adapter = this.registry.getAdapter(control.agentId);
         await adapter?.cancelTurn(control.sessionId).catch(() => undefined);
@@ -713,6 +860,30 @@ export class OrchestratorEngine {
     return this.database.listOrchestrationMessages(taskId);
   }
 
+  listValidationRuns(taskId?: string): ValidationRunResult[] {
+    return this.database.listValidationRuns(taskId);
+  }
+
+  private resolveEffectiveAllowedRoots(task: Task): string[] {
+    if (this.allowedRoots.length === 0) {
+      return [];
+    }
+    if (!Array.isArray(task.metadata.allowedRoots) || task.metadata.allowedRoots.length === 0) {
+      return this.allowedRoots;
+    }
+    const narrowed = task.metadata.allowedRoots
+      .filter((r): r is string => typeof r === 'string' && r.trim().length > 0)
+      .filter(
+        candidate =>
+          this.pathValidator.validatePath(candidate, {
+            allowedRoots: this.allowedRoots,
+            additionalProtectedPaths: this.additionalProtectedPaths,
+            allowNonExistent: false,
+          }).safe
+      );
+    return narrowed.length > 0 ? narrowed : this.allowedRoots;
+  }
+
   private buildPromptWithDependencies(task: Task): string {
     const parts = [`[Tarefa: ${task.title}]`, task.description || task.title];
 
@@ -721,8 +892,12 @@ export class OrchestratorEngine {
       for (const depId of task.dependencies) {
         const dep = this.database.getTask(depId);
         if (dep?.result?.output) {
+          const filesLine =
+            dep.result.files && dep.result.files.length > 0
+              ? `\nArquivos verificados: ${dep.result.files.join(', ')}`
+              : '';
           upstreamOutputs.push(
-            `- ${dep.title} (${dep.assignee ?? 'agent'}):\n${dep.result.output}`
+            `- ${dep.title} (${dep.assignee ?? 'agent'}):${filesLine}\n${dep.result.output}`
           );
         }
       }

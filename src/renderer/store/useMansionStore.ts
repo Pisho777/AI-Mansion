@@ -16,6 +16,7 @@ import type {
   OrchestrationStatusSnapshot,
   Task,
   TypedAgentEvent,
+  ValidationRunResult,
 } from '@shared/types';
 
 export type ActiveDrawerPanel = 'none' | 'agents' | 'tasks' | 'logs' | 'settings';
@@ -38,6 +39,7 @@ interface MansionStoreState {
   orchestrationStatus: OrchestrationStatusSnapshot | null;
   orchestrationExecutions: OrchestrationExecution[];
   orchestrationMessages: OrchestrationMessage[];
+  orchestrationValidations: ValidationRunResult[];
   pendingApprovals: ApprovalRequest[];
   logs: AuditLogItem[];
   activePanel: ActiveDrawerPanel;
@@ -99,6 +101,7 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
   orchestrationStatus: null,
   orchestrationExecutions: [],
   orchestrationMessages: [],
+  orchestrationValidations: [],
   pendingApprovals: [],
   logs: [],
   activePanel: 'none',
@@ -235,15 +238,17 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
 
   refreshOrchestration: async taskId => {
     try {
-      const [status, executions, messages] = await Promise.all([
+      const [status, executions, messages, validations] = await Promise.all([
         window.aiMansion.tasks.status() as Promise<OrchestrationStatusSnapshot>,
         window.aiMansion.tasks.listExecutions(taskId) as Promise<OrchestrationExecution[]>,
         window.aiMansion.tasks.listMessages(taskId) as Promise<OrchestrationMessage[]>,
+        window.aiMansion.tasks.listValidations(taskId) as Promise<ValidationRunResult[]>,
       ]);
       set({
         orchestrationStatus: status,
         orchestrationExecutions: executions,
         orchestrationMessages: messages,
+        orchestrationValidations: validations,
       });
     } catch {
       // Ignore if IPC unavailable

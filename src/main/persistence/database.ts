@@ -13,6 +13,7 @@ import type {
   OrchestrationExecution,
   OrchestrationMessage,
   Task,
+  ValidationRunResult,
 } from '@shared/types';
 import { generateUUID, sanitizeForLogging } from '@shared/utils';
 
@@ -116,6 +117,19 @@ export class MansionDatabase {
       );
       CREATE INDEX IF NOT EXISTS idx_orch_msg_task
         ON orchestration_messages(task_id, timestamp ASC);
+
+      CREATE TABLE IF NOT EXISTS orchestration_validations (
+        id TEXT PRIMARY KEY,
+        task_id TEXT NOT NULL,
+        execution_id TEXT,
+        command_id TEXT NOT NULL,
+        status TEXT NOT NULL,
+        data_json TEXT NOT NULL,
+        started_at INTEGER NOT NULL,
+        completed_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_orch_val_task
+        ON orchestration_validations(task_id, started_at DESC);
     `);
   }
 
@@ -568,6 +582,45 @@ export class MansionDatabase {
     }));
   }
 
+  saveValidationRun(run: ValidationRunResult): ValidationRunResult {
+    this.db
+      .prepare(
+        `INSERT INTO orchestration_validations (
+           id, task_id, execution_id, command_id, status, data_json, started_at, completed_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           status = excluded.status,
+           data_json = excluded.data_json,
+           completed_at = excluded.completed_at`
+      )
+      .run(
+        run.id,
+        run.taskId,
+        run.executionId ?? null,
+        run.commandId,
+        run.status,
+        JSON.stringify(run),
+        run.startedAt,
+        run.completedAt
+      );
+    return run;
+  }
+
+  listValidationRuns(taskId?: string, limit = 100): ValidationRunResult[] {
+    const rows = taskId
+      ? (this.db
+          .prepare(
+            `SELECT data_json FROM orchestration_validations WHERE task_id = ? ORDER BY started_at DESC LIMIT ?`
+          )
+          .all(taskId, limit) as Array<{ data_json: string }>)
+      : (this.db
+          .prepare(
+            `SELECT data_json FROM orchestration_validations ORDER BY started_at DESC LIMIT ?`
+          )
+          .all(limit) as Array<{ data_json: string }>);
+    return rows.map(r => JSON.parse(r.data_json) as ValidationRunResult);
+  }
+
   /** Reconcile interrupted in-flight tasks & executions after app restart */
   recoverInterruptedOrchestrations(): number {
     let recovered = 0;
@@ -577,6 +630,11 @@ export class MansionDatabase {
         this.updateTask(task.id, {
           status: 'failed',
           completedAt: now,
+          metadata: {
+            ...task.metadata,
+            recoveredFromCrash: true,
+            recoveredAt: now,
+          },
           result: {
             success: false,
             error: 'Execução interrompida por reinicialização da aplicação',

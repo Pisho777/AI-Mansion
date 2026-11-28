@@ -274,6 +274,7 @@ function registerIPCHandlers(): void {
   ipcMain.handle('orchestration:status', handleOrchestrationStatus);
   ipcMain.handle('orchestration:listExecutions', handleOrchestrationListExecutions);
   ipcMain.handle('orchestration:listMessages', handleOrchestrationListMessages);
+  ipcMain.handle('orchestration:listValidations', handleOrchestrationListValidations);
 
   // Conversations & Audit Logs
   ipcMain.handle('conversation:list', handleConversationList);
@@ -464,6 +465,13 @@ function handleOrchestrationListMessages(
   taskId?: string
 ): unknown[] {
   return orchestratorEngine.listMessages(taskId);
+}
+
+function handleOrchestrationListValidations(
+  _event: Electron.IpcMainInvokeEvent,
+  taskId?: string
+): unknown[] {
+  return orchestratorEngine.listValidationRuns(taskId);
 }
 
 function handleConversationList(
@@ -834,7 +842,11 @@ function startBackgroundServices(): void {
     defaultProfiles: ['hermes', 'codex', 'ollama', 'lmstudio', 'mock'].map(id => ({
       id,
       name: id,
-      permissions: { allowTools: ['orchestration:delegate'] },
+      permissions: {
+        allowTools: ['orchestration:delegate'],
+        allowRead: [process.cwd()],
+        allowCommands: ['doc_check', 'config_check'],
+      },
       approvalRequired: [
         'file_write',
         'command_exec',
@@ -856,6 +868,8 @@ function startBackgroundServices(): void {
     permissionManager,
     approvalManager,
     logger: logger.child('orchestrator'),
+    allowedRoots: [process.cwd()],
+    projectRoot: process.cwd(),
     onAgentEvent: event => {
       mainWindow?.webContents.send(AGENT_IPC_CHANNELS.AGENT_EVENT, event);
     },

@@ -4,7 +4,15 @@
  * choosing capable real agents and verifying deliverables against acceptance criteria.
  */
 
-import type { AdapterId, AdapterPublicInfo, AgentAdapter, Task, TaskResult } from '@shared/types';
+import type {
+  AdapterId,
+  AdapterPublicInfo,
+  AgentAdapter,
+  DeliverableVerificationSummary,
+  Task,
+  TaskResult,
+  ValidationRunResult,
+} from '@shared/types';
 import { generateUUID } from '@shared/utils';
 
 export interface PlannedStepSpec {
@@ -27,6 +35,8 @@ export interface DeliverableReview {
   reviewedBy: 'hermes' | 'master';
   notes: string;
   requiresRevision: boolean;
+  qaDecision: 'approved' | 'rejected' | 'revision_requested' | 'inconclusive';
+  validationStatus?: 'passed' | 'failed' | 'inconclusive';
 }
 
 const DEFAULT_CRITERIA = ['Execução concluída sem erro do adaptador', 'Entrega textual não vazia'];
@@ -242,11 +252,17 @@ export function selectCapableAgent(objectiveText: string, agents: AdapterPublicI
   return nonMock?.id ?? agents.find(a => a.healthy)?.id ?? agents[0]?.id ?? 'mock';
 }
 
-/** Validate deliverable output against objective & acceptance criteria (F09-QA-001..007) */
+/** Validate deliverable output, verified files (F09-QA-003), and test runs (F09-QA-004) */
 export function evaluateDeliverable(
   task: Task,
   output: string,
-  hadError?: string
+  hadError?: string,
+  qaEvidence?: {
+    deliverableVerification?: DeliverableVerificationSummary;
+    validationStatus?: 'passed' | 'failed' | 'inconclusive';
+    validationNotes?: string;
+    validationRuns?: ValidationRunResult[];
+  }
 ): DeliverableReview {
   if (hadError) {
     return {
@@ -254,6 +270,8 @@ export function evaluateDeliverable(
       reviewedBy: 'hermes',
       notes: `Falha técnica durante execução: ${hadError}`,
       requiresRevision: true,
+      qaDecision: 'revision_requested',
+      validationStatus: qaEvidence?.validationStatus,
     };
   }
 
@@ -264,31 +282,119 @@ export function evaluateDeliverable(
       reviewedBy: 'hermes',
       notes: 'Entrega rejeitada: resposta vazia retornada pelo adaptador.',
       requiresRevision: true,
+      qaDecision: 'revision_requested',
+      validationStatus: qaEvidence?.validationStatus,
+    };
+  }
+
+  const deliv = qaEvidence?.deliverableVerification;
+  if (deliv && deliv.status !== 'valid') {
+    if (deliv.status === 'access_denied' || deliv.status === 'invalid_path') {
+      return {
+        approved: false,
+        reviewedBy: 'hermes',
+        notes: `Entrega bloqueada na verificação de segurança (${deliv.status}): ${deliv.notes}`,
+        requiresRevision: false,
+        qaDecision: 'rejected',
+        validationStatus: 'failed',
+      };
+    }
+    if (deliv.status === 'inconclusive') {
+      return {
+        approved: false,
+        reviewedBy: 'hermes',
+        notes: `Verificação de entregáveis inconclusiva: ${deliv.notes}`,
+        requiresRevision: false,
+        qaDecision: 'inconclusive',
+        validationStatus: 'inconclusive',
+      };
+    }
+    return {
+      approved: false,
+      reviewedBy: 'hermes',
+      notes: `Falha nos entregáveis (${deliv.status}): ${deliv.notes}`,
+      requiresRevision: true,
+      qaDecision: 'revision_requested',
+      validationStatus: 'failed',
+    };
+  }
+
+  const valStatus = qaEvidence?.validationStatus;
+  if (valStatus === 'failed') {
+    const hasDeniedOnly =
+      (qaEvidence?.validationRuns?.length ?? 0) > 0 &&
+      qaEvidence!.validationRuns!.every(r => r.status === 'denied');
+    return {
+      approved: false,
+      reviewedBy: 'hermes',
+      notes: `Validação pós-entrega falhou: ${qaEvidence?.validationNotes ?? 'erro nos testes autorizados'}`,
+      requiresRevision: !hasDeniedOnly,
+      qaDecision: hasDeniedOnly ? 'rejected' : 'revision_requested',
+      validationStatus: 'failed',
+    };
+  }
+
+  if (valStatus === 'inconclusive') {
+    return {
+      approved: false,
+      reviewedBy: 'hermes',
+      notes: `Validação técnica inconclusiva (não aprovada automaticamente): ${qaEvidence?.validationNotes ?? ''}`,
+      requiresRevision: false,
+      qaDecision: 'inconclusive',
+      validationStatus: 'inconclusive',
     };
   }
 
   const minCriterion =
     task.acceptanceCriteria.length > 0 ? task.acceptanceCriteria.join('; ') : 'Padrão';
+  const evidenceParts = [`${trimmed.length} caracteres`];
+  if (deliv && deliv.totalExpected > 0) {
+    evidenceParts.push(`${deliv.validCount}/${deliv.totalExpected} arquivo(s) íntegro(s)`);
+  }
+  if ((qaEvidence?.validationRuns?.length ?? 0) > 0) {
+    evidenceParts.push(
+      `${qaEvidence!.validationRuns!.filter(r => r.status === 'passed').length}/${qaEvidence!.validationRuns!.length} teste(s) aprovado(s)`
+    );
+  }
+
   return {
     approved: true,
     reviewedBy: 'hermes',
-    notes: `Entrega validada automaticamente (${trimmed.length} caracteres; critérios: ${minCriterion}).`,
+    notes: `Entrega validada (${evidenceParts.join('; ')}; critérios: ${minCriterion}).`,
     requiresRevision: false,
+    qaDecision: 'approved',
+    validationStatus: valStatus ?? 'passed',
   };
 }
 
 export function toTaskResult(
   review: DeliverableReview,
   output: string,
-  files?: string[]
+  qaEvidence?: {
+    files?: string[];
+    deliverableVerification?: DeliverableVerificationSummary;
+    validationRuns?: ValidationRunResult[];
+  }
 ): TaskResult {
+  const verifiedFiles =
+    qaEvidence?.files ??
+    qaEvidence?.deliverableVerification?.items
+      .filter(i => i.status === 'valid')
+      .map(i => i.resolvedPath ?? i.requestedPath);
   return {
     success: review.approved,
     output,
-    files,
+    files: verifiedFiles && verifiedFiles.length > 0 ? verifiedFiles : undefined,
     error: review.approved ? undefined : review.notes,
     reviewedBy: review.reviewedBy,
     reviewedAt: Date.now(),
     reviewNotes: review.notes,
+    deliverableVerification: qaEvidence?.deliverableVerification,
+    validationRuns:
+      qaEvidence?.validationRuns && qaEvidence.validationRuns.length > 0
+        ? qaEvidence.validationRuns
+        : undefined,
+    validationStatus: review.validationStatus,
+    qaDecision: review.qaDecision,
   };
 }
