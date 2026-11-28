@@ -4,9 +4,10 @@
  */
 
 import { app, BrowserWindow, ipcMain, shell } from 'electron';
-import { join } from 'node:path';
+import { spawn } from 'node:child_process';
+import { join, dirname } from 'node:path';
 import { existsSync, mkdirSync } from 'node:fs';
-import type { AppConfig, SessionConfig } from '@shared/types';
+import type { AppConfig, SessionConfig, TypedAgentEvent } from '@shared/types';
 import {
   DEFAULT_WINDOW_CONFIG,
   DEFAULT_MANSION_CONFIG,
@@ -17,6 +18,7 @@ import {
 import { sanitizeForLogging } from '@shared/utils';
 import { appConfigSchema } from '@shared/schemas';
 import { AdapterRegistry } from './adapters';
+import { resolveCodexExecutable } from './adapters/codex-protocol';
 import LMStudioAdapter from './adapters/lmstudio-adapter';
 import OllamaAdapter from './adapters/ollama-adapter';
 import { ResourceMonitor } from './adapters/local-llm-manager';
@@ -34,6 +36,7 @@ import { SecretsManager } from './security/secrets-manager';
 let mainWindow: BrowserWindow | null = null;
 let config: AppConfig;
 let isQuitting = false;
+let shutdownCompleted = false;
 let logger: StructuredLogger;
 let database: MansionDatabase;
 let secretsManager: SecretsManager;
@@ -79,9 +82,16 @@ app.on('window-all-closed', () => {
   }
 });
 
-app.on('before-quit', () => {
+app.on('before-quit', event => {
+  if (shutdownCompleted) {
+    return;
+  }
   isQuitting = true;
-  shutdownBackgroundServices();
+  event.preventDefault();
+  void shutdownBackgroundServices().finally(() => {
+    shutdownCompleted = true;
+    app.quit();
+  });
 });
 
 // ============================================================================
@@ -242,6 +252,7 @@ function registerIPCHandlers(): void {
   ipcMain.handle('agent:sendMessage', handleAgentSendMessage);
   ipcMain.handle('agent:resolveApproval', handleAgentResolveApproval);
   ipcMain.handle('agent:cancelTurn', handleAgentCancelTurn);
+  ipcMain.handle('agent:reconnect', handleAgentReconnect);
 
   // Session management
   ipcMain.handle('session:create', handleSessionCreate);
@@ -270,6 +281,7 @@ function registerIPCHandlers(): void {
   // System
   ipcMain.handle('system:shutdown', handleSystemShutdown);
   ipcMain.handle('system:restart', handleSystemRestart);
+  ipcMain.handle('system:openExternalApp', handleSystemOpenExternalApp);
 
   // VN Overlay
   ipcMain.on('vn:open', handleVNOpen);
@@ -583,6 +595,42 @@ async function handleConfigSet(
   return true;
 }
 
+async function handleAgentReconnect(
+  _event: Electron.IpcMainInvokeEvent,
+  id: string
+): Promise<{ success: boolean; healthy?: boolean; error?: string }> {
+  try {
+    const agentCfg = (
+      config.agents as Record<string, AppConfig['agents'][keyof AppConfig['agents']] | undefined>
+    )[id];
+    if (!agentCfg) {
+      return { success: false, error: `Configuração para "${id}" não encontrada` };
+    }
+    const hydratedCfg =
+      agentCfg.id === 'hermes' && agentCfg.hermes
+        ? {
+            ...agentCfg,
+            enabled: true,
+            hermes: {
+              ...agentCfg.hermes,
+              apiKey:
+                (await secretsManager.retrieve('hermes_api_key').catch(() => null)) ??
+                agentCfg.hermes.apiKey,
+            },
+          }
+        : { ...agentCfg, enabled: true };
+
+    await adapterRegistry.initialize([hydratedCfg]);
+    const health = await adapterRegistry.getAdapter(id)?.healthCheck();
+    return { success: true, healthy: health?.healthy ?? false };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to reconnect agent',
+    };
+  }
+}
+
 function handleSystemShutdown(): void {
   app.quit();
 }
@@ -590,6 +638,62 @@ function handleSystemShutdown(): void {
 function handleSystemRestart(): void {
   app.relaunch();
   app.quit();
+}
+
+async function handleSystemOpenExternalApp(
+  _event: Electron.IpcMainInvokeEvent,
+  appId: 'hermes' | 'codex' | 'antigravity' | 'lmstudio'
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    if (appId === 'antigravity') {
+      const agyExe = join(
+        process.env.LOCALAPPDATA ?? '',
+        'Programs',
+        'antigravity',
+        'Antigravity.exe'
+      );
+      if (!existsSync(agyExe)) {
+        return { success: false, error: 'Antigravity.exe não encontrado em %LOCALAPPDATA%' };
+      }
+      const child = spawn(agyExe, [], { detached: true, stdio: 'ignore', shell: false });
+      child.unref();
+      return { success: true };
+    }
+
+    if (appId === 'codex') {
+      const codexBin = resolveCodexExecutable(config.agents.codex?.codex?.binaryPath);
+      const result = await shell.openPath(dirname(codexBin));
+      return result ? { success: false, error: result } : { success: true };
+    }
+
+    if (appId === 'lmstudio') {
+      const lmsExe = join(process.env.LOCALAPPDATA ?? '', 'Programs', 'LM Studio', 'LM Studio.exe');
+      if (existsSync(lmsExe)) {
+        const child = spawn(lmsExe, [], { detached: true, stdio: 'ignore', shell: false });
+        child.unref();
+        return { success: true };
+      }
+      const fallbackDir = join(process.env.USERPROFILE ?? '', '.lmstudio');
+      if (existsSync(fallbackDir)) {
+        await shell.openPath(fallbackDir);
+        return { success: true };
+      }
+      return { success: false, error: 'LM Studio não localizado neste computador' };
+    }
+
+    // Hermes: open loopback API docs or local install dir
+    const hermesUrl = config.agents.hermes?.hermes?.baseURL ?? 'http://127.0.0.1:8642';
+    if (hermesUrl.startsWith('http://127.0.0.1') || hermesUrl.startsWith('http://localhost')) {
+      await shell.openExternal(`${hermesUrl.replace(/\/$/, '')}/docs`);
+      return { success: true };
+    }
+    return { success: false, error: 'Endpoint Hermes fora de loopback bloqueado' };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Falha ao abrir aplicação externa',
+    };
+  }
 }
 
 function handleVNOpen(_event: Electron.IpcMainEvent, data: unknown): void {
@@ -694,6 +798,18 @@ function startBackgroundServices(): void {
       })
     );
     await adapterRegistry.initialize(configuredAdapters);
+    adapterRegistry.startHealthMonitor(15_000, (id, health, previousHealthy) => {
+      const statusEvent: TypedAgentEvent = {
+        type: 'status_change',
+        payload: {
+          status: health.healthy ? 'idle' : 'disconnected',
+          previous: previousHealthy ? 'idle' : 'disconnected',
+        },
+        source: id,
+        timestamp: Date.now(),
+      };
+      mainWindow?.webContents.send(AGENT_IPC_CHANNELS.AGENT_EVENT, statusEvent);
+    });
   })().catch(err => {
     logger.error({
       action: 'adapter_registry_init_failed',
@@ -702,8 +818,11 @@ function startBackgroundServices(): void {
   });
 }
 
-function shutdownBackgroundServices(): void {
+async function shutdownBackgroundServices(): Promise<void> {
   approvalManager.cancelAll('Application shutting down');
-  void adapterRegistry.shutdownAll();
+  await Promise.race([
+    adapterRegistry.shutdownAll(),
+    new Promise<void>(resolve => setTimeout(resolve, 4000)),
+  ]);
   database.close();
 }

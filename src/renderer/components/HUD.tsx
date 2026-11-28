@@ -21,6 +21,7 @@ export const HUD: React.FC<HUDProps> = ({ game, onNotification: _onNotification,
   const setActivePanel = useMansionStore(s => s.setActivePanel);
   const pendingApprovals = useMansionStore(s => s.pendingApprovals);
   const openVN = useMansionStore(s => s.openVN);
+  const reconnectAgent = useMansionStore(s => s.reconnectAgent);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -33,7 +34,7 @@ export const HUD: React.FC<HUDProps> = ({ game, onNotification: _onNotification,
     { id: 'agents', label: 'Agentes' },
     { id: 'tasks', label: 'Tarefas' },
     { id: 'logs', label: 'Logs' },
-    { id: 'settings', label: 'Hermes' },
+    { id: 'settings', label: 'Configurações' },
   ];
 
   const displayedBadges =
@@ -110,6 +111,20 @@ export const HUD: React.FC<HUDProps> = ({ game, onNotification: _onNotification,
               name={badge.name}
               status={badge.status}
               onClick={() => void openVN(badge.id)}
+              onReconnect={
+                badge.status === 'disconnected' || badge.status === 'error'
+                  ? () => {
+                      void reconnectAgent(badge.id).then(res => {
+                        _onNotification(
+                          res.success && res.healthy
+                            ? `${badge.name} reconectado`
+                            : `${badge.name}: ${res.error ?? 'falha ao reconectar'}`,
+                          res.success && res.healthy ? 'success' : 'warning'
+                        );
+                      });
+                    }
+                  : undefined
+              }
             />
           ))}
         </div>
@@ -189,37 +204,69 @@ const AgentStatusBadge: React.FC<{
   name: string;
   status: AgentStatus;
   onClick: () => void;
-}> = ({ id: _id, name, status, onClick }) => {
+  onReconnect?: () => void;
+}> = ({ id: _id, name, status, onClick, onReconnect }) => {
   const color = STATUS_COLORS[status] ?? '#6E6E8C';
   return (
-    <button
-      type="button"
-      onClick={onClick}
+    <div
       style={{
         display: 'flex',
         alignItems: 'center',
-        gap: '8px',
+        gap: '6px',
         padding: '6px 12px',
         backgroundColor: 'rgba(26, 26, 46, 0.9)',
         borderRadius: '8px',
-        border: '1px solid #2D2D5E',
-        color: '#F0F0F5',
-        cursor: 'pointer',
+        border: `1px solid ${status === 'disconnected' || status === 'error' ? '#FF5252' : '#2D2D5E'}`,
       }}
     >
-      <div
+      <button
+        type="button"
+        onClick={onClick}
         style={{
-          width: '8px',
-          height: '8px',
-          borderRadius: '50%',
-          backgroundColor: color,
-          boxShadow: `0 0 8px ${color}`,
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
+          background: 'transparent',
+          border: 'none',
+          padding: 0,
+          color: '#F0F0F5',
+          cursor: 'pointer',
         }}
-      />
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-        <span style={{ fontSize: '0.8125rem', fontWeight: 600 }}>{name}</span>
-        <span style={{ fontSize: '0.6875rem', color: '#A0A0B8' }}>{status}</span>
-      </div>
-    </button>
+      >
+        <div
+          style={{
+            width: '8px',
+            height: '8px',
+            borderRadius: '50%',
+            backgroundColor: color,
+            boxShadow: `0 0 8px ${color}`,
+          }}
+        />
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+          <span style={{ fontSize: '0.8125rem', fontWeight: 600 }}>{name}</span>
+          <span style={{ fontSize: '0.6875rem', color: '#A0A0B8' }}>
+            {status === 'disconnected' ? 'desconectado' : status}
+          </span>
+        </div>
+      </button>
+      {onReconnect && (
+        <button
+          type="button"
+          onClick={onReconnect}
+          title="Reconectar agente"
+          style={{
+            padding: '2px 6px',
+            borderRadius: '4px',
+            border: '1px solid #FF5252',
+            backgroundColor: 'rgba(255, 82, 82, 0.15)',
+            color: '#FF8A80',
+            fontSize: '0.6875rem',
+            cursor: 'pointer',
+          }}
+        >
+          ↻
+        </button>
+      )}
+    </div>
   );
 };

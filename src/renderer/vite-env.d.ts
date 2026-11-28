@@ -47,6 +47,7 @@ declare global {
           reason?: string
         ) => Promise<unknown>;
         cancelTurn: (sessionId: string) => Promise<unknown>;
+        reconnect: (id: string) => Promise<{ success: boolean; healthy?: boolean; error?: string }>;
         configureHermes: (payload: {
           baseURL: string;
           apiKey?: string;
@@ -116,6 +117,9 @@ declare global {
       system: {
         shutdown: () => Promise<void>;
         restart: () => Promise<void>;
+        openExternalApp: (
+          appId: 'hermes' | 'codex' | 'antigravity' | 'lmstudio'
+        ) => Promise<{ success: boolean; error?: string }>;
       };
       utils: {
         sanitizeForLogging: (obj: unknown) => unknown;

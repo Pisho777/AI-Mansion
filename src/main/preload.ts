@@ -81,6 +81,7 @@ contextBridge.exposeInMainWorld('aiMansion', {
     resolveApproval: (approvalId: string, decision: ApprovalDecision, reason?: string) =>
       ipc.invoke('agent:resolveApproval', { approvalId, decision, reason }),
     cancelTurn: (sessionId: string) => ipc.invoke('agent:cancelTurn', sessionId),
+    reconnect: (id: string) => ipc.invoke('agent:reconnect', id),
     configureHermes: (payload: { baseURL: string; apiKey?: string; enabled: boolean }) =>
       ipc.invoke('agent:configureHermes', payload),
     configureCodex: (payload: {
@@ -189,6 +190,8 @@ contextBridge.exposeInMainWorld('aiMansion', {
   system: {
     shutdown: () => ipc.invoke('system:shutdown'),
     restart: () => ipc.invoke('system:restart'),
+    openExternalApp: (appId: 'hermes' | 'codex' | 'antigravity' | 'lmstudio') =>
+      ipc.invoke('system:openExternalApp', appId),
   },
 
   // ========================================

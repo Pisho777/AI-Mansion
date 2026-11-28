@@ -23,7 +23,16 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
   const createTask = useMansionStore(s => s.createTask);
   const cancelTask = useMansionStore(s => s.cancelTask);
   const completeTask = useMansionStore(s => s.completeTask);
+  const createCharacter = useMansionStore(s => s.createCharacter);
+  const updateCharacter = useMansionStore(s => s.updateCharacter);
+  const reconnectAgent = useMansionStore(s => s.reconnectAgent);
   const openVN = useMansionStore(s => s.openVN);
+
+  const [charName, setCharName] = useState('');
+  const [charFunction, setCharFunction] = useState('');
+  const [charAgentId, setCharAgentId] = useState('codex');
+  const [charModelId, setCharModelId] = useState('');
+  const [charWorkstation, setCharWorkstation] = useState('lab_desk_1');
 
   const [taskTitle, setTaskTitle] = useState('');
   const [taskDesc, setTaskDesc] = useState('');
@@ -131,7 +140,7 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
           {activePanel === 'agents' && 'Agentes & Personagens'}
           {activePanel === 'tasks' && 'Gerenciador de Tarefas'}
           {activePanel === 'logs' && 'Logs & Auditoria'}
-          {activePanel === 'settings' && 'Configuração Hermes'}
+          {activePanel === 'settings' && 'Configurações de Agentes'}
         </strong>
         <button
           type="button"
@@ -185,7 +194,7 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                 <div style={{ fontSize: '0.75rem', color: '#A0A0B8', marginTop: '4px' }}>
                   ID: {agent.id} {agent.version ? `• v${agent.version}` : ''}
                 </div>
-                <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+                <div style={{ display: 'flex', gap: '6px', marginTop: '8px', flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     onClick={() => void handleHealthCheck(agent.id)}
@@ -200,6 +209,30 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                     }}
                   >
                     Health Check
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void reconnectAgent(agent.id).then(res => {
+                        onNotification(
+                          res.success && res.healthy
+                            ? `${agent.name} reconectado`
+                            : `${agent.name}: ${res.error ?? 'falha ao reconectar'}`,
+                          res.success && res.healthy ? 'success' : 'warning'
+                        );
+                      });
+                    }}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '6px',
+                      border: '1px solid #00BCD4',
+                      backgroundColor: 'transparent',
+                      color: '#00BCD4',
+                      fontSize: '0.75rem',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Reconectar
                   </button>
                   <button
                     type="button"
@@ -220,6 +253,45 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
               </div>
             ))}
 
+            <div style={{ fontSize: '0.75rem', color: '#A0A0B8', marginTop: '6px' }}>
+              Abrir Aplicações Originais
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+              {(
+                [
+                  { id: 'hermes', label: 'Abrir Hermes' },
+                  { id: 'codex', label: 'Abrir Codex' },
+                  { id: 'antigravity', label: 'Abrir Antigravity' },
+                  { id: 'lmstudio', label: 'Abrir LM Studio' },
+                ] as const
+              ).map(appItem => (
+                <button
+                  key={appItem.id}
+                  type="button"
+                  onClick={() => {
+                    void window.aiMansion.system.openExternalApp(appItem.id).then(res => {
+                      if (!res.success) {
+                        onNotification(res.error ?? 'Aplicativo não localizado', 'warning');
+                      } else {
+                        onNotification(`${appItem.label} iniciado`, 'info');
+                      }
+                    });
+                  }}
+                  style={{
+                    padding: '6px 8px',
+                    borderRadius: '6px',
+                    border: '1px solid #2D2D5E',
+                    backgroundColor: '#14142B',
+                    color: '#E0E0F5',
+                    fontSize: '0.75rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {appItem.label}
+                </button>
+              ))}
+            </div>
+
             <div style={{ fontSize: '0.75rem', color: '#A0A0B8', marginTop: '8px' }}>
               Personagens Cadastradas ({characters.length})
             </div>
@@ -232,33 +304,209 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                   backgroundColor: '#151528',
                   border: '1px solid #25254A',
                   display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
+                  flexDirection: 'column',
+                  gap: '6px',
                 }}
               >
-                <div>
-                  <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>{c.name}</div>
-                  <div style={{ fontSize: '0.75rem', color: '#A0A0B8' }}>
-                    {c.function} • Agente: {c.agentId}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void openVN(c.id)}
-                  style={{
-                    padding: '4px 8px',
-                    borderRadius: '6px',
-                    border: '1px solid #7C5CFF',
-                    backgroundColor: 'transparent',
-                    color: '#7C5CFF',
-                    fontSize: '0.75rem',
-                    cursor: 'pointer',
-                  }}
+                <div
+                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
                 >
-                  Abrir
-                </button>
+                  <div>
+                    <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>{c.name}</div>
+                    <div style={{ fontSize: '0.75rem', color: '#A0A0B8' }}>
+                      {c.function} • Estação: {c.workstation}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void openVN(c.id)}
+                    style={{
+                      padding: '4px 8px',
+                      borderRadius: '6px',
+                      border: '1px solid #7C5CFF',
+                      backgroundColor: 'transparent',
+                      color: '#7C5CFF',
+                      fontSize: '0.75rem',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Abrir
+                  </button>
+                </div>
+                <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                  <select
+                    value={c.agentId}
+                    onChange={e => {
+                      const nextAgent = e.target.value;
+                      void updateCharacter(c.id, { agentId: nextAgent }).then(() => {
+                        onNotification(`${c.name} associada a ${nextAgent}`, 'info');
+                      });
+                    }}
+                    style={{
+                      flex: 1,
+                      padding: '4px 6px',
+                      borderRadius: '4px',
+                      border: '1px solid #2D2D5E',
+                      backgroundColor: '#0F0F23',
+                      color: '#F0F0F5',
+                      fontSize: '0.75rem',
+                    }}
+                  >
+                    <option value="hermes">hermes</option>
+                    <option value="codex">codex</option>
+                    <option value="ollama">ollama</option>
+                    <option value="lmstudio">lmstudio</option>
+                    <option value="mock">mock</option>
+                  </select>
+                  <input
+                    defaultValue={c.modelId ?? ''}
+                    placeholder="Modelo (opcional)"
+                    onBlur={e => {
+                      const nextModel = e.target.value.trim();
+                      if (nextModel !== (c.modelId ?? '')) {
+                        void updateCharacter(c.id, {
+                          modelId: nextModel.length > 0 ? nextModel : undefined,
+                        });
+                      }
+                    }}
+                    style={{
+                      flex: 1,
+                      padding: '4px 6px',
+                      borderRadius: '4px',
+                      border: '1px solid #2D2D5E',
+                      backgroundColor: '#0F0F23',
+                      color: '#F0F0F5',
+                      fontSize: '0.75rem',
+                    }}
+                  />
+                </div>
               </div>
             ))}
+
+            <form
+              onSubmit={e => {
+                e.preventDefault();
+                if (!charName.trim()) return;
+                void createCharacter({
+                  name: charName.trim(),
+                  function: charFunction.trim() || 'Especialista',
+                  agentId: charAgentId,
+                  modelId: charModelId.trim() || undefined,
+                  workstation: charWorkstation,
+                  restLocation: 'lounge',
+                }).then(() => {
+                  setCharName('');
+                  setCharFunction('');
+                  setCharModelId('');
+                  onNotification('Personagem cadastrada no SQLite', 'success');
+                });
+              }}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '6px',
+                padding: '10px',
+                borderRadius: '8px',
+                border: '1px dashed #2D2D5E',
+                marginTop: '4px',
+              }}
+            >
+              <strong style={{ fontSize: '0.75rem', color: '#A78BFF' }}>
+                Nova Personagem ↔ Agente ↔ Modelo
+              </strong>
+              <input
+                value={charName}
+                onChange={e => setCharName(e.target.value)}
+                placeholder="Nome (ex: Luna Codex)"
+                style={{
+                  padding: '6px',
+                  borderRadius: '4px',
+                  border: '1px solid #2D2D5E',
+                  backgroundColor: '#0F0F23',
+                  color: '#F0F0F5',
+                  fontSize: '0.75rem',
+                }}
+              />
+              <input
+                value={charFunction}
+                onChange={e => setCharFunction(e.target.value)}
+                placeholder="Função (ex: Engenharia)"
+                style={{
+                  padding: '6px',
+                  borderRadius: '4px',
+                  border: '1px solid #2D2D5E',
+                  backgroundColor: '#0F0F23',
+                  color: '#F0F0F5',
+                  fontSize: '0.75rem',
+                }}
+              />
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <select
+                  value={charAgentId}
+                  onChange={e => setCharAgentId(e.target.value)}
+                  style={{
+                    flex: 1,
+                    padding: '6px',
+                    borderRadius: '4px',
+                    border: '1px solid #2D2D5E',
+                    backgroundColor: '#0F0F23',
+                    color: '#F0F0F5',
+                    fontSize: '0.75rem',
+                  }}
+                >
+                  <option value="codex">codex</option>
+                  <option value="hermes">hermes</option>
+                  <option value="ollama">ollama</option>
+                  <option value="lmstudio">lmstudio</option>
+                  <option value="mock">mock</option>
+                </select>
+                <select
+                  value={charWorkstation}
+                  onChange={e => setCharWorkstation(e.target.value)}
+                  style={{
+                    flex: 1,
+                    padding: '6px',
+                    borderRadius: '4px',
+                    border: '1px solid #2D2D5E',
+                    backgroundColor: '#0F0F23',
+                    color: '#F0F0F5',
+                    fontSize: '0.75rem',
+                  }}
+                >
+                  <option value="lab_desk_1">Laboratório</option>
+                  <option value="office_desk_1">Escritório</option>
+                  <option value="bookshelf_1">Biblioteca</option>
+                </select>
+              </div>
+              <input
+                value={charModelId}
+                onChange={e => setCharModelId(e.target.value)}
+                placeholder="Modelo padrão (ex: gpt-6-luna)"
+                style={{
+                  padding: '6px',
+                  borderRadius: '4px',
+                  border: '1px solid #2D2D5E',
+                  backgroundColor: '#0F0F23',
+                  color: '#F0F0F5',
+                  fontSize: '0.75rem',
+                }}
+              />
+              <button
+                type="submit"
+                style={{
+                  padding: '6px',
+                  borderRadius: '4px',
+                  border: 'none',
+                  backgroundColor: '#7C5CFF',
+                  color: '#FFFFFF',
+                  fontWeight: 600,
+                  fontSize: '0.75rem',
+                  cursor: 'pointer',
+                }}
+              >
+                Cadastrar Personagem
+              </button>
+            </form>
           </>
         )}
 

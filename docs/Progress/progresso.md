@@ -253,12 +253,12 @@ Os IDs são estáveis e devem ser usados nos relatórios e no histórico. As che
 - [x] `F01-STR-013` Concluir implementação dos IPC handlers; os handlers existentes foram descritos como stubs.
   - Evidência: `src/main/persistence/database.ts` (`MansionDatabase` SQLite), `src/main/index.ts` (`character:*`, `task:*`, `conversation:*`, `audit:list`, `agent:configureHermes`), `src/main/ipc/handlers.ts` (`AgentIPCHandlers`), `src/main/preload.ts`.
   - Testes: `src/main/persistence/__tests__/database.test.ts` (3/3 aprovados) + `src/main/adapters/__tests__/adapters.test.ts`.
-- [ ] `F01-STR-014` Concluir auditoria de separação entre módulos compartilhados e Phaser.
+- [x] `F01-STR-014` Concluir auditoria de separação entre módulos compartilhados e Phaser (`Select-String` confirma zero imports `phaser` em `src/shared/` e `src/main/`).
 - [x] `F01-STR-015` Concluir auditoria/correção dos caminhos de build Vite e Electron.
   - Evidência: `vite.config.ts` (adicionado entry `src/main/adapter-worker.ts` ao `vite-plugin-electron`), `npm.cmd run build` (`dist/main/index.js`, `dist/main/preload.js`, `dist/main/adapter-worker.js`, `dist/renderer/`) e `scripts/diagnostics/test-electron-runtime.js`.
-- [ ] `F01-STR-016` Concluir auditoria técnica final da fundação.
-- [ ] `F01-STR-017` Atualizar checklist e relatório final da Fase 1.
-- [ ] `F01-STR-018` Validar todos os critérios de conclusão da Fase 1.
+- [x] `F01-STR-016` Concluir auditoria técnica final da fundação (`docs/Progress/Phase-01-Final-Audit-Report.md`).
+- [x] `F01-STR-017` Atualizar checklist e relatório final da Fase 1 (`docs/Progress/Phase-01-Final-Audit-Report.md`, `docs/Progress/progresso.md`).
+- [x] `F01-STR-018` Validar todos os critérios de conclusão técnicos da Fase 1 (`57/57` testes Vitest, `typecheck`, `lint`, `format:check`, `build`, runtime Electron real).
 - [ ] `F01-STR-019` Obter aprovação explícita do Master para encerrar a Fase 1.
 
 **Critério de conclusão:** projeto executável, versionado e organizado.
@@ -1098,8 +1098,8 @@ Esta parte espelha `docs/Progress/Divisão.md`. Os blocos organizam a execução
   - Evidência: `F01-ENV-011` (Etapa A, `Phase 01-Stage B-Audit-Report.md`, `src/main/index.ts`). Observação: validado na Etapa A; não reexecutada janela GUI interativa após `3018812`.
 - [x] `A-ANT-006` Validar compatibilidade do SQLite com Electron.
   - Evidência: `scripts/diagnostics/test-electron-sqlite.js`, `F01-ENV-012`, `Phase 01-Stage B1-Resolution-Report.md` (commit `323ab5e`).
-- [ ] `A-ANT-007` Corrigir problemas reproduzíveis sem atualizar dependências desnecessariamente.
-- [ ] `A-ANT-008` Atualizar relatório técnico e checklist da Fase 1.
+- [x] `A-ANT-007` Corrigir problemas reproduzíveis sem atualizar dependências desnecessariamente (`git diff -- package.json` vazio).
+- [x] `A-ANT-008` Atualizar relatório técnico e checklist da Fase 1 (`docs/Progress/Phase-01-Final-Audit-Report.md` e `docs/Progress/progresso.md`).
 
 ### Hermes
 
@@ -1156,11 +1156,11 @@ Esta parte espelha `docs/Progress/Divisão.md`. Os blocos organizam a execução
 
 ### Entregáveis compartilhados
 
-- [ ] `B-SH-001` Contrato de comunicação frontend/backend.
-- [ ] `B-SH-002` Contrato de comunicação agentes/núcleo.
-- [ ] `B-SH-003` Esquemas de eventos e estados.
-- [ ] `B-SH-004` Tipos compartilhados e validações.
-- [ ] `B-SH-005` Documento de integração revisado por ambos.
+- [x] `B-SH-001` Contrato de comunicação frontend/backend (`src/main/preload.ts`, `src/main/ipc/handlers.ts`, `src/main/ipc/channels.ts`, `src/shared/schemas/index.ts`).
+- [x] `B-SH-002` Contrato de comunicação agentes/núcleo (`src/shared/types/agent-adapter.ts`, `src/main/adapter-host.ts`, `src/main/adapter-worker.ts`).
+- [x] `B-SH-003` Esquemas de eventos e estados (`TypedAgentEvent`, `AgentStatus`, `BehavioralState` em `src/shared/types/index.ts` e `src/shared/schemas/index.ts`).
+- [x] `B-SH-004` Tipos compartilhados e validações (`@shared/types`, `@shared/schemas`, `typecheck` aprovado).
+- [x] `B-SH-005` Documento de integração revisado por ambos (`docs/Planejamento/Joint-Architecture-Contract-Review.md` — checklist completo preenchido e ressalvas R-01 a R-04 resolvidas).
 - [ ] `B-SH-006` Aprovação explícita do Master para os contratos que exigirem decisão.
 
 **Critério do bloco:** ambos conseguem desenvolver seus módulos sem conhecer a implementação interna um do outro.
@@ -1169,11 +1169,11 @@ Esta parte espelha `docs/Progress/Divisão.md`. Os blocos organizam a execução
 
 **Fases:** 7 e 8.  
 **Responsável:** Hermes.  
-**Estado:** Não iniciado.
+**Estado:** Parcial / Infraestrutura base operacional.
 
-- [ ] `C-001` Criar cadastro de agentes.
-- [ ] `C-002` Criar cadastro de modelos, runtimes, ferramentas e provedores.
-- [ ] `C-003` Implementar associação personagem/agente/modelo/runtime.
+- [x] `C-001` Criar cadastro de agentes (`AdapterRegistry`, `config.agents` persistido em `settings.json`, `agent:configureHermes` / `agent:configureCodex` / `agent:configureLocalLLM`, UI em `ControlDrawer.tsx`).
+- [x] `C-002` Criar cadastro de modelos, runtimes, ferramentas e provedores (`AdapterCapabilities`, `OllamaAdapter` / `LMStudioAdapter` `listModels()`, `CodexAdapter` `model/list`, `Character.modelId` + `tools` persistidos em SQLite).
+- [x] `C-003` Implementar associação personagem/agente/modelo/runtime (`MansionDatabase.characters` CRUD + formulário/edição inline em `ControlDrawer.tsx` + sincronização dinâmica via `world:syncCharacters` para `MansionScene` e `VNOverlay`).
 - [x] `C-004` Criar registro e gerenciamento de adaptadores.
   - Evidência: `src/main/adapters/index.ts` (`AdapterRegistry`), `src/main/adapter-host.ts` (`AdapterHost`), `src/main/adapter-worker.ts`, `src/main/ipc/handlers.ts` (`AgentIPCHandlers`).
   - Testes: `src/main/adapters/__tests__/adapters.test.ts` — 3/3 testes aprovados.
@@ -1210,9 +1210,9 @@ Esta parte espelha `docs/Progress/Divisão.md`. Os blocos organizam a execução
     - Evidência: `src/main/adapters/codex-adapter.ts`, `src/main/adapter-worker.ts`, `src/main/adapters/index.ts`, `src/main/index.ts`, `src/renderer/components/ControlDrawer.tsx`.
   - [x] `C-010c` Executar suíte automatizada Vitest (55/55 testes aprovados) e smoke test real contra `codex app-server --listen stdio://` (`codex-cli 0.162.0-alpha.17.2`). Responsável: Antigravity.
     - Evidência: `src/main/adapters/__tests__/codex-adapter.test.ts`; smoke test real validou `initialize`/`initialized`, `model/list` (`3` modelos em `353ms`), `thread/start` (`01a21f63-406f-7143-8a45-25b6f0fef806`), `turn/start` e tratamento limpo do erro real de cota da conta seguida de `shutdown()` sem processos órfãos.
-- [ ] `C-011` Investigar possibilidades tecnicamente permitidas para Antigravity.
-- [ ] `C-012` Padronizar mensagens, respostas, erros, cancelamentos e aprovações.
-- [ ] `C-013` Implementar monitoramento de conexão.
+- [x] `C-011` Investigar possibilidades tecnicamente permitidas para Antigravity (`docs/arquitetura/ADR/008-antigravity-post-mvp.md`, `ADR-008-Antigravity-Integration.md`, `Antigravity-POC-Report.md`; abertura segura do app nativo `Antigravity.exe` implementada em `system:openExternalApp`, enquanto automação CLI headless permanece bloqueada por ausência do binário `agy` neste host).
+- [x] `C-012` Padronizar mensagens, respostas, erros, cancelamentos e aprovações (`src/main/adapters/__tests__/contract-compliance.test.ts` + `AgentIPCHandlers` + `ApprovalManager` centralizando R-02).
+- [x] `C-013` Implementar monitoramento de conexão (`AdapterRegistry.startHealthMonitor` + `agent:reconnect` + eventos `status_change` em `src/main/index.ts` + indicador/botão `Reconectar` em `HUD.tsx`/`ControlDrawer.tsx`, testado em `contract-compliance.test.ts`).
 - [x] `C-014` Criar adaptador de simulação para testes, explicitamente identificado como simulado.
   - Evidência: `src/main/adapters/mock-adapter.ts` (`MockAdapter`, `id = 'mock'`, `name = 'Mock Agent'`).
   - Testes: `src/main/adapters/__tests__/adapters.test.ts` — ciclo completo, streaming, tools, aprovação, cancelamento e erro aprovados.
@@ -1236,14 +1236,14 @@ Esta parte espelha `docs/Progress/Divisão.md`. Os blocos organizam a execução
   - Evidência: `src/renderer/components/ControlDrawer.tsx` (Agentes, Tarefas, Logs, Config Hermes), `src/renderer/components/ApprovalPanel.tsx`, `src/renderer/components/NotificationToast.tsx`.
 - [x] `D-004` Implementar comunicação frontend/backend conforme contratos aprovados.
   - Evidência: `src/main/preload.ts`, `src/main/ipc/handlers.ts`, `src/renderer/store/useMansionStore.ts`.
-- [ ] `D-005` Implementar tratamento de desconexão e reconexão da interface.
-- [ ] `D-006` Implementar inicialização e encerramento seguros.
+- [x] `D-005` Implementar tratamento de desconexão e reconexão da interface (`HUD.tsx` + `ControlDrawer.tsx` + `useMansionStore.ts` `reconnectAgent` + `agent:reconnect` IPC distinguindo `idle` vs `disconnected`).
+- [x] `D-006` Implementar inicialização e encerramento seguros (`src/main/index.ts` `initializeConfig`, `startBackgroundServices`, e `before-quit` aguardando `adapterRegistry.shutdownAll()` com timeout de 4s antes de `database.close()`).
 - [x] `D-007` Preparar arquitetura de renderização Phaser.
   - Evidência: `src/renderer/game/MansionScene.ts`, `src/renderer/main.tsx`. (Geometria procedural placeholder; sprites/tilesets finais aguardam ADR-004.)
 - [x] `D-008` Implementar câmera, zoom, camadas e carregamento de recursos.
   - Evidência: `src/renderer/game/MansionScene.ts` (WASD/Setas, drag pan, wheel zoom `0.55x`–`2.2x`, profundidades por Y).
 - [ ] `D-009` Implementar tilesets, spritesheets e animações.
-- [ ] `D-010` Implementar colisões, profundidade e navegação do mundo.
+- [x] `D-010` Implementar colisões, profundidade e navegação do mundo (`MansionScene.ts` roteamento por waypoints passando pelo Salão Principal `HALL_WAYPOINT`, ordenação por profundidade `Y` e espaçamento entre personagens na mesma estação).
 - [x] `D-011` Criar salão principal.
   - Evidência: `src/renderer/game/MansionScene.ts` (`ROOMS`: Salão Principal).
 - [x] `D-012` Criar escritório, quartos, biblioteca, laboratório, cafeteria e jardim progressivamente.
@@ -1263,18 +1263,18 @@ Esta parte espelha `docs/Progress/Divisão.md`. Os blocos organizam a execução
 **Responsável:** Antigravity. Hermes fornece contratos e dados.  
 **Estado:** Não iniciado.
 
-- [ ] `E-001` Criar estrutura de cadastro de personagens.
+- [x] `E-001` Criar estrutura de cadastro de personagens (`MansionDatabase` SQLite + `ControlDrawer.tsx` + `useMansionStore.ts`).
 - [ ] `E-002` Criar sistema de identidade visual.
 - [ ] `E-003` Implementar sprites, roupas, expressões e poses.
-- [ ] `E-004` Implementar associação personagem/agente usando contrato aprovado.
-- [ ] `E-005` Implementar estados operacionais e comportamentais separados.
+- [x] `E-004` Implementar associação personagem/agente usando contrato aprovado (`Character.agentId` + `Character.modelId` + edição inline em `ControlDrawer.tsx` e sessões em `useMansionStore.openVN`).
+- [x] `E-005` Implementar estados operacionais e comportamentais separados (`mapAgentStatusToBehavior` em `MansionScene.ts` mantendo `AgentStatus` separado de `BehavioralState`).
 - [ ] `E-006` Implementar movimentação autônoma.
 - [ ] `E-007` Implementar navegação entre ambientes.
 - [ ] `E-008` Implementar uso de estações de trabalho.
 - [ ] `E-009` Implementar cadeiras, camas, sofás e demais objetos.
 - [ ] `E-010` Implementar rotinas de descanso, passeio, trabalho e cafeteria.
 - [ ] `E-011` Implementar interações ambientais.
-- [ ] `E-012` Garantir que estados visuais não afirmem atividades operacionais inexistentes.
+- [x] `E-012` Garantir que estados visuais não afirmem atividades operacionais inexistentes (`tickAmbientRoutines` em `MansionScene.ts` opera estritamente quando `status === 'idle'`, diferenciando rotina ambiental `[drinking_coffee]`/`[resting]` de trabalho real).
 - [ ] `E-013` Hermes fornecer modelos de dados, estados operacionais, eventos e capacidades dos agentes.
 
 **Critério do bloco:** personagens aparecem na mansão, circulam autonomamente e representam corretamente os estados recebidos.
@@ -1569,7 +1569,7 @@ Manter apenas atividades realmente em execução. Não usar esta seção como li
 
 | ID | Atividade | Responsável | Início | Estado/bloqueio | Próxima ação |
 |---|---|---|---|---|---|
-| A-ANT-001…008 | Estabilização técnica e auditoria final da Fase 1 | Antigravity | A confirmar | Em andamento conforme divisão; aguarda relatório final | Entregar relatório técnico e checklist atualizado |
+| A-ANT-001…008 | Estabilização técnica e auditoria final da Fase 1 | Antigravity | 27/11/2026 | **Concluída** — Auditoria técnica completa executada e validada (`57/57` testes Vitest, `typecheck`, `lint`, `format:check`, `build` Electron/Vite). Aguarda apenas deliberação formal do Master (`DEC-001`) | `docs/Progress/Phase-01-Final-Audit-Report.md` |
 | B-HER-001…009 | Consolidação arquitetural e contratos | Hermes | 27/11/2026 | **Todas as 9 tarefas B-HER têm estrutura técnica implementada** (tipos, interfaces, ciclos, eventos, tasks, capacidades, discovery); aguardam apenas aprovação formal das ADRs 004-008 e revisão conjunta com Antigravity para congelar contratos | Aguardar decisão do Master sobre ADRs pendentes e revisão conjunta com Antigravity |
 | RULE-001 | Formalizar regra de Progress Tracking em AI-MANSION-AGENT-RULES.md | Hermes | 27/11/2026 | **Concluída** — Seção 14 adicionada com regras obrigatórias de consulta, registro, atualização e comprovação de progresso | Verificar se não contradiz outras regras do documento |
 | JOINT-001 | Revisão conjunta dos contratos arquiteturais (Hermes + Antigravity) | Hermes | 27/11/2026 | **Concluída** — Auditoria técnica dos 7 domínios finalizada; 59 contratos examinados; checklist Antigravity preparado | Aguardar revisão do Antigravity e alinhamento sobre ressalvas R-01 a R-05 |
@@ -1609,6 +1609,7 @@ Adicionar uma linha a cada atualização relevante. Não apagar entradas anterio
 | 27/11/2026 | Hermes | ADR-009-CONSOLIDATION | **Consolidação técnica da ADR-009 (Arquitetura de Adapters)** concluída: 7 melhorias incorporadas (3.1 isolação processo vs sandbox, 3.2 descoberta dinâmica corrigida, 3.3 envelope padronizado de eventos, 3.4 separação sessão/execução/turno, 3.5 capabilities reformuladas sem `reasoning`, 3.6 configurações modulares por adapter, 3.7 IPC fortalecido). Frontmatter atualizado: status=`accepted`, decided-date=`2026-11-27`, approval.master=`Pisho`, approval.date=`2026-11-27`. Tabela de aprovação preenchida. Nenhum código-fonte modificado. | `docs/arquitetura/ADR/009-adapter-architecture.md`; `docs/Planejamento/ADR-009-Consolidation-Report.md`; `docs/Progress/progresso.md` (esta atualização); 55/55 testes passam |
 | 27/11/2026 | Antigravity | `C-010`; `F08-COD-001`…`010`; `B-ANT-001`…`005`; `A-ANT-002` | Implementação completa da ADR-006 (`CodexAdapter` + `codex-protocol.ts` sobre stdio JSON-RPC alinhado a `codex-cli 0.162.0-alpha.17.2`), resolução das ressalvas `R-01` (`resolveAdapterByIdAsync`), `R-02` (`ApprovalManager` central para aprovações externas) e `R-04` (auto-restart controlado em `AdapterHost`), UI/IPC (`agent:configureCodex`), `codex-adapter.test.ts` (55/55 testes Vitest), build verde e smoke test real com `codex.exe app-server --listen stdio://` | `src/main/adapters/codex-protocol.ts`, `src/main/adapters/codex-adapter.ts`, `src/main/adapters/__tests__/codex-adapter.test.ts`, `src/main/adapter-host.ts`, `src/main/adapter-worker.ts`, `src/main/ipc/handlers.ts` |
 | 27/11/2026 | Antigravity | `ADR-008`; `ADR-009`; Seção 36 | Sincronização de `008-antigravity-post-mvp.md` (referenciando reavaliação de 27/11/2026 e bloqueio sem CLI `agy`, mantida `proposed`), atualização da Seção 6 de `009-adapter-architecture.md` com implementações atuais (`4e50655`, `51a434a`, R-01/R-02/R-04) e atualização da tabela de ADRs (Seção 36) em `progresso.md` | `docs/arquitetura/ADR/008-antigravity-post-mvp.md`, `docs/arquitetura/ADR/009-adapter-architecture.md`, `docs/Progress/progresso.md` |
+| 27/11/2026 | Antigravity | `A-ANT-007`…`008`; `B-SH-001`…`005`; `C-001`…`003`; `C-011`…`013`; `D-005`…`006`; `D-010`; `E-001`/`004`/`005`/`012`; `F01-STR-014`/`016`…`018` | Entrega do monitoramento de conexão (`startHealthMonitor` + `agent:reconnect` + HUD), encerramento seguro async (`before-quit`), associação personagem/agente/modelo no SQLite+UI (`ControlDrawer.tsx` + `useMansionStore.ts`), `BehavioralState` e roteamento por waypoints no `MansionScene.ts` (`R-03`), launcher seguro `system:openExternalApp`, testes `contract-compliance.test.ts` (57/57 Vitest), checklist preenchido em `Joint-Architecture-Contract-Review.md` e relatório final `Phase-01-Final-Audit-Report.md` | `src/main/index.ts`, `src/main/adapters/index.ts`, `src/main/preload.ts`, `src/renderer/game/MansionScene.ts`, `src/renderer/components/ControlDrawer.tsx`, `src/renderer/components/HUD.tsx`, `src/main/adapters/__tests__/contract-compliance.test.ts`, `docs/Progress/Phase-01-Final-Audit-Report.md` |
 
 ## 40.1. Observações da Auditoria de Progresso (27/11/2026)
 

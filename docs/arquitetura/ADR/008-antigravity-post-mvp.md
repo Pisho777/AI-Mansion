@@ -1,137 +1,372 @@
 ---
-title: "Google Antigravity Integration — Reavaliação e POC (substitui decisão Pós-MVP)"
+title: 'Google Antigravity Integration — Reavaliação e POC'
 adr-number: 008
 status: proposed
 date: 2026-11-24
-decided-date: "2026-11-27"
-authors: ["Coordenadora Fase 0"]
-tags: ["arquitetura", "integracao", "antigravity", "acp", "headless", "poc"]
-related-adrs: ["001", "005", "006", "009"]
+decided-date: '2026-11-27'
+authors: ['Coordenadora Fase 0']
+tags: ['arquitetura', 'integracao', 'antigravity', 'google-one', 'acp', 'headless', 'poc']
+related-adrs: ['001', '005', '006', '009']
 ---
 
-> **Atualização (27/11/2026):** Em 27/11/2026, o Master decidiu manter o Google Antigravity no escopo e autorizou uma reavaliação técnica + POC (`docs/Planejamento/ADR-008-Antigravity-Integration.md` e `docs/Planejamento/Antigravity-POC-Report.md`). A ADR-008 **permanece `proposed`** porque o binário CLI `agy` não está instalado neste host (apenas `Antigravity.exe` GUI v44.9.1), bloqueando a execução da POC. O conteúdo original de 24/11/2026 abaixo é preservado como registro histórico da análise inicial.
+# ADR-008 — Google Antigravity: Reavaliação e POC de Integração (MVP)
+
+**Status da decisão:** Proposta — aguarda resultado da POC para recomendação (A/B/C) ao Master.
+**Data da decisão do Master:** 27/11/2026 — Manter Antigravity no escopo; investigar integração
+viável.
+
+---
 
 ## 1. Contexto e Problema
 
-Google Antigravity (CLI `agy`) é uma das integrações planejadas (Planning §11.3, §21 RF-13). Porém, a análise técnica (Frente D) revelou **limitações críticas** na integração headless que impedem estados visuais granulares — requisito core do AI MANSION (Planning §10.3, §13.3, Agent Rules §6.2).
+O Master decidiu que o Google Antigravity deve permanecer como um agente importante na arquitetura
+do AI MANSION. O Master contratou um plano **Google One de quatro anos**, indicando interesse
+estratégico em aproveitar o ecossistema Google.
+
+Esta ADR substitui a decisão anterior de "Pós-MVP (Excluir do MVP)" e autoriza uma Prova de Conceito
+(POC) para avaliar viabilidade técnica de integração no MVP.
+
+**Diretriz do Master:** Não abandonar a integração por dificuldades técnicas. Investigar, testar e
+encontrar solução compatível com interfaces oficialmente disponibilizadas pelo Google.
 
 ---
 
-## 2. Limitações Críticas Identificadas (Fontes Oficiais)
+## 2. Disponibilidade do Google Antigravity no Sistema
 
-### 2.1 RFC Oficial Google (jun/2026)
-> **"The CLI currently cannot be safely or reliably embedded into headless orchestration systems."**
-> — https://discuss.ai.google.dev/t/rfc-feature-agy-cli-lacks-structured-observability-layer/172877
+### 2.1. Instalação Local Encontrada
 
-### 2.2 Modo Headless Oficial (docs.antigravity.google)
-- **Single-shot:** `agy -p "prompt" --output-format json` → uma resposta JSON final
-- **Chat headless:** `agy chat --headless --output-format json` (se suportado)
-- **Sem events streaming** — não emite tool.started, tool.completed, reasoning, commentary
-- **Approval mode `ask` bloqueia stdout** até decisão humana — incompatível com automação
+| Componente                 | Caminho                                                             | Versão | Notas                          |
+| -------------------------- | ------------------------------------------------------------------- | ------ | ------------------------------ |
+| Executável principal       | `C:\Users\higor\AppData\Local\Programs\antigravity\Antigravity.exe` | 44.9.1 | Electron GUI app               |
+| CLI wrapper                | `C:\Users\\higor\AppData\Roaming\Antigravity\bin\agy-node.cmd`      | —      | Wrapper para `node` + Electron |
+| Binário do language server | `...\resources\bin\language_server.exe`                             | —      | Servidor interno               |
+| Estado do usuário          | `...\AppData\Roaming\Antigravity\app_storage.json`                  | —      | Credenciais e configurações    |
 
-### 2.3 Estados Visuais Possíveis (Máximo)
+### 2.2. CLI Disponível?
 
-| Estado AI MANSION | Suportado por `agy`? | Como inferir |
-|-------------------|---------------------|--------------|
-| `offline` | ✅ | Processo não roda / auth falhou |
-| `initializing` | ⚠️ | Tempo spawn → primeiro output |
-| `thinking` | ❌ | **Não disponível** — inferir: "processo rodando, sem output há >2s" |
-| `working` / `researching` | ❌ | **Não disponível** — inferir: "processo rodando há >threshold" |
-| `waiting_approval` | ⚠️ | Bloqueia stdout; detectável via timeout |
-| `error` | ✅ | Non-zero exit code / JSON error field |
-| `idle` | ✅ | Processo não rodando / chat terminado |
+**Não.** Não há binário CLI `agy` separado instalado no sistema. O `Antigravity.exe` é um aplicativo
+Electron GUI que não expõe comandos CLI (`agy acp`, `agy -p`, etc.) diretamente via linha de
+comando. Tentativas de invocar `--help`, `-p`, `acp` não produzem saída.
 
-**Resultado:** **Apenas 3-4 de 11 estados operacionais** mapeáveis com confiança. Restantes seriam "chutes" — viola Agent Rules §6.2 ("Não inventar progresso... Diferenciar estados confirmados, inferidos e desconhecidos").
+**Implicação:** A POC não pode ser executada com a instalação atual. Seria necessário instalar o CLI
+separado (`npm install -g @google/antigravity` ou similar) para testar ACP e Headless mode.
 
 ---
 
-## 3. Critérios de Decisão
+## 3. Alternativas de Integração Investigadas
 
-| Critério | Peso | Avaliação Antigravity |
-|----------|------|----------------------|
-| Estados visuais granulares (core requirement) | 5 | ❌ **Falha** — apenas 30% cobertura |
-| Integração oficial suportada | 4 | ⚠️ CLI headless oficial mas limitada |
-| Custo operacional | 3 | Cota Google AI (Pro/Ultra) |
-| Maturidade | 3 | Alpha/Experimental (RFC admite) |
-| Prioridade vs outros agentes | 4 | Hermes/Codex/Local têm 100% estados |
-| Valor único para usuário | 3 | Modelo Gemini forte; mas Hermes/Codex/Local cobrem |
+### A. ACP — Agent Client Protocol
 
----
+**Documentação oficial:** https://antigravity.google/docs/cli/acp/
 
-## 4. Alternativas Consideradas
+**Comando:** `agy acp [flags]`
 
-### Alternativa A: Incluir no MVP (Forçar Integração)
+**Mecanismo:** O editor lança `agy acp` como subprocesso; comunicação bidirecional via JSON-RPC
+sobre `stdin`/`stdout`.
 
-**Abordagem:** Implementar adapter com estados inferidos, documentar limitações.
+**Recursos suportados (conforme documentação):**
 
-**Problemas:**
-- Viola princípio fundamental: "atividade operacional deve possuir correspondência técnica verificável"
-- Usuário vê "Pensando" mas agente pode estar idle ou crashed
-- Approval flow quebrado (stdout bloqueado)
-- RFC oficial desencoraja embedding
+| Recurso                      | Status | Detalhes                                         |
+| ---------------------------- | ------ | ------------------------------------------------ |
+| Inicialização do servidor    | ✅     | `agy acp` inicia servidor ACP                    |
+| Comunicação JSON-RPC         | ✅     | stdin/stdout                                     |
+| Gerenciamento de sessões     | ✅     | `conversation_id` retornado                      |
+| Envio de mensagens           | ✅     | Prompts via JSON-RPC                             |
+| Recebimento de eventos       | ✅     | Notificações via stdout                          |
+| Identificação de ferramentas | ✅     | `tool_name`, `tool_info` em events               |
+| Solicitações de permissão    | ✅     | Permission requests via JSON-RPC                 |
+| Aprovação/rejeição           | ✅     | Resposta via JSON-RPC                            |
+| Cancelamento de tarefas      | ✅     | Cancelamento suportado                           |
+| Múltiplas sessões            | ✅     | `conversation_id` isola sessões                  |
+| Isolamento por processo      | ⚠️     | Não confirmado para `--process-per-session`      |
+| Compatibilidade ADR-009      | ✅     | JSON-RPC bidirecional mapeia para `AgentAdapter` |
 
-### Alternativa B: Pós-MVP (Recomendada)
+**Exemplo de evento ACP (conforme documentação):**
 
-**Abordagem:** 
-1. **MVP:** Não incluir Antigravity. Focar em Hermes, Codex, Ollama (100% estados).
-2. **Pós-MVP (Fase 8+):** Reavaliar quando:
-   - Google lançar API oficial / events streaming
-   - SDK Python com callbacks estiver estável
-   - RFC for resolvido (structured observability layer)
-3. **Workaround atual:** Usuário abre Antigravity IDE nativo via RF-18 (acesso apps originais)
+```json
+{"event":"init","conversation_id":"...","init":{"cwd":"...","tools":["ask_permission","run_command","write_to_file"],"permission_mode":"request-review"}}
+{"event":"step_update","step_update":{"step_index":0,"state":"DONE","step_type":"user_input"}}
+{"event":"step_update","step_update":{"step_index":3,"state":"DONE","step_type":"agent_response","text_delta":"..."}}
+{"event":"result","result":{"status":"SUCCESS","response":"..."}}
+```
 
-### Alternativa C: Proxy via OpenClaw / Outro Hub
+**Limitações conhecidas:**
 
-**Abordagem:** Usar OpenClaw (que MVO usa) como intermediário.
-
-**Problema:** Adiciona dependência extra; OpenClaw também depende de hooks dos agentes. Não resolve limitação fundamental do `agy`.
-
----
-
-## 5. Decisão
-
-**Alternativa escolhida: Pós-MVP (Excluir do MVP)**
-
-**Justificativa:**
-- **Princípio fundamental violado** se incluído no MVP: estados visuais não verificáveis
-- **RFC oficial admite** arquitetura inadequada para orquestração headless
-- **Outros 3 agentes (Hermes, Codex, Ollama) cobrem 100% dos requisitos** com estados granulares
-- **RF-18 (acesso apps originais)** permite usuário usar Antigravity IDE nativo quando quiser
-- **Reavaliação gatilho:** Google lançar events streaming / SDK com callbacks / resolver RFC
+- Requer instalação do CLI `agy` separado (não presente no sistema)
+- Autenticação prévia necessária (sessão interativa ou `agy acp --login`)
+- Permissões bloqueiam execução se não aprovadas
 
 ---
 
-## 6. Consequências
+### B. Headless Stream JSON
 
-### Positivas
-- MVP focado em integrações sólidas (Hermes, Codex, Ollama)
-- Arquitetura adapter não poluída por "gambiarras" de inferência de estado
-- Recursos de dev alocados em features core
-- Honestidade com usuário: "Antigravity disponível via app nativo; integração completa quando Google suportar"
+**Documentação oficial:** https://antigravity.google/docs/cli/headless
 
-### Negativas / Trade-offs
-- Uma integração a menos no MVP
-- Usuário que depende de Antigravity precisa usar app nativo
+**Comando:** `agy -p "prompt" --output-format stream-json`
 
-### Plano Pós-MVP (Gatilhos de Reavaliação)
-- [ ] Google lança `agy --events-stream` ou similar
-- [ ] SDK Python/TypeScript com callbacks `onToolStart`, `onToolComplete`, `onReasoning`
-- [ ] RFC #172877 marcado como resolvido
-- [ ] Outro projeto (ex: OpenClaw) demonstrar integração Antigravity headless robusta
+**Mecanismo:** Envio de prompt único não-interativo; emite NDJSON (uma linha JSON por evento) para
+`stdout`; diagnóstico vai para `stderr`.
+
+**Eventos emitidos (conforme documentação):**
+
+| Evento        | Payload       | Emissão                                        |
+| ------------- | ------------- | ---------------------------------------------- |
+| `init`        | `init`        | Uma vez, no início do stream                   |
+| `step_update` | `step_update` | Para cada transição de etapa ou delta de texto |
+| `result`      | `result`      | Uma vez, ao final                              |
+
+**Campos de `step_update`:**
+
+| Campo              | Tipo   | Descrição                                            |
+| ------------------ | ------ | ---------------------------------------------------- |
+| `conversation_id`  | string | ID da conversa                                       |
+| `step_index`       | number | Índice zero-based da etapa                           |
+| `state`            | string | `ACTIVE` ou `DONE`                                   |
+| `step_type`        | string | `user_input`, `agent_response`, `tool`, `checkpoint` |
+| `tool_name`        | string | Nome canônico da ferramenta                          |
+| `text_delta`       | string | Fragmento incremental de resposta                    |
+| `duration_seconds` | number | Duração da etapa                                     |
+| `usage`            | object | Uso de tokens por etapa                              |
+| `tool_info`        | object | Detalhes da invocação da ferramenta                  |
+| `subagent_info`    | object | Detalhes da invocação de subagente                   |
+
+**Status terminal:**
+
+| Status        | Significado                 |
+| ------------- | --------------------------- |
+| `SUCCESS`     | Concluído com resposta      |
+| `ERROR`       | Erro na execução            |
+| `CANCELED`    | Cancelado                   |
+| `INTERRUPTED` | Interrompido (SIGINT)       |
+| `INVALID`     | Estado inválido             |
+| `WAITING`     | Aguardando entrada          |
+| `RUNNING`     | Não atingiu estado terminal |
+
+**Flag de referência:**
+
+| Flag                             | Padrão  | Descrição                         |
+| -------------------------------- | ------- | --------------------------------- |
+| `-p`, `--print`, `--prompt`      | —       | Prompt único não-interativo       |
+| `--output-format`                | `text`  | `text`, `json`, ou `stream-json`  |
+| `--input-format`                 | `text`  | `text` ou `stream-json`           |
+| `--json-schema`                  | —       | Schema para output estruturado    |
+| `--model`                        | —       | Modelo para esta execução         |
+| `--agent`                        | —       | Agente para esta execução         |
+| `--continue`, `-c`               | `false` | Continuar conversa mais recente   |
+| `--conversation`                 | —       | Retomar conversa por ID           |
+| `--dangerously-skip-permissions` | `false` | Auto-aprovar todas as ferramentas |
+| `--print-timeout`                | `0s`    | Tempo máximo de espera            |
+| `--sandbox`                      | `false` | Restrições de sandbox terminal    |
+
+**Exemplo de evento de ferramenta:**
+
+```json
+{
+  "event": "step_update",
+  "step_update": {
+    "step_index": 4,
+    "state": "DONE",
+    "step_type": "tool",
+    "tool_name": "run_command",
+    "duration_seconds": 0.07,
+    "tool_info": {
+      "name": "run_command",
+      "parameters": { "CommandLine": "echo hello" },
+      "output": "hello\r\n"
+    }
+  }
+}
+```
+
+**Limitações conhecidas:**
+
+- Single-shot: um prompt por execução, não conversação contínua
+- Sem reconexão automática; cada execução é independente
+- `--dangerously-skip-permissions` desabilita aprovações (não usar em produção)
+- Não há streaming de estados operacionais granulares (ex: `thinking` não é um `step_type`)
 
 ---
 
-## 7. Referências
+### C. SDK Python
 
-- [Antigravity Headless Mode](https://antigravity.google/docs/cli/headless) (consultado 2026-11-24)
+**Documentação oficial:** https://antigravity.google/docs/sdk/lifecycle
+
+**Considerações:**
+
+| Aspecto                     | Avaliação                                           |
+| --------------------------- | --------------------------------------------------- |
+| Hooks de ciclo de vida      | Disponíveis no SDK Python                           |
+| Eventos de execução         | Disponíveis                                         |
+| Hooks de ferramentas        | Disponíveis                                         |
+| Controle de permissões      | Via SecurityManager do AI MANSION                   |
+| Persistência de sessões     | Disponível via SDK                                  |
+| Integração Electron/Node.js | Requer bridge Python→Node (estdio, socket, ou HTTP) |
+
+**Recomendação:** Considerar apenas se ACP e Headless não atenderem requisitos. Não introduzir
+Python como dependência principal sem vantagem técnica comprovada.
+
+---
+
+## 4. Google One e Disponibilidade de Recursos
+
+### 4.1. Planos que Incluem Antigravity
+
+| Plano               | Preço       | Acesso Antigravity | Rate Limits | Modelos Disponíveis                    |
+| ------------------- | ----------- | ------------------ | ----------- | -------------------------------------- |
+| Google AI Plus      | $4,99/mês   | Limitado           | Limitado    | Gemini 4 Hydrogen, Claude 4.6, GPT-OSS |
+| Google AI Pro       | $19,99/mês  | Expandido          | Expandido   | + Gemini 4 Neon, Carbon, Argon         |
+| Google AI Ultra 5x  | $99,99/mês  | Maior              | Maior       | Todos + prioridade                     |
+| Google AI Ultra 20x | $199,99/mês | Maior              | Maior       | Todos + prioridade máxima              |
+
+### 4.2. Google One ≠ Google AI Pro/Ultra
+
+**Não presumir equivalência.** Google One é armazenamento; Google AI é assinatura de IA. O Master
+possui Google One de 4 anos, mas isso **não garante** acesso ao Antigravity ou a modelos avançados.
+
+### 4.3. Informações Necessárias para Confirmação
+
+O Master deve confirmar:
+
+1. Qual modalidade exata do Google One possui
+2. Se inclui Google AI Pro ou Ultra
+3. Se há benefícios específicos de Antigravity ativos
+4. Quais modelos estão disponíveis na conta
+
+---
+
+## 5. Requisitos Funcionais da Integração
+
+A POC deve avaliar:
+
+| Requisito                                     | Método Recomendado               | Status na POC |
+| --------------------------------------------- | -------------------------------- | ------------- |
+| Inicialização e encerramento do agente        | ACP / Headless                   | Pendente      |
+| Envio de mensagens e tarefas                  | ACP / Headless                   | Pendente      |
+| Recebimento de respostas                      | ACP / Headless                   | Pendente      |
+| Streaming de eventos                          | ACP / Headless (`stream-json`)   | Pendente      |
+| Identificação de execução de ferramentas      | ACP / Headless (`tool_info`)     | Pendente      |
+| Identificação de subagentes                   | ACP / Headless (`subagent_info`) | Pendente      |
+| Solicitação de aprovação ao usuário           | ACP (permission requests)        | Pendente      |
+| Aprovação e rejeição de operações             | ACP (JSON-RPC response)          | Pendente      |
+| Cancelamento de tarefas                       | ACP / Headless                   | Pendente      |
+| Recuperação de falhas                         | ACP (reconexão)                  | Pendente      |
+| Gerenciamento de sessões independentes        | ACP (`conversation_id`)          | Pendente      |
+| Atualização estados visuais por eventos reais | ACP / Headless                   | Pendente      |
+
+---
+
+## 6. Segurança e Arquitetura
+
+### 6.1. Conformidade com ADRs
+
+| ADR       | Requisito                  | Como o Antigravity se Encaixa                                                         |
+| --------- | -------------------------- | ------------------------------------------------------------------------------------- |
+| ADR-001   | Electron                   | Executável Electron local; integração via processo filho                              |
+| ADR-009   | Arquitetura de adaptadores | `AgentAdapter` universal; `codex`/`ollama`/`hermes` já implementados                  |
+| Segurança | Permissões granulares      | `ask_permission` tool; aprovação explícita; não usar `--dangerously-skip-permissions` |
+| Segurança | Isolamento de sessões      | `conversation_id` isola sessões                                                       |
+| Segurança | Proteção de credenciais    | `SecretsManager` + `safeStorage` (DPAPI); não expor ao Renderer                       |
+
+### 6.2. Limites de Segurança
+
+- **Não usar** `--dangerously-skip-permissions` como solução para dificuldades
+- **Não considerar** processo separado como sandbox suficiente
+- **Validar** todos os eventos recebidos antes de distribuir via IPC
+- **Separar** fechar conexão e interromper execução remota
+
+---
+
+## 7. Prova de Conceito (POC)
+
+### 7.1. Escopo da POC
+
+A POC deve testar prioritariamente ACP. Se ACP apresentar limitações, testar Headless Stream JSON
+como alternativa.
+
+A POC deve demonstrar (quando tecnicamente possível):
+
+1. Conexão com o Antigravity
+2. Inicialização de uma sessão
+3. Envio de uma mensagem
+4. Recebimento da resposta
+5. Recebimento de eventos durante execução
+6. Identificação de uma chamada de ferramenta
+7. Tratamento de uma solicitação de permissão
+8. Cancelamento de uma execução
+9. Encerramento correto da sessão
+
+### 7.2. Limites da POC
+
+- Operações inofensivas em ambiente controlado
+- Nenhuma alteração destrutiva ou comando perigoso
+- Não implementar integração completa no AI MANSION ainda
+- Código em diretório isolado, somente se necessário
+
+### 7.3. Bloqueio para Execução da POC
+
+**O CLI `agy` não está instalado no sistema.** A POC não pode ser executada sem instalar o CLI
+separado. Documentar como pré-requisito.
+
+---
+
+## 8. Critérios de Aceitação e Recomendação
+
+### 8.1. Critérios de Aceitação
+
+| Critério                             | A   | B   | C   |
+| ------------------------------------ | --- | --- | --- |
+| Conexão estabelecida                 | ✅  | ⚠️  | ❌  |
+| Sessão inicializada                  | ✅  | ⚠️  | ❌  |
+| Mensagem enviada e resposta recebida | ✅  | ⚠️  | ❌  |
+| Eventos de ferramenta identificados  | ✅  | ⚠️  | ❌  |
+| Solicitação de aprovação tratada     | ✅  | ⚠️  | ❌  |
+| Cancelamento funciona                | ✅  | ⚠️  | ❌  |
+| Estados visuais mapeáveis            | ✅  | ⚠️  | ❌  |
+| Compatível com ADR-009               | ✅  | ⚠️  | ❌  |
+
+### 8.2. Recomendações Possíveis ao Master
+
+| Recomendação                 | Significado                               | Próximo Passo                                                  |
+| ---------------------------- | ----------------------------------------- | -------------------------------------------------------------- |
+| **A — Viável**               | Pode avançar para implementação no MVP    | Implementar `AntigravityAdapter`                               |
+| **B — Viável com ressalvas** | Pode avançar após resolver limitações     | Resolver limitações, então implementar                         |
+| **C — Inviável no momento**  | Documentar obstáculos; propor alternativa | Manter ADR-008 como Proposed; reavaliar quando Google suportar |
+
+---
+
+## 9. Referências
+
+- [ACP Documentation](https://antigravity.google/docs/cli/acp/)
+- [Headless Mode Documentation](https://antigravity.google/docs/cli/headless)
+- [Antigravity Plans](https://antigravity.google/docs/plans/)
+- [Antigravity Models](https://antigravity.google/docs/models/)
+- [Google AI Ultra Benefits](https://support.google.com/googleone/answer/16286513)
 - [Antigravity CLI Reference](https://antigravity.google/docs/cli/reference)
-- [RFC: agy CLI lacks structured observability layer](https://discuss.ai.google.dev/t/rfc-feature-agy-cli-lacks-structured-observability-layer/172877) (jun/2026)
-- [ComputingForgeeks Cheat Sheet](https://computingforgeeks.com/antigravity-cli-cheat-sheet/) (out/2026)
 
 ---
 
-## 8. Aprovação
+## 10. Aprovação
 
-| Papel | Nome | Data | Decisão |
-|-------|------|------|---------|
-| Master |  |  | ☐ Aprova / ☐ Rejeita / ☐ Solicita revisão |
+| Papel  | Nome  | Data       | Decisão                                             |
+| ------ | ----- | ---------- | --------------------------------------------------- |
+| Master | Pisho | 27/11/2026 | ☐ Aprova (A/B) / ☐ Rejeita (C) / ☐ Solicita revisão |
+
+**Registro formal:**
+
+- **Decisão do Master (27/11/2026):** Antigravity permanece no escopo; investigar integração viável
+- **Status ADR-008:** `proposed` — aguarda POC para recomendação definitiva
+- **Bloqueio:** CLI `agy` não instalado localmente; POC não executável sem instalação adicional
+
+---
+
+## 11. Registro de Consolidação (27/11/2026)
+
+| Item                             | Status | Detalhes                                                         |
+| -------------------------------- | ------ | ---------------------------------------------------------------- |
+| ADR-008 revisada                 | ✅     | Substitui decisão anterior de Pós-MVP                            |
+| ACP investigado                  | ✅     | Documentação oficial consultada; protocolo JSON-RPC bidirecional |
+| Headless Stream JSON investigado | ✅     | NDJSON com eventos `init`, `step_update`, `result`               |
+| SDK Python avaliado              | ✅     | Considerar apenas se ACP/Headless não atenderem                  |
+| Google One investigado           | ✅     | Google One ≠ Google AI Pro/Ultro; confirmação necessária         |
+| POC preparada                    | ⚠️     | Não executável sem CLI `agy` instalado                           |
+| Compatibilidade ADR-009          | ✅     | JSON-RPC mapeia para `AgentAdapter` universal                    |

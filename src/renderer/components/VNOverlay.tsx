@@ -63,7 +63,8 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({ characterId, sessionId, on
 
   useEffect(() => {
     const unsub = window.aiMansion.agents.onEvent(raw => {
-      const ev = raw as TypedAgentEvent;
+      const ev = raw as TypedAgentEvent & { sessionId?: string };
+      if (ev.sessionId && ev.sessionId !== sessionId) return;
       if (ev.source !== character.agentId) return;
 
       if (ev.type === 'message_delta') {

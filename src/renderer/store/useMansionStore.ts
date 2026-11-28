@@ -58,6 +58,10 @@ interface MansionStoreState {
   cancelTask: (id: string) => Promise<void>;
   completeTask: (id: string) => Promise<void>;
 
+  createCharacter: (input: Partial<Character>) => Promise<void>;
+  updateCharacter: (id: string, patch: Partial<Character>) => Promise<void>;
+  reconnectAgent: (id: string) => Promise<{ success: boolean; healthy?: boolean; error?: string }>;
+
   resolveApproval: (approvalId: string, decision: ApprovalDecision) => Promise<void>;
   handleAgentEvent: (event: TypedAgentEvent) => void;
   addApprovalRequest: (request: ApprovalRequest) => void;
@@ -128,6 +132,7 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
     try {
       const characters = (await window.aiMansion.characters.list()) as Character[];
       set({ characters });
+      window.dispatchEvent(new CustomEvent('world:syncCharacters', { detail: characters }));
     } catch {
       // Ignore
     }
@@ -164,6 +169,27 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
   completeTask: async id => {
     await window.aiMansion.tasks.update(id, { status: 'completed', completedAt: Date.now() });
     await get().refreshTasks();
+  },
+
+  createCharacter: async input => {
+    await window.aiMansion.characters.create(input);
+    await get().refreshCharacters();
+  },
+
+  updateCharacter: async (id, patch) => {
+    await window.aiMansion.characters.update(id, patch);
+    await get().refreshCharacters();
+  },
+
+  reconnectAgent: async id => {
+    const res = await window.aiMansion.agents.reconnect(id);
+    await get().refreshAgents();
+    if (res.success && res.healthy) {
+      set(state => ({
+        agentStatuses: { ...state.agentStatuses, [id]: 'idle' },
+      }));
+    }
+    return res;
   },
 
   resolveApproval: async (approvalId, decision) => {

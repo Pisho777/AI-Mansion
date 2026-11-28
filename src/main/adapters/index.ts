@@ -40,6 +40,8 @@ export class AdapterRegistry {
   private readonly useUtilityProcess: boolean;
   private readonly forker?: UtilityProcessForker;
   private readonly adaptersDir: string;
+  private healthMonitorTimer: ReturnType<typeof setInterval> | null = null;
+  private monitoringInFlight = false;
 
   constructor(options: AdapterRegistryOptions = {}) {
     this.logger = options.logger;
@@ -193,7 +195,56 @@ export class AdapterRegistry {
     return results;
   }
 
+  startHealthMonitor(
+    intervalMs: number,
+    onTransition?: (id: AdapterId, health: HealthCheckResult, previousHealthy: boolean) => void
+  ): void {
+    this.stopHealthMonitor();
+    this.healthMonitorTimer = setInterval(() => {
+      if (this.monitoringInFlight || this.adapters.size === 0) {
+        return;
+      }
+      this.monitoringInFlight = true;
+      void this.runHealthSweep(onTransition).finally(() => {
+        this.monitoringInFlight = false;
+      });
+    }, intervalMs);
+  }
+
+  stopHealthMonitor(): void {
+    if (this.healthMonitorTimer) {
+      clearInterval(this.healthMonitorTimer);
+      this.healthMonitorTimer = null;
+    }
+  }
+
+  private async runHealthSweep(
+    onTransition?: (id: AdapterId, health: HealthCheckResult, previousHealthy: boolean) => void
+  ): Promise<void> {
+    for (const [id, adapter] of this.adapters.entries()) {
+      const prevHealthy = this.healthCache.get(id)?.healthy ?? false;
+      try {
+        const res = await adapter.healthCheck();
+        this.healthCache.set(id, res);
+        if (prevHealthy !== res.healthy) {
+          onTransition?.(id, res, prevHealthy);
+        }
+      } catch (error) {
+        const errRes: HealthCheckResult = {
+          healthy: false,
+          details: error instanceof Error ? error.message : 'Health monitor error',
+          checkedAt: Date.now(),
+        };
+        this.healthCache.set(id, errRes);
+        if (prevHealthy) {
+          onTransition?.(id, errRes, prevHealthy);
+        }
+      }
+    }
+  }
+
   async shutdownAll(): Promise<void> {
+    this.stopHealthMonitor();
     for (const [id, adapter] of this.adapters.entries()) {
       try {
         await adapter.shutdown();

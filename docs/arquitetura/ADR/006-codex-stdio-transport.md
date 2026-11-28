@@ -1,23 +1,28 @@
 ---
-title: "Codex Integration: Transport (stdio vs WebSocket vs Unix Socket)"
+title: 'Codex Integration: Transport (stdio vs WebSocket vs Unix Socket)'
 adr-number: 006
 status: approved
 date: 2026-11-24
 decided-date: 2026-11-27
-authors: ["Coordenadora Fase 0"]
-tags: ["arquitetura", "integracao", "codex", "json-rpc", "transport"]
-related-adrs: ["001", "005", "009"]
+authors: ['Coordenadora Fase 0']
+tags: ['arquitetura', 'integracao', 'codex', 'json-rpc', 'transport']
+related-adrs: ['001', '005', '009']
 approval:
-  master: "Pisho"
-  date: "2026-11-27"
-  conditions: "Aprovado pelo Master. Utilizar stdio JSONL via child_process para comunicação com Codex App Server. Incorporar todos os refinamentos de protocolo JSON-RPC bidirecional, gerenciamento de processos, threads, turns, concorrência, recuperação, segurança, versionamento de schemas e testes antes da implementação."
+  master: 'Pisho'
+  date: '2026-11-27'
+  conditions:
+    'Aprovado pelo Master. Utilizar stdio JSONL via child_process para comunicação com Codex App
+    Server. Incorporar todos os refinamentos de protocolo JSON-RPC bidirecional, gerenciamento de
+    processos, threads, turns, concorrência, recuperação, segurança, versionamento de schemas e
+    testes antes da implementação.'
 ---
 
 # ADR-006 — Codex Integration: Transport
 
 ## 1. Contexto e Problema
 
-O Codex App Server disponibiliza diferentes mecanismos de transporte para comunicação com clientes externos.
+O Codex App Server disponibiliza diferentes mecanismos de transporte para comunicação com clientes
+externos.
 
 O AI MANSION precisa escolher um transporte que permita:
 
@@ -31,19 +36,20 @@ O AI MANSION precisa escolher um transporte que permita:
 - Comunicação local segura, sem exposição desnecessária de portas de rede.
 - Gerenciamento de processos e recuperação após falhas.
 
-O transporte precisa ser compatível com a arquitetura universal de adaptadores definida pela ADR-009.
+O transporte precisa ser compatível com a arquitetura universal de adaptadores definida pela
+ADR-009.
 
 ## 2. Critérios de Decisão
 
-| Critério | Peso | Descrição |
-|---|---:|---|
-| Confiabilidade e estabilidade | 5 | Adequação para uso contínuo e produção |
-| Facilidade de implementação Node/TS | 5 | Integração com child_process e streams |
-| Cross-platform | 4 | Compatibilidade Windows, Linux e macOS |
-| JSON-RPC bidirecional | 5 | Requests, responses, notifications e server requests |
-| Health checks e monitoramento | 3 | Capacidade de acompanhar o processo |
-| Autenticação e segurança | 4 | Proteção do ambiente e das credenciais |
-| Debugging e inspeção | 3 | Logs, tracing e diagnóstico |
+| Critério                            | Peso | Descrição                                            |
+| ----------------------------------- | ---: | ---------------------------------------------------- |
+| Confiabilidade e estabilidade       |    5 | Adequação para uso contínuo e produção               |
+| Facilidade de implementação Node/TS |    5 | Integração com child_process e streams               |
+| Cross-platform                      |    4 | Compatibilidade Windows, Linux e macOS               |
+| JSON-RPC bidirecional               |    5 | Requests, responses, notifications e server requests |
+| Health checks e monitoramento       |    3 | Capacidade de acompanhar o processo                  |
+| Autenticação e segurança            |    4 | Proteção do ambiente e das credenciais               |
+| Debugging e inspeção                |    3 | Logs, tracing e diagnóstico                          |
 
 ## 3. Alternativas Consideradas
 
@@ -67,15 +73,11 @@ O transporte precisa ser compatível com a arquitetura universal de adaptadores 
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 
-const codex = spawn(
-  'codex',
-  ['app-server', '--listen', 'stdio://'],
-  {
-    stdio: ['pipe', 'pipe', 'pipe'],
-    shell: false,
-    env: sanitizedEnvironment,
-  },
-);
+const codex = spawn('codex', ['app-server', '--listen', 'stdio://'], {
+  stdio: ['pipe', 'pipe', 'pipe'],
+  shell: false,
+  env: sanitizedEnvironment,
+});
 
 const reader = createInterface({
   input: codex.stdout,
@@ -83,7 +85,7 @@ const reader = createInterface({
 });
 
 // O leitor deve operar independentemente do envio de requisições.
-reader.on('line', (line) => {
+reader.on('line', line => {
   rpcClient.handleLine(line);
 });
 
@@ -99,7 +101,8 @@ await rpcClient.initialize({
 rpcClient.sendNotification('initialized', {});
 ```
 
-O exemplo é conceitual. O cliente JSON-RPC real deverá implementar o gerenciamento de requisições, respostas, notificações e solicitações iniciadas pelo servidor.
+O exemplo é conceitual. O cliente JSON-RPC real deverá implementar o gerenciamento de requisições,
+respostas, notificações e solicitações iniciadas pelo servidor.
 
 **Vantagens:**
 
@@ -126,7 +129,8 @@ O exemplo é conceitual. O cliente JSON-RPC real deverá implementar o gerenciam
 
 `codex app-server --listen ws://127.0.0.1:4500`
 
-A documentação consultada na elaboração original da ADR descrevia o transporte WebSocket como experimental e não recomendado para workloads de produção.
+A documentação consultada na elaboração original da ADR descrevia o transporte WebSocket como
+experimental e não recomendado para workloads de produção.
 
 Também foram identificadas considerações relacionadas a:
 
@@ -138,13 +142,15 @@ Também foram identificadas considerações relacionadas a:
 
 **Decisão:** não utilizar como transporte principal do AI MANSION.
 
-Poderá ser reconsiderado futuramente caso o Codex ofereça suporte estável e exista uma necessidade arquitetural concreta.
+Poderá ser reconsiderado futuramente caso o Codex ofereça suporte estável e exista uma necessidade
+arquitetural concreta.
 
 ### Alternativa C — Unix Socket
 
 Transporte baseado em WebSocket sobre Unix Socket.
 
-A proposta original considerava incompatibilidade com o Windows. Essa justificativa não deve ser tratada como uma limitação universal sem validação da versão instalada.
+A proposta original considerava incompatibilidade com o Windows. Essa justificativa não deve ser
+tratada como uma limitação universal sem validação da versão instalada.
 
 A escolha de stdio não depende de afirmar que Unix Socket seja impossível no Windows.
 
@@ -160,7 +166,8 @@ Execução sem listener e comunicação indireta por arquivos ou banco de dados.
 
 <approved>Alternativa escolhida: stdio (JSONL via child_process).</approved>
 
-O AI MANSION utilizará o Codex App Server como processo filho, com comunicação bidirecional por `stdin` e `stdout`.
+O AI MANSION utilizará o Codex App Server como processo filho, com comunicação bidirecional por
+`stdin` e `stdout`.
 
 O `stderr` será reservado para diagnóstico e observabilidade.
 
@@ -171,11 +178,13 @@ O `stderr` será reservado para diagnóstico e observabilidade.
 3. Protocolo bidirecional compatível com o modelo JSON-RPC.
 4. Adequação ao Windows.
 5. Separação clara entre comunicação e logs.
-4. Gerenciamento explícito do processo.
-5. Integração com AdapterHost e AdapterRegistry.
-6. Possibilidade de manter múltiplas threads em um processo, conforme os limites e o comportamento da versão instalada.
+6. Gerenciamento explícito do processo.
+7. Integração com AdapterHost e AdapterRegistry.
+8. Possibilidade de manter múltiplas threads em um processo, conforme os limites e o comportamento
+   da versão instalada.
 
-A escolha do transporte está aprovada. Os detalhes do protocolo e do gerenciamento de processos devem seguir os requisitos desta ADR.
+A escolha do transporte está aprovada. Os detalhes do protocolo e do gerenciamento de processos
+devem seguir os requisitos desta ADR.
 
 ## 5. Protocolo JSON-RPC
 
@@ -185,17 +194,19 @@ A comunicação utiliza JSONL: cada mensagem JSON é transmitida em uma linha, t
 
 O cliente deve interpretar corretamente os três tipos de mensagem.
 
-| Tipo | Característica | Tratamento |
-|---|---|---|
-| Response | Possui `id` e não possui `method` | Resolver requisição pendente |
-| Notification | Possui `method` e não possui `id` | Processar evento recebido |
-| Server Request | Possui `method` e `id` | Executar handler e responder ao servidor |
+| Tipo           | Característica                    | Tratamento                               |
+| -------------- | --------------------------------- | ---------------------------------------- |
+| Response       | Possui `id` e não possui `method` | Resolver requisição pendente             |
+| Notification   | Possui `method` e não possui `id` | Processar evento recebido                |
+| Server Request | Possui `method` e `id`            | Executar handler e responder ao servidor |
 
 Não basta distinguir mensagens apenas pela presença de `id`.
 
-O Codex pode solicitar ações ao cliente. Essas solicitações precisam receber uma resposta JSON-RPC apropriada.
+O Codex pode solicitar ações ao cliente. Essas solicitações precisam receber uma resposta JSON-RPC
+apropriada.
 
-O formato efetivo transmitido deve respeitar o protocolo da versão instalada, inclusive as particularidades do App Server em relação ao envelope JSON-RPC.
+O formato efetivo transmitido deve respeitar o protocolo da versão instalada, inclusive as
+particularidades do App Server em relação ao envelope JSON-RPC.
 
 ### 5.2. Handshake
 
@@ -239,7 +250,8 @@ Elas podem representar:
 - Alterações de estado de threads.
 - Eventos de encerramento.
 
-O Adapter deverá correlacionar notificações com os identificadores correspondentes e convertê-las para o contrato universal `TypedAgentEvent`.
+O Adapter deverá correlacionar notificações com os identificadores correspondentes e convertê-las
+para o contrato universal `TypedAgentEvent`.
 
 ### 5.5. Server Requests
 
@@ -265,14 +277,15 @@ Não presumir que todas as solicitações iniciadas pelo servidor sejam notifica
 
 O Adapter deverá preservar a distinção entre os conceitos do Codex.
 
-| Conceito | Significado |
-|---|---|
-| Session | Contexto de sessão utilizado pelo App Server, conforme o protocolo |
-| Thread | Conversa persistente |
-| Turn | Execução de uma solicitação dentro de uma thread |
-| Item | Unidade de atividade dentro de um turno |
+| Conceito | Significado                                                        |
+| -------- | ------------------------------------------------------------------ |
+| Session  | Contexto de sessão utilizado pelo App Server, conforme o protocolo |
+| Thread   | Conversa persistente                                               |
+| Turn     | Execução de uma solicitação dentro de uma thread                   |
+| Item     | Unidade de atividade dentro de um turno                            |
 
-O identificador visual da sessão do personagem no AI MANSION não deve ser confundido automaticamente com `threadId` ou `sessionId` do Codex.
+O identificador visual da sessão do personagem no AI MANSION não deve ser confundido automaticamente
+com `threadId` ou `sessionId` do Codex.
 
 ### 6.1. Threads
 
@@ -285,7 +298,8 @@ O Adapter deverá:
 - Tratar threads encerradas ou indisponíveis.
 - Preservar os identificadores retornados pelo App Server.
 
-Quando o resultado de `thread/start` fornecer `sessionId`, o Adapter deverá armazenar esse valor separadamente do identificador da thread.
+Quando o resultado de `thread/start` fornecer `sessionId`, o Adapter deverá armazenar esse valor
+separadamente do identificador da thread.
 
 Não presumir que `sessionId` seja sempre igual a `threadId`.
 
@@ -305,7 +319,8 @@ O Adapter deverá:
 
 O formato de `input` deverá respeitar o schema real do App Server.
 
-Quando o protocolo exigir uma lista de itens, o Adapter deverá transmitir a estrutura correspondente, por exemplo:
+Quando o protocolo exigir uma lista de itens, o Adapter deverá transmitir a estrutura
+correspondente, por exemplo:
 
 ```typescript
 const input = [
@@ -334,7 +349,8 @@ Cada turno deverá manter um contexto independente contendo, conforme aplicável
 - timestamps;
 - informações de cancelamento.
 
-O processo Codex poderá atender mais de uma thread, caso o protocolo e a versão instalada suportem esse comportamento.
+O processo Codex poderá atender mais de uma thread, caso o protocolo e a versão instalada suportem
+esse comportamento.
 
 A política de concorrência deverá ser documentada e testada.
 
@@ -358,7 +374,8 @@ Requisitos:
 - Responder dentro do protocolo esperado.
 - Tratar cancelamentos e respostas inválidas.
 
-As decisões concretas devem respeitar o mecanismo de permissões e aprovações definido na arquitetura de segurança.
+As decisões concretas devem respeitar o mecanismo de permissões e aprovações definido na arquitetura
+de segurança.
 
 A política de aprovação do Codex não substitui o SecurityManager do AI MANSION.
 
@@ -436,7 +453,8 @@ Requisitos:
 - Tratar erros de capacidade ou sobrecarga.
 - Evitar crescimento ilimitado de memória.
 
-A ocorrência de códigos específicos, como `-32001`, e a estratégia de retry devem ser confirmadas na documentação e na versão instalada.
+A ocorrência de códigos específicos, como `-32001`, e a estratégia de retry devem ser confirmadas na
+documentação e na versão instalada.
 
 Não repetir automaticamente operações que possam produzir efeitos duplicados.
 
@@ -472,7 +490,8 @@ Não inventar mecanismos de autenticação adicionais quando o App Server não o
 
 ### 11.3. Comunicação e IPC
 
-A comunicação entre Adapter, AdapterHost e Main Process deverá respeitar os contratos e permissões definidos pela arquitetura.
+A comunicação entre Adapter, AdapterHost e Main Process deverá respeitar os contratos e permissões
+definidos pela arquitetura.
 
 Eventos e parâmetros recebidos devem ser validados antes de serem encaminhados ao Renderer.
 
@@ -484,7 +503,8 @@ O Codex poderá solicitar operações que tenham efeitos reais no ambiente.
 
 A interface visual não representa uma autorização de execução.
 
-Toda operação deve respeitar as permissões técnicas e as decisões explícitas de aprovação do AI MANSION.
+Toda operação deve respeitar as permissões técnicas e as decisões explícitas de aprovação do AI
+MANSION.
 
 ## 12. Geração e Versionamento de Schemas
 
@@ -508,7 +528,8 @@ Requisitos:
 
 Os tipos compartilhados do AI MANSION não devem depender diretamente de tipos internos do Codex.
 
-O Adapter deverá realizar a conversão entre os tipos específicos do protocolo e o contrato universal.
+O Adapter deverá realizar a conversão entre os tipos específicos do protocolo e o contrato
+universal.
 
 ## 13. Observabilidade
 
@@ -524,11 +545,13 @@ O Adapter deverá produzir logs estruturados para:
 - Falhas de protocolo.
 - Encerramento e reinicialização.
 
-Os logs deverão incluir informações de correlação, como identificadores de sessão, thread e turn, quando apropriado.
+Os logs deverão incluir informações de correlação, como identificadores de sessão, thread e turn,
+quando apropriado.
 
 Não registrar credenciais, tokens ou conteúdo sensível.
 
-O stderr poderá ser utilizado como fonte de diagnóstico, mas deve passar pelo tratamento de logs do AI MANSION.
+O stderr poderá ser utilizado como fonte de diagnóstico, mas deve passar pelo tratamento de logs do
+AI MANSION.
 
 ## 14. Especificação do CodexAdapter
 
@@ -551,18 +574,19 @@ Responsabilidades:
 
 ### 14.1. Componentes internos recomendados
 
-| Componente | Responsabilidade |
-|---|---|
-| CodexProcessManager | Spawn, monitoramento e encerramento |
-| JsonRpcClient | Requests, responses e notifications |
-| ServerRequestHandler | Solicitações iniciadas pelo Codex |
-| CodexSessionManager | Mapeamento de sessões e threads |
-| CodexTurnManager | Gerenciamento dos turns |
-| CodexEventMapper | Conversão para TypedAgentEvent |
-| CodexSchemaValidator | Validação das mensagens |
-| CodexDiagnostics | Logs e diagnóstico |
+| Componente           | Responsabilidade                    |
+| -------------------- | ----------------------------------- |
+| CodexProcessManager  | Spawn, monitoramento e encerramento |
+| JsonRpcClient        | Requests, responses e notifications |
+| ServerRequestHandler | Solicitações iniciadas pelo Codex   |
+| CodexSessionManager  | Mapeamento de sessões e threads     |
+| CodexTurnManager     | Gerenciamento dos turns             |
+| CodexEventMapper     | Conversão para TypedAgentEvent      |
+| CodexSchemaValidator | Validação das mensagens             |
+| CodexDiagnostics     | Logs e diagnóstico                  |
 
-Esses componentes representam uma separação lógica de responsabilidades. Não obrigam a criação de um arquivo separado para cada componente.
+Esses componentes representam uma separação lógica de responsabilidades. Não obrigam a criação de um
+arquivo separado para cada componente.
 
 ### 14.2. Fluxo conceitual
 
@@ -577,10 +601,7 @@ class CodexAdapter implements AgentAdapter {
     // 6. Validar capacidades.
   }
 
-  async sendMessage(
-    sessionId: string,
-    message: string,
-  ): Promise<AsyncIterable<TypedAgentEvent>> {
+  async sendMessage(sessionId: string, message: string): Promise<AsyncIterable<TypedAgentEvent>> {
     // 1. Resolver ou criar thread.
     // 2. Criar contexto do turno.
     // 3. Enviar turn/start.
@@ -604,27 +625,27 @@ O exemplo é conceitual e deverá ser adaptado ao contrato real de `AgentAdapter
 
 A implementação deverá contemplar testes automatizados utilizando mocks e processos controlados.
 
-| Teste | Objetivo |
-|---|---|
-| Spawn | Inicializar processo Codex |
-| Handshake | Validar initialize/initialized |
-| JSONL parsing | Interpretar mensagens fragmentadas |
-| Response | Resolver requisições pendentes |
-| Notification | Processar eventos do servidor |
-| Server Request | Responder solicitações iniciadas pelo Codex |
-| Thread creation | Criar thread |
-| Thread resume | Recuperar thread |
-| Turn start | Iniciar turno |
-| Turn correlation | Associar eventos ao turno correto |
-| Concurrency | Operar múltiplas threads e turns |
-| Approval | Processar solicitações de aprovação |
-| Backpressure | Controlar volume de comunicação |
-| Timeout | Tratar requisições sem resposta |
-| Process crash | Detectar encerramento inesperado |
-| Restart | Reinicializar e executar handshake |
-| Cleanup | Evitar processos órfãos |
-| Security | Validar ambiente e proteção de credenciais |
-| Schema compatibility | Validar versão dos schemas |
+| Teste                | Objetivo                                    |
+| -------------------- | ------------------------------------------- |
+| Spawn                | Inicializar processo Codex                  |
+| Handshake            | Validar initialize/initialized              |
+| JSONL parsing        | Interpretar mensagens fragmentadas          |
+| Response             | Resolver requisições pendentes              |
+| Notification         | Processar eventos do servidor               |
+| Server Request       | Responder solicitações iniciadas pelo Codex |
+| Thread creation      | Criar thread                                |
+| Thread resume        | Recuperar thread                            |
+| Turn start           | Iniciar turno                               |
+| Turn correlation     | Associar eventos ao turno correto           |
+| Concurrency          | Operar múltiplas threads e turns            |
+| Approval             | Processar solicitações de aprovação         |
+| Backpressure         | Controlar volume de comunicação             |
+| Timeout              | Tratar requisições sem resposta             |
+| Process crash        | Detectar encerramento inesperado            |
+| Restart              | Reinicializar e executar handshake          |
+| Cleanup              | Evitar processos órfãos                     |
+| Security             | Validar ambiente e proteção de credenciais  |
+| Schema compatibility | Validar versão dos schemas                  |
 
 Os relatórios deverão distinguir:
 
@@ -660,32 +681,35 @@ Um teste unitário bem-sucedido não comprova, isoladamente, compatibilidade com
 
 ### Riscos residuais
 
-| Risco | Mitigação |
-|---|---|
-| Encerramento inesperado | Monitoramento e reinicialização controlada |
-| Handshake incompleto | Timeout e validação |
-| Respostas sem correlação | Identificadores únicos e request manager |
-| Server requests ignoradas | Handler dedicado |
-| Eventos associados ao turno errado | Contextos independentes |
-| Backpressure | Filas limitadas e controle de escrita |
-| Incompatibilidade de schemas | Versionamento e testes de contrato |
-| Processos órfãos | Encerramento controlado |
-| Credenciais expostas | Ambiente controlado e proteção de segredos |
-| Operações não autorizadas | Integração com SecurityManager e ApprovalManager |
+| Risco                              | Mitigação                                        |
+| ---------------------------------- | ------------------------------------------------ |
+| Encerramento inesperado            | Monitoramento e reinicialização controlada       |
+| Handshake incompleto               | Timeout e validação                              |
+| Respostas sem correlação           | Identificadores únicos e request manager         |
+| Server requests ignoradas          | Handler dedicado                                 |
+| Eventos associados ao turno errado | Contextos independentes                          |
+| Backpressure                       | Filas limitadas e controle de escrita            |
+| Incompatibilidade de schemas       | Versionamento e testes de contrato               |
+| Processos órfãos                   | Encerramento controlado                          |
+| Credenciais expostas               | Ambiente controlado e proteção de segredos       |
+| Operações não autorizadas          | Integração com SecurityManager e ApprovalManager |
 
 ## 17. Referências
 
 - Codex App Server Documentation: https://learn.chatgpt.com/docs/app-server
-- Codex App Server README: https://github.com/openai/codex/blob/27c05a52/codex-rs/app-server/README.md
-- Codex App Server Protocol: https://github.com/openai/codex/blob/27c05a52/codex-rs/app-server/README.md#protocol
+- Codex App Server README:
+  https://github.com/openai/codex/blob/27c05a52/codex-rs/app-server/README.md
+- Codex App Server Protocol:
+  https://github.com/openai/codex/blob/27c05a52/codex-rs/app-server/README.md#protocol
 - OpenAI — Unlocking the Codex Harness: https://openai.com/index/unlocking-the-codex-harness/
 
-A documentação e os schemas devem ser reavaliados contra a versão efetivamente instalada no ambiente de desenvolvimento antes da implementação.
+A documentação e os schemas devem ser reavaliados contra a versão efetivamente instalada no ambiente
+de desenvolvimento antes da implementação.
 
 ## 18. Aprovação
 
-| Papel | Nome | Data | Decisão |
-|---|---|---|---|
+| Papel  | Nome  | Data       | Decisão         |
+| ------ | ----- | ---------- | --------------- |
 | Master | Pisho | 2026-11-27 | ✅ **Aprovada** |
 
 **Registro formal da decisão:**
@@ -694,7 +718,10 @@ A documentação e os schemas devem ser reavaliados contra a versão efetivament
 - **Mecanismo de execução:** `child_process` com streams.
 - **Protocolo:** comunicação JSON-RPC bidirecional.
 - **Escopo:** CodexAdapter integrado à arquitetura universal de adaptadores.
-- **Condições:** incorporar os requisitos de gerenciamento de processo, server requests, threads, turns, concorrência, recuperação, segurança, versionamento de schemas e testes.
-- **Limite:** a aprovação da ADR não significa que o CodexAdapter já esteja implementado ou validado.
+- **Condições:** incorporar os requisitos de gerenciamento de processo, server requests, threads,
+  turns, concorrência, recuperação, segurança, versionamento de schemas e testes.
+- **Limite:** a aprovação da ADR não significa que o CodexAdapter já esteja implementado ou
+  validado.
 
-A decisão arquitetural está aprovada pelo Master. A implementação deverá respeitar os contratos compartilhados, a arquitetura de segurança e os gates da Fase 1 do AI MANSION.
+A decisão arquitetural está aprovada pelo Master. A implementação deverá respeitar os contratos
+compartilhados, a arquitetura de segurança e os gates da Fase 1 do AI MANSION.
