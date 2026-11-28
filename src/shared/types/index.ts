@@ -58,6 +58,9 @@ export type TypedAgentEvent =
       payload: { status: AgentStatus; previous: AgentStatus };
       source: AdapterId;
       timestamp: number;
+      sessionId?: string;
+      runId?: string;
+      sequence?: number;
       correlationId?: string;
     }
   | {
@@ -65,6 +68,9 @@ export type TypedAgentEvent =
       payload: { text: string; alreadyStreamed: boolean };
       source: AdapterId;
       timestamp: number;
+      sessionId?: string;
+      runId?: string;
+      sequence?: number;
       correlationId?: string;
     }
   | {
@@ -72,6 +78,9 @@ export type TypedAgentEvent =
       payload: { text: string; usage?: TokenUsage };
       source: AdapterId;
       timestamp: number;
+      sessionId?: string;
+      runId?: string;
+      sequence?: number;
       correlationId?: string;
     }
   | {
@@ -79,6 +88,9 @@ export type TypedAgentEvent =
       payload: { tool: string; preview: string; toolCallId: string };
       source: AdapterId;
       timestamp: number;
+      sessionId?: string;
+      runId?: string;
+      sequence?: number;
       correlationId?: string;
     }
   | {
@@ -92,6 +104,9 @@ export type TypedAgentEvent =
       };
       source: AdapterId;
       timestamp: number;
+      sessionId?: string;
+      runId?: string;
+      sequence?: number;
       correlationId?: string;
     }
   | {
@@ -99,6 +114,9 @@ export type TypedAgentEvent =
       payload: { tool: string; error: string; toolCallId: string };
       source: AdapterId;
       timestamp: number;
+      sessionId?: string;
+      runId?: string;
+      sequence?: number;
       correlationId?: string;
     }
   | {
@@ -106,6 +124,9 @@ export type TypedAgentEvent =
       payload: { approvalId: string; tool: string; preview: string; toolCallId: string };
       source: AdapterId;
       timestamp: number;
+      sessionId?: string;
+      runId?: string;
+      sequence?: number;
       correlationId?: string;
     }
   | {
@@ -113,6 +134,9 @@ export type TypedAgentEvent =
       payload: { status: 'completed' | 'failed' | 'cancelled'; usage?: TokenUsage };
       source: AdapterId;
       timestamp: number;
+      sessionId?: string;
+      runId?: string;
+      sequence?: number;
       correlationId?: string;
     }
   | {
@@ -120,6 +144,9 @@ export type TypedAgentEvent =
       payload: { message: string; code?: string; recoverable: boolean };
       source: AdapterId;
       timestamp: number;
+      sessionId?: string;
+      runId?: string;
+      sequence?: number;
       correlationId?: string;
     };
 
@@ -430,6 +457,72 @@ export interface TaskResult {
   reviewedBy?: 'master' | 'hermes';
   reviewedAt?: number;
   reviewNotes?: string;
+}
+
+export interface OrchestrationGoalRequest {
+  title: string;
+  description: string;
+  priority: 'low' | 'normal' | 'high' | 'critical';
+  supervisorId?: AdapterId;
+  acceptanceCriteria?: string[];
+  autoExecute?: boolean;
+  stepTimeoutMs?: number;
+}
+
+export interface OrchestrationExecution {
+  executionId: string;
+  taskId: string;
+  runId: string;
+  agentId: AdapterId;
+  sessionId?: string;
+  attempt: number;
+  status: TaskStatus;
+  delegationChain: AdapterId[];
+  startedAt: number;
+  completedAt?: number;
+  output?: string;
+  error?: string;
+  durationMs?: number;
+}
+
+export interface OrchestrationMessage {
+  id: string;
+  taskId: string;
+  executionId: string;
+  fromAgentId: AdapterId;
+  toAgentId: AdapterId;
+  role: 'supervisor' | 'delegate' | 'review' | 'master';
+  content: string;
+  status: 'delivered' | 'rejected' | 'blocked';
+  timestamp: number;
+}
+
+export interface OrchestrationStatusSnapshot {
+  pendingCount: number;
+  runningCount: number;
+  waitingApprovalCount: number;
+  completedCount: number;
+  failedCount: number;
+  busyAgents: AdapterId[];
+  availableAgents: AdapterId[];
+  maxConcurrentExecutions: number;
+}
+
+export interface OrchestrationEvent {
+  type:
+    | 'goal_planned'
+    | 'execution_started'
+    | 'execution_progress'
+    | 'execution_completed'
+    | 'execution_failed'
+    | 'execution_cancelled'
+    | 'task_reviewed'
+    | 'message_logged';
+  taskId: string;
+  executionId?: string;
+  agentId?: AdapterId;
+  message?: string;
+  timestamp: number;
 }
 
 // ============================================================================

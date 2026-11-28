@@ -17,12 +17,17 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
   const agentStatuses = useMansionStore(s => s.agentStatuses);
   const characters = useMansionStore(s => s.characters);
   const tasks = useMansionStore(s => s.tasks);
+  const orchestrationStatus = useMansionStore(s => s.orchestrationStatus);
+  const orchestrationMessages = useMansionStore(s => s.orchestrationMessages);
   const logs = useMansionStore(s => s.logs);
   const refreshAgents = useMansionStore(s => s.refreshAgents);
   const refreshLogs = useMansionStore(s => s.refreshLogs);
   const createTask = useMansionStore(s => s.createTask);
+  const submitOrchestrationGoal = useMansionStore(s => s.submitOrchestrationGoal);
+  const runTask = useMansionStore(s => s.runTask);
+  const reassignTask = useMansionStore(s => s.reassignTask);
+  const reviewTask = useMansionStore(s => s.reviewTask);
   const cancelTask = useMansionStore(s => s.cancelTask);
-  const completeTask = useMansionStore(s => s.completeTask);
   const createCharacter = useMansionStore(s => s.createCharacter);
   const updateCharacter = useMansionStore(s => s.updateCharacter);
   const reconnectAgent = useMansionStore(s => s.reconnectAgent);
@@ -37,6 +42,8 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
   const [taskTitle, setTaskTitle] = useState('');
   const [taskDesc, setTaskDesc] = useState('');
   const [taskAssignee, setTaskAssignee] = useState('mock');
+  const [goalMode, setGoalMode] = useState(true);
+  const [submittingGoal, setSubmittingGoal] = useState(false);
 
   const [hermesUrl, setHermesUrl] = useState('http://127.0.0.1:8642');
   const [hermesKey, setHermesKey] = useState('');
@@ -512,14 +519,103 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
 
         {activePanel === 'tasks' && (
           <>
+            {orchestrationStatus && (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(3, 1fr)',
+                  gap: '6px',
+                  padding: '8px',
+                  borderRadius: '8px',
+                  backgroundColor: '#141428',
+                  border: '1px solid #2D2D5E',
+                  fontSize: '0.7rem',
+                }}
+              >
+                <div>Aguardando: {orchestrationStatus.pendingCount}</div>
+                <div style={{ color: '#2196F3' }}>
+                  Em andamento: {orchestrationStatus.runningCount}
+                </div>
+                <div style={{ color: '#FFB300' }}>
+                  Aprovação: {orchestrationStatus.waitingApprovalCount}
+                </div>
+                <div style={{ color: '#00C853' }}>
+                  Concluídas: {orchestrationStatus.completedCount}
+                </div>
+                <div style={{ color: '#FF5252' }}>Falhas: {orchestrationStatus.failedCount}</div>
+                <div style={{ color: '#00BCD4' }}>
+                  Livres: {orchestrationStatus.availableAgents.length}
+                </div>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: '6px' }}>
+              <button
+                type="button"
+                onClick={() => setGoalMode(true)}
+                style={{
+                  flex: 1,
+                  padding: '6px',
+                  borderRadius: '6px',
+                  border: `1px solid ${goalMode ? '#7C5CFF' : '#2D2D5E'}`,
+                  backgroundColor: goalMode ? 'rgba(124, 92, 255, 0.25)' : '#0F0F23',
+                  color: '#F0F0F5',
+                  fontSize: '0.75rem',
+                  cursor: 'pointer',
+                }}
+              >
+                Objetivo (Hermes)
+              </button>
+              <button
+                type="button"
+                onClick={() => setGoalMode(false)}
+                style={{
+                  flex: 1,
+                  padding: '6px',
+                  borderRadius: '6px',
+                  border: `1px solid ${!goalMode ? '#7C5CFF' : '#2D2D5E'}`,
+                  backgroundColor: !goalMode ? 'rgba(124, 92, 255, 0.25)' : '#0F0F23',
+                  color: '#F0F0F5',
+                  fontSize: '0.75rem',
+                  cursor: 'pointer',
+                }}
+              >
+                Tarefa Direta
+              </button>
+            </div>
+
             <form
-              onSubmit={e => void handleCreateTask(e)}
-              style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '8px' }}
+              onSubmit={e => {
+                if (goalMode) {
+                  e.preventDefault();
+                  if (!taskTitle.trim() || submittingGoal) return;
+                  setSubmittingGoal(true);
+                  void submitOrchestrationGoal({
+                    title: taskTitle.trim(),
+                    description: taskDesc.trim(),
+                    priority: 'normal',
+                  })
+                    .then(res => {
+                      setTaskTitle('');
+                      setTaskDesc('');
+                      onNotification(
+                        `Plano gerado (${res.plannerSource}): ${res.tasksCount} etapa(s)`,
+                        'success'
+                      );
+                    })
+                    .finally(() => setSubmittingGoal(false));
+                } else {
+                  void handleCreateTask(e);
+                }
+              }}
+              style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '6px' }}
             >
               <input
                 value={taskTitle}
                 onChange={e => setTaskTitle(e.target.value)}
-                placeholder="Título da tarefa..."
+                placeholder={
+                  goalMode ? 'Objetivo multiagente para Hermes...' : 'Título da tarefa...'
+                }
                 style={{
                   padding: '8px',
                   borderRadius: '6px',
@@ -531,7 +627,7 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
               <input
                 value={taskDesc}
                 onChange={e => setTaskDesc(e.target.value)}
-                placeholder="Descrição opcional..."
+                placeholder="Detalhes e critérios esperados..."
                 style={{
                   padding: '8px',
                   borderRadius: '6px',
@@ -541,25 +637,31 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                 }}
               />
               <div style={{ display: 'flex', gap: '8px' }}>
-                <select
-                  value={taskAssignee}
-                  onChange={e => setTaskAssignee(e.target.value)}
-                  style={{
-                    flex: 1,
-                    padding: '8px',
-                    borderRadius: '6px',
-                    border: '1px solid #2D2D5E',
-                    backgroundColor: '#0F0F23',
-                    color: '#F0F0F5',
-                  }}
-                >
-                  <option value="mock">Aria (Mock)</option>
-                  <option value="hermes">Hermes</option>
-                  <option value="codex">Codex</option>
-                </select>
+                {!goalMode && (
+                  <select
+                    value={taskAssignee}
+                    onChange={e => setTaskAssignee(e.target.value)}
+                    style={{
+                      flex: 1,
+                      padding: '8px',
+                      borderRadius: '6px',
+                      border: '1px solid #2D2D5E',
+                      backgroundColor: '#0F0F23',
+                      color: '#F0F0F5',
+                    }}
+                  >
+                    <option value="mock">Aria (Mock)</option>
+                    <option value="hermes">Hermes</option>
+                    <option value="codex">Codex</option>
+                    <option value="ollama">Ollama</option>
+                    <option value="lmstudio">LM Studio</option>
+                  </select>
+                )}
                 <button
                   type="submit"
+                  disabled={submittingGoal}
                   style={{
+                    flex: goalMode ? 1 : undefined,
                     padding: '8px 14px',
                     borderRadius: '6px',
                     border: 'none',
@@ -569,7 +671,11 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                     cursor: 'pointer',
                   }}
                 >
-                  Criar
+                  {goalMode
+                    ? submittingGoal
+                      ? 'Planejando...'
+                      : 'Orquestrar com Hermes'
+                    : 'Criar Tarefa'}
                 </button>
               </div>
             </form>
@@ -582,34 +688,119 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                   borderRadius: '8px',
                   backgroundColor: '#1A1A2E',
                   border: '1px solid #2D2D5E',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '6px',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <strong style={{ fontSize: '0.875rem' }}>{t.title}</strong>
-                  <span style={{ fontSize: '0.75rem', color: '#A0A0B8' }}>{t.status}</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '6px' }}>
+                  <strong style={{ fontSize: '0.85rem' }}>{t.title}</strong>
+                  <span style={{ fontSize: '0.72rem', color: '#00BCD4' }}>{t.status}</span>
+                </div>
+                <div style={{ fontSize: '0.7rem', color: '#A0A0B8' }}>
+                  Agente: {t.assignee ?? 'não atribuído'} • Criador: {t.creator}
+                  {t.dependencies.length > 0 && ` • Deps: ${t.dependencies.length}`}
                 </div>
                 {t.description && (
-                  <div style={{ fontSize: '0.75rem', color: '#A0A0B8', marginTop: '4px' }}>
-                    {t.description}
+                  <div style={{ fontSize: '0.75rem', color: '#C0C0D8' }}>{t.description}</div>
+                )}
+                {t.result?.output && (
+                  <div
+                    style={{
+                      fontSize: '0.72rem',
+                      color: '#E0E0F5',
+                      backgroundColor: '#0F0F23',
+                      padding: '6px',
+                      borderRadius: '4px',
+                      maxHeight: '72px',
+                      overflowY: 'auto',
+                      whiteSpace: 'pre-wrap',
+                    }}
+                  >
+                    {t.result.output}
                   </div>
                 )}
-                <div style={{ display: 'flex', gap: '6px', marginTop: '8px' }}>
+                {t.result?.error && (
+                  <div style={{ fontSize: '0.72rem', color: '#FF8A80' }}>
+                    Erro/Nota: {t.result.error}
+                  </div>
+                )}
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                  {(t.status === 'pending' || t.status === 'assigned' || t.status === 'failed') && (
+                    <button
+                      type="button"
+                      onClick={() => void runTask(t.id)}
+                      style={{
+                        padding: '3px 8px',
+                        borderRadius: '4px',
+                        border: 'none',
+                        backgroundColor: '#2196F3',
+                        color: '#FFFFFF',
+                        fontSize: '0.72rem',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Executar
+                    </button>
+                  )}
+                  {t.status !== 'running' && t.status !== 'cancelled' && (
+                    <select
+                      value={t.assignee ?? ''}
+                      onChange={e => {
+                        if (e.target.value) void reassignTask(t.id, e.target.value);
+                      }}
+                      style={{
+                        padding: '3px 6px',
+                        borderRadius: '4px',
+                        border: '1px solid #2D2D5E',
+                        backgroundColor: '#0F0F23',
+                        color: '#F0F0F5',
+                        fontSize: '0.7rem',
+                      }}
+                    >
+                      <option value="">Reatribuir...</option>
+                      <option value="hermes">hermes</option>
+                      <option value="codex">codex</option>
+                      <option value="ollama">ollama</option>
+                      <option value="lmstudio">lmstudio</option>
+                      <option value="mock">mock</option>
+                    </select>
+                  )}
+                  {t.status === 'completed' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void reviewTask(t.id, 'request_revision', 'Nova revisão solicitada')
+                      }
+                      style={{
+                        padding: '3px 8px',
+                        borderRadius: '4px',
+                        border: '1px solid #FFB300',
+                        backgroundColor: 'transparent',
+                        color: '#FFB300',
+                        fontSize: '0.72rem',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Pedir Correção
+                    </button>
+                  )}
                   {t.status !== 'completed' && t.status !== 'cancelled' && (
                     <>
                       <button
                         type="button"
-                        onClick={() => void completeTask(t.id)}
+                        onClick={() => void reviewTask(t.id, 'approve', 'Aprovado pelo Master')}
                         style={{
                           padding: '3px 8px',
                           borderRadius: '4px',
                           border: 'none',
                           backgroundColor: '#00C853',
                           color: '#0F0F23',
-                          fontSize: '0.75rem',
+                          fontSize: '0.72rem',
                           cursor: 'pointer',
                         }}
                       >
-                        Concluir
+                        Aprovar
                       </button>
                       <button
                         type="button"
@@ -620,7 +811,7 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                           border: 'none',
                           backgroundColor: '#FF5252',
                           color: '#FFFFFF',
-                          fontSize: '0.75rem',
+                          fontSize: '0.72rem',
                           cursor: 'pointer',
                         }}
                       >
@@ -631,6 +822,16 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                 </div>
               </div>
             ))}
+
+            {orchestrationMessages.length > 0 && (
+              <div style={{ fontSize: '0.7rem', color: '#A0A0B8', marginTop: '6px' }}>
+                Últimas interações ({orchestrationMessages.length}):{' '}
+                {orchestrationMessages
+                  .slice(-3)
+                  .map(m => `${m.fromAgentId}→${m.toAgentId} (${m.status})`)
+                  .join(' | ')}
+              </div>
+            )}
           </>
         )}
 

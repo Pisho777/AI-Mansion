@@ -26,7 +26,9 @@ import { AgentIPCHandlers } from './ipc/handlers';
 import { AGENT_IPC_CHANNELS } from './ipc/channels';
 import { StructuredLogger } from './observability/structured-logger';
 import { MansionDatabase, type StoredConversationMessage } from './persistence/database';
+import { OrchestratorEngine } from './orchestration/orchestrator-engine';
 import { ApprovalManager } from './security/approval-manager';
+import { PermissionManager } from './security/permission-manager';
 import { SecretsManager } from './security/secrets-manager';
 
 // ============================================================================
@@ -42,6 +44,8 @@ let database: MansionDatabase;
 let secretsManager: SecretsManager;
 let adapterRegistry: AdapterRegistry;
 let approvalManager: ApprovalManager;
+let permissionManager: PermissionManager;
+let orchestratorEngine: OrchestratorEngine;
 let agentIPCHandlers: AgentIPCHandlers;
 
 // ============================================================================
@@ -258,11 +262,18 @@ function registerIPCHandlers(): void {
   ipcMain.handle('session:create', handleSessionCreate);
   ipcMain.handle('session:close', handleSessionClose);
 
-  // Task management
+  // Task management & Multi-Agent Orchestration
   ipcMain.handle('task:list', handleTaskList);
   ipcMain.handle('task:create', handleTaskCreate);
   ipcMain.handle('task:update', handleTaskUpdate);
   ipcMain.handle('task:cancel', handleTaskCancel);
+  ipcMain.handle('orchestration:submitGoal', handleOrchestrationSubmitGoal);
+  ipcMain.handle('orchestration:runTask', handleOrchestrationRunTask);
+  ipcMain.handle('orchestration:reassignTask', handleOrchestrationReassignTask);
+  ipcMain.handle('orchestration:reviewTask', handleOrchestrationReviewTask);
+  ipcMain.handle('orchestration:status', handleOrchestrationStatus);
+  ipcMain.handle('orchestration:listExecutions', handleOrchestrationListExecutions);
+  ipcMain.handle('orchestration:listMessages', handleOrchestrationListMessages);
 
   // Conversations & Audit Logs
   ipcMain.handle('conversation:list', handleConversationList);
@@ -387,7 +398,7 @@ function handleTaskCreate(
   _event: Electron.IpcMainInvokeEvent,
   data: Record<string, unknown>
 ): unknown {
-  return database.createTask(data);
+  return orchestratorEngine.createOrchestratedTask(data);
 }
 
 function handleTaskUpdate(
@@ -398,8 +409,61 @@ function handleTaskUpdate(
   return database.updateTask(id, data);
 }
 
-function handleTaskCancel(_event: Electron.IpcMainInvokeEvent, id: string): boolean {
-  return database.cancelTask(id);
+function handleTaskCancel(_event: Electron.IpcMainInvokeEvent, id: string): Promise<boolean> {
+  return orchestratorEngine.cancelTask(id);
+}
+
+function handleOrchestrationSubmitGoal(
+  _event: Electron.IpcMainInvokeEvent,
+  payload: {
+    title: string;
+    description: string;
+    priority: 'low' | 'normal' | 'high' | 'critical';
+    supervisorId?: string;
+    acceptanceCriteria?: string[];
+    autoExecute?: boolean;
+  }
+): Promise<unknown> {
+  return orchestratorEngine.submitGoal(payload);
+}
+
+function handleOrchestrationRunTask(
+  _event: Electron.IpcMainInvokeEvent,
+  taskId: string
+): Promise<unknown> {
+  return orchestratorEngine.executeTask(taskId);
+}
+
+function handleOrchestrationReassignTask(
+  _event: Electron.IpcMainInvokeEvent,
+  payload: { taskId: string; agentId: string }
+): unknown {
+  return orchestratorEngine.reassignTask(payload.taskId, payload.agentId);
+}
+
+function handleOrchestrationReviewTask(
+  _event: Electron.IpcMainInvokeEvent,
+  payload: { taskId: string; decision: 'approve' | 'reject' | 'request_revision'; notes?: string }
+): unknown {
+  return orchestratorEngine.reviewTask(payload.taskId, payload.decision, payload.notes);
+}
+
+function handleOrchestrationStatus(): unknown {
+  return orchestratorEngine.getStatusSnapshot();
+}
+
+function handleOrchestrationListExecutions(
+  _event: Electron.IpcMainInvokeEvent,
+  taskId?: string
+): unknown[] {
+  return orchestratorEngine.listExecutions(taskId);
+}
+
+function handleOrchestrationListMessages(
+  _event: Electron.IpcMainInvokeEvent,
+  taskId?: string
+): unknown[] {
+  return orchestratorEngine.listMessages(taskId);
 }
 
 function handleConversationList(
@@ -764,10 +828,42 @@ function startBackgroundServices(): void {
     },
   });
 
+  permissionManager = new PermissionManager({
+    approvalManager,
+    logger: logger.child('permission-manager'),
+    defaultProfiles: ['hermes', 'codex', 'ollama', 'lmstudio', 'mock'].map(id => ({
+      id,
+      name: id,
+      permissions: { allowTools: ['orchestration:delegate'] },
+      approvalRequired: [
+        'file_write',
+        'command_exec',
+        'network_request',
+        'delete',
+        'spend_credits',
+      ],
+    })),
+  });
+
   adapterRegistry = new AdapterRegistry({
     logger: logger.child('adapter-registry'),
     useUtilityProcess: true,
   });
+
+  orchestratorEngine = new OrchestratorEngine({
+    registry: adapterRegistry,
+    database,
+    permissionManager,
+    approvalManager,
+    logger: logger.child('orchestrator'),
+    onAgentEvent: event => {
+      mainWindow?.webContents.send(AGENT_IPC_CHANNELS.AGENT_EVENT, event);
+    },
+    onOrchestrationEvent: orchEvent => {
+      mainWindow?.webContents.send('orchestration:event', orchEvent);
+    },
+  });
+  orchestratorEngine.recoverOnStartup();
 
   agentIPCHandlers = new AgentIPCHandlers({
     registry: adapterRegistry,

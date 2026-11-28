@@ -10,6 +10,10 @@ import type {
   ApprovalDecision,
   ApprovalRequest,
   Character,
+  OrchestrationEvent,
+  OrchestrationExecution,
+  OrchestrationMessage,
+  OrchestrationStatusSnapshot,
   Task,
   TypedAgentEvent,
 } from '@shared/types';
@@ -31,6 +35,9 @@ interface MansionStoreState {
   agentStatuses: Record<string, AgentStatus>;
   characters: Character[];
   tasks: Task[];
+  orchestrationStatus: OrchestrationStatusSnapshot | null;
+  orchestrationExecutions: OrchestrationExecution[];
+  orchestrationMessages: OrchestrationMessage[];
   pendingApprovals: ApprovalRequest[];
   logs: AuditLogItem[];
   activePanel: ActiveDrawerPanel;
@@ -54,9 +61,25 @@ interface MansionStoreState {
     description: string;
     priority: 'low' | 'normal' | 'high' | 'critical';
     assignee?: string;
+    dependencies?: string[];
+    acceptanceCriteria?: string[];
   }) => Promise<void>;
+  submitOrchestrationGoal: (input: {
+    title: string;
+    description: string;
+    priority: 'low' | 'normal' | 'high' | 'critical';
+  }) => Promise<{ summary: string; plannerSource: string; tasksCount: number }>;
+  runTask: (taskId: string) => Promise<void>;
+  reassignTask: (taskId: string, agentId: string) => Promise<void>;
+  reviewTask: (
+    taskId: string,
+    decision: 'approve' | 'reject' | 'request_revision',
+    notes?: string
+  ) => Promise<void>;
   cancelTask: (id: string) => Promise<void>;
   completeTask: (id: string) => Promise<void>;
+  refreshOrchestration: (taskId?: string) => Promise<void>;
+  handleOrchestrationEvent: (event: OrchestrationEvent) => void;
 
   createCharacter: (input: Partial<Character>) => Promise<void>;
   updateCharacter: (id: string, patch: Partial<Character>) => Promise<void>;
@@ -73,6 +96,9 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
   agentStatuses: {},
   characters: [],
   tasks: [],
+  orchestrationStatus: null,
+  orchestrationExecutions: [],
+  orchestrationMessages: [],
   pendingApprovals: [],
   logs: [],
   activePanel: 'none',
@@ -111,6 +137,7 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
       get().refreshAgents(),
       get().refreshCharacters(),
       get().refreshTasks(),
+      get().refreshOrchestration(),
       get().refreshLogs(),
     ]);
   },
@@ -159,16 +186,73 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
   createTask: async input => {
     await window.aiMansion.tasks.create(input);
     await get().refreshTasks();
+    await get().refreshOrchestration();
+  },
+
+  submitOrchestrationGoal: async input => {
+    const res = await window.aiMansion.tasks.submitGoal({
+      ...input,
+      autoExecute: true,
+    });
+    await get().refreshTasks();
+    await get().refreshOrchestration();
+    return {
+      summary: res.summary,
+      plannerSource: res.plannerSource,
+      tasksCount: res.tasks.length,
+    };
+  },
+
+  runTask: async taskId => {
+    await window.aiMansion.tasks.run(taskId);
+    await get().refreshTasks();
+    await get().refreshOrchestration();
+  },
+
+  reassignTask: async (taskId, agentId) => {
+    await window.aiMansion.tasks.reassign(taskId, agentId);
+    await get().refreshTasks();
+    await get().refreshOrchestration();
+  },
+
+  reviewTask: async (taskId, decision, notes) => {
+    await window.aiMansion.tasks.review(taskId, decision, notes);
+    await get().refreshTasks();
+    await get().refreshOrchestration();
   },
 
   cancelTask: async id => {
     await window.aiMansion.tasks.cancel(id);
     await get().refreshTasks();
+    await get().refreshOrchestration();
   },
 
   completeTask: async id => {
     await window.aiMansion.tasks.update(id, { status: 'completed', completedAt: Date.now() });
     await get().refreshTasks();
+    await get().refreshOrchestration();
+  },
+
+  refreshOrchestration: async taskId => {
+    try {
+      const [status, executions, messages] = await Promise.all([
+        window.aiMansion.tasks.status() as Promise<OrchestrationStatusSnapshot>,
+        window.aiMansion.tasks.listExecutions(taskId) as Promise<OrchestrationExecution[]>,
+        window.aiMansion.tasks.listMessages(taskId) as Promise<OrchestrationMessage[]>,
+      ]);
+      set({
+        orchestrationStatus: status,
+        orchestrationExecutions: executions,
+        orchestrationMessages: messages,
+      });
+    } catch {
+      // Ignore if IPC unavailable
+    }
+  },
+
+  handleOrchestrationEvent: _event => {
+    void get().refreshTasks();
+    void get().refreshOrchestration();
   },
 
   createCharacter: async input => {

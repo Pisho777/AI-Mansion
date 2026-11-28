@@ -6,7 +6,14 @@
 import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { AdapterId, Character, ConversationEntry, Task } from '@shared/types';
+import type {
+  AdapterId,
+  Character,
+  ConversationEntry,
+  OrchestrationExecution,
+  OrchestrationMessage,
+  Task,
+} from '@shared/types';
 import { generateUUID, sanitizeForLogging } from '@shared/utils';
 
 export interface StoredConversationMessage extends ConversationEntry {
@@ -81,6 +88,34 @@ export class MansionDatabase {
       );
       CREATE INDEX IF NOT EXISTS idx_audit_logs_ts
         ON audit_logs(timestamp DESC);
+
+      CREATE TABLE IF NOT EXISTS orchestration_executions (
+        execution_id TEXT PRIMARY KEY,
+        task_id TEXT NOT NULL,
+        run_id TEXT NOT NULL,
+        agent_id TEXT NOT NULL,
+        session_id TEXT,
+        status TEXT NOT NULL,
+        data_json TEXT NOT NULL,
+        started_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_orch_exec_task
+        ON orchestration_executions(task_id, started_at DESC);
+
+      CREATE TABLE IF NOT EXISTS orchestration_messages (
+        id TEXT PRIMARY KEY,
+        task_id TEXT NOT NULL,
+        execution_id TEXT NOT NULL,
+        from_agent_id TEXT NOT NULL,
+        to_agent_id TEXT NOT NULL,
+        role TEXT NOT NULL,
+        content TEXT NOT NULL,
+        status TEXT NOT NULL,
+        timestamp INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_orch_msg_task
+        ON orchestration_messages(task_id, timestamp ASC);
     `);
   }
 
@@ -433,6 +468,135 @@ export class MansionDatabase {
       payload: r.payload_json ? (JSON.parse(r.payload_json) as unknown) : undefined,
       timestamp: r.timestamp,
     }));
+  }
+
+  saveExecution(exec: OrchestrationExecution): OrchestrationExecution {
+    const now = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO orchestration_executions (
+           execution_id, task_id, run_id, agent_id, session_id, status, data_json, started_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(execution_id) DO UPDATE SET
+           session_id = excluded.session_id,
+           status = excluded.status,
+           data_json = excluded.data_json,
+           updated_at = excluded.updated_at`
+      )
+      .run(
+        exec.executionId,
+        exec.taskId,
+        exec.runId,
+        exec.agentId,
+        exec.sessionId ?? null,
+        exec.status,
+        JSON.stringify(exec),
+        exec.startedAt,
+        now
+      );
+    return exec;
+  }
+
+  getExecution(executionId: string): OrchestrationExecution | null {
+    const row = this.db
+      .prepare('SELECT data_json FROM orchestration_executions WHERE execution_id = ?')
+      .get(executionId) as { data_json: string } | undefined;
+    return row ? (JSON.parse(row.data_json) as OrchestrationExecution) : null;
+  }
+
+  listExecutions(taskId?: string, limit = 100): OrchestrationExecution[] {
+    const rows = taskId
+      ? (this.db
+          .prepare(
+            `SELECT data_json FROM orchestration_executions WHERE task_id = ? ORDER BY started_at DESC LIMIT ?`
+          )
+          .all(taskId, limit) as Array<{ data_json: string }>)
+      : (this.db
+          .prepare(
+            `SELECT data_json FROM orchestration_executions ORDER BY started_at DESC LIMIT ?`
+          )
+          .all(limit) as Array<{ data_json: string }>);
+    return rows.map(r => JSON.parse(r.data_json) as OrchestrationExecution);
+  }
+
+  appendOrchestrationMessage(msg: OrchestrationMessage): OrchestrationMessage {
+    this.db
+      .prepare(
+        `INSERT INTO orchestration_messages (
+           id, task_id, execution_id, from_agent_id, to_agent_id, role, content, status, timestamp
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        msg.id,
+        msg.taskId,
+        msg.executionId,
+        msg.fromAgentId,
+        msg.toAgentId,
+        msg.role,
+        msg.content,
+        msg.status,
+        msg.timestamp
+      );
+    return msg;
+  }
+
+  listOrchestrationMessages(taskId?: string, limit = 200): OrchestrationMessage[] {
+    const rows = taskId
+      ? (this.db
+          .prepare(
+            `SELECT id, task_id, execution_id, from_agent_id, to_agent_id, role, content, status, timestamp
+             FROM orchestration_messages WHERE task_id = ? ORDER BY timestamp ASC LIMIT ?`
+          )
+          .all(taskId, limit) as Array<Record<string, unknown>>)
+      : (this.db
+          .prepare(
+            `SELECT id, task_id, execution_id, from_agent_id, to_agent_id, role, content, status, timestamp
+             FROM orchestration_messages ORDER BY timestamp DESC LIMIT ?`
+          )
+          .all(limit) as Array<Record<string, unknown>>);
+
+    return rows.map(r => ({
+      id: r.id as string,
+      taskId: r.task_id as string,
+      executionId: r.execution_id as string,
+      fromAgentId: r.from_agent_id as OrchestrationMessage['fromAgentId'],
+      toAgentId: r.to_agent_id as OrchestrationMessage['toAgentId'],
+      role: r.role as OrchestrationMessage['role'],
+      content: r.content as string,
+      status: r.status as OrchestrationMessage['status'],
+      timestamp: r.timestamp as number,
+    }));
+  }
+
+  /** Reconcile interrupted in-flight tasks & executions after app restart */
+  recoverInterruptedOrchestrations(): number {
+    let recovered = 0;
+    const now = Date.now();
+    for (const task of this.listTasks()) {
+      if (task.status === 'running' || task.status === 'waiting_approval') {
+        this.updateTask(task.id, {
+          status: 'failed',
+          completedAt: now,
+          result: {
+            success: false,
+            error: 'Execução interrompida por reinicialização da aplicação',
+          },
+        });
+        recovered++;
+      }
+    }
+    const execs = this.listExecutions(undefined, 200);
+    for (const exec of execs) {
+      if (exec.status === 'running' || exec.status === 'waiting_approval') {
+        this.saveExecution({
+          ...exec,
+          status: 'failed',
+          completedAt: now,
+          error: 'Execução interrompida por reinicialização da aplicação',
+        });
+      }
+    }
+    return recovered;
   }
 
   close(): void {

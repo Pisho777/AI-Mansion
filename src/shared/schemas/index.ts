@@ -71,6 +71,9 @@ export const typedAgentEventSchema = z.discriminatedUnion('type', [
     payload: z.object({ status: agentStatusSchema, previous: agentStatusSchema }),
     source: adapterIdSchema,
     timestamp: z.number(),
+    sessionId: z.string().optional(),
+    runId: z.string().optional(),
+    sequence: z.number().int().nonnegative().optional(),
     correlationId: z.string().optional(),
   }),
   z.object({
@@ -78,6 +81,9 @@ export const typedAgentEventSchema = z.discriminatedUnion('type', [
     payload: z.object({ text: z.string(), alreadyStreamed: z.boolean() }),
     source: adapterIdSchema,
     timestamp: z.number(),
+    sessionId: z.string().optional(),
+    runId: z.string().optional(),
+    sequence: z.number().int().nonnegative().optional(),
     correlationId: z.string().optional(),
   }),
   z.object({
@@ -90,6 +96,9 @@ export const typedAgentEventSchema = z.discriminatedUnion('type', [
     }),
     source: adapterIdSchema,
     timestamp: z.number(),
+    sessionId: z.string().optional(),
+    runId: z.string().optional(),
+    sequence: z.number().int().nonnegative().optional(),
     correlationId: z.string().optional(),
   }),
   z.object({
@@ -97,6 +106,9 @@ export const typedAgentEventSchema = z.discriminatedUnion('type', [
     payload: z.object({ tool: z.string(), preview: z.string(), toolCallId: z.string() }),
     source: adapterIdSchema,
     timestamp: z.number(),
+    sessionId: z.string().optional(),
+    runId: z.string().optional(),
+    sequence: z.number().int().nonnegative().optional(),
     correlationId: z.string().optional(),
   }),
   z.object({
@@ -110,6 +122,9 @@ export const typedAgentEventSchema = z.discriminatedUnion('type', [
     }),
     source: adapterIdSchema,
     timestamp: z.number(),
+    sessionId: z.string().optional(),
+    runId: z.string().optional(),
+    sequence: z.number().int().nonnegative().optional(),
     correlationId: z.string().optional(),
   }),
   z.object({
@@ -117,6 +132,9 @@ export const typedAgentEventSchema = z.discriminatedUnion('type', [
     payload: z.object({ tool: z.string(), error: z.string(), toolCallId: z.string() }),
     source: adapterIdSchema,
     timestamp: z.number(),
+    sessionId: z.string().optional(),
+    runId: z.string().optional(),
+    sequence: z.number().int().nonnegative().optional(),
     correlationId: z.string().optional(),
   }),
   z.object({
@@ -129,6 +147,9 @@ export const typedAgentEventSchema = z.discriminatedUnion('type', [
     }),
     source: adapterIdSchema,
     timestamp: z.number(),
+    sessionId: z.string().optional(),
+    runId: z.string().optional(),
+    sequence: z.number().int().nonnegative().optional(),
     correlationId: z.string().optional(),
   }),
   z.object({
@@ -141,6 +162,9 @@ export const typedAgentEventSchema = z.discriminatedUnion('type', [
     }),
     source: adapterIdSchema,
     timestamp: z.number(),
+    sessionId: z.string().optional(),
+    runId: z.string().optional(),
+    sequence: z.number().int().nonnegative().optional(),
     correlationId: z.string().optional(),
   }),
   z.object({
@@ -152,6 +176,9 @@ export const typedAgentEventSchema = z.discriminatedUnion('type', [
     }),
     source: adapterIdSchema,
     timestamp: z.number(),
+    sessionId: z.string().optional(),
+    runId: z.string().optional(),
+    sequence: z.number().int().nonnegative().optional(),
     correlationId: z.string().optional(),
   }),
 ]);

@@ -645,59 +645,59 @@ Os IDs são estáveis e devem ser usados nos relatórios e no histórico. As che
 
 ## 15. FASE 9 — Sistema de orquestração
 
-**Responsável principal conforme Divisão.md:** Hermes.  
-**Estado:** Não iniciada.
+**Responsável principal conforme Divisão.md:** Hermes (núcleo implementado pelo Antigravity no Bloco H).  
+**Estado:** Em andamento (núcleo implementado e validado em `src/main/orchestration/`; pendentes apenas `F09-QA-003` e `F09-QA-004` para verificação automática em disco/test-runner).
 
 ### 15.1. Hermes como supervisora
 
-- [ ] `F09-SUP-001` Receber solicitações do Master.
-- [ ] `F09-SUP-002` Interpretar objetivos.
-- [ ] `F09-SUP-003` Dividir tarefas.
-- [ ] `F09-SUP-004` Identificar agentes adequados.
-- [ ] `F09-SUP-005` Delegar tarefas.
-- [ ] `F09-SUP-006` Acompanhar execução.
-- [ ] `F09-SUP-007` Receber entregas.
-- [ ] `F09-SUP-008` Avaliar resultados.
-- [ ] `F09-SUP-009` Solicitar correções.
-- [ ] `F09-SUP-010` Aceitar entregas.
-- [ ] `F09-SUP-011` Rejeitar entregas.
-- [ ] `F09-SUP-012` Apresentar relatório ao Master.
+- [x] `F09-SUP-001` Receber solicitações do Master. (`src/main/orchestration/orchestrator-engine.ts` `submitGoal`, `ControlDrawer.tsx`, `orchestration:submitGoal`)
+- [x] `F09-SUP-002` Interpretar objetivos. (`src/main/orchestration/supervisor-planner.ts` `analyzeAndPlanGoal`)
+- [x] `F09-SUP-003` Dividir tarefas. (`src/main/orchestration/orchestrator-engine.ts`, `supervisor-planner.ts`)
+- [x] `F09-SUP-004` Identificar agentes adequados. (`selectCapableAgent` + plano Hermes em `supervisor-planner.ts`)
+- [x] `F09-SUP-005` Delegar tarefas. (`OrchestratorEngine.executeTask` com `PermissionManager.enforce('orchestration:delegate')` e `validateDelegationHop`)
+- [x] `F09-SUP-006` Acompanhar execução. (`activeRuns`, eventos `orchestration:event`, `getStatusSnapshot`)
+- [x] `F09-SUP-007` Receber entregas. (`OrchestratorEngine.executeTask` acumula stream e persiste em `orchestration_executions`)
+- [x] `F09-SUP-008` Avaliar resultados. (`evaluateDeliverable` e `toTaskResult` em `supervisor-planner.ts`)
+- [x] `F09-SUP-009` Solicitar correções. (Retry automático até `maxRevisions` + `reviewTask('request_revision')` com feedback no prompt)
+- [x] `F09-SUP-010` Aceitar entregas. (`evaluateDeliverable` + `reviewTask('approve')`)
+- [x] `F09-SUP-011` Rejeitar entregas. (`reviewTask('reject')` + registro em `orchestration_messages`)
+- [x] `F09-SUP-012` Apresentar relatório ao Master. (`ControlDrawer.tsx` exibe resultado, critérios, mensagens e execuções)
 
 ### 15.2. Sistema de tarefas
 
-- [ ] `F09-TAR-001` Criar tarefas.
-- [ ] `F09-TAR-002` Criar subtarefas.
-- [ ] `F09-TAR-003` Definir prioridade.
-- [ ] `F09-TAR-004` Definir responsável.
-- [ ] `F09-TAR-005` Definir prazo opcional.
-- [ ] `F09-TAR-006` Definir critérios de conclusão.
-- [ ] `F09-TAR-007` Definir dependências.
-- [ ] `F09-TAR-008` Definir estado.
-- [ ] `F09-TAR-009` Registrar histórico.
-- [ ] `F09-TAR-010` Permitir cancelamento.
-- [ ] `F09-TAR-011` Permitir reatribuição.
+- [x] `F09-TAR-001` Criar tarefas. (`MansionDatabase.createTask`, `OrchestratorEngine.createOrchestratedTask`)
+- [x] `F09-TAR-002` Criar subtarefas. (`submitGoal` cria plano em subtarefas dependentes; `MansionDatabase.createSubtask`)
+- [x] `F09-TAR-003` Definir prioridade. (`low|normal|high|critical` ordenada em `selectRunnableTasks`)
+- [x] `F09-TAR-004` Definir responsável. (`assignee` em `Task` e UI)
+- [x] `F09-TAR-005` Definir prazo opcional. (`deadline` + `stepTimeoutMs` configurável em `OrchestratorEngine`)
+- [x] `F09-TAR-006` Definir critérios de conclusão. (`acceptanceCriteria` propagado no prompt e verificado no QA)
+- [x] `F09-TAR-007` Definir dependências. (`findDependencyCycle` e `evaluateDependencies` em `task-graph.ts`)
+- [x] `F09-TAR-008` Definir estado. (`pending|assigned|running|waiting_approval|completed|failed|cancelled|rejected`)
+- [x] `F09-TAR-009` Registrar histórico. (`orchestration_executions`, `orchestration_messages` e `audit_logs` em `database.ts`)
+- [x] `F09-TAR-010` Permitir cancelamento. (`OrchestratorEngine.cancelTask` propaga `cancelTurn` + falha em cascata)
+- [x] `F09-TAR-011` Permitir reatribuição. (`OrchestratorEngine.reassignTask` + UI `ControlDrawer.tsx`)
 
 ### 15.3. Comunicação entre agentes
 
-- [ ] `F09-COM-001` Implementar mensagens entre agentes.
-- [ ] `F09-COM-002` Implementar compartilhamento de resultados.
-- [ ] `F09-COM-003` Implementar comunicação supervisionada.
-- [ ] `F09-COM-004` Registrar interações.
-- [ ] `F09-COM-005` Evitar ciclos infinitos de delegação.
-- [ ] `F09-COM-006` Controlar limites de execução.
-- [ ] `F09-COM-007` Permitir intervenção do Master.
+- [x] `F09-COM-001` Implementar mensagens entre agentes. (`orchestration_messages` em `database.ts` + `listMessages`)
+- [x] `F09-COM-002` Implementar compartilhamento de resultados. (`buildExecutionPrompt` injeta entregas das dependências concluídas)
+- [x] `F09-COM-003` Implementar comunicação supervisionada. (`OrchestratorEngine.logMessage` com papéis `supervisor|delegate|review|master`)
+- [x] `F09-COM-004` Registrar interações. (`appendOrchestrationMessage` persistido em SQLite)
+- [x] `F09-COM-005` Evitar ciclos infinitos de delegação. (`findDependencyCycle` + `validateDelegationHop`)
+- [x] `F09-COM-006` Controlar limites de execução. (`maxConcurrentExecutions`, `maxDelegationDepth`, `maxRevisions`, timeout e lock por agente)
+- [x] `F09-COM-007` Permitir intervenção do Master. (Aprovar, rejeitar, solicitar revisão, reatribuir e cancelar na UI/IPC)
 
 ### 15.4. Controle de qualidade
 
-- [ ] `F09-QA-001` Definir critérios antes da execução.
-- [ ] `F09-QA-002` Comparar entrega com objetivo.
-- [ ] `F09-QA-003` Verificar arquivos produzidos.
-- [ ] `F09-QA-004` Verificar testes quando aplicável.
-- [ ] `F09-QA-005` Registrar justificativa de aprovação.
-- [ ] `F09-QA-006` Registrar justificativa de rejeição.
-- [ ] `F09-QA-007` Solicitar correções quando necessário.
+- [x] `F09-QA-001` Definir critérios antes da execução. (`acceptanceCriteria` definido no plano/criação antes do dispatch)
+- [x] `F09-QA-002` Comparar entrega com objetivo. (`evaluateDeliverable` valida saída e erros diante dos critérios)
+- [ ] `F09-QA-003` Verificar arquivos produzidos. *(Pendente: `TaskResult.files` existe no contrato, mas validação automática de arquivos no disco ainda não foi integrada ao QA)*
+- [ ] `F09-QA-004` Verificar testes quando aplicável. *(Pendente: execução automática de suíte de testes por entrega ainda não integrada ao QA)*
+- [x] `F09-QA-005` Registrar justificativa de aprovação. (`result.reviewNotes` + `orchestration_messages`)
+- [x] `F09-QA-006` Registrar justificativa de rejeição. (`result.error` / `result.reviewNotes` + `orchestration_messages`)
+- [x] `F09-QA-007` Solicitar correções quando necessário. (Retry automático e revisão manual pelo Master)
 
-**Critério de conclusão:** Hermes supervisiona uma tarefa multiagente e entrega resultado verificável.
+**Critério de conclusão:** Hermes supervisiona uma tarefa multiagente e entrega resultado verificável. *(Validado em Vitest com `ScriptedSupervisorAdapter` + `MockAdapter`, e smoke test compilado com `LMStudioAdapter` real; execução conjunta com Hermes Gateway online permanece dependente de gateway ativo em `127.0.0.1:8642`.)*
 
 ---
 
@@ -1341,25 +1341,25 @@ Esta parte espelha `docs/Progress/Divisão.md`. Os blocos organizam a execução
 ## 31. Bloco H — Orquestração multiagente
 
 **Fase:** 9.  
-**Responsável:** Hermes.  
-**Estado:** Não iniciado; depende de infraestrutura de agentes funcional.
+**Responsável:** Hermes / Antigravity.  
+**Estado:** Implementado e validado (60/60 Vitest + smoke test real com `LMStudioAdapter`; aguardando apenas execução multiagente ao vivo com Hermes Gateway + worker com quota disponível para fechamento end-to-end em produção).
 
-- [ ] `H-001` Implementar criação de tarefas e subtarefas.
-- [ ] `H-002` Implementar prioridade e responsável.
-- [ ] `H-003` Implementar dependências entre tarefas.
-- [ ] `H-004` Implementar critérios verificáveis de conclusão.
-- [ ] `H-005` Implementar delegação entre agentes.
-- [ ] `H-006` Implementar comunicação supervisionada.
-- [ ] `H-007` Implementar compartilhamento de resultados.
-- [ ] `H-008` Implementar controle de ciclos de delegação.
-- [ ] `H-009` Implementar limites de execução e concorrência.
-- [ ] `H-010` Implementar cancelamento e reatribuição.
-- [ ] `H-011` Implementar avaliação de entregas.
-- [ ] `H-012` Implementar aprovação e rejeição.
-- [ ] `H-013` Implementar relatórios para o Master.
-- [ ] `H-014` Integrar Hermes como supervisora e preservar sua capacidade de executar tarefas individuais.
+- [x] `H-001` Implementar criação de tarefas e subtarefas. (`submitGoal`, `createOrchestratedTask`, `MansionDatabase.createTask`/`createSubtask`)
+- [x] `H-002` Implementar prioridade e responsável. (`priority` + `assignee` + `selectRunnableTasks`)
+- [x] `H-003` Implementar dependências entre tarefas. (`task-graph.ts`: `findDependencyCycle`, `evaluateDependencies`)
+- [x] `H-004` Implementar critérios verificáveis de conclusão. (`acceptanceCriteria` propagado no prompt e avaliado em `evaluateDeliverable`)
+- [x] `H-005` Implementar delegação entre agentes. (`OrchestratorEngine.executeTask` com `PermissionManager.enforce('orchestration:delegate')`)
+- [x] `H-006` Implementar comunicação supervisionada. (`orchestration_messages` em SQLite + IPC `orchestration:event`)
+- [x] `H-007` Implementar compartilhamento de resultados. (`buildExecutionPrompt` injeta saídas de dependências concluídas)
+- [x] `H-008` Implementar controle de ciclos de delegação. (`validateDelegationHop` + bloqueio de ciclos no grafo)
+- [x] `H-009` Implementar limites de execução e concorrência. (`maxConcurrentExecutions`, `maxDelegationDepth`, `maxRevisions`, timeout e lock por agente)
+- [x] `H-010` Implementar cancelamento e reatribuição. (`cancelTask` com `cancelTurn` + `reassignTask`)
+- [x] `H-011` Implementar avaliação de entregas. (`evaluateDeliverable` + `toTaskResult`)
+- [x] `H-012` Implementar aprovação e rejeição. (`reviewTask` + ações na UI `ControlDrawer.tsx`)
+- [x] `H-013` Implementar relatórios para o Master. (`ControlDrawer.tsx` exibe execuções, saídas, critérios e histórico de mensagens)
+- [x] `H-014` Integrar Hermes como supervisora e preservar sua capacidade de executar tarefas individuais. (`analyzeAndPlanGoal` usa Hermes quando saudável, fallback determinístico explícito quando offline, e `delegationChain` permite Hermes executar etapas atribuídas a si mesma sem bloqueio falso de ciclo)
 
-**Critério do bloco:** Hermes recebe solicitação, distribui trabalho entre agentes reais, acompanha execuções e apresenta entrega verificável.
+**Critério do bloco:** Hermes recebe solicitação, distribui trabalho entre agentes reais, acompanha execuções e apresenta entrega verificável. *(Coordenado pelo `OrchestratorEngine` e validado em `orchestration.test.ts` + smoke test compilado com `LMStudioAdapter` real; `F09-QA-003`/`F09-QA-004` de auditoria automática em disco/testes permanecem abertos na Fase 9.)*
 
 ## 32. Bloco I — Central de comando e mecânicas ambientais
 
@@ -1570,6 +1570,7 @@ Manter apenas atividades realmente em execução. Não usar esta seção como li
 | ID | Atividade | Responsável | Início | Estado/bloqueio | Próxima ação |
 |---|---|---|---|---|---|
 | A-ANT-001…008 | Estabilização técnica e auditoria final da Fase 1 | Antigravity | 27/11/2026 | **Concluída** — Auditoria técnica completa executada e validada (`57/57` testes Vitest, `typecheck`, `lint`, `format:check`, `build` Electron/Vite). Aguarda apenas deliberação formal do Master (`DEC-001`) | `docs/Progress/Phase-01-Final-Audit-Report.md` |
+| H-001…014 | Bloco H — Orquestração Multiagente (Fase 9) | Antigravity | 27/11/2026 | **Concluída (Núcleo + UI + Testes)** — `OrchestratorEngine`, DAG/ciclos (`task-graph.ts`), `supervisor-planner.ts`, persistência SQLite (`orchestration_executions`/`orchestration_messages`), `PermissionManager`, envelope ADR-009 (`sessionId`/`runId`/`sequence`), IPC/UI (`ControlDrawer.tsx`), `60/60` Vitest (`orchestration.test.ts`), `build` verde e smoke test real com `LMStudioAdapter` (`nvidia/nemotron-3-nano-4b`). Pendentes apenas `F09-QA-003`/`F09-QA-004` (verificação automática de arquivos/testes por entrega). | `src/main/orchestration/`, `src/main/persistence/database.ts`, `src/renderer/components/ControlDrawer.tsx` |
 | B-HER-001…009 | Consolidação arquitetural e contratos | Hermes | 27/11/2026 | **Todas as 9 tarefas B-HER têm estrutura técnica implementada** (tipos, interfaces, ciclos, eventos, tasks, capacidades, discovery); aguardam apenas aprovação formal das ADRs 004-008 e revisão conjunta com Antigravity para congelar contratos | Aguardar decisão do Master sobre ADRs pendentes e revisão conjunta com Antigravity |
 | RULE-001 | Formalizar regra de Progress Tracking em AI-MANSION-AGENT-RULES.md | Hermes | 27/11/2026 | **Concluída** — Seção 14 adicionada com regras obrigatórias de consulta, registro, atualização e comprovação de progresso | Verificar se não contradiz outras regras do documento |
 | JOINT-001 | Revisão conjunta dos contratos arquiteturais (Hermes + Antigravity) | Hermes | 27/11/2026 | **Concluída** — Auditoria técnica dos 7 domínios finalizada; 59 contratos examinados; checklist Antigravity preparado | Aguardar revisão do Antigravity e alinhamento sobre ressalvas R-01 a R-05 |
@@ -1610,6 +1611,7 @@ Adicionar uma linha a cada atualização relevante. Não apagar entradas anterio
 | 27/11/2026 | Antigravity | `C-010`; `F08-COD-001`…`010`; `B-ANT-001`…`005`; `A-ANT-002` | Implementação completa da ADR-006 (`CodexAdapter` + `codex-protocol.ts` sobre stdio JSON-RPC alinhado a `codex-cli 0.162.0-alpha.17.2`), resolução das ressalvas `R-01` (`resolveAdapterByIdAsync`), `R-02` (`ApprovalManager` central para aprovações externas) e `R-04` (auto-restart controlado em `AdapterHost`), UI/IPC (`agent:configureCodex`), `codex-adapter.test.ts` (55/55 testes Vitest), build verde e smoke test real com `codex.exe app-server --listen stdio://` | `src/main/adapters/codex-protocol.ts`, `src/main/adapters/codex-adapter.ts`, `src/main/adapters/__tests__/codex-adapter.test.ts`, `src/main/adapter-host.ts`, `src/main/adapter-worker.ts`, `src/main/ipc/handlers.ts` |
 | 27/11/2026 | Antigravity | `ADR-008`; `ADR-009`; Seção 36 | Sincronização de `008-antigravity-post-mvp.md` (referenciando reavaliação de 27/11/2026 e bloqueio sem CLI `agy`, mantida `proposed`), atualização da Seção 6 de `009-adapter-architecture.md` com implementações atuais (`4e50655`, `51a434a`, R-01/R-02/R-04) e atualização da tabela de ADRs (Seção 36) em `progresso.md` | `docs/arquitetura/ADR/008-antigravity-post-mvp.md`, `docs/arquitetura/ADR/009-adapter-architecture.md`, `docs/Progress/progresso.md` |
 | 27/11/2026 | Antigravity | `A-ANT-007`…`008`; `B-SH-001`…`005`; `C-001`…`003`; `C-011`…`013`; `D-005`…`006`; `D-010`; `E-001`/`004`/`005`/`012`; `F01-STR-014`/`016`…`018` | Entrega do monitoramento de conexão (`startHealthMonitor` + `agent:reconnect` + HUD), encerramento seguro async (`before-quit`), associação personagem/agente/modelo no SQLite+UI (`ControlDrawer.tsx` + `useMansionStore.ts`), `BehavioralState` e roteamento por waypoints no `MansionScene.ts` (`R-03`), launcher seguro `system:openExternalApp`, testes `contract-compliance.test.ts` (57/57 Vitest), checklist preenchido em `Joint-Architecture-Contract-Review.md` e relatório final `Phase-01-Final-Audit-Report.md` | `src/main/index.ts`, `src/main/adapters/index.ts`, `src/main/preload.ts`, `src/renderer/game/MansionScene.ts`, `src/renderer/components/ControlDrawer.tsx`, `src/renderer/components/HUD.tsx`, `src/main/adapters/__tests__/contract-compliance.test.ts`, `docs/Progress/Phase-01-Final-Audit-Report.md` |
+| 27/11/2026 | Antigravity | `H-001`…`014`; `F09-SUP-001`…`012`; `F09-TAR-001`…`011`; `F09-COM-001`…`007`; `F09-QA-001`..`002`/`005`..`007` | Implementação completa do **Bloco H — Orquestração Multiagente (Fase 9)**: extensão do envelope `TypedAgentEvent` com `sessionId`/`runId`/`sequence` (ADR-009), grafo DAG e guarda anti-ciclo/profundidade (`task-graph.ts`), supervisor Hermes com fallback determinístico explícito e QA (`supervisor-planner.ts`), motor persistente `OrchestratorEngine`, tabelas SQLite `orchestration_executions`/`orchestration_messages` e recovery pós-reinicialização (`database.ts`), gating via `PermissionManager` (`orchestration:delegate`), IPC/Preload e UI de supervisão em `ControlDrawer.tsx`/`useMansionStore.ts`. Validado com `60/60` Vitest (`orchestration.test.ts`), `typecheck`, `lint`, `format:check`, `build` e smoke test compilado contra `LMStudioAdapter` real (`nvidia/nemotron-3-nano-4b`). Restam pendentes `F09-QA-003` e `F09-QA-004` (verificação automática de arquivos/testes por entrega). | `src/main/orchestration/`, `src/main/persistence/database.ts`, `src/shared/types/index.ts`, `src/shared/schemas/index.ts`, `src/main/index.ts`, `src/main/preload.ts`, `src/renderer/store/useMansionStore.ts`, `src/renderer/components/ControlDrawer.tsx`, `src/main/orchestration/__tests__/orchestration.test.ts` |
 
 ## 40.1. Observações da Auditoria de Progresso (27/11/2026)
 

@@ -4,7 +4,7 @@
  */
 
 import React, { useEffect, useCallback, useState } from 'react';
-import type { ApprovalRequest, TypedAgentEvent } from '@shared/types';
+import type { ApprovalRequest, OrchestrationEvent, TypedAgentEvent } from '@shared/types';
 import { ApprovalPanel } from './components/ApprovalPanel';
 import { ControlDrawer } from './components/ControlDrawer';
 import { HUD } from './components/HUD';
@@ -26,6 +26,7 @@ export const App: React.FC<AppProps> = ({ game }) => {
   const handleAgentEvent = useMansionStore(s => s.handleAgentEvent);
   const addApprovalRequest = useMansionStore(s => s.addApprovalRequest);
   const removeApprovalRequest = useMansionStore(s => s.removeApprovalRequest);
+  const handleOrchestrationEvent = useMansionStore(s => s.handleOrchestrationEvent);
 
   const [notifications, setNotifications] = useState<
     Array<{ id: string; message: string; type: 'info' | 'success' | 'warning' | 'error' }>
@@ -59,6 +60,9 @@ export const App: React.FC<AppProps> = ({ game }) => {
       const resolved = res as { approvalId: string };
       removeApprovalRequest(resolved.approvalId);
     });
+    const unsubOrch = window.aiMansion.tasks.onOrchestrationEvent(ev => {
+      handleOrchestrationEvent(ev as OrchestrationEvent);
+    });
 
     const handleVNOpen = (event: CustomEvent<{ characterId: string; sessionId?: string }>) => {
       void openVN(event.detail.characterId, event.detail.sessionId);
@@ -72,6 +76,7 @@ export const App: React.FC<AppProps> = ({ game }) => {
       unsubAgent();
       unsubAppReq();
       unsubAppRes();
+      unsubOrch();
       window.removeEventListener('vn:open', handleVNOpen as EventListener);
       window.removeEventListener('vn:close', handleVNClose as EventListener);
     };
@@ -79,6 +84,7 @@ export const App: React.FC<AppProps> = ({ game }) => {
     addApprovalRequest,
     closeVN,
     handleAgentEvent,
+    handleOrchestrationEvent,
     openVN,
     refreshAll,
     removeApprovalRequest,

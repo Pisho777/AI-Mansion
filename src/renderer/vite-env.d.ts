@@ -87,6 +87,30 @@ declare global {
         create: (data: unknown) => Promise<unknown>;
         update: (id: string, data: unknown) => Promise<unknown>;
         cancel: (id: string) => Promise<boolean>;
+        submitGoal: (payload: {
+          title: string;
+          description: string;
+          priority: 'low' | 'normal' | 'high' | 'critical';
+          supervisorId?: string;
+          acceptanceCriteria?: string[];
+          autoExecute?: boolean;
+        }) => Promise<{
+          rootGroupId: string;
+          plannerSource: 'hermes' | 'capability_fallback';
+          summary: string;
+          tasks: unknown[];
+        }>;
+        run: (taskId: string) => Promise<unknown>;
+        reassign: (taskId: string, agentId: string) => Promise<unknown>;
+        review: (
+          taskId: string,
+          decision: 'approve' | 'reject' | 'request_revision',
+          notes?: string
+        ) => Promise<unknown>;
+        status: () => Promise<unknown>;
+        listExecutions: (taskId?: string) => Promise<unknown[]>;
+        listMessages: (taskId?: string) => Promise<unknown[]>;
+        onOrchestrationEvent: (listener: (event: unknown) => void) => () => void;
       };
       conversations: {
         list: (characterId: string) => Promise<unknown[]>;

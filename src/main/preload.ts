@@ -129,13 +129,31 @@ contextBridge.exposeInMainWorld('aiMansion', {
   },
 
   // ========================================
-  // Task Management
+  // Task Management & Orchestration
   // ========================================
   tasks: {
     list: () => ipc.invoke('task:list'),
     create: (data: Partial<Task>) => ipc.invoke('task:create', data),
     update: (id: string, data: Partial<Task>) => ipc.invoke('task:update', id, data),
     cancel: (id: string) => ipc.invoke('task:cancel', id),
+    submitGoal: (payload: {
+      title: string;
+      description: string;
+      priority: 'low' | 'normal' | 'high' | 'critical';
+      supervisorId?: string;
+      acceptanceCriteria?: string[];
+      autoExecute?: boolean;
+    }) => ipc.invoke('orchestration:submitGoal', payload),
+    run: (taskId: string) => ipc.invoke('orchestration:runTask', taskId),
+    reassign: (taskId: string, agentId: string) =>
+      ipc.invoke('orchestration:reassignTask', { taskId, agentId }),
+    review: (taskId: string, decision: 'approve' | 'reject' | 'request_revision', notes?: string) =>
+      ipc.invoke('orchestration:reviewTask', { taskId, decision, notes }),
+    status: () => ipc.invoke('orchestration:status'),
+    listExecutions: (taskId?: string) => ipc.invoke('orchestration:listExecutions', taskId),
+    listMessages: (taskId?: string) => ipc.invoke('orchestration:listMessages', taskId),
+    onOrchestrationEvent: (listener: (event: unknown) => void) =>
+      ipc.on('orchestration:event', (_e, ev) => listener(ev)),
   },
 
   // ========================================
