@@ -20,12 +20,23 @@
   to { opacity: 1; transform: translateX(0); }
 }
 
+@keyframes vnBlinkCursor {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
 .vn-overlay {
   pointer-events: auto;
+  animation: fadeIn 180ms ease-out;
 }
 
 .vn-modal {
   pointer-events: auto;
+  animation: slideUp 220ms ease-out;
+}
+
+.vn-portrait-stage {
+  transition: transform 240ms ease, filter 240ms ease, opacity 180ms ease;
 }
 
 .vn-message.user .vn-message-bubble {
@@ -36,6 +47,17 @@
   margin-right: auto;
 }
 
-input[type="text"]::placeholder {
-  color: #6E6E8C;
+.vn-typing-cursor {
+  display: inline-block;
+  width: 7px;
+  height: 14px;
+  margin-left: 3px;
+  vertical-align: text-bottom;
+  background-color: #ff6b9d;
+  animation: vnBlinkCursor 0.8s steps(1) infinite;
+}
+
+.vn-overlay input[type="text"]::placeholder,
+.vn-overlay textarea::placeholder {
+  color: #6e6e8c;
 }

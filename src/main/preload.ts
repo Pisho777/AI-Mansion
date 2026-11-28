@@ -76,8 +76,8 @@ contextBridge.exposeInMainWorld('aiMansion', {
     list: () => ipc.invoke('agent:list'),
     get: (id: string) => ipc.invoke('agent:get', id),
     health: (id: string) => ipc.invoke('agent:health', id),
-    sendMessage: (sessionId: string, message: string, options?: unknown) =>
-      ipc.invoke('agent:sendMessage', { sessionId, message, options }),
+    sendMessage: (sessionId: string, message: string, options?: unknown, adapterId?: string) =>
+      ipc.invoke('agent:sendMessage', { sessionId, message, options, adapterId }),
     resolveApproval: (approvalId: string, decision: ApprovalDecision, reason?: string) =>
       ipc.invoke('agent:resolveApproval', { approvalId, decision, reason }),
     cancelTurn: (sessionId: string) => ipc.invoke('agent:cancelTurn', sessionId),
@@ -161,8 +161,11 @@ contextBridge.exposeInMainWorld('aiMansion', {
   // Conversations & Audit Logs
   // ========================================
   conversations: {
-    list: (characterId: string) => ipc.invoke('conversation:list', characterId),
+    list: (characterId: string, limit?: number, sessionId?: string) =>
+      ipc.invoke('conversation:list', { characterId, limit, sessionId }),
     append: (entry: unknown) => ipc.invoke('conversation:append', entry),
+    update: (characterId: string, messageId: string, patch: unknown) =>
+      ipc.invoke('conversation:update', { characterId, messageId, patch }),
     clear: (characterId: string) => ipc.invoke('conversation:clear', characterId),
   },
   logs: {
@@ -184,6 +187,8 @@ contextBridge.exposeInMainWorld('aiMansion', {
     open: (data: { characterId: string; sessionId: string }) => ipc.send('vn:open', data),
     close: () => ipc.send('vn:close'),
     sendMessage: (data: unknown) => ipc.send('vn:message', data),
+    readAttachmentPreview: (payload: { path: string; expectedStatus?: string }) =>
+      ipc.invoke('vn:readAttachmentPreview', payload),
     onOpened: (listener: (data: unknown) => void) =>
       ipc.on('vn:opened', (_e, data) => listener(data)),
     onClosed: (listener: () => void) => ipc.on('vn:closed', () => listener()),

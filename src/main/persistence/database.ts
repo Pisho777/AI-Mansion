@@ -9,7 +9,9 @@ import { dirname } from 'node:path';
 import type {
   AdapterId,
   Character,
+  ConversationAttachmentRef,
   ConversationEntry,
+  ConversationMessageStatus,
   OrchestrationExecution,
   OrchestrationMessage,
   Task,
@@ -429,6 +431,74 @@ export class MansionDatabase {
     return updated !== null;
   }
 
+  private serializeConversationMetadata(entry: {
+    metadata?: Record<string, unknown>;
+    status?: ConversationMessageStatus;
+    starred?: boolean;
+    attachments?: ConversationAttachmentRef[];
+    errorDetail?: string;
+  }): string | null {
+    const combined: Record<string, unknown> = { ...(entry.metadata ?? {}) };
+    if (entry.status !== undefined) combined.__status = entry.status;
+    if (entry.starred !== undefined) combined.__starred = entry.starred;
+    if (entry.attachments !== undefined) combined.__attachments = entry.attachments;
+    if (entry.errorDetail !== undefined) combined.__errorDetail = entry.errorDetail;
+    return Object.keys(combined).length > 0 ? JSON.stringify(sanitizeForLogging(combined)) : null;
+  }
+
+  private hydrateConversationRow(r: {
+    id: string;
+    character_id: string;
+    session_id: string;
+    role: 'user' | 'assistant';
+    content: string;
+    metadata_json: string | null;
+    timestamp: number;
+  }): StoredConversationMessage {
+    const rawMeta = r.metadata_json
+      ? (JSON.parse(r.metadata_json) as Record<string, unknown>)
+      : undefined;
+    const status =
+      rawMeta && typeof rawMeta.__status === 'string'
+        ? (rawMeta.__status as ConversationMessageStatus)
+        : undefined;
+    const starred =
+      rawMeta && typeof rawMeta.__starred === 'boolean' ? rawMeta.__starred : undefined;
+    const attachments =
+      rawMeta && Array.isArray(rawMeta.__attachments)
+        ? (rawMeta.__attachments as ConversationAttachmentRef[])
+        : undefined;
+    const errorDetail =
+      rawMeta && typeof rawMeta.__errorDetail === 'string' ? rawMeta.__errorDetail : undefined;
+
+    let cleanMeta: Record<string, unknown> | undefined;
+    if (rawMeta) {
+      const rest: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(rawMeta)) {
+        if (!k.startsWith('__')) {
+          rest[k] = v;
+        }
+      }
+      if (Object.keys(rest).length > 0) {
+        cleanMeta = rest;
+      }
+    }
+
+    return {
+      id: r.id,
+      characterId: r.character_id,
+      sessionId: r.session_id,
+      role: r.role,
+      content: r.content,
+      status,
+      starred,
+      attachments,
+      errorDetail,
+      metadata: cleanMeta,
+      timestamp: r.timestamp,
+    };
+  }
+
   appendConversationMessage(entry: StoredConversationMessage): StoredConversationMessage {
     this.db
       .prepare(
@@ -441,22 +511,38 @@ export class MansionDatabase {
         entry.sessionId,
         entry.role,
         entry.content,
-        entry.metadata ? JSON.stringify(sanitizeForLogging(entry.metadata)) : null,
+        this.serializeConversationMetadata(entry),
         entry.timestamp
       );
     return entry;
   }
 
-  getConversationHistory(characterId: string, limit = 100): StoredConversationMessage[] {
-    const rows = this.db
-      .prepare(
-        `SELECT id, character_id, session_id, role, content, metadata_json, timestamp
-         FROM conversations
-         WHERE character_id = ?
-         ORDER BY timestamp ASC
-         LIMIT ?`
-      )
-      .all(characterId, limit) as Array<{
+  getConversationHistory(
+    characterId: string,
+    limit = 100,
+    sessionId?: string
+  ): StoredConversationMessage[] {
+    const rows = (
+      sessionId
+        ? this.db
+            .prepare(
+              `SELECT id, character_id, session_id, role, content, metadata_json, timestamp
+               FROM conversations
+               WHERE character_id = ? AND session_id = ?
+               ORDER BY timestamp ASC
+               LIMIT ?`
+            )
+            .all(characterId, sessionId, limit)
+        : this.db
+            .prepare(
+              `SELECT id, character_id, session_id, role, content, metadata_json, timestamp
+               FROM conversations
+               WHERE character_id = ?
+               ORDER BY timestamp ASC
+               LIMIT ?`
+            )
+            .all(characterId, limit)
+    ) as Array<{
       id: string;
       character_id: string;
       session_id: string;
@@ -466,17 +552,64 @@ export class MansionDatabase {
       timestamp: number;
     }>;
 
-    return rows.map(r => ({
-      id: r.id,
-      characterId: r.character_id,
-      sessionId: r.session_id,
-      role: r.role,
-      content: r.content,
-      metadata: r.metadata_json
-        ? (JSON.parse(r.metadata_json) as Record<string, unknown>)
-        : undefined,
-      timestamp: r.timestamp,
-    }));
+    return rows.map(r => this.hydrateConversationRow(r));
+  }
+
+  updateConversationEntry(
+    characterId: string,
+    messageId: string,
+    patch: {
+      status?: ConversationMessageStatus;
+      starred?: boolean;
+      content?: string;
+      errorDetail?: string;
+      attachments?: ConversationAttachmentRef[];
+      metadata?: Record<string, unknown>;
+    }
+  ): StoredConversationMessage | null {
+    const row = this.db
+      .prepare(
+        `SELECT id, character_id, session_id, role, content, metadata_json, timestamp
+         FROM conversations
+         WHERE character_id = ? AND id = ?`
+      )
+      .get(characterId, messageId) as
+      | {
+          id: string;
+          character_id: string;
+          session_id: string;
+          role: 'user' | 'assistant';
+          content: string;
+          metadata_json: string | null;
+          timestamp: number;
+        }
+      | undefined;
+
+    if (!row) {
+      return null;
+    }
+
+    const existing = this.hydrateConversationRow(row);
+    const updated: StoredConversationMessage = {
+      ...existing,
+      content: patch.content ?? existing.content,
+      status: patch.status ?? existing.status,
+      starred: patch.starred ?? existing.starred,
+      errorDetail: patch.errorDetail ?? existing.errorDetail,
+      attachments: patch.attachments ?? existing.attachments,
+      metadata:
+        patch.metadata !== undefined
+          ? { ...(existing.metadata ?? {}), ...patch.metadata }
+          : existing.metadata,
+    };
+
+    this.db
+      .prepare(
+        `UPDATE conversations SET content = ?, metadata_json = ? WHERE character_id = ? AND id = ?`
+      )
+      .run(updated.content, this.serializeConversationMetadata(updated), characterId, messageId);
+
+    return updated;
   }
 
   clearConversationHistory(characterId: string): number {

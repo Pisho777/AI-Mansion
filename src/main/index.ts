@@ -24,10 +24,12 @@ import OllamaAdapter from './adapters/ollama-adapter';
 import { ResourceMonitor } from './adapters/local-llm-manager';
 import { AgentIPCHandlers } from './ipc/handlers';
 import { AGENT_IPC_CHANNELS } from './ipc/channels';
+import { readVNAttachmentPreview } from './ipc/attachment-preview';
 import { StructuredLogger } from './observability/structured-logger';
 import { MansionDatabase, type StoredConversationMessage } from './persistence/database';
 import { OrchestratorEngine } from './orchestration/orchestrator-engine';
 import { ApprovalManager } from './security/approval-manager';
+import { PathValidator } from './security/path-validator';
 import { PermissionManager } from './security/permission-manager';
 import { SecretsManager } from './security/secrets-manager';
 
@@ -279,7 +281,9 @@ function registerIPCHandlers(): void {
   // Conversations & Audit Logs
   ipcMain.handle('conversation:list', handleConversationList);
   ipcMain.handle('conversation:append', handleConversationAppend);
+  ipcMain.handle('conversation:update', handleConversationUpdate);
   ipcMain.handle('conversation:clear', handleConversationClear);
+  ipcMain.handle('vn:readAttachmentPreview', handleVNReadAttachmentPreview);
   ipcMain.handle('audit:list', handleAuditList);
   ipcMain.handle('agent:configureHermes', handleConfigureHermes);
   ipcMain.handle('agent:configureCodex', handleConfigureCodex);
@@ -476,9 +480,12 @@ function handleOrchestrationListValidations(
 
 function handleConversationList(
   _event: Electron.IpcMainInvokeEvent,
-  characterId: string
+  payload: string | { characterId: string; limit?: number; sessionId?: string }
 ): StoredConversationMessage[] {
-  return database.getConversationHistory(characterId);
+  if (typeof payload === 'string') {
+    return database.getConversationHistory(payload);
+  }
+  return database.getConversationHistory(payload.characterId, payload.limit, payload.sessionId);
 }
 
 function handleConversationAppend(
@@ -488,8 +495,42 @@ function handleConversationAppend(
   return database.appendConversationMessage(entry);
 }
 
+function handleConversationUpdate(
+  _event: Electron.IpcMainInvokeEvent,
+  payload: {
+    characterId: string;
+    messageId: string;
+    patch: {
+      status?: 'streaming' | 'completed' | 'interrupted' | 'error';
+      starred?: boolean;
+      content?: string;
+      errorDetail?: string;
+    };
+  }
+): StoredConversationMessage | null {
+  return database.updateConversationEntry(payload.characterId, payload.messageId, payload.patch);
+}
+
 function handleConversationClear(_event: Electron.IpcMainInvokeEvent, characterId: string): number {
   return database.clearConversationHistory(characterId);
+}
+
+function handleVNReadAttachmentPreview(
+  _event: Electron.IpcMainInvokeEvent,
+  payload: {
+    path: string;
+    expectedStatus?:
+      'received' | 'produced' | 'verified' | 'waiting_approval' | 'invalid' | 'unavailable';
+  }
+) {
+  return readVNAttachmentPreview({
+    requestedPath: payload.path,
+    allowedRoots: [process.cwd()],
+    pathValidator: new PathValidator(logger),
+    permissionManager,
+    database,
+    expectedStatus: payload.expectedStatus,
+  });
 }
 
 function handleAuditList(_event: Electron.IpcMainInvokeEvent, limit?: number): unknown[] {

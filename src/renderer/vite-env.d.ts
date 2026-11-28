@@ -40,13 +40,30 @@ declare global {
         list: () => Promise<unknown[]>;
         get: (id: string) => Promise<unknown>;
         health: (id: string) => Promise<unknown>;
-        sendMessage: (sessionId: string, message: string, options?: unknown) => Promise<unknown>;
+        sendMessage: (
+          sessionId: string,
+          message: string,
+          options?: unknown,
+          adapterId?: string
+        ) => Promise<{
+          success: boolean;
+          traceId: string;
+          runId?: string;
+          streamingSupported?: boolean;
+          eventsCount?: number;
+          error?: string;
+        }>;
         resolveApproval: (
           approvalId: string,
           decision: 'approve' | 'reject' | 'approve_always',
           reason?: string
         ) => Promise<unknown>;
-        cancelTurn: (sessionId: string) => Promise<unknown>;
+        cancelTurn: (sessionId: string) => Promise<{
+          success: boolean;
+          status: 'cancelled' | 'unsupported' | 'failed' | 'already_completed';
+          message: string;
+          error?: string;
+        }>;
         reconnect: (id: string) => Promise<{ success: boolean; healthy?: boolean; error?: string }>;
         configureHermes: (payload: {
           baseURL: string;
@@ -114,8 +131,9 @@ declare global {
         onOrchestrationEvent: (listener: (event: unknown) => void) => () => void;
       };
       conversations: {
-        list: (characterId: string) => Promise<unknown[]>;
+        list: (characterId: string, limit?: number, sessionId?: string) => Promise<unknown[]>;
         append: (entry: unknown) => Promise<unknown>;
+        update: (characterId: string, messageId: string, patch: unknown) => Promise<unknown>;
         clear: (characterId: string) => Promise<number>;
       };
       logs: {
@@ -129,6 +147,10 @@ declare global {
         open: (data: { characterId: string; sessionId: string }) => void;
         close: () => void;
         sendMessage: (data: unknown) => void;
+        readAttachmentPreview: (payload: {
+          path: string;
+          expectedStatus?: string;
+        }) => Promise<unknown>;
         onOpened: (listener: (data: unknown) => void) => () => void;
         onClosed: (listener: () => void) => () => void;
         onMessage: (listener: (data: unknown) => void) => () => void;

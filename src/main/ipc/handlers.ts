@@ -14,6 +14,7 @@ import type {
   MessageOptions,
   SessionConfig,
   TypedAgentEvent,
+  VNCancelResult,
 } from '@shared/types';
 import { messageOptionsSchema, permissionSetSchema } from '@shared/schemas';
 import { generateUUID } from '@shared/utils';
@@ -71,6 +72,8 @@ export class AgentIPCHandlers {
   private readonly logger: StructuredLogger;
   private readonly getEventSender: () => EventSender | null;
   private readonly sessions = new Map<string, SessionMapping>();
+  private readonly activeTurnSessions = new Map<string, { runId: string; adapterId: AdapterId }>();
+  private readonly completedTurnSessions = new Set<string>();
   private readonly pendingExternalApprovals = new Map<
     string,
     { adapterId: AdapterId; resolved: boolean }
@@ -155,7 +158,14 @@ export class AgentIPCHandlers {
     message: string;
     options?: MessageOptions;
     adapterId?: string;
-  }): Promise<{ success: boolean; traceId: string; eventsCount?: number; error?: string }> {
+  }): Promise<{
+    success: boolean;
+    traceId: string;
+    runId?: string;
+    streamingSupported?: boolean;
+    eventsCount?: number;
+    error?: string;
+  }> {
     const parsed = sendMessageInputSchema.safeParse(payload);
     if (!parsed.success) {
       return {
@@ -167,14 +177,17 @@ export class AgentIPCHandlers {
 
     return TraceContext.runWith({}, async () => {
       const traceId = TraceContext.getOrCreate().traceId;
-      const mapping = this.sessions.get(parsed.data.sessionId);
+      const runId = generateUUID();
+      const sessionId = parsed.data.sessionId;
+      const mapping = this.sessions.get(sessionId);
       const adapterId = parsed.data.adapterId ?? mapping?.adapterId;
 
       if (!adapterId) {
         return {
           success: false,
           traceId,
-          error: `No adapter associated with session "${parsed.data.sessionId}"`,
+          runId,
+          error: `No adapter associated with session "${sessionId}"`,
         };
       }
 
@@ -183,31 +196,79 @@ export class AgentIPCHandlers {
         return {
           success: false,
           traceId,
+          runId,
           error: `Adapter "${adapterId}" is not available`,
         };
       }
 
-      const stream = await adapter.sendMessage(
-        parsed.data.sessionId,
-        parsed.data.message,
-        parsed.data.options
-      );
+      const streamingSupported = adapter.capabilities.streaming;
+      this.completedTurnSessions.delete(sessionId);
+      this.activeTurnSessions.set(sessionId, { runId, adapterId });
 
-      let eventsCount = 0;
       const sender = this.getEventSender();
-      for await (const rawEvent of stream) {
-        eventsCount++;
-        const event: TypedAgentEvent = {
-          ...rawEvent,
-          correlationId: rawEvent.correlationId ?? traceId,
-        };
-        if (event.type === 'approval_request') {
-          this.registerExternalApproval(event, adapterId);
-        }
-        sender?.send(AGENT_IPC_CHANNELS.AGENT_EVENT, event);
-      }
+      let eventsCount = 0;
+      let sequence = 0;
 
-      return { success: true, traceId, eventsCount };
+      try {
+        const stream = await adapter.sendMessage(
+          sessionId,
+          parsed.data.message,
+          parsed.data.options
+        );
+
+        for await (const rawEvent of stream) {
+          eventsCount++;
+          sequence++;
+          const event: TypedAgentEvent = {
+            ...rawEvent,
+            sessionId: rawEvent.sessionId ?? sessionId,
+            runId: rawEvent.runId ?? runId,
+            sequence: rawEvent.sequence ?? sequence,
+            correlationId: rawEvent.correlationId ?? traceId,
+          };
+          if (event.type === 'approval_request') {
+            this.registerExternalApproval(event, adapterId);
+          }
+          sender?.send(AGENT_IPC_CHANNELS.AGENT_EVENT, event);
+        }
+
+        return {
+          success: true,
+          traceId,
+          runId,
+          streamingSupported,
+          eventsCount,
+        };
+      } catch (err) {
+        const safeError = sanitizeErrorMessage(err instanceof Error ? err.message : String(err));
+        sequence++;
+        const errorEvent: TypedAgentEvent = {
+          type: 'error',
+          payload: {
+            message: safeError,
+            code: 'STREAM_ERROR',
+            recoverable: true,
+          },
+          source: adapterId,
+          timestamp: Date.now(),
+          sessionId,
+          runId,
+          sequence,
+          correlationId: traceId,
+        };
+        sender?.send(AGENT_IPC_CHANNELS.AGENT_EVENT, errorEvent);
+        return {
+          success: false,
+          traceId,
+          runId,
+          streamingSupported,
+          eventsCount,
+          error: safeError,
+        };
+      } finally {
+        this.activeTurnSessions.delete(sessionId);
+        this.completedTurnSessions.add(sessionId);
+      }
     });
   }
 
@@ -294,27 +355,83 @@ export class AgentIPCHandlers {
       });
   }
 
-  async cancelTurn(sessionId: string): Promise<{ success: boolean; error?: string }> {
+  async cancelTurn(sessionId: string): Promise<VNCancelResult> {
     const parsedId = nonEmptyStringSchema.safeParse(sessionId);
     if (!parsedId.success) {
-      return { success: false, error: 'Invalid sessionId' };
+      return {
+        success: false,
+        status: 'failed',
+        message: 'ID de sessão inválido para cancelamento.',
+        error: 'Invalid sessionId',
+      };
     }
 
     return TraceContext.runWith({}, async () => {
       const mapping = this.sessions.get(parsedId.data);
       if (!mapping) {
-        return { success: false, error: `Session "${parsedId.data}" not found` };
+        return {
+          success: false,
+          status: 'failed',
+          message: `Sessão "${parsedId.data}" não encontrada.`,
+          error: `Session "${parsedId.data}" not found`,
+        };
       }
 
       const adapter = this.registry.getAdapter(mapping.adapterId);
       if (!adapter) {
-        return { success: false, error: `Adapter "${mapping.adapterId}" not found` };
+        return {
+          success: false,
+          status: 'failed',
+          message: `Adaptador "${mapping.adapterId}" não encontrado.`,
+          error: `Adapter "${mapping.adapterId}" not found`,
+        };
       }
 
-      await adapter.cancelTurn(parsedId.data);
-      return { success: true };
+      if (!adapter.capabilities.cancellation) {
+        return {
+          success: false,
+          status: 'unsupported',
+          message: `O adaptador ${adapter.name} não suporta cancelamento remoto de turno.`,
+          error: 'Cancellation not supported by adapter capabilities',
+        };
+      }
+
+      if (
+        !this.activeTurnSessions.has(parsedId.data) &&
+        this.completedTurnSessions.has(parsedId.data)
+      ) {
+        return {
+          success: false,
+          status: 'already_completed',
+          message: 'O turno já foi concluído antes da solicitação de cancelamento.',
+        };
+      }
+
+      try {
+        await adapter.cancelTurn(parsedId.data);
+        return {
+          success: true,
+          status: 'cancelled',
+          message: `Cancelamento confirmado pelo adaptador ${adapter.name}.`,
+        };
+      } catch (err) {
+        const safeError = sanitizeErrorMessage(err instanceof Error ? err.message : String(err));
+        return {
+          success: false,
+          status: 'failed',
+          message: `Falha ao cancelar turno em ${adapter.name}: ${safeError}`,
+          error: safeError,
+        };
+      }
     });
   }
+}
+
+function sanitizeErrorMessage(raw: string): string {
+  return raw
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
+    .replace(/\b(sk|hermes|api|token)[_-]?[A-Za-z0-9]{12,}\b/gi, '[REDACTED_SECRET]')
+    .slice(0, 600);
 }
 
 function inferApprovalType(tool: string): ApprovalType {
