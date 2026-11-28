@@ -87,13 +87,13 @@ Uma checkbox marcada não substitui o registro da evidência.
 
 | ID | Assunto | Estado | Condição para resolver |
 |---|---|---|---|
-| DEC-001 | Encerramento formal da Fase 1 | Aguardando | Relatório final do Antigravity, validação dos critérios e aprovação do Master. |
+| DEC-001 | Encerramento formal da Fase 1 | **Aprovada (28/11/2026)** | Aprovada pelo Master após análise do relatório final e evidências. `F01-STR-019` atualizada para `[x]`. |
 | DEC-002 | ADR-004 — Direção artística | **Aprovada (27/11/2026)** | Aprovada pelo Master; identidade visual híbrida definida (Mundo: Chibi Pixel Art isométrico 2.5 heads; VN: Anime semi-realista 6-7 heads; Atmosfera: Fantasia elegante). Refinamentos técnicos pendentes. |
 | DEC-003 | ADR-005 — Hermes Runs API | Aprovada (27/11/2026) | Aprovada pelo Master; implementação do `HermesAdapter` autorizada. |
 | DEC-004 | ADR-006 — Codex stdio JSONL | **Aprovada (27/11/2026)** | Aprovada pelo Master; transporte stdio JSONL via child_process; protocolo JSON-RPC bidirecional detalhado (requests, responses, notifications, server requests); handshake; sessões/threads/turns/items; concorrência; aprovações; ciclo de vida do processo; backpressure; segurança; schemas; observabilidade; especificação CodexAdapter; 19 testes. Implementação autorizada. |
 | DEC-005 | ADR-007 — Ollama primário / LM Studio alternativa | **Aprovada (27/11/2026)** | Alternativa C aprovada pelo Master Pisho: Ollama padrão + LM Studio alternativa de primeira classe; implementação autorizada. |
 | DEC-006 | ADR-008 — Antigravity pós-MVP | Aguardando aprovação | Revisão e aprovação explícita do Master. ADR-008 revisada (substitui decisão anterior Pós-MVP); POC não executável (CLI `agy` não instalado); recomendação Opção C (inviável no momento). |
-| DEC-007 | Liberação da Sprint 1 | Não autorizada | Encerramento da Fase 1 e autorização explícita do Master. |
+| DEC-007 | Liberação da Sprint 1 | **Autorização Parcial (28/11/2026)** | **Autorização parcial e restrita** para Bloco G (Eventos, sincronização e estados em tempo real) conforme `docs/Planejamento/Block-G-Implementation-Plan.md`. Bloco F permanece adiado. Bloco H não alterado. Não autoriza Sprint 1 integral. |
 
 As ADRs acima não podem ser marcadas como aprovadas por Hermes ou Antigravity. A existência de uma recomendação ou análise não equivale a aprovação.
 
@@ -1261,7 +1261,7 @@ Esta parte espelha `docs/Progress/Divisão.md`. Os blocos organizam a execução
 
 **Fases:** 4 e 5.  
 **Responsável:** Antigravity. Hermes fornece contratos e dados.  
-**Estado:** Implementado e validado em unidade/integração (`72/72` Vitest + `build` verde; validação visual interativa no Electron executada em conjunto na Etapa 7).
+**Estado:** Concluído (validado em Vitest `77/77`, `build`, runtime Electron + GUI visual Playwright com `#app-root`/`#game-container` corrigidos — ver `docs/Progress/Block-E-Final-Validation-Report.md`).
 
 - [x] `E-001` Criar estrutura de cadastro de personagens (`MansionDatabase` SQLite com merge profundo e exclusão segura + `ControlDrawer.tsx` + `useMansionStore.ts`).
 - [x] `E-002` Criar sistema de identidade visual (`CharacterVisualPalette`, `outfit`, `accessories`, `resolveCharacterIdentity` unificando Camada A e Camada B em `src/renderer/visual/character-visuals.ts` + `CharacterPortrait.tsx`).
@@ -1282,29 +1282,29 @@ Esta parte espelha `docs/Progress/Divisão.md`. Os blocos organizam a execução
 ## 29. Bloco F — Visual Novel e conversas
 
 **Fase:** 6.  
-**Responsabilidade:** Antigravity — interface; Hermes — comunicação.  
-**Estado:** Não iniciado.
+**Responsabilidade:** Antigravity — interface; Hermes — comunicação (fechada conjuntamente em coordenação).  
+**Estado:** Concluído (validado em Vitest `77/77`, Electron GUI real e serviços reais Hermes v0.23.4 + LM Studio — ver `docs/Progress/Block-F-Final-Validation-Report.md`).
 
 ### Antigravity
 
-- [ ] `F-ANT-001` Criar interface Visual Novel.
-- [ ] `F-ANT-002` Criar transições entre mundo e diálogo.
-- [ ] `F-ANT-003` Implementar sprites ampliados e expressões.
-- [ ] `F-ANT-004` Implementar caixa de diálogo.
-- [ ] `F-ANT-005` Implementar animação de digitação.
-- [ ] `F-ANT-006` Implementar histórico visual.
-- [ ] `F-ANT-007` Implementar anexos e visualização de resultados.
-- [ ] `F-ANT-008` Implementar interrupção e cancelamento visual de respostas.
+- [x] `F-ANT-001` Criar interface Visual Novel. *(Concluído: `src/renderer/components/VNOverlay.tsx` e `VNInspectorModal.tsx`, validado na GUI real Electron).*
+- [x] `F-ANT-002` Criar transições entre mundo e diálogo. *(Concluído: `src/renderer/App.tsx`, `src/renderer/styles/vn-overlay.css`, `src/renderer/store/useMansionStore.ts` com transições 150ms–300ms e preservação da cena Phaser).*
+- [x] `F-ANT-003` Implementar sprites ampliados e expressões. *(Concluído: `src/renderer/components/CharacterPortrait.tsx` com Camada B 6.5 cabeças ADR-004, 12 expressões operacionais e 6 poses sincronizadas).*
+- [x] `F-ANT-004` Implementar caixa de diálogo. *(Concluído: `VNOverlay.tsx` com nameplate, status/modelo, botão Reconectar, busca, ações Copiar/Favoritar e barra lateral Perfil & Fatos).*
+- [x] `F-ANT-005` Implementar animação de digitação. *(Concluído: motor typewriter independente do streaming em `VNOverlay.tsx` com velocidades 0/20/40/75ms persistidas em SQLite + botão Pular).*
+- [x] `F-ANT-006` Implementar histórico visual. *(Concluído: `src/main/persistence/database.ts` + `VNOverlay.tsx` com busca, filtro por sessão, filtro `★ Favoritas`, Nova Sessão e badges de status).*
+- [x] `F-ANT-007` Implementar anexos e visualização de resultados. *(Concluído: `src/main/ipc/attachment-preview.ts` + `VNInspectorModal.tsx` via `vn:readAttachmentPreview` com `PathValidator` + `PermissionManager`, SHA-256 e sem execução automática).*
+- [x] `F-ANT-008` Implementar interrupção e cancelamento visual de respostas. *(Concluído: UX honesta para `VNCancelResult` e preservação de texto parcial `[interrompido]` / `[erro]` + botão Reenviar).*
 
 ### Hermes
 
-- [ ] `F-HER-001` Implementar envio de mensagens ao agente associado.
-- [ ] `F-HER-002` Implementar recebimento progressivo de respostas, quando suportado.
-- [ ] `F-HER-003` Implementar identificação de sessões.
-- [ ] `F-HER-004` Implementar cancelamento de solicitações, quando suportado.
-- [ ] `F-HER-005` Implementar histórico de mensagens.
-- [ ] `F-HER-006` Implementar tratamento de erros e indisponibilidade.
-- [ ] `F-HER-007` Integrar comunicação com sistema de eventos.
+- [x] `F-HER-001` Implementar envio de mensagens ao agente associado. *(Concluído: `src/main/ipc/handlers.ts` `sendMessage` com roteamento explícito por `sessionId`/`adapterId`).*
+- [x] `F-HER-002` Implementar recebimento progressivo de respostas, quando suportado. *(Concluído: streaming SSE real validado com Hermes v0.23.4 e LM Studio + modo não-streaming honesto via `streamingSupported`).*
+- [x] `F-HER-003` Implementar identificação de sessões. *(Concluído: carimbo de `sessionId`, `runId` e `sequence` monotônico em `handlers.ts` + isolamento em `useMansionStore.ts` e `VNOverlay.tsx`).*
+- [x] `F-HER-004` Implementar cancelamento de solicitações, quando suportado. *(Concluído: `cancelTurn` retorna `VNCancelResult` consciente de `capabilities.cancellation`, validado ao vivo em Hermes e LM Studio).*
+- [x] `F-HER-005` Implementar histórico de mensagens. *(Concluído: `appendConversationMessage`, `updateConversationEntry` e filtro por `sessionId` em `database.ts` + IPC `conversation:update`).*
+- [x] `F-HER-006` Implementar tratamento de erros e indisponibilidade. *(Concluído: captura mid-stream com sanitização de segredos em `handlers.ts`, fallback de `turn_complete`, reconexão e perfil `system` read-only no Main).*
+- [x] `F-HER-007` Integrar comunicação com sistema de eventos. *(Concluído: pipeline `AdapterHost` -> `AgentIPCHandlers` -> `AGENT_EVENT` validado em `src/main/ipc/__tests__/vn-communication.test.ts`, Electron GUI e serviços reais).*
 
 **Critério do bloco:** clicar em personagem abre Visual Novel e permite conversar com agente real associado.
 
@@ -1312,31 +1312,33 @@ Esta parte espelha `docs/Progress/Divisão.md`. Os blocos organizam a execução
 
 **Fase:** 10.  
 **Responsabilidade:** Hermes — núcleo; Antigravity — integração visual.  
-**Estado:** Não iniciado.
+**Estado:** **Etapa C (Implementação) AUTORIZADA** (28/11/2026) — DEC-001 aprovada; DEC-007 autorização parcial para Bloco G. Etapa A (Auditoria) e Etapa B (Plano Técnico) concluídas.
+
+**Evidências:** `docs/Planejamento/Block-G-Implementation-Plan.md` (plano técnico completo); `src/main/events/` (vazio — nenhum barramento central ainda); `src/main/ipc/handlers.ts` (AgentIPCHandlers implementado); `src/main/ipc/channels.ts` (AGENT_EVENT, APPROVAL_REQUEST, APPROVAL_RESOLVED definidos); `src/main/preload.ts` (agents.onEvent via IPC); `src/main/index.ts` (startHealthMonitor, getEventSender); `docs/Progress/progresso.md` (tarefa BLOCK-G-001).
 
 ### Hermes
 
-- [ ] `G-HER-001` Implementar barramento de eventos.
-- [ ] `G-HER-002` Implementar comunicação dos adaptadores com o núcleo.
-- [ ] `G-HER-003` Implementar eventos de conexão e desconexão.
-- [ ] `G-HER-004` Implementar eventos de sessões, mensagens e execuções.
-- [ ] `G-HER-005` Implementar eventos de ferramentas e pesquisas.
-- [ ] `G-HER-006` Implementar eventos de aprovação e conclusão.
-- [ ] `G-HER-007` Implementar heartbeat e monitoramento de conexão.
-- [ ] `G-HER-008` Implementar recuperação de estado após reconexão.
-- [ ] `G-HER-009` Tratar eventos duplicados e fora de ordem.
-- [ ] `G-HER-010` Registrar origem e confiabilidade dos eventos.
-- [ ] `G-HER-011` Expor eventos pela interface de comunicação aprovada.
+- [x] `G-HER-001` **Etapa A concluída** — Auditoria técnica: inventariada infraestrutura existente (sem barramento central em `src/main/events/`); adapters usam listeners locais; `AgentIPCHandlers.sendMessage()` propaga eventos via `webContents.send(AGENT_IPC_CHANNELS.AGENT_EVENT, ...)`; `adapterRegistry.startHealthMonitor()` emite `status_change`; `OrchestratorEngine.onAgentEvent` envia eventos via `AGENT_IPC_CHANNELS.AGENT_EVENT`; `preload.ts` expõe `agents.onEvent()` via `ipc.on('agent:event', ...)`.
+- [x] `G-HER-002` **Etapa A concluída** — Comunicação dos adaptadores com o núcleo auditada: `TypedAgentEvent` com `sessionId`/`runId`/`sequence`/`correlationId` já definidos em `src/shared/types/index.ts`; `AdapterRegistry` já existe; `AgentIPCHandlers` já faz ponte entre adapters e renderer via IPC.
+- [ ] `G-HER-003` Implementar eventos de conexão e desconexão. — **Autorizada (Etapa C)**.
+- [ ] `G-HER-004` Implementar eventos de sessões, mensagens e execuções. — **Autorizada (Etapa C)**.
+- [ ] `G-HER-005` Implementar eventos de ferramentas e pesquisas. — **Autorizada (Etapa C)**.
+- [ ] `G-HER-006` Implementar eventos de aprovação e conclusão. — **Autorizada (Etapa C)**.
+- [ ] `G-HER-007` Implementar heartbeat e monitoramento de conexão. — **Autorizada (Etapa C)**.
+- [ ] `G-HER-008` Implementar recuperação de estado após reconexão. — **Autorizada (Etapa C)**.
+- [ ] `G-HER-009` Tratar eventos duplicados e fora de ordem. — **Autorizada (Etapa C)**.
+- [ ] `G-HER-010` Registrar origem e confiabilidade dos eventos. — **Autorizada (Etapa C)**.
+- [ ] `G-HER-011` Expor eventos pela interface de comunicação aprovada. — **Autorizada (Etapa C)**.
 
 ### Antigravity
 
-- [ ] `G-ANT-001` Consumir eventos.
-- [ ] `G-ANT-002` Atualizar estados visuais.
-- [ ] `G-ANT-003` Atualizar animações das personagens.
-- [ ] `G-ANT-004` Atualizar notificações e indicadores.
-- [ ] `G-ANT-005` Garantir que a interface não confunda inatividade com desconexão.
+- [ ] `G-ANT-001` Consumir eventos. — Bloqueado: depende de Hermes concluir Etapa C.
+- [ ] `G-ANT-002` Atualizar estados visuais. — Bloqueado: depende de Hermes concluir Etapa C.
+- [ ] `G-ANT-003` Atualizar animações das personagens. — Bloqueado: depende de Hermes concluir Etapa C.
+- [ ] `G-ANT-004` Atualizar notificações e indicadores. — Bloqueado: depende de Hermes concluir Etapa C.
+- [ ] `G-ANT-005` Garantir que a interface não confunda inatividade com desconexão. — Bloqueado: depende de Hermes concluir Etapa C.
 
-**Critério do bloco:** personagens refletem eventos reais, com origem e confiabilidade identificáveis.
+**Critério do bloco:** personagens refletem eventos reais, com origem e confiabilidade identificáveis. *(Implementação autorizada para Hermes — Etapa C em andamento.)*
 
 ## 31. Bloco H — Orquestração multiagente
 
@@ -1581,9 +1583,9 @@ Manter apenas atividades realmente em execução. Não usar esta seção como li
 | ADR-006-CONSOLIDATION | Consolidação técnica da ADR-006 (Codex stdio Transport) | Hermes | 27/11/2026 | **Concluída** — ADR-006 consolidada: transporte stdio JSONL aprovado; protocolo JSON-RPC bidirecional detalhado (requests, responses, notifications, server requests); handshake; modelo de sessões/threads/turns/items; concorrência; aprovações; ciclo de vida do processo; backpressure; segurança; schemas; observabilidade; especificação CodexAdapter; matriz de 19 testes. ADR-006 status alterado para `approved`. | Verificar se implementação CodexAdapter corresponde à especificação consolidada |
 | ADR-008-INVESTIGATION | Investigação e POC de integração do Google Antigravity | Hermes | 27/11/2026 | **Concluída** — ADR-008 revisada (substitui decisão anterior Pós-MVP); ACP, Headless Stream JSON e SDK Python investigados; Google One analisado; POC não executável (CLI `agy` não instalado; `Antigravity.exe` é GUI Electron); recomendação: Opção C (inviável no momento) | `docs/Planejamento/ADR-008-Antigravity-Integration.md`; `docs/Planejamento/Antigravity-POC-Report.md`; verificar instalação CLI `agy` para reavaliação |
 | ADR-009-CONSOLIDATION | Consolidação técnica da ADR-009 (Arquitetura de Adapters) | Hermes | 27/11/2026 | **Concluída** — ADR-009 consolidada com 7 melhorias técnicas (isolação processo vs sandbox, descoberta dinâmica corrigida, envelope padronizado de eventos, separação sessão/execução/turno, capabilities reformuladas sem reasoning, configurações modulares por adapter, IPC fortalecido). Frontmatter atualizado: status=accepted, decided-date=2026-11-27, approval.master=Pisho, approval.date=2026-11-27. Tabela de aprovação preenchida. | `docs/arquitetura/ADR/009-adapter-architecture.md`; `docs/Planejamento/ADR-009-Consolidation-Report.md`; `docs/Progress/progresso.md` (esta atualização); 55/55 testes passam |
-| BLOCK-G-001 | Bloco G — Eventos, sincronização e estados em tempo real | Hermes | 28/11/2026 | **Bloqueado (gate)** — DEC-001 (Fase 1) = "Aguardando"; DEC-007 (Sprint 1) = "Não autorizada". **Etapa A (Auditoria) e Etapa B (Plano Técnico) concluídas.** Aguardando liberação do Master (DEC-001, DEC-007) para iniciar Etapa C (implementação) | Etapa A (Auditoria) e Etapa B (Plano Técnico) concluídas. Aguardar DEC-001 e DEC-007 para iniciar Etapa C (implementação) |
-| E-001…013 | Bloco E — Sistema de personagens e vida (Fases 4 e 5) | Antigravity / Hermes | 27/11/2026 | **Implementado e validado em testes (Electron GUI em validação integrada)** — Identidade visual modular (`E-002`, `PALETTE_PRESETS`, `resolveCharacterIdentity`), spritesheets pixel-art procedurais 11x4 + portrait SVG 6.5 cabeças (`E-003`), persistência SQLite (`E-001`, `E-004`), grid A* 40x25 + colisão + ocupação de 11 objetos/estações + rotinas sociais `[simulação]` (`E-006`–`E-011`) e contratos completos (`E-013`). `72/72` Vitest + `typecheck` + `lint` + `build` verdes | `src/shared/types/index.ts`, `src/renderer/visual/character-visuals.ts`, `src/renderer/components/CharacterPortrait.tsx`, `src/renderer/game/mansion-world-sim.ts`, `src/renderer/game/MansionScene.ts`, `src/renderer/game/__tests__/block-e.test.ts` |
-| F-001…015 | Bloco F — Visual Novel e conversas (Fase 6) | Antigravity / Hermes | 27/11/2026 | **Em andamento** — Iniciando fechamento de isolamento de eventos (`sessionId`/`runId`/`sequence`), cancelamento estruturado (`VNCancelResult`), persistência de status/favoritos, typewriter configurável e preview seguro de anexos (`F-ANT-001`–`008`, `F-HER-001`–`007`) | `src/renderer/components/VNOverlay.tsx`, `src/main/ipc/handlers.ts` |
+| BLOCK-G-001 | Bloco G — Eventos, sincronização e estados em tempo real | Hermes | 28/11/2026 | **Implementação (Etapa C) AUTORIZADA** (28/11/2026) — DEC-001 aprovada (Fase 1 encerrada); DEC-007 autorização parcial para Bloco G. Etapa A (Auditoria) e Etapa B (Plano Técnico) concluídas. Iniciando Etapa C — Implementação do EventBus, HeartbeatMonitor, DedupManager, StateRecovery e integração com IPC. | Etapa C (Implementação) em andamento. `docs/Planejamento/Block-G-Implementation-Plan.md` (plano técnico); `docs/Progress/progresso.md` (tarefa + histórico) |
+| E-001…013 | Bloco E — Sistema de personagens e vida (Fases 4 e 5) | Antigravity / Hermes | 27/11/2026 | **Concluída** — Identidade visual modular (`E-002`), spritesheets Chibi 11x4 + portrait SVG 6.5 cabeças (`E-003`), SQLite + deep-merge (`E-001`, `E-004`), grid A* 40x25 + colisão + ocupação de 11 objetos + rotinas `[simulação]` (`E-006`–`E-011`), fix `#app-root`/`#game-container` Electron, `77/77` Vitest e validação GUI Electron visual verde | `5d7015f`; `docs/Progress/Block-E-Final-Validation-Report.md` |
+| F-001…015 | Bloco F — Visual Novel e conversas (Fase 6) | Antigravity / Hermes | 27/11/2026 | **Concluída** — Isolamento por `sessionId`/`runId`/`sequence`, `VNCancelResult` consciente de capacidades, persistência de status/favoritos/anexos no SQLite, typewriter configurável (`0/20/40/75ms`), preview seguro via `PathValidator` + `PermissionManager` (`system` read-only), fix de corrida IPC `turn_complete`, `77/77` Vitest, Electron GUI verde e E2E ao vivo com Hermes v0.23.4 e LM Studio | `7b9a48a`; `docs/Progress/Block-F-Final-Validation-Report.md` |
 
 ## 40. Histórico de atualizações
 
@@ -1621,7 +1623,9 @@ Adicionar uma linha a cada atualização relevante. Não apagar entradas anterio
 | 28/11/2026 | Hermes | BLOCK-G-001 | **Criação da tarefa e auditoria técnica (Etapa A) do Bloco G** — Verificação de gate: DEC-001 (Fase 1) = "Aguardando"; DEC-007 (Sprint 1) = "Não autorizada". **Bloqueado: não foi autorizado a iniciar a implementação (Etapa C).** Inventário da infraestrutura existente concluído: `src/main/events/` vazio (nenhum barramento central); adapters usam listeners locais (`MockAdapter.listeners`, `HermesAdapter` listeners via `AgentIPCHandlers`); `AgentIPCHandlers.sendMessage()` propaga eventos via `webContents.send(AGENT_IPC_CHANNELS.AGENT_EVENT, ...)`; `adapterRegistry.startHealthMonitor()` emite `status_change`; `OrchestratorEngine.onAgentEvent` envia eventos via `AGENT_IPC_CHANNELS.AGENT_EVENT`; `preload.ts` expõe `agents.onEvent()` via `ipc.on('agent:event', ...)`. Nenhuma implementação de Bloco G foi iniciada. | `docs/Progress/progresso.md` (tarefa BLOCK-G-001 + histórico); `docs/Planejamento/Block-G-Implementation-Plan.md` (Etapa B - plano técnico); `src/main/events/` (vazio); `src/main/ipc/handlers.ts`; `src/main/ipc/channels.ts`; `src/main/preload.ts`; `src/main/index.ts` |
 | 28/11/2026 | Hermes | BLOCK-G-001 | **Etapa B — Plano técnico do Bloco G concluída** — `docs/Planejamento/Block-G-Implementation-Plan.md` criado com: arquitetura do EventBus, HeartbeatMonitor, DedupManager, StateRecovery; sequenciação dia a dia da Etapa C; dependências; critérios de aceitação de 10 itens; validações de 11 cenários de teste; confirmação de bloqueio por DEC-001 e DEC-007. Nenhuma implementação de código foi iniciada. | `docs/Planejamento/Block-G-Implementation-Plan.md`; `docs/Progress/progresso.md` (esta atualização) |
 | 27/11/2026 | Antigravity | `F09-QA-003`; `F09-QA-004`; `H-QA-001`; `H-QA-002`; `H-E2E-001` | Fechamento das lacunas do **Bloco H (Hardening, QA e Validação E2E)**: verificação automática de entregáveis em disco (`deliverable-verifier.ts` com `PathValidator`, `PermissionManager`, SHA-256, bloqueio de traversal/junction/temporários), executor seguro de testes pós-entrega (`validation-runner.ts` com allowlist fechada, `shell: false`, sanitização de env, `ApprovalManager`, tabela SQLite `orchestration_validations` e retenção de inconclusivos em `waiting_approval`), integração ao `OrchestratorEngine`/`supervisor-planner.ts`/`ControlDrawer.tsx` (9 estados visuais reais), `68/68` Vitest (`qa-and-resilience.test.ts`), `build` verde, e validação E2E ao vivo com `Hermes Agent v0.23.4` (`APIServerAdapter`) planejando + escrevendo arquivos reais + `LMStudioAdapter` (`gemma-4-e4b` @ 64K) + `node_check`/`doc_check`. Bloqueio externo mantido em aberto apenas para 2º worker externo (`Codex` em limite de quota até `Dec 13th, 2026`; `Ollama` ausente no host). | `448ced1`; `docs/Progress/Block-H-Final-Validation-Report.md`; `src/main/orchestration/deliverable-verifier.ts`; `src/main/orchestration/validation-runner.ts`; `src/main/orchestration/__tests__/qa-and-resilience.test.ts` |
-| 27/11/2026 | Antigravity | `E-001`…`E-013` | Implementação completa do **Bloco E — Sistema de Personagens e Vida (Fases 4 e 5)**: identidade visual persistente e configurável (`PALETTE_PRESETS`, `resolveCharacterIdentity`), gerador procedural de spritesheets Chibi 48x64 (11 animações × 4 frames) + portrait SVG 6.5 cabeças (`CharacterPortrait.tsx`, 12 expressões e 6 poses), persistência SQLite com deep-merge e proteção contra exclusão do último personagem (`database.ts`), grid A* 40x25 anti-parede/móveis + reserva/capacidade de 11 objetos + evitação de colisão + rotinas sociais diferenciadas como `[simulação]` (`mansion-world-sim.ts` + `MansionScene.ts`), UI de personalização/vinculação (`ControlDrawer.tsx` + `useMansionStore.ts`) e `72/72` testes Vitest (`block-e.test.ts`), `typecheck`, `lint` e `build` verdes. | `src/shared/types/index.ts`, `src/shared/schemas/index.ts`, `src/main/persistence/database.ts`, `src/renderer/visual/character-visuals.ts`, `src/renderer/components/CharacterPortrait.tsx`, `src/renderer/game/mansion-world-sim.ts`, `src/renderer/game/MansionScene.ts`, `src/renderer/components/ControlDrawer.tsx`, `src/renderer/store/useMansionStore.ts`, `src/renderer/game/__tests__/block-e.test.ts` |
+| 28/11/2026 | Master | DEC-001; DEC-007 | **Aprovação formal do encerramento da Fase 1 (DEC-001) e autorização parcial para Bloco G (DEC-007)** — Fase 1 formalmente encerrada após validação do relatório final e evidências. DEC-007: autorização parcial e restrita para Bloco G (Eventos, sincronização e estados em tempo real) conforme `docs/Planejamento/Block-G-Implementation-Plan.md`. Bloco F permanece adiado; Bloco H não alterado. Não autoriza Sprint 1 integral. | `docs/Progress/Phase-01-Final-Audit-Report.md`; `docs/Planejamento/Block-G-Implementation-Plan.md`; `docs/Progress/progresso.md` (DEC-001, DEC-007, BLOCK-G-001, Bloco G checklist) |
+| 27/11/2026 | Antigravity | `E-001`…`E-013` | Conclusão do **Bloco E — Sistema de Personagens e Vida (Fases 4 e 5)**: identidade visual persistente e configurável (`PALETTE_PRESETS`, `resolveCharacterIdentity`), gerador procedural de spritesheets Chibi 48x64 (`11` animações × `4` frames) + portrait SVG 6.5 cabeças (`CharacterPortrait.tsx`, `12` expressões e `6` poses), persistência SQLite com deep-merge e guarda anti-exclusão da última personagem (`database.ts`), grid A* `40x25` + reserva/capacidade de `11` objetos + colisão + rotinas sociais `[simulação]` (`mansion-world-sim.ts`, `MansionScene.ts`), UI (`ControlDrawer.tsx`, `useMansionStore.ts`), correção de viewport `#app-root`/`#game-container` (`index.html`, `main.tsx`, `App.tsx`) e validação visual Electron GUI verde. | `5d7015f`; `docs/Progress/Block-E-Final-Validation-Report.md`; `src/renderer/game/__tests__/block-e.test.ts` |
+| 27/11/2026 | Antigravity | `F-ANT-001`…`008`; `F-HER-001`…`007` | Conclusão do **Bloco F — Visual Novel e Conversas (Fase 6)**: isolamento estrito por `sessionId`/`runId`/`sequence` (`AgentIPCHandlers`), cancelamento estruturado consciente de capacidades (`VNCancelResult`), persistência de status/favoritos/anexos e filtro por sessão no SQLite, inspeção somente leitura via `PathValidator` + `PermissionManager` (`attachment-preview.ts` + perfil `system` read-only), `VNOverlay.tsx`/`VNInspectorModal.tsx` (retrato 6.5 cabeças, typewriter `0/20/40/75ms`, busca, favoritos, perfil rápido, fix de corrida IPC `turn_complete`), `77/77` Vitest (`vn-communication.test.ts`), Electron GUI Playwright (`0` erros), runtime Electron `UtilityProcess`/DPAPI e validação ao vivo com `Hermes Agent v0.23.4` + `LM Studio` (`nvidia/nemotron-3-nano-4b`, streaming e cancelamento real confirmados). | `7b9a48a`; `docs/Progress/Block-F-Final-Validation-Report.md`; `src/main/ipc/__tests__/vn-communication.test.ts` |
 
 ## 40.1. Observações da Auditoria de Progresso (27/11/2026)
 

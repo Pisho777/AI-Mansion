@@ -880,22 +880,41 @@ function startBackgroundServices(): void {
   permissionManager = new PermissionManager({
     approvalManager,
     logger: logger.child('permission-manager'),
-    defaultProfiles: ['hermes', 'codex', 'ollama', 'lmstudio', 'mock'].map(id => ({
-      id,
-      name: id,
-      permissions: {
-        allowTools: ['orchestration:delegate'],
-        allowRead: [process.cwd()],
-        allowCommands: ['doc_check', 'config_check'],
+    defaultProfiles: [
+      ...['hermes', 'codex', 'ollama', 'lmstudio', 'mock'].map(id => ({
+        id,
+        name: id,
+        permissions: {
+          allowTools: ['orchestration:delegate'],
+          allowRead: [process.cwd()],
+          allowCommands: ['doc_check', 'config_check'],
+        },
+        approvalRequired: [
+          'file_write' as const,
+          'command_exec' as const,
+          'network_request' as const,
+          'delete' as const,
+          'spend_credits' as const,
+        ],
+      })),
+      {
+        id: 'system',
+        name: 'System Read-Only Preview',
+        permissions: {
+          allowRead: [process.cwd()],
+          allowWrite: [],
+          denyPaths: [],
+          allowCommands: [],
+          denyCommands: [],
+          allowDomains: [],
+          allowPorts: [],
+          denyAllNetwork: true,
+          allowTools: [],
+          denyTools: [],
+        },
+        approvalRequired: [],
       },
-      approvalRequired: [
-        'file_write',
-        'command_exec',
-        'network_request',
-        'delete',
-        'spend_credits',
-      ],
-    })),
+    ],
   });
 
   adapterRegistry = new AdapterRegistry({

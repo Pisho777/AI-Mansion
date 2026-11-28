@@ -92,9 +92,15 @@ export const App: React.FC<AppProps> = ({ game }) => {
   ]);
 
   return (
-    <div id="app-root" style={{ width: '100%', height: '100%', position: 'relative' }}>
-      <div id="game-container" style={{ width: '100%', height: '100%' }} />
-
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        width: '100vw',
+        height: '100vh',
+        pointerEvents: 'none',
+      }}
+    >
       <div
         id="vn-overlay"
         style={{

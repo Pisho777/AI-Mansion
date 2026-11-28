@@ -178,9 +178,19 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({ characterId, sessionId, on
 
   const isVisible = Boolean(character && (vnOpen || characterId));
 
-  // Load persisted history + character visual preferences when opening/switching character
+  const lastLoadedKeyRef = useRef<string | null>(null);
+
+  // Load persisted history + character visual preferences when opening/switching character or session
   useEffect(() => {
-    if (!isVisible || !character) return;
+    if (!isVisible || !character) {
+      lastLoadedKeyRef.current = null;
+      return;
+    }
+    const loadKey = `${character.id}:${activeSessionId ?? ''}`;
+    if (lastLoadedKeyRef.current === loadKey) {
+      return;
+    }
+    lastLoadedKeyRef.current = loadKey;
 
     setTypingSpeedMs(character.visualPreferences.typingSpeedMs ?? 40);
     setExpression(
@@ -713,7 +723,32 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({ characterId, sessionId, on
         );
         activeAssistantMsgIdRef.current = null;
       } else if (activeAssistantMsgIdRef.current === assistantMsgId) {
-        activeAssistantMsgIdRef.current = null;
+        // Allow queued turn_complete IPC event a brief tick to finalize cleanly;
+        // fallback only if the adapter returned without emitting turn_complete.
+        window.setTimeout(() => {
+          if (activeAssistantMsgIdRef.current === assistantMsgId) {
+            const finalText = targetTextRef.current;
+            displayedCountRef.current = finalText.length;
+            setRevealedCount(finalText.length);
+            setIsSending(false);
+            setAllMessages(prev =>
+              prev.map(m =>
+                m.id === assistantMsgId
+                  ? { ...m, content: finalText, status: 'completed', isTyping: false }
+                  : m
+              )
+            );
+            persistAssistantMessage(
+              charId,
+              boundSessionId,
+              assistantMsgId,
+              finalText,
+              'completed',
+              [...activeToolsRef.current]
+            );
+            activeAssistantMsgIdRef.current = null;
+          }
+        }, 250);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

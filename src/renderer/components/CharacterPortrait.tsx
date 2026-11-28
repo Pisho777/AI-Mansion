@@ -36,9 +36,7 @@ export const CharacterPortrait: React.FC<CharacterPortraitProps> = ({
           : expression
   ) as VNExpression;
 
-  const customAssetUrl =
-    character.appearance?.vnSprites[normalizedExpr] ??
-    `/assets/sprites/vn/${character.id}/${normalizedExpr}.png`;
+  const customAssetUrl = character.appearance?.vnSprites[normalizedExpr];
 
   useEffect(() => {
     setCustomAssetFailed(false);
@@ -246,7 +244,7 @@ export const CharacterPortrait: React.FC<CharacterPortraitProps> = ({
         overflow: 'hidden',
       }}
     >
-      {!customAssetFailed && (
+      {Boolean(customAssetUrl) && !customAssetFailed && (
         <img
           src={customAssetUrl}
           alt={character.name}
@@ -265,7 +263,7 @@ export const CharacterPortrait: React.FC<CharacterPortraitProps> = ({
       )}
 
       {/* Modular SVG Semi-Realistic Anime Fallback synced directly to character palette/outfit */}
-      {customAssetFailed && (
+      {(!customAssetUrl || customAssetFailed) && (
         <svg
           viewBox="0 0 220 240"
           width={size}

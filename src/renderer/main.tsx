@@ -25,7 +25,7 @@ const gameConfig: Phaser.Types.Core.GameConfig = {
 };
 
 function initApp(): void {
-  const rootEl = document.getElementById('root');
+  const rootEl = document.getElementById('app-root') ?? document.getElementById('root');
   if (!rootEl) {
     console.error('Root element not found');
     return;
