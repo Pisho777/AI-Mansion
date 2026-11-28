@@ -1,12 +1,15 @@
 ---
-title: "Google Antigravity Priority: MVP vs Pós-MVP"
+title: "Google Antigravity Integration — Reavaliação e POC (substitui decisão Pós-MVP)"
 adr-number: 008
 status: proposed
 date: 2026-11-24
+decided-date: "2026-11-27"
 authors: ["Coordenadora Fase 0"]
-tags: ["arquitetura", "integracao", "antigravity", "priority", "mvp"]
+tags: ["arquitetura", "integracao", "antigravity", "acp", "headless", "poc"]
 related-adrs: ["001", "005", "006", "009"]
 ---
+
+> **Atualização (27/11/2026):** Em 27/11/2026, o Master decidiu manter o Google Antigravity no escopo e autorizou uma reavaliação técnica + POC (`docs/Planejamento/ADR-008-Antigravity-Integration.md` e `docs/Planejamento/Antigravity-POC-Report.md`). A ADR-008 **permanece `proposed`** porque o binário CLI `agy` não está instalado neste host (apenas `Antigravity.exe` GUI v44.9.1), bloqueando a execução da POC. O conteúdo original de 24/11/2026 abaixo é preservado como registro histórico da análise inicial.
 
 ## 1. Contexto e Problema
 

@@ -1,11 +1,16 @@
 ---
 title: "Direção Artística: Estilo Visual, Proporções e Pipeline de Assets"
 adr-number: 004
-status: proposed
+status: accepted
 date: 2026-11-24
+decided-date: 2026-11-27
 authors: ["Coordenadora Fase 0"]
 tags: ["arte", "direcao-artistica", "pixel-art", "isometric", "vn"]
 related-adrs: ["002", "003"]
+approval:
+  master: "Pisho"
+  date: "2026-11-27"
+  conditions: "Aprovado. Identidade visual híbrida: Mundo = Chibi Pixel Art isométrico (2.5 heads); VN = Anime semi-realista (6-7 heads); Atmosfera = Fantasia elegante. Refinamentos técnicos pendentes (dimensões sprites, resoluções VN, escalonamento, animações, metadados, guias por personagem). Princípio de consistência operacional: animações respeitam estados reais dos agentes; comportamentos simulados não confundidos com atividades operacionais."
 ---
 
 ## 1. Contexto e Problema
@@ -296,5 +301,5 @@ tileset-{area}.png
 
 | Papel | Nome | Data | Decisão |
 |-------|------|------|---------|
-| Master |  |  | ☐ Aprova / ☐ Rejeita / ☐ Solicita revisão |
+| Master | Pisho | 2026-11-27 | ✅ **Aprovada** — Identidade visual híbrida: Mundo = Chibi Pixel Art isométrico (2.5 heads); VN = Anime semi-realista (6-7 heads); Atmosfera = Fantasia elegante. Refinamentos técnicos pendentes. Princípio de consistência operacional mantido. |
 | Artista (se houver) |  |  | ☐ Aprova / ☐ Rejeita / ☐ Solicita revisão |
