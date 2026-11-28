@@ -4,7 +4,8 @@
  */
 
 import React, { useState } from 'react';
-import type { Task } from '@shared/types';
+import type { CharacterAccessoryId, CharacterOutfitId, Task } from '@shared/types';
+import { PALETTE_PRESETS } from '../visual/character-visuals';
 import { useMansionStore } from '../store/useMansionStore';
 
 interface ControlDrawerProps {
@@ -70,6 +71,7 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
   const cancelTask = useMansionStore(s => s.cancelTask);
   const createCharacter = useMansionStore(s => s.createCharacter);
   const updateCharacter = useMansionStore(s => s.updateCharacter);
+  const deleteCharacter = useMansionStore(s => s.deleteCharacter);
   const reconnectAgent = useMansionStore(s => s.reconnectAgent);
   const openVN = useMansionStore(s => s.openVN);
 
@@ -78,6 +80,10 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
   const [charAgentId, setCharAgentId] = useState('codex');
   const [charModelId, setCharModelId] = useState('');
   const [charWorkstation, setCharWorkstation] = useState('lab_desk_1');
+  const [charOutfit, setCharOutfit] = useState<CharacterOutfitId>('tech_lab');
+  const [charAccessory, setCharAccessory] = useState<CharacterAccessoryId>('glasses');
+  const [charPaletteKey, setCharPaletteKey] = useState<string>('codex');
+  const [confirmDeleteCharId, setConfirmDeleteCharId] = useState<string | null>(null);
 
   const [taskTitle, setTaskTitle] = useState('');
   const [taskDesc, setTaskDesc] = useState('');
@@ -342,98 +348,222 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
             <div style={{ fontSize: '0.75rem', color: '#A0A0B8', marginTop: '8px' }}>
               Personagens Cadastradas ({characters.length})
             </div>
-            {characters.map(c => (
-              <div
-                key={c.id}
-                style={{
-                  padding: '8px 10px',
-                  borderRadius: '8px',
-                  backgroundColor: '#151528',
-                  border: '1px solid #25254A',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '6px',
-                }}
-              >
+            {characters.map(c => {
+              const linkedAgent = agents.find(a => a.id === c.agentId);
+              const linkedStatus = agentStatuses[c.agentId] ?? linkedAgent?.status ?? 'offline';
+              const capsSummary = linkedAgent
+                ? [
+                    linkedAgent.capabilities.streaming ? 'stream' : null,
+                    linkedAgent.capabilities.tools ? 'tools' : null,
+                    linkedAgent.capabilities.cancellation ? 'cancel' : null,
+                    linkedAgent.capabilities.fileOperations ? 'files' : null,
+                  ]
+                    .filter(Boolean)
+                    .join(', ') || 'básico'
+                : 'não conectado';
+
+              return (
                 <div
-                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                  key={c.id}
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: '8px',
+                    backgroundColor: '#151528',
+                    border: '1px solid #25254A',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '6px',
+                  }}
                 >
-                  <div>
-                    <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>{c.name}</div>
-                    <div style={{ fontSize: '0.75rem', color: '#A0A0B8' }}>
-                      {c.function} • Estação: {c.workstation}
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '6px',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>
+                        {c.name}{' '}
+                        <span style={{ fontSize: '0.7rem', color: '#80DEEA', fontWeight: 400 }}>
+                          ({linkedStatus})
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '0.72rem', color: '#A0A0B8' }}>
+                        {c.function} • Estação: {c.workstation}
+                      </div>
+                      <div style={{ fontSize: '0.68rem', color: '#7E8BA3' }}>
+                        Capacidades: {capsSummary}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: '4px' }}>
+                      <button
+                        type="button"
+                        onClick={() => void openVN(c.id)}
+                        style={{
+                          padding: '4px 8px',
+                          borderRadius: '6px',
+                          border: '1px solid #7C5CFF',
+                          backgroundColor: 'transparent',
+                          color: '#7C5CFF',
+                          fontSize: '0.72rem',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Abrir VN
+                      </button>
+                      {characters.length > 1 &&
+                        (confirmDeleteCharId === c.id ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void deleteCharacter(c.id).then(ok => {
+                                setConfirmDeleteCharId(null);
+                                onNotification(
+                                  ok
+                                    ? `${c.name} removida com segurança`
+                                    : 'Não é possível remover a última personagem',
+                                  ok ? 'info' : 'warning'
+                                );
+                              });
+                            }}
+                            style={{
+                              padding: '4px 8px',
+                              borderRadius: '6px',
+                              border: 'none',
+                              backgroundColor: '#FF5252',
+                              color: '#FFFFFF',
+                              fontSize: '0.72rem',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Confirmar
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteCharId(c.id)}
+                            style={{
+                              padding: '4px 6px',
+                              borderRadius: '6px',
+                              border: '1px solid #3A2D4A',
+                              backgroundColor: 'transparent',
+                              color: '#FF8A80',
+                              fontSize: '0.72rem',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            ✕
+                          </button>
+                        ))}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void openVN(c.id)}
-                    style={{
-                      padding: '4px 8px',
-                      borderRadius: '6px',
-                      border: '1px solid #7C5CFF',
-                      backgroundColor: 'transparent',
-                      color: '#7C5CFF',
-                      fontSize: '0.75rem',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Abrir
-                  </button>
-                </div>
-                <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                  <select
-                    value={c.agentId}
-                    onChange={e => {
-                      const nextAgent = e.target.value;
-                      void updateCharacter(c.id, { agentId: nextAgent }).then(() => {
-                        onNotification(`${c.name} associada a ${nextAgent}`, 'info');
-                      });
-                    }}
-                    style={{
-                      flex: 1,
-                      padding: '4px 6px',
-                      borderRadius: '4px',
-                      border: '1px solid #2D2D5E',
-                      backgroundColor: '#0F0F23',
-                      color: '#F0F0F5',
-                      fontSize: '0.75rem',
-                    }}
-                  >
-                    <option value="hermes">hermes</option>
-                    <option value="codex">codex</option>
-                    <option value="ollama">ollama</option>
-                    <option value="lmstudio">lmstudio</option>
-                    <option value="mock">mock</option>
-                  </select>
-                  <input
-                    defaultValue={c.modelId ?? ''}
-                    placeholder="Modelo (opcional)"
-                    onBlur={e => {
-                      const nextModel = e.target.value.trim();
-                      if (nextModel !== (c.modelId ?? '')) {
-                        void updateCharacter(c.id, {
-                          modelId: nextModel.length > 0 ? nextModel : undefined,
+                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                    <select
+                      value={c.agentId}
+                      onChange={e => {
+                        const nextAgent = e.target.value;
+                        void updateCharacter(c.id, { agentId: nextAgent }).then(() => {
+                          onNotification(`${c.name} associada a ${nextAgent}`, 'info');
                         });
-                      }
-                    }}
-                    style={{
-                      flex: 1,
-                      padding: '4px 6px',
-                      borderRadius: '4px',
-                      border: '1px solid #2D2D5E',
-                      backgroundColor: '#0F0F23',
-                      color: '#F0F0F5',
-                      fontSize: '0.75rem',
-                    }}
-                  />
+                      }}
+                      style={{
+                        flex: 1,
+                        padding: '4px 6px',
+                        borderRadius: '4px',
+                        border: '1px solid #2D2D5E',
+                        backgroundColor: '#0F0F23',
+                        color: '#F0F0F5',
+                        fontSize: '0.75rem',
+                      }}
+                    >
+                      <option value="hermes">hermes</option>
+                      <option value="codex">codex</option>
+                      <option value="ollama">ollama</option>
+                      <option value="lmstudio">lmstudio</option>
+                      <option value="mock">mock</option>
+                    </select>
+                    <input
+                      defaultValue={c.modelId ?? ''}
+                      placeholder="Modelo (opcional)"
+                      onBlur={e => {
+                        const nextModel = e.target.value.trim();
+                        if (nextModel !== (c.modelId ?? '')) {
+                          void updateCharacter(c.id, {
+                            modelId: nextModel.length > 0 ? nextModel : undefined,
+                          });
+                        }
+                      }}
+                      style={{
+                        flex: 1,
+                        padding: '4px 6px',
+                        borderRadius: '4px',
+                        border: '1px solid #2D2D5E',
+                        backgroundColor: '#0F0F23',
+                        color: '#F0F0F5',
+                        fontSize: '0.75rem',
+                      }}
+                    />
+                  </div>
+                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                    <select
+                      value={c.appearance.outfit ?? 'maid_classic'}
+                      onChange={e => {
+                        const outfit = e.target.value as CharacterOutfitId;
+                        void updateCharacter(c.id, {
+                          appearance: { ...c.appearance, outfit },
+                        });
+                      }}
+                      style={{
+                        flex: 1,
+                        padding: '4px 6px',
+                        borderRadius: '4px',
+                        border: '1px solid #2D2D5E',
+                        backgroundColor: '#0F0F23',
+                        color: '#F0F0F5',
+                        fontSize: '0.72rem',
+                      }}
+                    >
+                      <option value="maid_classic">Roupa: Maid Clássica</option>
+                      <option value="tech_lab">Roupa: Jaleco Lab</option>
+                      <option value="scholar_robe">Roupa: Manto Erudito</option>
+                      <option value="casual_lounge">Roupa: Casual Lounge</option>
+                    </select>
+                    <select
+                      value={c.appearance.accessories?.[0] ?? 'headband'}
+                      onChange={e => {
+                        const acc = e.target.value as CharacterAccessoryId;
+                        void updateCharacter(c.id, {
+                          appearance: { ...c.appearance, accessories: [acc] },
+                        });
+                      }}
+                      style={{
+                        flex: 1,
+                        padding: '4px 6px',
+                        borderRadius: '4px',
+                        border: '1px solid #2D2D5E',
+                        backgroundColor: '#0F0F23',
+                        color: '#F0F0F5',
+                        fontSize: '0.72rem',
+                      }}
+                    >
+                      <option value="headband">Tiara Maid</option>
+                      <option value="glasses">Óculos</option>
+                      <option value="headphones">Headset</option>
+                      <option value="ribbon">Laço</option>
+                      <option value="none">Sem acessório</option>
+                    </select>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
 
             <form
               onSubmit={e => {
                 e.preventDefault();
                 if (!charName.trim()) return;
+                const chosenPalette = PALETTE_PRESETS[charPaletteKey] ?? PALETTE_PRESETS.codex!;
                 void createCharacter({
                   name: charName.trim(),
                   function: charFunction.trim() || 'Especialista',
@@ -441,6 +571,18 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                   modelId: charModelId.trim() || undefined,
                   workstation: charWorkstation,
                   restLocation: 'lounge',
+                  appearance: {
+                    visualId: `custom_${charPaletteKey}`,
+                    palette: chosenPalette,
+                    outfit: charOutfit,
+                    accessories: [charAccessory],
+                    defaultPose: 'neutral',
+                    defaultExpression: 'idle',
+                    worldSprite: `procedural:${charPaletteKey}`,
+                    worldSpriteConfig: { frameWidth: 48, frameHeight: 64, animations: {} },
+                    vnSprites: {},
+                    vnBackground: 'lab',
+                  },
                 }).then(() => {
                   setCharName('');
                   setCharFunction('');
@@ -459,7 +601,7 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
               }}
             >
               <strong style={{ fontSize: '0.75rem', color: '#A78BFF' }}>
-                Nova Personagem ↔ Agente ↔ Modelo
+                Nova Personagem ↔ Identidade ↔ Agente
               </strong>
               <input
                 value={charName}
@@ -520,15 +662,74 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                     fontSize: '0.75rem',
                   }}
                 >
-                  <option value="lab_desk_1">Laboratório</option>
+                  <option value="lab_desk_1">Laboratório 1</option>
+                  <option value="lab_desk_2">Laboratório 2</option>
                   <option value="office_desk_1">Escritório</option>
                   <option value="bookshelf_1">Biblioteca</option>
+                </select>
+              </div>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <select
+                  value={charPaletteKey}
+                  onChange={e => setCharPaletteKey(e.target.value)}
+                  style={{
+                    flex: 1,
+                    padding: '6px',
+                    borderRadius: '4px',
+                    border: '1px solid #2D2D5E',
+                    backgroundColor: '#0F0F23',
+                    color: '#F0F0F5',
+                    fontSize: '0.72rem',
+                  }}
+                >
+                  <option value="codex">Paleta: Teal Codex</option>
+                  <option value="hermes">Paleta: Rosa Hermes</option>
+                  <option value="local">Paleta: Verde Local</option>
+                  <option value="aria">Paleta: Violeta Aria</option>
+                  <option value="sunset">Paleta: Laranja Sunset</option>
+                </select>
+                <select
+                  value={charOutfit}
+                  onChange={e => setCharOutfit(e.target.value as CharacterOutfitId)}
+                  style={{
+                    flex: 1,
+                    padding: '6px',
+                    borderRadius: '4px',
+                    border: '1px solid #2D2D5E',
+                    backgroundColor: '#0F0F23',
+                    color: '#F0F0F5',
+                    fontSize: '0.72rem',
+                  }}
+                >
+                  <option value="tech_lab">Jaleco Lab</option>
+                  <option value="maid_classic">Maid Clássica</option>
+                  <option value="scholar_robe">Manto Erudito</option>
+                  <option value="casual_lounge">Casual</option>
+                </select>
+                <select
+                  value={charAccessory}
+                  onChange={e => setCharAccessory(e.target.value as CharacterAccessoryId)}
+                  style={{
+                    flex: 1,
+                    padding: '6px',
+                    borderRadius: '4px',
+                    border: '1px solid #2D2D5E',
+                    backgroundColor: '#0F0F23',
+                    color: '#F0F0F5',
+                    fontSize: '0.72rem',
+                  }}
+                >
+                  <option value="glasses">Óculos</option>
+                  <option value="headband">Tiara</option>
+                  <option value="headphones">Headset</option>
+                  <option value="ribbon">Laço</option>
+                  <option value="none">Nenhum</option>
                 </select>
               </div>
               <input
                 value={charModelId}
                 onChange={e => setCharModelId(e.target.value)}
-                placeholder="Modelo padrão (ex: gpt-6-luna)"
+                placeholder="Modelo padrão (ex: gemma-4-e4b)"
                 style={{
                   padding: '6px',
                   borderRadius: '4px',

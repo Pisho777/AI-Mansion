@@ -252,9 +252,45 @@ export interface Character {
   updatedAt: number;
 }
 
+export interface CharacterVisualPalette {
+  primary: string;
+  secondary: string;
+  accent: string;
+  hair: string;
+  skin: string;
+  eyes: string;
+  outfit: string;
+}
+
+export type CharacterOutfitId = 'maid_classic' | 'tech_lab' | 'scholar_robe' | 'casual_lounge';
+
+export type CharacterAccessoryId = 'none' | 'headband' | 'glasses' | 'headphones' | 'ribbon';
+
+export type VNExpression =
+  | 'idle'
+  | 'happiness'
+  | 'sadness'
+  | 'surprise'
+  | 'confusion'
+  | 'irritation'
+  | 'embarrassment'
+  | 'thinking'
+  | 'concentration'
+  | 'celebration'
+  | 'concern'
+  | 'sleep';
+
+export type VNPose = 'neutral' | 'thinking' | 'working' | 'greeting' | 'celebrating' | 'resting';
+
 export interface CharacterAppearance {
+  visualId?: string;
+  palette?: CharacterVisualPalette;
+  outfit?: CharacterOutfitId;
+  accessories?: CharacterAccessoryId[];
+  defaultPose?: VNPose;
+  defaultExpression?: VNExpression;
   // World (Camada A) - chibi pixel art
-  worldSprite: string; // path to sprite sheet
+  worldSprite: string; // path to sprite sheet or procedural id
   worldSpriteConfig: SpriteSheetConfig;
   // VN (Camada B) - high-res anime
   vnSprites: Record<string, string>; // expression -> image path
@@ -278,8 +314,12 @@ export interface AnimationFrameConfig {
 export interface AnimationConfig {
   idle: string;
   walk: string;
+  run?: string;
   sit: string;
   work: string;
+  talk?: string;
+  read?: string;
+  rest?: string;
   sleep: string;
   drink: string;
   interact: string;
@@ -292,12 +332,55 @@ export interface CharacterMemory {
   facts: string[];
 }
 
+export type ConversationMessageStatus =
+  'sent' | 'streaming' | 'completed' | 'interrupted' | 'error';
+
+export type ConversationAttachmentStatus =
+  'received' | 'produced' | 'verified' | 'waiting_approval' | 'invalid' | 'unavailable';
+
+export interface ConversationAttachmentRef {
+  id: string;
+  name: string;
+  path?: string;
+  mimeType?: string;
+  sizeBytes?: number;
+  status: ConversationAttachmentStatus;
+  sha256?: string;
+  notes?: string;
+}
+
 export interface ConversationEntry {
   id: string;
   timestamp: number;
   role: 'user' | 'assistant';
   content: string;
+  sessionId?: string;
+  status?: ConversationMessageStatus;
+  starred?: boolean;
+  attachments?: ConversationAttachmentRef[];
+  errorDetail?: string;
   metadata?: Record<string, unknown>;
+}
+
+export interface VNCancelResult {
+  success: boolean;
+  status: 'cancelled' | 'unsupported' | 'failed' | 'already_completed';
+  message: string;
+  error?: string;
+}
+
+export interface VNAttachmentPreview {
+  safe: boolean;
+  status: ConversationAttachmentStatus;
+  path: string;
+  resolvedPath?: string;
+  name: string;
+  mimeType: string;
+  sizeBytes?: number;
+  sha256?: string;
+  previewText?: string;
+  dataUrl?: string;
+  error?: string;
 }
 
 export interface TaskEntry {
@@ -312,6 +395,7 @@ export interface TaskEntry {
 export interface VisualPreferences {
   theme?: 'dark' | 'light' | 'auto';
   animationSpeed?: number;
+  typingSpeedMs?: number;
   reducedMotion?: boolean;
   highContrast?: boolean;
 }

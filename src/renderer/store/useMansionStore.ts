@@ -40,6 +40,7 @@ interface MansionStoreState {
   orchestrationExecutions: OrchestrationExecution[];
   orchestrationMessages: OrchestrationMessage[];
   orchestrationValidations: ValidationRunResult[];
+  activeCharacterSessions: Record<string, { sessionId: string; agentId: string; modelId?: string }>;
   pendingApprovals: ApprovalRequest[];
   logs: AuditLogItem[];
   activePanel: ActiveDrawerPanel;
@@ -49,7 +50,11 @@ interface MansionStoreState {
   recentEvents: TypedAgentEvent[];
 
   setActivePanel: (panel: ActiveDrawerPanel) => void;
-  openVN: (characterId: string, sessionId?: string) => Promise<void>;
+  openVN: (
+    characterId: string,
+    existingSessionId?: string,
+    forceNewSession?: boolean
+  ) => Promise<void>;
   closeVN: () => void;
 
   refreshAll: () => Promise<void>;
@@ -85,6 +90,7 @@ interface MansionStoreState {
 
   createCharacter: (input: Partial<Character>) => Promise<void>;
   updateCharacter: (id: string, patch: Partial<Character>) => Promise<void>;
+  deleteCharacter: (id: string) => Promise<boolean>;
   reconnectAgent: (id: string) => Promise<{ success: boolean; healthy?: boolean; error?: string }>;
 
   resolveApproval: (approvalId: string, decision: ApprovalDecision) => Promise<void>;
@@ -102,6 +108,7 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
   orchestrationExecutions: [],
   orchestrationMessages: [],
   orchestrationValidations: [],
+  activeCharacterSessions: {},
   pendingApprovals: [],
   logs: [],
   activePanel: 'none',
@@ -113,24 +120,45 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
   setActivePanel: panel =>
     set(state => ({ activePanel: state.activePanel === panel ? 'none' : panel })),
 
-  openVN: async (characterId, existingSessionId) => {
+  openVN: async (characterId, existingSessionId, forceNewSession = false) => {
     const char = get().characters.find(c => c.id === characterId);
     const agentId = char?.agentId ?? characterId;
-    let sessionId = existingSessionId ?? null;
+    const modelId = char?.modelId;
+    const cached = get().activeCharacterSessions[characterId];
+
+    let sessionId: string | null = existingSessionId ?? null;
+    if (
+      !sessionId &&
+      !forceNewSession &&
+      cached &&
+      cached.agentId === agentId &&
+      cached.modelId === modelId
+    ) {
+      sessionId = cached.sessionId;
+    }
 
     if (!sessionId) {
       try {
         sessionId = await window.aiMansion.sessions.create({
           characterId,
           adapterId: agentId,
-          model: char?.modelId,
+          model: modelId,
         });
       } catch {
         sessionId = window.aiMansion.utils.generateUUID();
       }
     }
 
-    set({ vnOpen: true, vnCharacterId: characterId, vnSessionId: sessionId });
+    const finalSessionId = sessionId;
+    set(state => ({
+      vnOpen: true,
+      vnCharacterId: characterId,
+      vnSessionId: finalSessionId,
+      activeCharacterSessions: {
+        ...state.activeCharacterSessions,
+        [characterId]: { sessionId: finalSessionId, agentId, modelId },
+      },
+    }));
   },
 
   closeVN: () => set({ vnOpen: false, vnCharacterId: null, vnSessionId: null }),
@@ -150,7 +178,13 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
       const agents = (await window.aiMansion.agents.list()) as AdapterPublicInfo[];
       const statuses: Record<string, AgentStatus> = { ...get().agentStatuses };
       for (const a of agents) {
-        statuses[a.id] = statuses[a.id] ?? a.status;
+        const nextStatus = statuses[a.id] ?? a.status;
+        statuses[a.id] = nextStatus;
+        window.dispatchEvent(
+          new CustomEvent('agent:statusUpdate', {
+            detail: { agentId: a.id, status: nextStatus },
+          })
+        );
       }
       set({ agents, agentStatuses: statuses });
     } catch {
@@ -267,7 +301,27 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
 
   updateCharacter: async (id, patch) => {
     await window.aiMansion.characters.update(id, patch);
+    if ('agentId' in patch || 'modelId' in patch) {
+      set(state => {
+        const nextSessions = { ...state.activeCharacterSessions };
+        delete nextSessions[id];
+        return { activeCharacterSessions: nextSessions };
+      });
+    }
     await get().refreshCharacters();
+  },
+
+  deleteCharacter: async id => {
+    const ok = await window.aiMansion.characters.delete(id);
+    if (ok) {
+      set(state => {
+        const nextSessions = { ...state.activeCharacterSessions };
+        delete nextSessions[id];
+        return { activeCharacterSessions: nextSessions };
+      });
+      await get().refreshCharacters();
+    }
+    return ok;
   },
 
   reconnectAgent: async id => {

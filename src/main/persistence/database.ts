@@ -153,6 +153,27 @@ export class MansionDatabase {
         agentId: 'hermes',
         modelId: 'hermes-agent',
         tools: ['terminal', 'file_read', 'web_search'],
+        appearance: {
+          visualId: 'hermes_maid',
+          palette: {
+            primary: '#FF6B9D',
+            secondary: '#7C5CFF',
+            accent: '#FFD93D',
+            hair: '#E8C5D8',
+            skin: '#FFE3D3',
+            eyes: '#7C5CFF',
+            outfit: '#20223A',
+          },
+          outfit: 'maid_classic',
+          accessories: ['headband'],
+          defaultPose: 'neutral',
+          defaultExpression: 'idle',
+          worldSprite: 'procedural:hermes_maid',
+          worldSpriteConfig: { frameWidth: 48, frameHeight: 64, animations: {} },
+          vnSprites: {},
+          vnBackground: 'office',
+        },
+        visualPreferences: { typingSpeedMs: 25, animationSpeed: 1 },
         workstation: 'office_desk_1',
         restLocation: 'cafeteria',
       },
@@ -166,6 +187,27 @@ export class MansionDatabase {
         agentId: 'mock',
         modelId: 'mock-v1',
         tools: ['mock_tool'],
+        appearance: {
+          visualId: 'aria_lab',
+          palette: {
+            primary: '#A78BFF',
+            secondary: '#7C5CFF',
+            accent: '#00BCD4',
+            hair: '#5E68A8',
+            skin: '#FFE5D9',
+            eyes: '#7C5CFF',
+            outfit: '#242446',
+          },
+          outfit: 'tech_lab',
+          accessories: ['glasses'],
+          defaultPose: 'neutral',
+          defaultExpression: 'idle',
+          worldSprite: 'procedural:aria_lab',
+          worldSpriteConfig: { frameWidth: 48, frameHeight: 64, animations: {} },
+          vnSprites: {},
+          vnBackground: 'lab',
+        },
+        visualPreferences: { typingSpeedMs: 20, animationSpeed: 1 },
         workstation: 'lab_desk_1',
         restLocation: 'lounge',
       },
@@ -260,6 +302,16 @@ export class MansionDatabase {
     const updated: Character = {
       ...existing,
       ...patch,
+      appearance: patch.appearance
+        ? { ...existing.appearance, ...patch.appearance }
+        : existing.appearance,
+      visualPreferences: patch.visualPreferences
+        ? { ...existing.visualPreferences, ...patch.visualPreferences }
+        : existing.visualPreferences,
+      animationConfig: patch.animationConfig
+        ? { ...existing.animationConfig, ...patch.animationConfig }
+        : existing.animationConfig,
+      memory: patch.memory ? { ...existing.memory, ...patch.memory } : existing.memory,
       id: existing.id,
       createdAt: existing.createdAt,
       updatedAt: Date.now(),
@@ -275,8 +327,18 @@ export class MansionDatabase {
   }
 
   deleteCharacter(id: string): boolean {
+    const total = (
+      this.db.prepare('SELECT COUNT(*) as count FROM characters').get() as { count: number }
+    ).count;
+    if (total <= 1) {
+      return false;
+    }
     const res = this.db.prepare('DELETE FROM characters WHERE id = ?').run(id);
-    return res.changes > 0;
+    if (res.changes > 0) {
+      this.clearConversationHistory(id);
+      return true;
+    }
+    return false;
   }
 
   listTasks(): Task[] {

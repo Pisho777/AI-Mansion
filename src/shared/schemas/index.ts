@@ -295,7 +295,40 @@ export const spriteSheetConfigSchema = z.object({
   ),
 });
 
+export const characterVisualPaletteSchema = z.object({
+  primary: z.string(),
+  secondary: z.string(),
+  accent: z.string(),
+  hair: z.string(),
+  skin: z.string(),
+  eyes: z.string(),
+  outfit: z.string(),
+});
+
 export const characterAppearanceSchema = z.object({
+  visualId: z.string().optional(),
+  palette: characterVisualPaletteSchema.optional(),
+  outfit: z.enum(['maid_classic', 'tech_lab', 'scholar_robe', 'casual_lounge']).optional(),
+  accessories: z.array(z.enum(['none', 'headband', 'glasses', 'headphones', 'ribbon'])).optional(),
+  defaultPose: z
+    .enum(['neutral', 'thinking', 'working', 'greeting', 'celebrating', 'resting'])
+    .optional(),
+  defaultExpression: z
+    .enum([
+      'idle',
+      'happiness',
+      'sadness',
+      'surprise',
+      'confusion',
+      'irritation',
+      'embarrassment',
+      'thinking',
+      'concentration',
+      'celebration',
+      'concern',
+      'sleep',
+    ])
+    .optional(),
   worldSprite: z.string(),
   worldSpriteConfig: spriteSheetConfigSchema,
   vnSprites: z.record(z.string()),
@@ -306,8 +339,12 @@ export const characterAppearanceSchema = z.object({
 export const animationConfigSchema = z.object({
   idle: z.string(),
   walk: z.string(),
+  run: z.string().optional(),
   sit: z.string(),
   work: z.string(),
+  talk: z.string().optional(),
+  read: z.string().optional(),
+  rest: z.string().optional(),
   sleep: z.string(),
   drink: z.string(),
   interact: z.string(),
@@ -320,6 +357,10 @@ export const characterMemorySchema = z.object({
       timestamp: z.number(),
       role: z.enum(['user', 'assistant']),
       content: z.string(),
+      sessionId: z.string().optional(),
+      status: z.enum(['sent', 'streaming', 'completed', 'interrupted', 'error']).optional(),
+      starred: z.boolean().optional(),
+      errorDetail: z.string().optional(),
       metadata: z.record(z.unknown()).optional(),
     })
   ),
@@ -340,6 +381,7 @@ export const characterMemorySchema = z.object({
 export const visualPreferencesSchema = z.object({
   theme: z.enum(['dark', 'light', 'auto']).optional(),
   animationSpeed: z.number().positive().optional(),
+  typingSpeedMs: z.number().int().min(0).max(200).optional(),
   reducedMotion: z.boolean().optional(),
   highContrast: z.boolean().optional(),
 });

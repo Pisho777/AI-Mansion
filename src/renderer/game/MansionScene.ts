@@ -1,209 +1,57 @@
 /**
- * MansionScene — AI MANSION (Camada A: Mundo Virtual 2D)
- * Procedural Phaser 3 mansion environment (placeholder geometry pending ADR-004 art direction).
- * Supports camera pan/zoom, rooms, waypoint navigation, BehavioralState rendering,
- * interactive objects, dynamic character nodes, and live operational status sync.
+ * MansionScene — AI MANSION (Camada A: Mundo Virtual 2D — Bloco E)
+ * Renders procedural 2.5-head Chibi Pixel-Art characters with modular outfits/accessories,
+ * A* grid pathfinding around walls & furniture, object/workstation reservations,
+ * collision avoidance, ambient simulated routines, and live operational state sync.
  */
 
 import { Scene, Cameras, type GameObjects, type Input } from 'phaser';
 import type { AgentStatus, BehavioralState, Character } from '@shared/types';
 import { DEFAULT_MANSION_CONFIG } from '@shared/constants';
+import {
+  ensurePhaserCharacterVisuals,
+  mapBehavioralStateToAnimation,
+  resolveCharacterIdentity,
+  type ResolvedCharacterIdentity,
+} from '../visual/character-visuals';
+import {
+  chooseAmbientRoutine,
+  computeCollisionAvoidance,
+  INITIAL_OBJECTS,
+  LOCATION_ALIASES,
+  MANSION_ROOMS,
+  MansionNavGrid,
+  mapAgentStatusToBehavior,
+  WORLD_HEIGHT,
+  WORLD_WIDTH,
+  WorldObjectRegistry,
+  type GridPoint,
+  type InteractiveObjectSpec,
+} from './mansion-world-sim';
 
-interface RoomDef {
-  id: string;
-  name: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  floorColor: number;
-  borderColor: number;
-}
-
-interface InteractiveObjectDef {
-  id: string;
-  label: string;
-  type: 'computer' | 'coffee' | 'sofa' | 'bookshelf' | 'bed';
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  color: number;
-  agentId?: string;
-}
+export { mapAgentStatusToBehavior };
 
 interface CharacterNode {
   id: string;
   agentId: string;
   name: string;
+  identity: ResolvedCharacterIdentity;
   container: GameObjects.Container;
-  body: GameObjects.Rectangle;
+  sprite: GameObjects.Sprite;
   statusDot: GameObjects.Arc;
   statusLabel: GameObjects.Text;
   behaviorLabel: GameObjects.Text;
+  speechBadge: GameObjects.Text;
   status: AgentStatus;
   behavioralState: BehavioralState;
-  workstation: { x: number; y: number };
-  restLocation: { x: number; y: number };
-  path: Array<{ x: number; y: number }>;
+  workstationId: string;
+  restLocationId: string;
+  reservedObjectId?: string;
+  path: GridPoint[];
   pendingRestBehavior: BehavioralState;
+  isSimulatedBehavior: boolean;
+  routineStep: number;
 }
-
-const WORLD_WIDTH = 1600;
-const WORLD_HEIGHT = 1000;
-const HALL_WAYPOINT = { x: 800, y: 510 };
-const COFFEE_POINT = { x: 240, y: 650 };
-const LOUNGE_POINT = { x: 1280, y: 675 };
-const LIBRARY_POINT = { x: 760, y: 195 };
-
-const STATION_COORDS: Record<string, { x: number; y: number }> = {
-  office_desk_1: { x: 260, y: 265 },
-  lab_desk_1: { x: 1280, y: 265 },
-  bookshelf_1: LIBRARY_POINT,
-  cafeteria: COFFEE_POINT,
-  lounge: LOUNGE_POINT,
-  garden: { x: 800, y: 790 },
-};
-
-const PALETTE_CYCLE = [0x7c5cff, 0x00bcd4, 0xff79c6, 0xffb300, 0x00c853];
-
-const ROOMS: RoomDef[] = [
-  {
-    id: 'hall',
-    name: 'Salão Principal',
-    x: 520,
-    y: 340,
-    width: 560,
-    height: 340,
-    floorColor: 0x262642,
-    borderColor: 0x48487a,
-  },
-  {
-    id: 'office',
-    name: 'Escritório das Maids',
-    x: 80,
-    y: 80,
-    width: 420,
-    height: 340,
-    floorColor: 0x1f2a44,
-    borderColor: 0x4c6ef5,
-  },
-  {
-    id: 'library',
-    name: 'Biblioteca',
-    x: 520,
-    y: 60,
-    width: 560,
-    height: 260,
-    floorColor: 0x2b2238,
-    borderColor: 0x7c5cff,
-  },
-  {
-    id: 'lab',
-    name: 'Laboratório de IA',
-    x: 1100,
-    y: 80,
-    width: 420,
-    height: 340,
-    floorColor: 0x1d313a,
-    borderColor: 0x00bcd4,
-  },
-  {
-    id: 'cafeteria',
-    name: 'Cafeteria',
-    x: 80,
-    y: 460,
-    width: 420,
-    height: 420,
-    floorColor: 0x332620,
-    borderColor: 0xffb300,
-  },
-  {
-    id: 'lounge',
-    name: 'Sala de Descanso',
-    x: 1100,
-    y: 460,
-    width: 420,
-    height: 420,
-    floorColor: 0x242e38,
-    borderColor: 0x00c853,
-  },
-  {
-    id: 'garden',
-    name: 'Jardim',
-    x: 520,
-    y: 700,
-    width: 560,
-    height: 220,
-    floorColor: 0x1a3324,
-    borderColor: 0x2e7d32,
-  },
-];
-
-const OBJECTS: InteractiveObjectDef[] = [
-  {
-    id: 'office_desk_1',
-    label: 'Estação Hermes',
-    type: 'computer',
-    x: 260,
-    y: 200,
-    width: 96,
-    height: 48,
-    color: 0x4c6ef5,
-    agentId: 'hermes',
-  },
-  {
-    id: 'lab_desk_1',
-    label: 'Terminal Laboratório',
-    type: 'computer',
-    x: 1280,
-    y: 200,
-    width: 96,
-    height: 48,
-    color: 0x00bcd4,
-    agentId: 'mock',
-  },
-  {
-    id: 'bookshelf_1',
-    label: 'Acervo Técnico',
-    type: 'bookshelf',
-    x: 760,
-    y: 120,
-    width: 140,
-    height: 40,
-    color: 0x7c5cff,
-  },
-  {
-    id: 'coffee_1',
-    label: 'Máquina de Café',
-    type: 'coffee',
-    x: 200,
-    y: 580,
-    width: 56,
-    height: 56,
-    color: 0xffb300,
-  },
-  {
-    id: 'sofa_1',
-    label: 'Sofá Lounge',
-    type: 'sofa',
-    x: 1280,
-    y: 600,
-    width: 120,
-    height: 52,
-    color: 0x00c853,
-  },
-  {
-    id: 'bed_1',
-    label: 'Área de Repouso',
-    type: 'bed',
-    x: 1280,
-    y: 740,
-    width: 100,
-    height: 56,
-    color: 0x5c6bc0,
-  },
-];
 
 const STATUS_HEX: Record<string, number> = {
   idle: 0x00c853,
@@ -219,27 +67,6 @@ const STATUS_HEX: Record<string, number> = {
   finalizing: 0x00c853,
 };
 
-export function mapAgentStatusToBehavior(status: AgentStatus): BehavioralState {
-  switch (status) {
-    case 'thinking':
-    case 'researching':
-      return 'reading';
-    case 'working':
-      return 'working_at_computer';
-    case 'waiting_approval':
-    case 'waiting_response':
-    case 'finalizing':
-      return 'interacting_with_object';
-    case 'offline':
-    case 'disconnected':
-      return 'sleeping';
-    case 'initializing':
-      return 'seated';
-    default:
-      return 'idle';
-  }
-}
-
 export class MansionScene extends Scene {
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd!: {
@@ -251,6 +78,9 @@ export class MansionScene extends Scene {
   private camera!: Cameras.Scene2D.Camera;
   private controls!: Cameras.Controls.SmoothedKeyControl;
   private characterNodes = new Map<string, CharacterNode>();
+  private navGrid!: MansionNavGrid;
+  private objectRegistry!: WorldObjectRegistry;
+  private objectBadgeTexts = new Map<string, GameObjects.Text>();
   private isDragging = false;
   private dragStart = { x: 0, y: 0 };
   private statusUpdateHandler?: (event: Event) => void;
@@ -262,6 +92,9 @@ export class MansionScene extends Scene {
 
   create(): void {
     this.cameras.main.setBackgroundColor(0x0f0f23);
+    this.objectRegistry = new WorldObjectRegistry(INITIAL_OBJECTS);
+    this.navGrid = new MansionNavGrid(this.objectRegistry.list());
+
     this.drawWorldGrid();
     this.drawRooms();
     this.drawInteractiveObjects();
@@ -289,7 +122,16 @@ export class MansionScene extends Scene {
     };
     window.addEventListener('world:syncCharacters', this.syncCharactersHandler);
 
-    // Ambient routine timer strictly constrained to idle characters (E-012)
+    this.events.once('shutdown', () => {
+      if (this.statusUpdateHandler) {
+        window.removeEventListener('agent:statusUpdate', this.statusUpdateHandler);
+      }
+      if (this.syncCharactersHandler) {
+        window.removeEventListener('world:syncCharacters', this.syncCharactersHandler);
+      }
+    });
+
+    // Ambient routine timer strictly constrained to idle characters (E-010, E-011, E-012)
     this.time.addEvent({
       delay: 7500,
       loop: true,
@@ -305,7 +147,9 @@ export class MansionScene extends Scene {
     if (this.wasd.left.isDown) this.camera.scrollX -= 0.45 * delta;
     if (this.wasd.right.isDown) this.camera.scrollX += 0.45 * delta;
 
-    for (const node of this.characterNodes.values()) {
+    const allNodes = Array.from(this.characterNodes.values());
+
+    for (const node of allNodes) {
       const nextTarget = node.path[0];
       if (!nextTarget) continue;
 
@@ -313,7 +157,7 @@ export class MansionScene extends Scene {
       const dy = nextTarget.y - node.container.y;
       const dist = Math.hypot(dx, dy);
 
-      if (dist < 5) {
+      if (dist < 6) {
         node.container.setPosition(nextTarget.x, nextTarget.y);
         node.path.shift();
         if (node.path.length === 0) {
@@ -321,13 +165,36 @@ export class MansionScene extends Scene {
             node,
             node.status === 'idle'
               ? node.pendingRestBehavior
-              : mapAgentStatusToBehavior(node.status)
+              : mapAgentStatusToBehavior(node.status),
+            node.status === 'idle' && node.isSimulatedBehavior
           );
         }
       } else {
-        const step = Math.min(dist, (delta / 1000) * 145);
-        node.container.x += (dx / dist) * step;
-        node.container.y += (dy / dist) * step;
+        const speed = (delta / 1000) * 145;
+        const step = Math.min(dist, speed);
+        const vx = (dx / dist) * step;
+        const vy = (dy / dist) * step;
+
+        // Avoid walking directly on top of another character
+        const peers = allNodes
+          .filter(other => other.id !== node.id)
+          .map(other => ({ x: other.container.x, y: other.container.y }));
+        const avoid = computeCollisionAvoidance(
+          { x: node.container.x, y: node.container.y },
+          peers,
+          30
+        );
+        const candX = node.container.x + vx + avoid.x * (speed * 0.35);
+        const candY = node.container.y + vy + avoid.y * (speed * 0.35);
+
+        if (this.navGrid.isWorldPointWalkable({ x: candX, y: candY })) {
+          node.container.x = candX;
+          node.container.y = candY;
+        } else {
+          node.container.x += vx;
+          node.container.y += vy;
+        }
+        node.sprite.setFlipX(vx < -0.1);
       }
       node.container.setDepth(Math.round(node.container.y));
     }
@@ -347,7 +214,7 @@ export class MansionScene extends Scene {
   }
 
   private drawRooms(): void {
-    for (const room of ROOMS) {
+    for (const room of MANSION_ROOMS) {
       const rect = this.add.rectangle(
         room.x + room.width / 2,
         room.y + room.height / 2,
@@ -371,7 +238,7 @@ export class MansionScene extends Scene {
   }
 
   private drawInteractiveObjects(): void {
-    for (const obj of OBJECTS) {
+    for (const obj of this.objectRegistry.list()) {
       const box = this.add.rectangle(obj.x, obj.y, obj.width, obj.height, obj.color, 0.35);
       box.setStrokeStyle(2, obj.color, 0.95);
       box.setDepth(5);
@@ -386,15 +253,35 @@ export class MansionScene extends Scene {
         .setOrigin(0.5)
         .setDepth(6);
 
-      box.on('pointerdown', () => {
-        if (obj.agentId) {
-          window.dispatchEvent(
-            new CustomEvent('vn:open', { detail: { characterId: obj.agentId } })
-          );
-        } else {
-          window.showNotification(`Interagindo com: ${obj.label}`, 'info');
-        }
-      });
+      const occText = this.add
+        .text(obj.x, obj.y, `0/${obj.capacity}`, {
+          fontSize: '10px',
+          color: '#d0d0e8',
+          fontFamily: 'monospace',
+        })
+        .setOrigin(0.5)
+        .setDepth(6);
+      this.objectBadgeTexts.set(obj.id, occText);
+
+      box.on('pointerdown', () => this.handleObjectClick(obj));
+    }
+  }
+
+  private handleObjectClick(obj: InteractiveObjectSpec): void {
+    if (obj.agentId) {
+      window.dispatchEvent(new CustomEvent('vn:open', { detail: { characterId: obj.agentId } }));
+      return;
+    }
+    const occList = obj.occupants.length > 0 ? obj.occupants.join(', ') : 'livre';
+    window.showNotification(`${obj.label} (${obj.kind}) • Ocupação: ${occList}`, 'info');
+  }
+
+  private refreshObjectBadges(): void {
+    for (const obj of this.objectRegistry.list()) {
+      const txt = this.objectBadgeTexts.get(obj.id);
+      if (txt) {
+        txt.setText(`${obj.occupants.length}/${obj.capacity}`);
+      }
     }
   }
 
@@ -444,143 +331,190 @@ export class MansionScene extends Scene {
   }
 
   private spawnInitialCharacters(): void {
-    const initialChars = [
+    const defaults: Array<
+      Pick<Character, 'id' | 'agentId' | 'name' | 'workstation' | 'restLocation'>
+    > = [
       {
         id: 'hermes',
         agentId: 'hermes',
         name: 'Hermes',
-        color: 0x7c5cff,
-        status: 'offline' as AgentStatus,
-        workstation: STATION_COORDS.office_desk_1!,
-        restLocation: COFFEE_POINT,
+        workstation: 'office_desk_1',
+        restLocation: 'cafeteria',
       },
       {
         id: 'mock',
         agentId: 'mock',
         name: 'Aria (Simulada)',
-        color: 0x00bcd4,
-        status: 'idle' as AgentStatus,
-        workstation: STATION_COORDS.lab_desk_1!,
-        restLocation: LOUNGE_POINT,
+        workstation: 'lab_desk_1',
+        restLocation: 'lounge',
       },
     ];
-    for (const def of initialChars) {
-      this.upsertCharacterNode(def);
+    for (const def of defaults) {
+      this.upsertCharacterNode(def, def.id === 'mock' ? 'idle' : 'offline');
     }
   }
 
   private syncCharacterNodes(characters: Character[]): void {
+    const activeIds = new Set(characters.map(c => c.id));
+
+    // Remove deleted characters safely (E-001)
+    for (const [id, node] of this.characterNodes.entries()) {
+      if (!activeIds.has(id)) {
+        this.objectRegistry.releaseCharacter(id);
+        node.container.destroy();
+        this.characterNodes.delete(id);
+      }
+    }
+
     characters.forEach((char, index) => {
       const existing = this.characterNodes.get(char.id);
-      const baseStation = STATION_COORDS[char.workstation] ?? STATION_COORDS.lab_desk_1!;
-      // Spread characters gently around shared stations to prevent stacking overlap
-      const offsetX = ((index % 3) - 1) * 44;
-      const workstation = { x: baseStation.x + offsetX, y: baseStation.y };
-      const restLocation = STATION_COORDS[char.restLocation] ?? LOUNGE_POINT;
+      const identity = resolveCharacterIdentity(char);
 
       if (existing) {
+        const identityChanged = existing.identity.visualId !== identity.visualId;
         existing.agentId = char.agentId;
         existing.name = char.name;
-        existing.workstation = workstation;
-        existing.restLocation = restLocation;
+        existing.workstationId = char.workstation;
+        existing.restLocationId = char.restLocation;
+        existing.identity = identity;
+
+        if (identityChanged) {
+          ensurePhaserCharacterVisuals(this, identity);
+          const animRow = mapBehavioralStateToAnimation(
+            existing.behavioralState,
+            identity.animationConfig
+          );
+          existing.sprite.play(`${identity.visualId}:${animRow}`, true);
+          existing.statusDot.setFillStyle(STATUS_HEX[existing.status] ?? 0x6e6e8c);
+        }
         return;
       }
 
-      this.upsertCharacterNode({
-        id: char.id,
-        agentId: char.agentId,
-        name: char.name,
-        color: PALETTE_CYCLE[index % PALETTE_CYCLE.length]!,
-        status: 'offline',
-        workstation,
-        restLocation,
-      });
+      const startCoords = LOCATION_ALIASES[char.workstation] ?? LOCATION_ALIASES.lab_desk_1!;
+      this.upsertCharacterNode(
+        {
+          ...char,
+          workstation: char.workstation || (index % 2 === 0 ? 'office_desk_1' : 'lab_desk_1'),
+          restLocation: char.restLocation || 'lounge',
+        },
+        'offline',
+        startCoords
+      );
     });
+    this.refreshObjectBadges();
   }
 
-  private upsertCharacterNode(def: {
-    id: string;
-    agentId: string;
-    name: string;
-    color: number;
-    status: AgentStatus;
-    workstation: { x: number; y: number };
-    restLocation: { x: number; y: number };
-  }): void {
-    const container = this.add.container(def.workstation.x, def.workstation.y);
-    const behavior = mapAgentStatusToBehavior(def.status);
+  private upsertCharacterNode(
+    char: Pick<Character, 'id' | 'agentId' | 'name' | 'workstation' | 'restLocation'> &
+      Partial<Pick<Character, 'appearance' | 'animationConfig'>>,
+    initialStatus: AgentStatus,
+    spawnOverride?: GridPoint
+  ): void {
+    const identity = resolveCharacterIdentity(char);
+    const texKey = ensurePhaserCharacterVisuals(this, identity);
+    const spawn = spawnOverride ?? LOCATION_ALIASES[char.workstation] ?? { x: 800, y: 510 };
+    const behavior = mapAgentStatusToBehavior(initialStatus);
 
-    const shadow = this.add.ellipse(0, 22, 34, 12, 0x000000, 0.45);
-    const body = this.add.rectangle(0, 0, 28, 38, def.color, 1);
-    body.setStrokeStyle(2, 0xffffff, 0.85);
-    const head = this.add.circle(0, -24, 13, 0xffe0bd, 1);
-    head.setStrokeStyle(2, def.color, 1);
+    const container = this.add.container(spawn.x, spawn.y);
+    const sprite = this.add.sprite(0, -10, texKey, 0);
+    const animRow = mapBehavioralStateToAnimation(behavior, identity.animationConfig);
+    if (this.anims.exists(`${identity.visualId}:${animRow}`)) {
+      sprite.play(`${identity.visualId}:${animRow}`);
+    }
 
-    const labelBg = this.add.rectangle(0, -48, 136, 20, 0x0f0f23, 0.85);
+    const labelBg = this.add.rectangle(0, -50, 146, 20, 0x0f0f23, 0.88);
+    labelBg.setStrokeStyle(
+      1,
+      Phaser.Display.Color.HexStringToColor(identity.palette.primary).color,
+      0.85
+    );
     const nameText = this.add
-      .text(4, -48, def.name, { fontSize: '11px', fontStyle: 'bold', color: '#f0f0f5' })
+      .text(6, -50, char.name, { fontSize: '11px', fontStyle: 'bold', color: '#f0f0f5' })
       .setOrigin(0.5);
-    const statusDot = this.add.circle(-58, -48, 4, STATUS_HEX[def.status] ?? 0x6e6e8c);
+    const statusDot = this.add.circle(-62, -50, 4, STATUS_HEX[initialStatus] ?? 0x6e6e8c);
     const statusLabel = this.add
-      .text(0, 32, def.status, { fontSize: '10px', color: '#a0a0b8' })
+      .text(0, 26, initialStatus, { fontSize: '10px', color: '#a0a0b8' })
       .setOrigin(0.5);
     const behaviorLabel = this.add
-      .text(0, 44, `[${behavior}]`, { fontSize: '9px', color: '#7e8ba3' })
+      .text(0, 38, `[${behavior}]`, { fontSize: '9px', color: '#7e8ba3' })
       .setOrigin(0.5);
+    const speechBadge = this.add
+      .text(0, -68, '', {
+        fontSize: '9px',
+        color: '#ffecb3',
+        backgroundColor: '#1f1f3a',
+        padding: { left: 4, right: 4, top: 2, bottom: 2 },
+      })
+      .setOrigin(0.5)
+      .setVisible(false);
 
-    container.add([shadow, body, head, labelBg, nameText, statusDot, statusLabel, behaviorLabel]);
-    container.setSize(48, 84);
+    container.add([sprite, labelBg, nameText, statusDot, statusLabel, behaviorLabel, speechBadge]);
+    container.setSize(52, 86);
     container.setInteractive({ useHandCursor: true });
     container.setDepth(Math.round(container.y));
 
     container.on('pointerdown', () => {
-      window.dispatchEvent(new CustomEvent('vn:open', { detail: { characterId: def.id } }));
+      window.dispatchEvent(new CustomEvent('vn:open', { detail: { characterId: char.id } }));
     });
 
-    this.characterNodes.set(def.id, {
-      id: def.id,
-      agentId: def.agentId,
-      name: def.name,
+    this.characterNodes.set(char.id, {
+      id: char.id,
+      agentId: char.agentId,
+      name: char.name,
+      identity,
       container,
-      body,
+      sprite,
       statusDot,
       statusLabel,
       behaviorLabel,
-      status: def.status,
+      speechBadge,
+      status: initialStatus,
       behavioralState: behavior,
-      workstation: def.workstation,
-      restLocation: def.restLocation,
+      workstationId: char.workstation,
+      restLocationId: char.restLocation,
       path: [],
       pendingRestBehavior: behavior,
+      isSimulatedBehavior: false,
+      routineStep: 0,
     });
   }
 
   private routeCharacter(
     node: CharacterNode,
-    dest: { x: number; y: number },
-    arrivalBehavior: BehavioralState
+    dest: GridPoint,
+    arrivalBehavior: BehavioralState,
+    isSimulated: boolean
   ): void {
     const dist = Math.hypot(dest.x - node.container.x, dest.y - node.container.y);
     if (dist < 10) {
       node.path = [];
-      this.updateNodeBehavior(node, arrivalBehavior);
+      node.isSimulatedBehavior = isSimulated;
+      this.updateNodeBehavior(node, arrivalBehavior, isSimulated);
       return;
     }
 
     node.pendingRestBehavior = arrivalBehavior;
-    this.updateNodeBehavior(node, 'walking');
-    // Route cross-room trips via Central Hall hub to avoid wall clipping
-    if (dist > 260) {
-      node.path = [{ ...HALL_WAYPOINT }, { ...dest }];
-    } else {
-      node.path = [{ ...dest }];
-    }
+    node.isSimulatedBehavior = isSimulated;
+    this.updateNodeBehavior(node, 'walking', isSimulated);
+    node.path = this.navGrid.findPath({ x: node.container.x, y: node.container.y }, dest);
   }
 
-  private updateNodeBehavior(node: CharacterNode, behavior: BehavioralState): void {
+  private updateNodeBehavior(
+    node: CharacterNode,
+    behavior: BehavioralState,
+    isSimulated = false
+  ): void {
     node.behavioralState = behavior;
-    node.behaviorLabel.setText(`[${behavior}]`);
-    node.body.setAlpha(behavior === 'sleeping' ? 0.65 : 1);
+    node.behaviorLabel.setText(isSimulated ? `[${behavior} • simulação]` : `[${behavior}]`);
+    const animRow = mapBehavioralStateToAnimation(behavior, node.identity.animationConfig);
+    const animKey = `${node.identity.visualId}:${animRow}`;
+    if (this.anims.exists(animKey)) {
+      node.sprite.play(animKey, true);
+    }
+    node.sprite.setAlpha(behavior === 'sleeping' ? 0.72 : 1);
+    if (!isSimulated || behavior !== 'conversing') {
+      node.speechBadge.setVisible(false);
+    }
   }
 
   private applyAgentStatus(agentId: string, status: AgentStatus): void {
@@ -589,12 +523,18 @@ export class MansionScene extends Scene {
         continue;
       }
       node.status = status;
+      node.isSimulatedBehavior = false;
+      node.speechBadge.setVisible(false);
       node.statusDot.setFillStyle(STATUS_HEX[status] ?? 0x6e6e8c);
       node.statusLabel.setText(status);
 
       const targetBehavior = mapAgentStatusToBehavior(status);
       if (status === 'researching') {
-        this.routeCharacter(node, LIBRARY_POINT, targetBehavior);
+        const shelf = this.objectRegistry.reserve('bookshelf_1', node.id);
+        const dest = shelf
+          ? this.objectRegistry.getSlottedPosition(shelf, node.id)
+          : LOCATION_ALIASES.bookshelf_1!;
+        this.routeCharacter(node, dest, targetBehavior, false);
       } else if (
         status === 'thinking' ||
         status === 'working' ||
@@ -602,37 +542,55 @@ export class MansionScene extends Scene {
         status === 'waiting_response' ||
         status === 'initializing'
       ) {
-        this.routeCharacter(node, node.workstation, targetBehavior);
+        const station = this.objectRegistry.reserveWorkstation(node.workstationId, node.id);
+        const dest = station
+          ? this.objectRegistry.getSlottedPosition(station, node.id)
+          : (LOCATION_ALIASES[node.workstationId] ?? { x: 800, y: 510 });
+        this.routeCharacter(node, dest, targetBehavior, false);
       } else if (status === 'offline' || status === 'disconnected') {
-        this.routeCharacter(node, node.restLocation, 'sleeping');
+        const restObj = this.objectRegistry.reserveForBehavior('sleeping', node.id, 'bed_1');
+        const dest = restObj
+          ? this.objectRegistry.getSlottedPosition(restObj, node.id)
+          : LOCATION_ALIASES.bed_1!;
+        this.routeCharacter(node, dest, 'sleeping', false);
       } else {
-        this.updateNodeBehavior(node, targetBehavior);
+        // Released from active workstation on idle/error/finalizing (E-008)
+        this.objectRegistry.releaseCharacter(node.id);
+        this.updateNodeBehavior(node, targetBehavior, false);
       }
     }
+    this.refreshObjectBadges();
   }
 
   private tickAmbientRoutines(): void {
-    for (const node of this.characterNodes.values()) {
+    const allNodes = Array.from(this.characterNodes.values());
+    const idlePeers = allNodes
+      .filter(n => n.status === 'idle')
+      .map(n => ({ id: n.id, name: n.name, pos: { x: n.container.x, y: n.container.y } }));
+
+    for (const node of allNodes) {
       if (node.status !== 'idle' || node.path.length > 0) {
         continue;
       }
-      const distToCoffee = Math.hypot(
-        node.container.x - COFFEE_POINT.x,
-        node.container.y - COFFEE_POINT.y
-      );
-      if (distToCoffee < 24) {
-        this.routeCharacter(node, node.restLocation, 'resting');
+      node.routineStep += 1;
+      const choice = chooseAmbientRoutine({
+        characterId: node.id,
+        currentPos: { x: node.container.x, y: node.container.y },
+        preferredRestId: node.restLocationId,
+        registry: this.objectRegistry,
+        idlePeers,
+        stepCounter: node.routineStep,
+      });
+      if (!choice) continue;
+
+      if (choice.behavior === 'conversing' && choice.socialPartnerName) {
+        node.speechBadge.setText(`💬 simulação c/ ${choice.socialPartnerName}`).setVisible(true);
       } else {
-        const distToWork = Math.hypot(
-          node.container.x - node.workstation.x,
-          node.container.y - node.workstation.y
-        );
-        if (distToWork < 24) {
-          this.routeCharacter(node, COFFEE_POINT, 'drinking_coffee');
-        } else {
-          this.routeCharacter(node, node.workstation, 'idle');
-        }
+        node.speechBadge.setVisible(false);
       }
+
+      this.routeCharacter(node, choice.destination, choice.behavior, true);
     }
+    this.refreshObjectBadges();
   }
 }
