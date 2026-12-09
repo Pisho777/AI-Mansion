@@ -1,0 +1,169 @@
+class_name MasterPlayer
+extends Character2DIn3D
+
+## Playable Master entity (2D pixel-art character in 3D isometric space).
+## Independent from AI agents/runtimes. Supports 8-direction WASD/Arrows movement,
+## 3D collisions via move_and_slide(), furniture anchor usage (sit/sleep/work/drink),
+## proximity interaction, and position persistence.
+
+signal interact_requested(target_node: Node)
+signal nearby_prompt_changed(prompt_text: String)
+signal step_taken
+
+@export var move_speed: float = 4.0
+@export var interact_radius: float = 1.75
+
+var input_enabled: bool = true
+var is_using_anchor: bool = false
+var _anchor_restore_pos: Vector3 = Vector3.ZERO
+var _last_prompt: String = ""
+var _nearby_target: Node = null
+var _step_timer: float = 0.0
+
+func _ready() -> void:
+	character_id = "master"
+	display_name = "Master"
+	metadata_path = "res://assets/characters/master/master.json"
+	floor_max_angle = deg_to_rad(46.0)
+	floor_snap_length = 0.25
+	super._ready()
+	add_to_group("master_player")
+
+func enter_furniture_anchor(world_pos: Vector3, dir: String, anim_name: String) -> void:
+	if not is_using_anchor:
+		_anchor_restore_pos = global_position
+	is_using_anchor = true
+	global_position = world_pos
+	velocity = Vector3.ZERO
+	facing = dir
+	play_state_animation(anim_name)
+
+func exit_furniture_anchor() -> void:
+	if not is_using_anchor:
+		return
+	is_using_anchor = false
+	global_position = _anchor_restore_pos
+	play_directional_animation(false)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not input_enabled:
+		return
+	if event.is_action_pressed("interact"):
+		if is_using_anchor:
+			exit_furniture_anchor()
+			get_viewport().set_input_as_handled()
+			return
+		if _nearby_target != null:
+			interact_requested.emit(_nearby_target)
+			get_viewport().set_input_as_handled()
+
+func _physics_process(delta: float) -> void:
+	if not is_on_floor():
+		velocity.y -= 18.0 * delta
+	else:
+		velocity.y = 0.0
+
+	var input_vec := Vector2.ZERO
+	if input_enabled:
+		if Input.is_action_pressed("move_right"):
+			input_vec.x += 1.0
+		if Input.is_action_pressed("move_left"):
+			input_vec.x -= 1.0
+		if Input.is_action_pressed("move_down"):
+			input_vec.y += 1.0
+		if Input.is_action_pressed("move_up"):
+			input_vec.y -= 1.0
+
+	if input_vec != Vector2.ZERO:
+		if is_using_anchor:
+			exit_furniture_anchor()
+
+		input_vec = input_vec.normalized()
+		var cam := get_viewport().get_camera_3d()
+		var cam_right := Vector3(1.0, 0.0, 1.0).normalized()
+		var cam_back := Vector3(-1.0, 0.0, 1.0).normalized()
+		if cam != null:
+			cam_right = cam.global_transform.basis.x
+			cam_right.y = 0.0
+			cam_right = cam_right.normalized()
+			cam_back = cam.global_transform.basis.z
+			cam_back.y = 0.0
+			cam_back = cam_back.normalized()
+		var move_dir := (cam_right * input_vec.x + cam_back * input_vec.y).normalized()
+
+		velocity.x = move_dir.x * move_speed
+		velocity.z = move_dir.z * move_speed
+		facing = _vector_to_8dir(input_vec)
+		play_directional_animation(true)
+
+		_step_timer += delta
+		if _step_timer >= 0.34:
+			_step_timer = 0.0
+			step_taken.emit()
+	else:
+		_step_timer = 0.25
+		velocity.x = move_toward(velocity.x, 0.0, move_speed * 10.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, move_speed * 10.0 * delta)
+		if not is_using_anchor:
+			play_directional_animation(false)
+
+	if not is_using_anchor:
+		move_and_slide()
+	_update_proximity()
+
+func _update_proximity() -> void:
+	if is_using_anchor:
+		var stand_prompt := "[E] / WASD: Levantar"
+		if stand_prompt != _last_prompt:
+			_last_prompt = stand_prompt
+			nearby_prompt_changed.emit(stand_prompt)
+		return
+
+	var best_node: Node = null
+	var best_dist := interact_radius
+	var best_prompt := ""
+
+	for node in get_tree().get_nodes_in_group("interactables"):
+		if not is_instance_valid(node) or not (node is Node3D):
+			continue
+		var n3d := node as Node3D
+		if not n3d.is_visible_in_tree():
+			continue
+		if n3d.has_method("is_interaction_possible") and not bool(n3d.call("is_interaction_possible")):
+			continue
+		var d := global_position.distance_to(n3d.global_position)
+		if d > interact_radius:
+			continue
+		# Prioridade contextual: Agentes IA vencem empates próximos (<= 0.35m) sobre móveis
+		var is_agent := n3d.is_in_group("ai_agents")
+		var effective_dist := d - (0.35 if is_agent else 0.0)
+		if best_node == null or effective_dist < best_dist:
+			best_dist = effective_dist
+			best_node = n3d
+			if n3d.has_method("get_interact_prompt"):
+				best_prompt = str(n3d.call("get_interact_prompt"))
+			else:
+				best_prompt = "[E] Interagir"
+
+	_nearby_target = best_node
+	if best_prompt != _last_prompt:
+		_last_prompt = best_prompt
+		nearby_prompt_changed.emit(best_prompt)
+
+func _vector_to_8dir(v: Vector2) -> String:
+	var angle := rad_to_deg(atan2(v.y, v.x))
+	if angle >= -22.5 and angle < 22.5:
+		return "east"
+	if angle >= 22.5 and angle < 67.5:
+		return "southeast"
+	if angle >= 67.5 and angle < 112.5:
+		return "south"
+	if angle >= 112.5 and angle < 157.5:
+		return "southwest"
+	if angle >= -67.5 and angle < -22.5:
+		return "northeast"
+	if angle >= -112.5 and angle < -67.5:
+		return "north"
+	if angle >= -157.5 and angle < -112.5:
+		return "northwest"
+	return "west"

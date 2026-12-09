@@ -12,12 +12,20 @@ import type {
   ConversationAttachmentRef,
   ConversationEntry,
   ConversationMessageStatus,
+  ConversationSession,
   OrchestrationExecution,
   OrchestrationMessage,
   Task,
   ValidationRunResult,
 } from '@shared/types';
 import { generateUUID, sanitizeForLogging } from '@shared/utils';
+import {
+  listAppliedMigrations,
+  runDatabaseMigrations,
+  type SchemaMigrationRecord,
+} from './migrations';
+import { CentralRepository } from './central-repository';
+import { OrganizationRepository } from './organization-repository';
 
 export interface StoredConversationMessage extends ConversationEntry {
   characterId: string;
@@ -36,6 +44,8 @@ export interface AuditLogRecord {
 
 export class MansionDatabase {
   private readonly db: Database.Database;
+  readonly org: OrganizationRepository;
+  readonly central: CentralRepository;
 
   constructor(dbPath: string) {
     if (dbPath !== ':memory:') {
@@ -45,94 +55,16 @@ export class MansionDatabase {
     this.db.pragma('journal_mode = WAL');
     this.db.pragma('foreign_keys = ON');
     this.migrate();
+    this.org = new OrganizationRepository(this.db);
+    this.central = new CentralRepository(this.db);
   }
 
   private migrate(): void {
-    this.db.exec(`
-      CREATE TABLE IF NOT EXISTS characters (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        agent_id TEXT NOT NULL,
-        data_json TEXT NOT NULL,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
+    runDatabaseMigrations(this.db);
+  }
 
-      CREATE TABLE IF NOT EXISTS tasks (
-        id TEXT PRIMARY KEY,
-        title TEXT NOT NULL,
-        status TEXT NOT NULL,
-        assignee TEXT,
-        data_json TEXT NOT NULL,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
-
-      CREATE TABLE IF NOT EXISTS conversations (
-        id TEXT PRIMARY KEY,
-        character_id TEXT NOT NULL,
-        session_id TEXT NOT NULL,
-        role TEXT NOT NULL,
-        content TEXT NOT NULL,
-        metadata_json TEXT,
-        timestamp INTEGER NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_conversations_char_ts
-        ON conversations(character_id, timestamp);
-
-      CREATE TABLE IF NOT EXISTS audit_logs (
-        id TEXT PRIMARY KEY,
-        trace_id TEXT,
-        component TEXT NOT NULL,
-        action TEXT NOT NULL,
-        agent_id TEXT,
-        payload_json TEXT,
-        timestamp INTEGER NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_audit_logs_ts
-        ON audit_logs(timestamp DESC);
-
-      CREATE TABLE IF NOT EXISTS orchestration_executions (
-        execution_id TEXT PRIMARY KEY,
-        task_id TEXT NOT NULL,
-        run_id TEXT NOT NULL,
-        agent_id TEXT NOT NULL,
-        session_id TEXT,
-        status TEXT NOT NULL,
-        data_json TEXT NOT NULL,
-        started_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_orch_exec_task
-        ON orchestration_executions(task_id, started_at DESC);
-
-      CREATE TABLE IF NOT EXISTS orchestration_messages (
-        id TEXT PRIMARY KEY,
-        task_id TEXT NOT NULL,
-        execution_id TEXT NOT NULL,
-        from_agent_id TEXT NOT NULL,
-        to_agent_id TEXT NOT NULL,
-        role TEXT NOT NULL,
-        content TEXT NOT NULL,
-        status TEXT NOT NULL,
-        timestamp INTEGER NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_orch_msg_task
-        ON orchestration_messages(task_id, timestamp ASC);
-
-      CREATE TABLE IF NOT EXISTS orchestration_validations (
-        id TEXT PRIMARY KEY,
-        task_id TEXT NOT NULL,
-        execution_id TEXT,
-        command_id TEXT NOT NULL,
-        status TEXT NOT NULL,
-        data_json TEXT NOT NULL,
-        started_at INTEGER NOT NULL,
-        completed_at INTEGER NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_orch_val_task
-        ON orchestration_validations(task_id, started_at DESC);
-    `);
+  getAppliedMigrations(): SchemaMigrationRecord[] {
+    return listAppliedMigrations(this.db);
   }
 
   seedDefaultCharacters(): void {
@@ -170,9 +102,11 @@ export class MansionDatabase {
           accessories: ['headband'],
           defaultPose: 'neutral',
           defaultExpression: 'idle',
-          worldSprite: 'procedural:hermes_maid',
+          worldSprite: './assets/characters/spritesheets/hermes.png',
           worldSpriteConfig: { frameWidth: 48, frameHeight: 64, animations: {} },
-          vnSprites: {},
+          vnSprites: {
+            idle: './assets/characters/portraits/hermes/idle.png',
+          },
           vnBackground: 'office',
         },
         visualPreferences: { typingSpeedMs: 25, animationSpeed: 1 },
@@ -254,6 +188,7 @@ export class MansionDatabase {
       function: input.function ?? 'Assistente',
       department: input.department ?? 'Geral',
       agentId: input.agentId ?? 'mock',
+      organizationalAgentId: input.organizationalAgentId,
       modelId: input.modelId,
       tools: input.tools ?? [],
       memory: input.memory ?? {
@@ -365,6 +300,16 @@ export class MansionDatabase {
       priority: input.priority ?? 'normal',
       status: input.status ?? 'pending',
       assignee: input.assignee,
+      assigneeProfileId: input.assigneeProfileId,
+      departmentId: input.departmentId,
+      roleId: input.roleId,
+      supervisorProfileId: input.supervisorProfileId,
+      projectId: input.projectId,
+      workflowId: input.workflowId,
+      workflowVersion: input.workflowVersion,
+      workflowRunId: input.workflowRunId,
+      workflowStepKey: input.workflowStepKey,
+      reviewStatus: input.reviewStatus,
       creator: input.creator ?? 'master',
       createdAt: input.createdAt ?? now,
       updatedAt: input.updatedAt ?? now,
@@ -514,7 +459,283 @@ export class MansionDatabase {
         this.serializeConversationMetadata(entry),
         entry.timestamp
       );
+
+    // Keep parent session timestamp synchronized cleanly
+    this.db
+      .prepare(
+        `UPDATE sessions
+         SET updated_at = MAX(updated_at, ?),
+             last_message_at = MAX(last_message_at, ?)
+         WHERE id = ?`
+      )
+      .run(entry.timestamp, entry.timestamp, entry.sessionId);
+
     return entry;
+  }
+
+  createSessionRecord(input: {
+    id: string;
+    characterId: string;
+    agentId: string;
+    modelId?: string;
+    title?: string;
+    externalSessionId?: string;
+    status?: 'active' | 'archived';
+    createdAt?: number;
+  }): ConversationSession {
+    const now = input.createdAt ?? Date.now();
+    const title = input.title?.trim() ?? 'Nova conversa';
+    const modelId = input.modelId ?? '';
+    const status = input.status ?? 'active';
+
+    this.db
+      .prepare(
+        `INSERT OR IGNORE INTO sessions
+         (id, character_id, agent_id, model_id, title, external_session_id, status, created_at, updated_at, last_message_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        input.id,
+        input.characterId,
+        input.agentId,
+        modelId,
+        title,
+        input.externalSessionId ?? null,
+        status,
+        now,
+        now,
+        now
+      );
+
+    const stored = this.getSessionRecord(input.id);
+    if (!stored) {
+      throw new Error(`Failed to persist session record: ${input.id}`);
+    }
+    return stored;
+  }
+
+  getSessionRecord(sessionId: string): ConversationSession | null {
+    const row = this.db
+      .prepare(
+        `SELECT
+           s.id,
+           s.character_id,
+           s.agent_id,
+           s.model_id,
+           s.title,
+           s.external_session_id,
+           s.status,
+           s.created_at,
+           s.updated_at,
+           s.last_message_at,
+           (SELECT COUNT(*) FROM conversations c WHERE c.session_id = s.id) AS message_count
+         FROM sessions s
+         WHERE s.id = ?`
+      )
+      .get(sessionId) as
+      | {
+          id: string;
+          character_id: string;
+          agent_id: string;
+          model_id: string;
+          title: string;
+          external_session_id: string | null;
+          status: string;
+          created_at: number;
+          updated_at: number;
+          last_message_at: number;
+          message_count: number;
+        }
+      | undefined;
+
+    if (row) {
+      return {
+        id: row.id,
+        characterId: row.character_id,
+        agentId: row.agent_id,
+        modelId: row.model_id,
+        title: row.title,
+        externalSessionId: row.external_session_id ?? undefined,
+        status: row.status === 'archived' ? 'archived' : 'active',
+        messageCount: Number(row.message_count),
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+        lastMessageAt: row.last_message_at,
+      };
+    }
+
+    // Legacy fallback: backfill session metadata if messages exist without a sessions row
+    const convSummary = this.db
+      .prepare(
+        `SELECT
+           c.session_id,
+           c.character_id,
+           MIN(c.timestamp) AS first_ts,
+           MAX(c.timestamp) AS last_ts,
+           COUNT(*) AS message_count
+         FROM conversations c
+         WHERE c.session_id = ?
+         GROUP BY c.session_id, c.character_id`
+      )
+      .get(sessionId) as
+      | {
+          session_id: string;
+          character_id: string;
+          first_ts: number;
+          last_ts: number;
+          message_count: number;
+        }
+      | undefined;
+
+    if (!convSummary) {
+      return null;
+    }
+
+    const character = this.getCharacter(convSummary.character_id);
+    const created = this.createSessionRecord({
+      id: convSummary.session_id,
+      characterId: convSummary.character_id,
+      agentId: character?.agentId ?? convSummary.character_id,
+      modelId: character?.modelId ?? '',
+      title: 'Conversa anterior',
+      createdAt: convSummary.first_ts,
+    });
+    this.touchSessionRecord(created.id, convSummary.last_ts);
+    return {
+      ...created,
+      updatedAt: convSummary.last_ts,
+      lastMessageAt: convSummary.last_ts,
+      messageCount: Number(convSummary.message_count),
+    };
+  }
+
+  listSessions(characterId?: string, limit = 50): ConversationSession[] {
+    // Sync any orphaned conversation session_ids created by legacy callers
+    const orphanQuery = characterId
+      ? this.db
+          .prepare(
+            `SELECT DISTINCT c.session_id, c.character_id, MIN(c.timestamp) AS first_ts, MAX(c.timestamp) AS last_ts
+             FROM conversations c
+             LEFT JOIN sessions s ON s.id = c.session_id
+             WHERE s.id IS NULL AND c.character_id = ?
+             GROUP BY c.session_id, c.character_id`
+          )
+          .all(characterId)
+      : this.db
+          .prepare(
+            `SELECT DISTINCT c.session_id, c.character_id, MIN(c.timestamp) AS first_ts, MAX(c.timestamp) AS last_ts
+             FROM conversations c
+             LEFT JOIN sessions s ON s.id = c.session_id
+             WHERE s.id IS NULL
+             GROUP BY c.session_id, c.character_id`
+          )
+          .all();
+
+    const orphans = orphanQuery as Array<{
+      session_id: string;
+      character_id: string;
+      first_ts: number;
+      last_ts: number;
+    }>;
+    for (const orphan of orphans) {
+      const char = this.getCharacter(orphan.character_id);
+      this.createSessionRecord({
+        id: orphan.session_id,
+        characterId: orphan.character_id,
+        agentId: char?.agentId ?? orphan.character_id,
+        modelId: char?.modelId ?? '',
+        title: 'Conversa anterior',
+        createdAt: orphan.first_ts,
+      });
+      this.touchSessionRecord(orphan.session_id, orphan.last_ts);
+    }
+
+    const rows = (
+      characterId
+        ? this.db
+            .prepare(
+              `SELECT
+                 s.id,
+                 s.character_id,
+                 s.agent_id,
+                 s.model_id,
+                 s.title,
+                 s.external_session_id,
+                 s.status,
+                 s.created_at,
+                 s.updated_at,
+                 s.last_message_at,
+                 (SELECT COUNT(*) FROM conversations c WHERE c.session_id = s.id) AS message_count
+               FROM sessions s
+               WHERE s.character_id = ?
+               ORDER BY s.last_message_at DESC, s.updated_at DESC
+               LIMIT ?`
+            )
+            .all(characterId, limit)
+        : this.db
+            .prepare(
+              `SELECT
+                 s.id,
+                 s.character_id,
+                 s.agent_id,
+                 s.model_id,
+                 s.title,
+                 s.external_session_id,
+                 s.status,
+                 s.created_at,
+                 s.updated_at,
+                 s.last_message_at,
+                 (SELECT COUNT(*) FROM conversations c WHERE c.session_id = s.id) AS message_count
+               FROM sessions s
+               ORDER BY s.last_message_at DESC, s.updated_at DESC
+               LIMIT ?`
+            )
+            .all(limit)
+    ) as Array<{
+      id: string;
+      character_id: string;
+      agent_id: string;
+      model_id: string;
+      title: string;
+      external_session_id: string | null;
+      status: string;
+      created_at: number;
+      updated_at: number;
+      last_message_at: number;
+      message_count: number;
+    }>;
+
+    return rows.map(row => ({
+      id: row.id,
+      characterId: row.character_id,
+      agentId: row.agent_id,
+      modelId: row.model_id,
+      title: row.title,
+      externalSessionId: row.external_session_id ?? undefined,
+      status: row.status === 'archived' ? 'archived' : 'active',
+      messageCount: Number(row.message_count),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      lastMessageAt: row.last_message_at,
+    }));
+  }
+
+  touchSessionRecord(
+    sessionId: string,
+    timestamp = Date.now(),
+    title?: string,
+    externalSessionId?: string
+  ): void {
+    this.db
+      .prepare(
+        `UPDATE sessions
+         SET updated_at = MAX(updated_at, ?),
+             last_message_at = MAX(last_message_at, ?),
+             title = COALESCE(?, title),
+             external_session_id = COALESCE(?, external_session_id)
+         WHERE id = ?`
+      )
+      .run(timestamp, timestamp, title ?? null, externalSessionId ?? null, sessionId);
   }
 
   getConversationHistory(
@@ -816,12 +1037,13 @@ export class MansionDatabase {
     return rows.map(r => JSON.parse(r.data_json) as ValidationRunResult);
   }
 
-  /** Reconcile interrupted in-flight tasks & executions after app restart */
+  /** Reconcile interrupted in-flight tasks, executions, and dangling VN streams after restart */
   recoverInterruptedOrchestrations(): number {
     let recovered = 0;
     const now = Date.now();
     for (const task of this.listTasks()) {
-      if (task.status === 'running' || task.status === 'waiting_approval') {
+      // Preserve waiting_approval & escalated tasks awaiting Master intervention across restarts
+      if (task.status === 'running') {
         this.updateTask(task.id, {
           status: 'failed',
           completedAt: now,
@@ -840,7 +1062,7 @@ export class MansionDatabase {
     }
     const execs = this.listExecutions(undefined, 200);
     for (const exec of execs) {
-      if (exec.status === 'running' || exec.status === 'waiting_approval') {
+      if (exec.status === 'running') {
         this.saveExecution({
           ...exec,
           status: 'failed',
@@ -849,6 +1071,36 @@ export class MansionDatabase {
         });
       }
     }
+
+    // Repair dangling VN conversation turns stuck in "streaming" across unexpected restart
+    const streamingRows = this.db
+      .prepare(
+        `SELECT id, character_id, session_id, role, content, metadata_json, timestamp
+         FROM conversations
+         WHERE metadata_json LIKE '%"__status":"streaming"%'`
+      )
+      .all() as Array<{
+      id: string;
+      character_id: string;
+      session_id: string;
+      role: 'user' | 'assistant';
+      content: string;
+      metadata_json: string | null;
+      timestamp: number;
+    }>;
+
+    for (const row of streamingRows) {
+      const hydrated = this.hydrateConversationRow(row);
+      const patched: StoredConversationMessage = {
+        ...hydrated,
+        status: 'interrupted',
+        errorDetail: 'Conversa interrompida por reinicialização da aplicação',
+      };
+      this.db
+        .prepare(`UPDATE conversations SET metadata_json = ? WHERE character_id = ? AND id = ?`)
+        .run(this.serializeConversationMetadata(patched), row.character_id, row.id);
+    }
+
     return recovered;
   }
 

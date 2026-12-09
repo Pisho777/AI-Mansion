@@ -19,7 +19,7 @@ const portSchema = z.number().int().min(1).max(65535);
 // ============================================================================
 
 export const adapterIdSchema = z
-  .enum(['hermes', 'codex', 'ollama', 'lmstudio', 'mock'])
+  .enum(['hermes', 'codex', 'antigravity', 'claude', 'ollama', 'lmstudio', 'mock'])
   .or(z.string());
 export type AdapterIdSchema = z.infer<typeof adapterIdSchema>;
 
@@ -151,6 +151,22 @@ export const typedAgentEventSchema = z.discriminatedUnion('type', [
     runId: z.string().optional(),
     sequence: z.number().int().nonnegative().optional(),
     correlationId: z.string().optional(),
+    reliability: z.enum(['confirmed', 'inferred', 'unknown']).optional(),
+  }),
+  z.object({
+    type: z.literal('approval_resolved'),
+    payload: z.object({
+      approvalId: z.string(),
+      decision: z.enum(['approve', 'reject', 'approve_always']),
+      reason: z.string().optional(),
+    }),
+    source: adapterIdSchema,
+    timestamp: z.number(),
+    sessionId: z.string().optional(),
+    runId: z.string().optional(),
+    sequence: z.number().int().nonnegative().optional(),
+    correlationId: z.string().optional(),
+    reliability: z.enum(['confirmed', 'inferred', 'unknown']).optional(),
   }),
   z.object({
     type: z.literal('turn_complete'),
@@ -173,6 +189,164 @@ export const typedAgentEventSchema = z.discriminatedUnion('type', [
       message: z.string(),
       code: z.string().optional(),
       recoverable: z.boolean(),
+    }),
+    source: adapterIdSchema,
+    timestamp: z.number(),
+    sessionId: z.string().optional(),
+    runId: z.string().optional(),
+    sequence: z.number().int().nonnegative().optional(),
+    correlationId: z.string().optional(),
+    reliability: z.enum(['confirmed', 'inferred', 'unknown']).optional(),
+  }),
+  z.object({
+    type: z.literal('agent:connected'),
+    payload: z.object({
+      adapterId: adapterIdSchema,
+      capabilities: z.array(z.string()),
+      connectedAt: z.number(),
+    }),
+    source: adapterIdSchema,
+    timestamp: z.number(),
+    sessionId: z.string().optional(),
+    runId: z.string().optional(),
+    sequence: z.number().int().nonnegative().optional(),
+    correlationId: z.string().optional(),
+    reliability: z.enum(['confirmed', 'inferred', 'unknown']).optional(),
+  }),
+  z.object({
+    type: z.literal('agent:disconnected'),
+    payload: z.object({
+      adapterId: adapterIdSchema,
+      reason: z.string().optional(),
+      disconnectedAt: z.number(),
+    }),
+    source: adapterIdSchema,
+    timestamp: z.number(),
+    sessionId: z.string().optional(),
+    runId: z.string().optional(),
+    sequence: z.number().int().nonnegative().optional(),
+    correlationId: z.string().optional(),
+    reliability: z.enum(['confirmed', 'inferred', 'unknown']).optional(),
+  }),
+  z.object({
+    type: z.literal('session:started'),
+    payload: z.object({
+      sessionId: z.string(),
+      characterId: z.string(),
+      model: z.string().optional(),
+      adapterId: adapterIdSchema,
+    }),
+    source: adapterIdSchema,
+    timestamp: z.number(),
+    sessionId: z.string(),
+    runId: z.string().optional(),
+    sequence: z.number().int().nonnegative().optional(),
+    correlationId: z.string().optional(),
+    reliability: z.enum(['confirmed', 'inferred', 'unknown']).optional(),
+  }),
+  z.object({
+    type: z.literal('session:completed'),
+    payload: z.object({
+      sessionId: z.string(),
+      status: z.enum(['completed', 'failed', 'cancelled']),
+      adapterId: adapterIdSchema,
+    }),
+    source: adapterIdSchema,
+    timestamp: z.number(),
+    sessionId: z.string(),
+    runId: z.string().optional(),
+    sequence: z.number().int().nonnegative().optional(),
+    correlationId: z.string().optional(),
+    reliability: z.enum(['confirmed', 'inferred', 'unknown']).optional(),
+  }),
+  z.object({
+    type: z.literal('execution:started'),
+    payload: z.object({
+      runId: z.string(),
+      sessionId: z.string(),
+      adapterId: adapterIdSchema,
+      tool: z.string().optional(),
+    }),
+    source: adapterIdSchema,
+    timestamp: z.number(),
+    sessionId: z.string(),
+    runId: z.string(),
+    sequence: z.number().int().nonnegative().optional(),
+    correlationId: z.string().optional(),
+    reliability: z.enum(['confirmed', 'inferred', 'unknown']).optional(),
+  }),
+  z.object({
+    type: z.literal('execution:completed'),
+    payload: z.object({
+      runId: z.string(),
+      sessionId: z.string(),
+      status: z.enum(['success', 'failed', 'cancelled']),
+      adapterId: adapterIdSchema,
+    }),
+    source: adapterIdSchema,
+    timestamp: z.number(),
+    sessionId: z.string(),
+    runId: z.string(),
+    sequence: z.number().int().nonnegative().optional(),
+    correlationId: z.string().optional(),
+    reliability: z.enum(['confirmed', 'inferred', 'unknown']).optional(),
+  }),
+  z.object({
+    type: z.literal('execution:failed'),
+    payload: z.object({
+      runId: z.string(),
+      sessionId: z.string(),
+      error: z.string(),
+      adapterId: adapterIdSchema,
+    }),
+    source: adapterIdSchema,
+    timestamp: z.number(),
+    sessionId: z.string(),
+    runId: z.string(),
+    sequence: z.number().int().nonnegative().optional(),
+    correlationId: z.string().optional(),
+    reliability: z.enum(['confirmed', 'inferred', 'unknown']).optional(),
+  }),
+  z.object({
+    type: z.literal('search:started'),
+    payload: z.object({
+      query: z.string(),
+      sessionId: z.string().optional(),
+      adapterId: adapterIdSchema,
+    }),
+    source: adapterIdSchema,
+    timestamp: z.number(),
+    sessionId: z.string().optional(),
+    runId: z.string().optional(),
+    sequence: z.number().int().nonnegative().optional(),
+    correlationId: z.string().optional(),
+    reliability: z.enum(['confirmed', 'inferred', 'unknown']).optional(),
+  }),
+  z.object({
+    type: z.literal('search:completed'),
+    payload: z.object({
+      query: z.string(),
+      results: z.number(),
+      sessionId: z.string().optional(),
+      adapterId: adapterIdSchema,
+    }),
+    source: adapterIdSchema,
+    timestamp: z.number(),
+    sessionId: z.string().optional(),
+    runId: z.string().optional(),
+    sequence: z.number().int().nonnegative().optional(),
+    correlationId: z.string().optional(),
+    reliability: z.enum(['confirmed', 'inferred', 'unknown']).optional(),
+  }),
+  z.object({
+    type: z.literal('environment:event'),
+    payload: z.object({
+      eventType: z.string(),
+      data: z.record(z.unknown()),
+      revision: z.number().optional(),
+      characterId: z.string().optional(),
+      roomId: z.string().optional(),
+      floor: z.number().int().optional(),
     }),
     source: adapterIdSchema,
     timestamp: z.number(),
@@ -245,6 +419,9 @@ export const adapterConfigSchema = z.object({
   id: adapterIdSchema,
   name: z.string(),
   enabled: z.boolean(),
+  providerKind: z
+    .enum(['hermes', 'codex', 'antigravity', 'claude', 'ollama', 'lmstudio', 'mock'])
+    .optional(),
   hermes: z.object({ baseURL: z.string().url(), apiKey: z.string() }).optional(),
   codex: z
     .object({
@@ -256,6 +433,33 @@ export const adapterConfigSchema = z.object({
       sandbox: z.enum(['read-only', 'workspace-write', 'danger-full-access']).optional(),
       requestTimeoutMs: z.number().int().positive().optional(),
       maxPendingRequests: z.number().int().positive().optional(),
+    })
+    .optional(),
+  antigravity: z
+    .object({
+      binaryPath: z.string().optional(),
+      defaultModel: z.string().optional(),
+      cwd: z.string().optional(),
+      addDirs: z.array(z.string()).optional(),
+      agentName: z.string().optional(),
+      mode: z.string().optional(),
+      thoughtLevel: z.string().optional(),
+      sandbox: z.boolean().optional(),
+      requestTimeoutMs: z.number().int().positive().optional(),
+    })
+    .optional(),
+  claude: z
+    .object({
+      binaryPath: z.string().optional(),
+      apiKey: z.string().optional(),
+      defaultModel: z.string().optional(),
+      cwd: z.string().optional(),
+      addDirs: z.array(z.string()).optional(),
+      permissionMode: z.enum(['default', 'acceptEdits', 'plan', 'dontAsk']).optional(),
+      allowedTools: z.array(z.string()).optional(),
+      disallowedTools: z.array(z.string()).optional(),
+      maxTurns: z.number().int().positive().optional(),
+      requestTimeoutMs: z.number().int().positive().optional(),
     })
     .optional(),
   ollama: z
@@ -275,7 +479,14 @@ export const adapterConfigSchema = z.object({
       allowRemoteHost: z.boolean().optional(),
     })
     .optional(),
-  mock: z.object({ latencyMs: z.number().optional(), errorRate: z.number().optional() }).optional(),
+  mock: z
+    .object({
+      latencyMs: z.number().optional(),
+      errorRate: z.number().optional(),
+      capabilities: agentCapabilitiesSchema.partial().optional(),
+      version: z.string().optional(),
+    })
+    .optional(),
 });
 
 // ============================================================================
@@ -577,7 +788,7 @@ export const taskResultSchema = z.object({
   output: z.string().optional(),
   files: z.array(z.string()).optional(),
   error: z.string().optional(),
-  reviewedBy: z.enum(['master', 'hermes']).optional(),
+  reviewedBy: z.string().optional(),
   reviewedAt: z.number().optional(),
   reviewNotes: z.string().optional(),
   deliverableVerification: deliverableVerificationSummarySchema.optional(),
@@ -604,7 +815,7 @@ export const taskSchema = z.object({
   priority: z.enum(['low', 'normal', 'high', 'critical']),
   status: taskStatusSchema,
   assignee: adapterIdSchema.optional(),
-  creator: z.enum(['master', 'hermes', 'system']),
+  creator: z.enum(['master', 'hermes', 'system', 'supervisor', 'workflow']),
   createdAt: z.number(),
   updatedAt: z.number(),
   startedAt: z.number().optional(),
@@ -640,12 +851,23 @@ export const cameraConfigSchema = z.object({
   bounds: rectangleSchema.optional(),
 });
 
+export const masterPlayerStateSchema = z.object({
+  name: z.string().min(1),
+  mapId: z.enum(['garden', 'ground_floor']),
+  x: z.number(),
+  y: z.number(),
+  facing: z.enum(['down', 'up', 'left', 'right']),
+});
+
 export const mansionConfigSchema = z.object({
   defaultMap: z.string(),
   tileSize: positiveIntSchema,
   camera: cameraConfigSchema,
   dayNightCycle: z.boolean(),
   timeScale: z.number().positive(),
+  cameraMode: z.enum(['follow', 'free']).optional(),
+  masterPosition: masterPlayerStateSchema.optional(),
+  audioEnabled: z.boolean().optional(),
 });
 
 export const securityConfigSchema = z.object({
@@ -695,3 +917,7 @@ export type CharacterAppearanceSchema = z.infer<typeof characterAppearanceSchema
 export type MansionMapSchema = z.infer<typeof mansionMapSchema>;
 export type TaskSchema = z.infer<typeof taskSchema>;
 export type AppConfigSchema = z.infer<typeof appConfigSchema>;
+
+export * from './bridge';
+export * from './organization';
+export * from './central';

@@ -116,3 +116,15 @@ Desktop.ini
 *.code-workspace
 *.sublime-workspace
 *.sublime-project
+# Godot (cache, export output and heavy binary art sources — distributed via installer only)
+godot/.godot/
+godot/build/
+godot/assets/**/*.glb
+godot/assets/**/*.blend
+godot/assets/**/*.blend1
+godot/assets/**/*.kra
+godot/assets/**/*.kra~
+
+# Packaging output
+release/
+build-resources/godot/

@@ -1,0 +1,553 @@
+/**
+ * Versioned SQLite Schema Migrations — AI MANSION
+ * Runs additive, transactional migrations without recreating or wiping existing databases.
+ */
+
+import type Database from 'better-sqlite3';
+
+export interface SchemaMigrationRecord {
+  version: number;
+  name: string;
+  appliedAt: number;
+}
+
+interface MigrationDefinition {
+  version: number;
+  name: string;
+  sql: string;
+}
+
+const MIGRATIONS: MigrationDefinition[] = [
+  {
+    version: 1,
+    name: 'v1_core_tables',
+    sql: `
+      CREATE TABLE IF NOT EXISTS characters (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        agent_id TEXT NOT NULL,
+        data_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS tasks (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        status TEXT NOT NULL,
+        assignee TEXT,
+        data_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS sessions (
+        id TEXT PRIMARY KEY,
+        character_id TEXT NOT NULL,
+        agent_id TEXT NOT NULL,
+        model_id TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL,
+        external_session_id TEXT,
+        status TEXT NOT NULL DEFAULT 'active',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        last_message_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_sessions_character_updated
+        ON sessions(character_id, updated_at DESC);
+
+      CREATE TABLE IF NOT EXISTS conversations (
+        id TEXT PRIMARY KEY,
+        character_id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        role TEXT NOT NULL,
+        content TEXT NOT NULL,
+        metadata_json TEXT,
+        timestamp INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_conversations_char_ts
+        ON conversations(character_id, timestamp);
+
+      CREATE TABLE IF NOT EXISTS audit_logs (
+        id TEXT PRIMARY KEY,
+        trace_id TEXT,
+        component TEXT NOT NULL,
+        action TEXT NOT NULL,
+        agent_id TEXT,
+        payload_json TEXT,
+        timestamp INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_audit_logs_ts
+        ON audit_logs(timestamp DESC);
+
+      CREATE TABLE IF NOT EXISTS orchestration_executions (
+        execution_id TEXT PRIMARY KEY,
+        task_id TEXT NOT NULL,
+        run_id TEXT NOT NULL,
+        agent_id TEXT NOT NULL,
+        session_id TEXT,
+        status TEXT NOT NULL,
+        data_json TEXT NOT NULL,
+        started_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_orch_exec_task
+        ON orchestration_executions(task_id, started_at DESC);
+
+      CREATE TABLE IF NOT EXISTS orchestration_messages (
+        id TEXT PRIMARY KEY,
+        task_id TEXT NOT NULL,
+        execution_id TEXT NOT NULL,
+        from_agent_id TEXT NOT NULL,
+        to_agent_id TEXT NOT NULL,
+        role TEXT NOT NULL,
+        content TEXT NOT NULL,
+        status TEXT NOT NULL,
+        timestamp INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_orch_msg_task
+        ON orchestration_messages(task_id, timestamp ASC);
+
+      CREATE TABLE IF NOT EXISTS orchestration_validations (
+        id TEXT PRIMARY KEY,
+        task_id TEXT NOT NULL,
+        execution_id TEXT,
+        command_id TEXT NOT NULL,
+        status TEXT NOT NULL,
+        data_json TEXT NOT NULL,
+        started_at INTEGER NOT NULL,
+        completed_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_orch_val_task
+        ON orchestration_validations(task_id, started_at DESC);
+    `,
+  },
+  {
+    version: 2,
+    name: 'v2_organizational_system',
+    sql: `
+      CREATE TABLE IF NOT EXISTS departments (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE,
+        description TEXT NOT NULL DEFAULT '',
+        manager_profile_id TEXT,
+        workflow_ids_json TEXT NOT NULL DEFAULT '[]',
+        settings_json TEXT NOT NULL DEFAULT '{}',
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_departments_active
+        ON departments(active, name);
+
+      CREATE TABLE IF NOT EXISTS organizational_roles (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE,
+        description TEXT NOT NULL DEFAULT '',
+        department_id TEXT REFERENCES departments(id) ON DELETE SET NULL,
+        superior_role_id TEXT REFERENCES organizational_roles(id) ON DELETE SET NULL,
+        is_supervisor_role INTEGER NOT NULL DEFAULT 0,
+        data_json TEXT NOT NULL,
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_org_roles_dept
+        ON organizational_roles(department_id, active);
+
+      CREATE TABLE IF NOT EXISTS organizational_agents (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        department_id TEXT REFERENCES departments(id) ON DELETE SET NULL,
+        role_id TEXT REFERENCES organizational_roles(id) ON DELETE SET NULL,
+        provider_adapter_id TEXT NOT NULL,
+        external_agent_id TEXT,
+        model_id TEXT,
+        supervisor_profile_id TEXT REFERENCES organizational_agents(id) ON DELETE SET NULL,
+        character_id TEXT REFERENCES characters(id) ON DELETE SET NULL,
+        workstation_id TEXT,
+        availability TEXT NOT NULL DEFAULT 'available',
+        data_json TEXT NOT NULL,
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_org_agents_dept_role
+        ON organizational_agents(department_id, role_id, active);
+      CREATE INDEX IF NOT EXISTS idx_org_agents_provider
+        ON organizational_agents(provider_adapter_id, availability);
+
+      CREATE TABLE IF NOT EXISTS prompt_versions (
+        id TEXT PRIMARY KEY,
+        scope TEXT NOT NULL,
+        target_id TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        content TEXT NOT NULL,
+        change_summary TEXT NOT NULL DEFAULT '',
+        author TEXT NOT NULL DEFAULT 'master',
+        restored_from_version_id TEXT,
+        content_hash TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        UNIQUE(scope, target_id, version)
+      );
+      CREATE INDEX IF NOT EXISTS idx_prompt_versions_lookup
+        ON prompt_versions(scope, target_id, version DESC);
+
+      CREATE TABLE IF NOT EXISTS workflow_definitions (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        department_id TEXT REFERENCES departments(id) ON DELETE SET NULL,
+        default_supervisor_profile_id TEXT REFERENCES organizational_agents(id) ON DELETE SET NULL,
+        is_template INTEGER NOT NULL DEFAULT 0,
+        active INTEGER NOT NULL DEFAULT 1,
+        current_version INTEGER NOT NULL DEFAULT 1,
+        max_revisions INTEGER NOT NULL DEFAULT 2,
+        data_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_workflow_defs_dept_active
+        ON workflow_definitions(department_id, active, is_template);
+
+      CREATE TABLE IF NOT EXISTS workflow_versions (
+        id TEXT PRIMARY KEY,
+        workflow_id TEXT NOT NULL REFERENCES workflow_definitions(id) ON DELETE CASCADE,
+        version INTEGER NOT NULL,
+        changelog TEXT NOT NULL DEFAULT '',
+        steps_json TEXT NOT NULL,
+        created_by TEXT NOT NULL DEFAULT 'master',
+        created_at INTEGER NOT NULL,
+        UNIQUE(workflow_id, version)
+      );
+      CREATE INDEX IF NOT EXISTS idx_workflow_versions_wf
+        ON workflow_versions(workflow_id, version DESC);
+
+      CREATE TABLE IF NOT EXISTS workflow_steps (
+        id TEXT PRIMARY KEY,
+        workflow_version_id TEXT NOT NULL REFERENCES workflow_versions(id) ON DELETE CASCADE,
+        step_key TEXT NOT NULL,
+        order_index INTEGER NOT NULL,
+        step_type TEXT NOT NULL,
+        assignee_type TEXT NOT NULL,
+        assignee_profile_id TEXT REFERENCES organizational_agents(id) ON DELETE SET NULL,
+        role_id TEXT REFERENCES organizational_roles(id) ON DELETE SET NULL,
+        supervisor_profile_id TEXT REFERENCES organizational_agents(id) ON DELETE SET NULL,
+        data_json TEXT NOT NULL,
+        UNIQUE(workflow_version_id, step_key)
+      );
+      CREATE INDEX IF NOT EXISTS idx_workflow_steps_role
+        ON workflow_steps(role_id);
+
+      CREATE TABLE IF NOT EXISTS projects (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        objective TEXT NOT NULL,
+        department_id TEXT REFERENCES departments(id) ON DELETE SET NULL,
+        supervisor_profile_id TEXT REFERENCES organizational_agents(id) ON DELETE SET NULL,
+        workflow_id TEXT REFERENCES workflow_definitions(id) ON DELETE SET NULL,
+        workflow_version INTEGER,
+        workspace_root TEXT,
+        status TEXT NOT NULL DEFAULT 'draft',
+        data_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        started_at INTEGER,
+        completed_at INTEGER
+      );
+      CREATE INDEX IF NOT EXISTS idx_projects_status_dept
+        ON projects(status, department_id, updated_at DESC);
+
+      CREATE TABLE IF NOT EXISTS project_members (
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        agent_profile_id TEXT NOT NULL REFERENCES organizational_agents(id) ON DELETE CASCADE,
+        added_at INTEGER NOT NULL,
+        PRIMARY KEY(project_id, agent_profile_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS task_handoffs (
+        id TEXT PRIMARY KEY,
+        idempotency_key TEXT NOT NULL UNIQUE,
+        project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+        workflow_id TEXT REFERENCES workflow_definitions(id) ON DELETE SET NULL,
+        workflow_version INTEGER,
+        workflow_run_id TEXT,
+        from_task_id TEXT NOT NULL,
+        to_task_id TEXT NOT NULL,
+        from_execution_id TEXT,
+        deliverable_version_id TEXT,
+        from_agent_profile_id TEXT,
+        to_agent_profile_id TEXT,
+        status TEXT NOT NULL DEFAULT 'pending',
+        data_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_task_handoffs_to_from
+        ON task_handoffs(to_task_id, from_task_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_task_handoffs_run
+        ON task_handoffs(workflow_run_id, created_at ASC);
+
+      CREATE TABLE IF NOT EXISTS deliverable_versions (
+        id TEXT PRIMARY KEY,
+        project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+        task_id TEXT NOT NULL,
+        execution_id TEXT,
+        workflow_run_id TEXT,
+        agent_profile_id TEXT,
+        adapter_id TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        data_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        UNIQUE(task_id, version)
+      );
+      CREATE INDEX IF NOT EXISTS idx_deliverables_task_ver
+        ON deliverable_versions(task_id, version DESC);
+      CREATE INDEX IF NOT EXISTS idx_deliverables_proj
+        ON deliverable_versions(project_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS review_decisions (
+        id TEXT PRIMARY KEY,
+        task_id TEXT NOT NULL,
+        project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+        deliverable_version_id TEXT,
+        execution_id TEXT,
+        workflow_run_id TEXT,
+        decision TEXT NOT NULL,
+        reviewer_type TEXT NOT NULL,
+        reviewer_profile_id TEXT,
+        attempt INTEGER NOT NULL DEFAULT 1,
+        data_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_review_decisions_task
+        ON review_decisions(task_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_review_decisions_status
+        ON review_decisions(decision, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS work_schedules (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+        workflow_id TEXT REFERENCES workflow_definitions(id) ON DELETE SET NULL,
+        department_id TEXT REFERENCES departments(id) ON DELETE SET NULL,
+        supervisor_profile_id TEXT REFERENCES organizational_agents(id) ON DELETE SET NULL,
+        active INTEGER NOT NULL DEFAULT 1,
+        next_run_at INTEGER,
+        last_run_at INTEGER,
+        data_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_work_schedules_due
+        ON work_schedules(active, next_run_at);
+
+      CREATE TABLE IF NOT EXISTS schedule_executions (
+        id TEXT PRIMARY KEY,
+        schedule_id TEXT NOT NULL REFERENCES work_schedules(id) ON DELETE CASCADE,
+        workflow_run_id TEXT,
+        root_group_id TEXT,
+        status TEXT NOT NULL,
+        message TEXT,
+        triggered_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_schedule_execs_sched
+        ON schedule_executions(schedule_id, triggered_at DESC);
+    `,
+  },
+  {
+    version: 3,
+    name: 'v3_central_store_usage_preferences',
+    sql: `
+      CREATE TABLE IF NOT EXISTS personality_templates (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE,
+        description TEXT NOT NULL DEFAULT '',
+        data_json TEXT NOT NULL,
+        is_default INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS agent_personalities (
+        id TEXT PRIMARY KEY,
+        agent_profile_id TEXT,
+        character_id TEXT,
+        template_id TEXT,
+        social_name TEXT NOT NULL,
+        data_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_agent_personalities_agent
+        ON agent_personalities(agent_profile_id);
+      CREATE INDEX IF NOT EXISTS idx_agent_personalities_char
+        ON agent_personalities(character_id);
+
+      -- Stores provider metadata & secret key references ONLY. Raw API keys NEVER touch SQLite.
+      CREATE TABLE IF NOT EXISTS provider_configs (
+        id TEXT PRIMARY KEY,
+        adapter_id TEXT NOT NULL,
+        provider_kind TEXT NOT NULL,
+        name TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        base_url TEXT,
+        binary_path TEXT,
+        default_model TEXT NOT NULL DEFAULT '',
+        settings_json TEXT NOT NULL DEFAULT '{}',
+        secret_key_ref TEXT,
+        last_tested_at INTEGER,
+        last_test_ok INTEGER,
+        last_error TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_provider_configs_adapter
+        ON provider_configs(adapter_id, enabled);
+
+      CREATE TABLE IF NOT EXISTS usage_records (
+        id TEXT PRIMARY KEY,
+        session_id TEXT,
+        execution_id TEXT,
+        task_id TEXT,
+        project_id TEXT,
+        agent_profile_id TEXT,
+        adapter_id TEXT NOT NULL,
+        provider_config_id TEXT,
+        model_id TEXT NOT NULL,
+        prompt_tokens INTEGER NOT NULL DEFAULT 0,
+        completion_tokens INTEGER NOT NULL DEFAULT 0,
+        total_tokens INTEGER NOT NULL DEFAULT 0,
+        cost_usd REAL,
+        usage_source TEXT NOT NULL,
+        is_local INTEGER NOT NULL DEFAULT 0,
+        dedup_key TEXT UNIQUE,
+        recorded_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_usage_records_ts
+        ON usage_records(recorded_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_usage_records_agent
+        ON usage_records(adapter_id, agent_profile_id, recorded_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_usage_records_model
+        ON usage_records(model_id, recorded_at DESC);
+
+      CREATE TABLE IF NOT EXISTS usage_limits (
+        id TEXT PRIMARY KEY,
+        scope_type TEXT NOT NULL,
+        target_id TEXT NOT NULL,
+        daily_token_limit INTEGER,
+        monthly_token_limit INTEGER,
+        daily_request_limit INTEGER,
+        monthly_budget_usd REAL,
+        alert_threshold_pct REAL NOT NULL DEFAULT 80,
+        on_limit_action TEXT NOT NULL DEFAULT 'notify',
+        master_override_until INTEGER,
+        active INTEGER NOT NULL DEFAULT 1,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(scope_type, target_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS provider_pricing (
+        id TEXT PRIMARY KEY,
+        provider_id TEXT NOT NULL,
+        model_pattern TEXT NOT NULL,
+        input_per_1m_usd REAL NOT NULL,
+        output_per_1m_usd REAL NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(provider_id, model_pattern)
+      );
+
+      CREATE TABLE IF NOT EXISTS store_wallet (
+        id TEXT PRIMARY KEY,
+        balance_credits INTEGER NOT NULL DEFAULT 2500,
+        lifetime_earned INTEGER NOT NULL DEFAULT 2500,
+        lifetime_spent INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS store_inventory (
+        item_id TEXT PRIMARY KEY,
+        quantity INTEGER NOT NULL DEFAULT 0,
+        installed_count INTEGER NOT NULL DEFAULT 0,
+        acquired_at INTEGER NOT NULL,
+        data_json TEXT NOT NULL DEFAULT '{}'
+      );
+
+      CREATE TABLE IF NOT EXISTS store_transactions (
+        id TEXT PRIMARY KEY,
+        item_id TEXT NOT NULL,
+        quantity INTEGER NOT NULL,
+        unit_price INTEGER NOT NULL,
+        total_price INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_store_tx_ts
+        ON store_transactions(created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS app_preferences (
+        key TEXT PRIMARY KEY,
+        value_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+    `,
+  },
+  {
+    version: 4,
+    name: 'v4_multiagent_diagnostics_and_roles',
+    sql: `
+      ALTER TABLE provider_configs ADD COLUMN version TEXT;
+      ALTER TABLE provider_configs ADD COLUMN resolved_binary_path TEXT;
+      ALTER TABLE provider_configs ADD COLUMN auth_status TEXT;
+      ALTER TABLE provider_configs ADD COLUMN diagnostics_json TEXT;
+
+      ALTER TABLE deliverable_versions ADD COLUMN status TEXT NOT NULL DEFAULT 'submitted';
+      ALTER TABLE deliverable_versions ADD COLUMN superseded_by_version_id TEXT;
+    `,
+  },
+];
+
+export function runDatabaseMigrations(db: Database.Database): SchemaMigrationRecord[] {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      applied_at INTEGER NOT NULL
+    );
+  `);
+
+  const appliedRows = db
+    .prepare('SELECT version, name, applied_at FROM schema_migrations ORDER BY version ASC')
+    .all() as Array<{ version: number; name: string; applied_at: number }>;
+  const appliedSet = new Set(appliedRows.map(r => r.version));
+
+  for (const migration of MIGRATIONS) {
+    if (appliedSet.has(migration.version)) {
+      continue;
+    }
+
+    const applyTx = db.transaction(() => {
+      db.exec(migration.sql);
+      db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)').run(
+        migration.version,
+        migration.name,
+        Date.now()
+      );
+    });
+    applyTx();
+  }
+
+  return listAppliedMigrations(db);
+}
+
+export function listAppliedMigrations(db: Database.Database): SchemaMigrationRecord[] {
+  const rows = db
+    .prepare('SELECT version, name, applied_at FROM schema_migrations ORDER BY version ASC')
+    .all() as Array<{ version: number; name: string; applied_at: number }>;
+  return rows.map(r => ({
+    version: r.version,
+    name: r.name,
+    appliedAt: r.applied_at,
+  }));
+}

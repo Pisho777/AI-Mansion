@@ -6,11 +6,29 @@
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type {
+  AgentAvailability,
+  AgentPersonalityInput,
+  AgentProviderBindingInput,
   ApprovalDecision,
   Character,
+  DepartmentInput,
+  MasterReviewSubmission,
+  OrganizationalAgentInput,
+  OrganizationalRoleInput,
+  PersonalityTemplateInput,
+  ProjectInput,
+  ProjectRunStartRequest,
+  PromptRestoreInput,
+  PromptSaveInput,
+  PromptScope,
+  ProviderConfigInput,
+  ReviewDecisionStatus,
   SessionConfig,
   Task,
   TypedAgentEvent,
+  UsageFilterParams,
+  WorkScheduleInput,
+  WorkflowInput,
 } from '@shared/types';
 
 // ============================================================================
@@ -141,6 +159,10 @@ contextBridge.exposeInMainWorld('aiMansion', {
       description: string;
       priority: 'low' | 'normal' | 'high' | 'critical';
       supervisorId?: string;
+      supervisorProfileId?: string;
+      departmentId?: string;
+      projectId?: string;
+      targetProfileId?: string;
       acceptanceCriteria?: string[];
       autoExecute?: boolean;
     }) => ipc.invoke('orchestration:submitGoal', payload),
@@ -155,6 +177,92 @@ contextBridge.exposeInMainWorld('aiMansion', {
     listValidations: (taskId?: string) => ipc.invoke('orchestration:listValidations', taskId),
     onOrchestrationEvent: (listener: (event: unknown) => void) =>
       ipc.on('orchestration:event', (_e, ev) => listener(ev)),
+  },
+
+  // ========================================
+  // Organizational Structure, Workflows, Prompts, Reviews & Schedules
+  // ========================================
+  org: {
+    getMonitoring: () => ipc.invoke('org:monitoring'),
+    listDepartments: (includeInactive?: boolean) =>
+      ipc.invoke('org:departments:list', includeInactive),
+    saveDepartment: (input: DepartmentInput) => ipc.invoke('org:departments:save', input),
+    setDepartmentActive: (id: string, active: boolean) =>
+      ipc.invoke('org:departments:setActive', { id, active }),
+    deleteDepartment: (id: string) => ipc.invoke('org:departments:delete', id),
+
+    listRoles: (includeInactive?: boolean) => ipc.invoke('org:roles:list', includeInactive),
+    saveRole: (input: OrganizationalRoleInput) => ipc.invoke('org:roles:save', input),
+    setRoleActive: (id: string, active: boolean) =>
+      ipc.invoke('org:roles:setActive', { id, active }),
+    cloneRole: (id: string, newName?: string) => ipc.invoke('org:roles:clone', { id, newName }),
+    deleteRole: (id: string) => ipc.invoke('org:roles:delete', id),
+
+    listAgents: (includeInactive?: boolean) => ipc.invoke('org:agents:list', includeInactive),
+    listAgentStates: () => ipc.invoke('org:agents:listStates'),
+    saveAgent: (input: OrganizationalAgentInput) => ipc.invoke('org:agents:save', input),
+    setAgentAvailability: (id: string, availability: AgentAvailability) =>
+      ipc.invoke('org:agents:setAvailability', { id, availability }),
+    setAgentActive: (id: string, active: boolean) =>
+      ipc.invoke('org:agents:setActive', { id, active }),
+    deleteAgent: (id: string) => ipc.invoke('org:agents:delete', id),
+
+    listPromptVersions: (scope?: PromptScope, targetId?: string) =>
+      ipc.invoke('org:prompts:list', { scope, targetId }),
+    savePromptVersion: (input: PromptSaveInput) => ipc.invoke('org:prompts:save', input),
+    restorePromptVersion: (input: PromptRestoreInput) => ipc.invoke('org:prompts:restore', input),
+    comparePromptVersions: (fromVersionId: string, toVersionId: string) =>
+      ipc.invoke('org:prompts:compare', { fromVersionId, toVersionId }),
+    previewPromptComposition: (payload: {
+      profileId?: string;
+      departmentId?: string;
+      roleId?: string;
+      taskInstructions?: string;
+    }) => ipc.invoke('org:prompts:preview', payload),
+    getTaskPromptSnapshot: (taskId: string) => ipc.invoke('org:prompts:taskSnapshot', taskId),
+
+    listWorkflows: (includeInactive?: boolean) => ipc.invoke('org:workflows:list', includeInactive),
+    saveWorkflow: (input: WorkflowInput) => ipc.invoke('org:workflows:save', input),
+    cloneWorkflowTemplate: (
+      templateId: string,
+      overrides?: { name?: string; departmentId?: string; isTemplate?: boolean }
+    ) => ipc.invoke('org:workflows:cloneTemplate', { templateId, overrides }),
+    listWorkflowVersions: (workflowId: string) => ipc.invoke('org:workflows:versions', workflowId),
+    setWorkflowActive: (id: string, active: boolean) =>
+      ipc.invoke('org:workflows:setActive', { id, active }),
+
+    listProjects: () => ipc.invoke('org:projects:list'),
+    saveProject: (input: ProjectInput) => ipc.invoke('org:projects:save', input),
+    startProjectWorkflow: (req: ProjectRunStartRequest) =>
+      ipc.invoke('org:projects:startWorkflow', req),
+
+    listHandoffs: (filter?: { projectId?: string; workflowRunId?: string; taskId?: string }) =>
+      ipc.invoke('org:handoffs:list', filter),
+    listDeliverables: (filter?: { projectId?: string; workflowRunId?: string; taskId?: string }) =>
+      ipc.invoke('org:deliverables:list', filter),
+    listReviews: (filter?: {
+      projectId?: string;
+      workflowRunId?: string;
+      taskId?: string;
+      decision?: ReviewDecisionStatus;
+    }) => ipc.invoke('org:reviews:list', filter),
+    submitMasterReview: (submission: MasterReviewSubmission) =>
+      ipc.invoke('org:reviews:submitMaster', submission),
+
+    reassignTaskProfile: (taskId: string, profileId: string) =>
+      ipc.invoke('org:tasks:reassignProfile', { taskId, profileId }),
+    pauseTask: (taskId: string) => ipc.invoke('org:tasks:pause', taskId),
+    resumeTask: (taskId: string) => ipc.invoke('org:tasks:resume', taskId),
+    resumeWorkflow: (workflowRunId: string) => ipc.invoke('org:workflows:resume', workflowRunId),
+
+    listSchedules: (onlyActive?: boolean) => ipc.invoke('org:schedules:list', onlyActive),
+    listScheduleExecutions: (scheduleId?: string, limit?: number) =>
+      ipc.invoke('org:schedules:executions', { scheduleId, limit }),
+    saveSchedule: (input: WorkScheduleInput) => ipc.invoke('org:schedules:save', input),
+    setScheduleActive: (id: string, active: boolean) =>
+      ipc.invoke('org:schedules:setActive', { id, active }),
+    deleteSchedule: (id: string) => ipc.invoke('org:schedules:delete', id),
+    triggerSchedule: (id: string) => ipc.invoke('org:schedules:trigger', id),
   },
 
   // ========================================
@@ -209,11 +317,66 @@ contextBridge.exposeInMainWorld('aiMansion', {
   },
 
   // ========================================
+  // Usage, Personalities, Providers, Store & Unified Preferences
+  // ========================================
+  usage: {
+    list: () => ipc.invoke('usage:list'),
+    aggregate: (groupBy?: 'model' | 'agent' | 'session') => ipc.invoke('usage:aggregate', groupBy),
+    summary: (filters?: UsageFilterParams) => ipc.invoke('usage:summary', filters),
+    saveLimit: (input: unknown) => ipc.invoke('usage:saveLimit', input),
+    deleteLimit: (id: string) => ipc.invoke('usage:deleteLimit', id),
+    grantOverride: (limitId: string, durationMs?: number) =>
+      ipc.invoke('usage:grantOverride', { limitId, durationMs }),
+    savePricing: (input: unknown) => ipc.invoke('usage:savePricing', input),
+  },
+
+  personalities: {
+    list: () => ipc.invoke('personality:list'),
+    get: (lookup: { id?: string; agentProfileId?: string; characterId?: string }) =>
+      ipc.invoke('personality:get', lookup),
+    save: (input: AgentPersonalityInput) => ipc.invoke('personality:save', input),
+    listTemplates: () => ipc.invoke('personality:listTemplates'),
+    saveTemplate: (input: PersonalityTemplateInput) =>
+      ipc.invoke('personality:saveTemplate', input),
+    deleteTemplate: (id: string) => ipc.invoke('personality:deleteTemplate', id),
+  },
+
+  providers: {
+    list: () => ipc.invoke('provider:list'),
+    save: (input: ProviderConfigInput) => ipc.invoke('provider:save', input),
+    delete: (id: string) => ipc.invoke('provider:delete', id),
+    test: (id: string) => ipc.invoke('provider:test', id),
+    clearKey: (id: string) => ipc.invoke('provider:clearKey', id),
+    bindAgent: (input: AgentProviderBindingInput) => ipc.invoke('provider:bindAgent', input),
+  },
+
+  store: {
+    snapshot: () => ipc.invoke('store:snapshot'),
+    purchase: (itemId: string, quantity = 1) => ipc.invoke('store:purchase', { itemId, quantity }),
+    syncInstalled: (installedCounts: Record<string, number>) =>
+      ipc.invoke('store:syncInstalled', { installedCounts }),
+  },
+
+  prefs: {
+    get: () => ipc.invoke('prefs:get'),
+    update: (patch: unknown) => ipc.invoke('prefs:update', patch),
+    resetControls: () => ipc.invoke('prefs:resetControls'),
+  },
+
+  ui: {
+    getCentralState: () => ipc.invoke('ui:centralState'),
+    closeCentral: () => ipc.invoke('ui:centralClose'),
+    onCentralStateChanged: (listener: (state: unknown) => void) =>
+      ipc.on('ui:centralState', (_e, state) => listener(state)),
+  },
+
+  // ========================================
   // System
   // ========================================
   system: {
     shutdown: () => ipc.invoke('system:shutdown'),
     restart: () => ipc.invoke('system:restart'),
+    shutdownStatus: () => ipc.invoke('system:shutdownStatus'),
     openExternalApp: (appId: 'hermes' | 'codex' | 'antigravity' | 'lmstudio') =>
       ipc.invoke('system:openExternalApp', appId),
   },
@@ -258,72 +421,4 @@ contextBridge.exposeInMainWorld('aiMansion', {
   },
 });
 
-// ============================================================================
-// Type Declaration for Window.aiMansion
-// ============================================================================
-
-declare global {
-  interface Window {
-    aiMansion: ReturnType<typeof createIpc> & {
-      version: string;
-      platform: string;
-      characters: {
-        list: () => Promise<unknown[]>;
-        get: (id: string) => Promise<unknown>;
-        create: (data: Partial<Character>) => Promise<unknown>;
-        update: (id: string, data: Partial<Character>) => Promise<unknown>;
-        delete: (id: string) => Promise<boolean>;
-      };
-      agents: {
-        list: () => Promise<unknown[]>;
-        get: (id: string) => Promise<unknown>;
-        health: (id: string) => Promise<unknown>;
-        sendMessage: (sessionId: string, message: string, options?: unknown) => Promise<unknown>;
-        resolveApproval: (
-          approvalId: string,
-          decision: 'approve' | 'reject',
-          reason?: string
-        ) => Promise<unknown>;
-        cancelTurn: (sessionId: string) => Promise<unknown>;
-        onEvent: (listener: (event: TypedAgentEvent) => void) => () => void;
-      };
-      sessions: {
-        create: (config: SessionConfig) => Promise<string>;
-        close: (sessionId: string) => Promise<boolean>;
-      };
-      tasks: {
-        list: () => Promise<unknown[]>;
-        create: (data: Partial<Task>) => Promise<unknown>;
-        update: (id: string, data: Partial<Task>) => Promise<unknown>;
-        cancel: (id: string) => Promise<boolean>;
-      };
-      config: {
-        get: () => Promise<unknown>;
-        set: (key: string, value: unknown) => Promise<boolean>;
-      };
-      vn: {
-        open: (data: { characterId: string; sessionId: string }) => void;
-        close: () => void;
-        sendMessage: (data: unknown) => void;
-        onOpened: (listener: (data: unknown) => void) => () => void;
-        onClosed: (listener: () => void) => () => void;
-        onMessage: (listener: (data: unknown) => void) => () => void;
-      };
-      world: {
-        onCharacterMoved: (listener: (data: unknown) => void) => () => void;
-        onCharacterStateChanged: (listener: (data: unknown) => void) => () => void;
-        sendCharacterMoved: (data: unknown) => void;
-        sendCharacterStateChanged: (data: unknown) => void;
-      };
-      system: {
-        shutdown: () => Promise<void>;
-        restart: () => Promise<void>;
-      };
-      utils: {
-        sanitizeForLogging: (obj: unknown) => unknown;
-        generateUUID: () => string;
-        now: () => number;
-      };
-    };
-  }
-}
+// Global Window['aiMansion'] typing lives cleanly in src/renderer/vite-env.d.ts

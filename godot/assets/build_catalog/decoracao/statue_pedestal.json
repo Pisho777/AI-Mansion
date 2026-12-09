@@ -1,0 +1,43 @@
+{
+  "id": "statue_pedestal",
+  "name": "Estatua em Pedestal",
+  "category": "decoracao",
+  "description": "Escultura classica montada sobre pedestal de marmore.",
+  "model_path": "res://assets/models/decor_statue_pedestal.glb",
+  "dimensions": {
+    "x": 0.7,
+    "y": 1.85,
+    "z": 0.7
+  },
+  "origin_offset": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+  },
+  "default_rotation_deg": 0.0,
+  "support_type": "floor",
+  "footprint_cells": {
+    "x": 1,
+    "z": 1
+  },
+  "snap_points": [],
+  "collision_boxes": [
+    {
+      "offset": {
+        "x": 0.0,
+        "y": 0.925,
+        "z": 0.0
+      },
+      "size": {
+        "x": 0.7,
+        "y": 1.85,
+        "z": 0.7
+      }
+    }
+  ],
+  "allowed_floors": [
+    0,
+    1
+  ],
+  "thumbnail_path": ""
+}

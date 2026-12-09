@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { AgentAdapter, HealthCheckResult } from '@shared/types';
+import AntigravityAdapter from '../antigravity-adapter';
+import ClaudeCodeAdapter from '../claude-code-adapter';
 import CodexAdapter from '../codex-adapter';
 import HermesAdapter from '../hermes-adapter';
 import LMStudioAdapter from '../lmstudio-adapter';
@@ -15,6 +17,8 @@ describe('Adapter Contract Uniformity & Connection Monitoring (C-012, C-013)', (
       new OllamaAdapter(),
       new LMStudioAdapter(),
       new CodexAdapter(),
+      new AntigravityAdapter(),
+      new ClaudeCodeAdapter(),
     ];
 
     const seenIds = new Set<string>();

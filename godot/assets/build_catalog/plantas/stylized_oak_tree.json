@@ -1,0 +1,42 @@
+{
+  "id": "stylized_oak_tree",
+  "name": "Árvore Estilizada da Mansão",
+  "category": "plantas",
+  "description": "Árvore orgânica reconstruída a partir de referência com raízes expostas, tronco sinuoso e copa em agrupamentos volumétricos.",
+  "model_path": "res://assets/models/stylized_oak_tree.glb",
+  "dimensions": {
+    "x": 3.2,
+    "y": 4.3,
+    "z": 2.8
+  },
+  "origin_offset": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+  },
+  "default_rotation_deg": 0.0,
+  "support_type": "floor",
+  "footprint_cells": {
+    "x": 2,
+    "z": 2
+  },
+  "snap_points": [],
+  "collision_boxes": [
+    {
+      "offset": {
+        "x": 0.0,
+        "y": 1.6,
+        "z": 0.0
+      },
+      "size": {
+        "x": 0.9,
+        "y": 3.2,
+        "z": 0.9
+      }
+    }
+  ],
+  "allowed_floors": [
+    0
+  ],
+  "thumbnail_path": ""
+}

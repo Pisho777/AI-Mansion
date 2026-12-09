@@ -1,6 +1,8 @@
 /**
  * Renderer Entry Point — AI MANSION
- * Initializes Phaser 3 MansionScene + React Desktop & VN Overlay.
+ * Initializes either:
+ * - Full Desktop Viewport (Phaser 3 MansionScene + Clean HUD + Pause + Central), OR
+ * - Companion Command Center mode (?mode=central) without Phaser overhead.
  */
 
 import React from 'react';
@@ -8,6 +10,7 @@ import { createRoot } from 'react-dom/client';
 import { Game } from 'phaser';
 import { App } from './App';
 import { MansionScene } from './game/MansionScene';
+import { useMansionStore } from './store/useMansionStore';
 import './styles/main.css';
 
 const gameConfig: Phaser.Types.Core.GameConfig = {
@@ -15,7 +18,7 @@ const gameConfig: Phaser.Types.Core.GameConfig = {
   parent: 'game-container',
   width: window.innerWidth,
   height: window.innerHeight,
-  backgroundColor: '#0F0F23',
+  backgroundColor: '#0B0D14',
   pixelArt: true,
   scale: {
     mode: Phaser.Scale.RESIZE,
@@ -31,13 +34,25 @@ function initApp(): void {
     return;
   }
 
-  const game = new Game(gameConfig);
-  window.__GAME__ = game;
+  const params = new URLSearchParams(window.location.search);
+  const centralOnly = params.get('mode') === 'central';
+
+  let game: Phaser.Game | null = null;
+  if (centralOnly) {
+    const gameContainer = document.getElementById('game-container');
+    if (gameContainer) {
+      gameContainer.style.display = 'none';
+    }
+    useMansionStore.getState().setCompanionMode(true);
+  } else {
+    game = new Game(gameConfig);
+    window.__GAME__ = game;
+  }
 
   const root = createRoot(rootEl);
   root.render(
     <React.StrictMode>
-      <App game={game} />
+      <App game={game} centralOnly={centralOnly} />
     </React.StrictMode>
   );
 }

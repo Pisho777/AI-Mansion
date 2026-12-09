@@ -19,6 +19,8 @@ import type {
 import { messageOptionsSchema, permissionSetSchema } from '@shared/schemas';
 import { generateUUID } from '@shared/utils';
 import type { AdapterRegistry } from '../adapters';
+import type { EventBus } from '../events/event-bus';
+import type { UsageTracker } from '../events/usage-tracker';
 import type { StructuredLogger } from '../observability/structured-logger';
 import { TraceContext } from '../observability/trace-context';
 import type { ApprovalManager } from '../security/approval-manager';
@@ -59,9 +61,11 @@ export interface AgentIPCHandlersDeps {
   approvalManager: ApprovalManager;
   logger: StructuredLogger;
   getEventSender: () => EventSender | null;
+  eventBus?: EventBus;
+  usageTracker?: UsageTracker;
 }
 
-interface SessionMapping {
+export interface SessionMapping {
   sessionId: string;
   adapterId: string;
 }
@@ -71,6 +75,8 @@ export class AgentIPCHandlers {
   private readonly approvalManager: ApprovalManager;
   private readonly logger: StructuredLogger;
   private readonly getEventSender: () => EventSender | null;
+  private readonly eventBus?: EventBus;
+  private readonly usageTracker?: UsageTracker;
   private readonly sessions = new Map<string, SessionMapping>();
   private readonly activeTurnSessions = new Map<string, { runId: string; adapterId: AdapterId }>();
   private readonly completedTurnSessions = new Set<string>();
@@ -84,6 +90,8 @@ export class AgentIPCHandlers {
     this.approvalManager = deps.approvalManager;
     this.logger = deps.logger;
     this.getEventSender = deps.getEventSender;
+    this.eventBus = deps.eventBus;
+    this.usageTracker = deps.usageTracker;
   }
 
   listAgents(): AdapterPublicInfo[] {
@@ -94,6 +102,139 @@ export class AgentIPCHandlers {
     const parsedId = nonEmptyStringSchema.safeParse(id);
     if (!parsedId.success) return null;
     return this.registry.listPublicInfo().find(info => info.id === parsedId.data) ?? null;
+  }
+
+  /**
+   * Retorna uso agregado por modelo (I-HER-004).
+   */
+  getUsageByModel(): {
+    models: Array<{
+      model: string;
+      totalPromptTokens: number;
+      totalCompletionTokens: number;
+      totalTokens: number;
+      requestCount: number;
+      lastUsedAt: number;
+    }>;
+    overall: {
+      totalPromptTokens: number;
+      totalCompletionTokens: number;
+      totalTokens: number;
+      totalRequests: number;
+    };
+  } {
+    return (
+      this.usageTracker?.getUsageByModel() ?? {
+        models: [],
+        overall: {
+          totalPromptTokens: 0,
+          totalCompletionTokens: 0,
+          totalTokens: 0,
+          totalRequests: 0,
+        },
+      }
+    );
+  }
+
+  /**
+   * Retorna uso agregado por agente (I-HER-004).
+   */
+  getUsageByAgent(): {
+    agents: Array<{
+      adapterId: string;
+      totalPromptTokens: number;
+      totalCompletionTokens: number;
+      totalTokens: number;
+      requestCount: number;
+      lastUsedAt: number;
+    }>;
+    overall: {
+      totalPromptTokens: number;
+      totalCompletionTokens: number;
+      totalTokens: number;
+      totalRequests: number;
+    };
+  } {
+    return (
+      this.usageTracker?.getUsageByAgent() ?? {
+        agents: [],
+        overall: {
+          totalPromptTokens: 0,
+          totalCompletionTokens: 0,
+          totalTokens: 0,
+          totalRequests: 0,
+        },
+      }
+    );
+  }
+
+  /**
+   * Retorna uso agregado por sessão (I-HER-004).
+   */
+  getUsageBySession(): {
+    sessions: Array<{
+      sessionId: string;
+      totalPromptTokens: number;
+      totalCompletionTokens: number;
+      totalTokens: number;
+      requestCount: number;
+      lastUsedAt: number;
+    }>;
+    overall: {
+      totalPromptTokens: number;
+      totalCompletionTokens: number;
+      totalTokens: number;
+      totalRequests: number;
+    };
+  } {
+    return (
+      this.usageTracker?.getUsageBySession() ?? {
+        sessions: [],
+        overall: {
+          totalPromptTokens: 0,
+          totalCompletionTokens: 0,
+          totalTokens: 0,
+          totalRequests: 0,
+        },
+      }
+    );
+  }
+
+  /**
+   * Retorna todas as estatísticas de uso (I-HER-004).
+   */
+  getAllUsage() {
+    return (
+      this.usageTracker?.getAllUsage() ?? {
+        byModel: {
+          models: [],
+          overall: {
+            totalPromptTokens: 0,
+            totalCompletionTokens: 0,
+            totalTokens: 0,
+            totalRequests: 0,
+          },
+        },
+        byAgent: {
+          agents: [],
+          overall: {
+            totalPromptTokens: 0,
+            totalCompletionTokens: 0,
+            totalTokens: 0,
+            totalRequests: 0,
+          },
+        },
+        bySession: {
+          sessions: [],
+          overall: {
+            totalPromptTokens: 0,
+            totalCompletionTokens: 0,
+            totalTokens: 0,
+            totalRequests: 0,
+          },
+        },
+      }
+    );
   }
 
   async checkHealth(id: string): Promise<HealthCheckResult> {
@@ -136,18 +277,66 @@ export class AgentIPCHandlers {
         sessionId: internalId,
       });
 
+      // Emit session:started event via EventBus
+      this.eventBus?.emitEvent({
+        type: 'session:started',
+        payload: {
+          sessionId: internalId,
+          characterId: parsedConfig.characterId,
+          model: parsedConfig.model,
+          adapterId: parsedAdapterId,
+        },
+        source: parsedAdapterId,
+        timestamp: Date.now(),
+        sessionId: internalId,
+        reliability: 'confirmed',
+      });
+
       return internalId;
     });
+  }
+
+  getSessionMapping(sessionId: string): SessionMapping | null {
+    return this.sessions.get(sessionId) ?? null;
+  }
+
+  isTurnActive(sessionId: string): boolean {
+    return this.activeTurnSessions.has(sessionId);
+  }
+
+  async ensureSession(
+    adapterId: string,
+    config: Omit<SessionConfig, 'sessionId'> & { sessionId?: string }
+  ): Promise<string> {
+    if (config.sessionId && this.sessions.has(config.sessionId)) {
+      return config.sessionId;
+    }
+    return this.createSession(adapterId, config);
   }
 
   closeSession(sessionId: string): boolean {
     const parsedId = nonEmptyStringSchema.safeParse(sessionId);
     if (!parsedId.success) return false;
+    const mapping = this.sessions.get(parsedId.data);
     const existed = this.sessions.delete(parsedId.data);
-    if (existed) {
+    if (existed && mapping) {
       this.logger.info({
         action: 'session_closed',
         sessionId: parsedId.data,
+      });
+
+      // Emit session:completed event via EventBus
+      this.eventBus?.emitEvent({
+        type: 'session:completed',
+        payload: {
+          sessionId: parsedId.data,
+          status: 'completed',
+          adapterId: mapping.adapterId,
+        },
+        source: mapping.adapterId,
+        timestamp: Date.now(),
+        sessionId: parsedId.data,
+        reliability: 'confirmed',
       });
     }
     return existed;
@@ -205,6 +394,21 @@ export class AgentIPCHandlers {
       this.completedTurnSessions.delete(sessionId);
       this.activeTurnSessions.set(sessionId, { runId, adapterId });
 
+      // Emit execution:started event via EventBus
+      this.eventBus?.emitEvent({
+        type: 'execution:started',
+        payload: {
+          runId,
+          sessionId,
+          adapterId,
+        },
+        source: adapterId,
+        timestamp: Date.now(),
+        sessionId,
+        runId,
+        reliability: 'confirmed',
+      });
+
       const sender = this.getEventSender();
       let eventsCount = 0;
       let sequence = 0;
@@ -229,8 +433,25 @@ export class AgentIPCHandlers {
           if (event.type === 'approval_request') {
             this.registerExternalApproval(event, adapterId);
           }
+          this.eventBus?.emitEvent(event);
           sender?.send(AGENT_IPC_CHANNELS.AGENT_EVENT, event);
         }
+
+        // Emit execution:completed event via EventBus
+        this.eventBus?.emitEvent({
+          type: 'execution:completed',
+          payload: {
+            runId,
+            sessionId,
+            status: 'success',
+            adapterId,
+          },
+          source: adapterId,
+          timestamp: Date.now(),
+          sessionId,
+          runId,
+          reliability: 'confirmed',
+        });
 
         return {
           success: true,
@@ -242,6 +463,23 @@ export class AgentIPCHandlers {
       } catch (err) {
         const safeError = sanitizeErrorMessage(err instanceof Error ? err.message : String(err));
         sequence++;
+
+        // Emit execution:failed event via EventBus
+        this.eventBus?.emitEvent({
+          type: 'execution:failed',
+          payload: {
+            runId,
+            sessionId,
+            error: safeError,
+            adapterId,
+          },
+          source: adapterId,
+          timestamp: Date.now(),
+          sessionId,
+          runId,
+          reliability: 'confirmed',
+        });
+
         const errorEvent: TypedAgentEvent = {
           type: 'error',
           payload: {
@@ -256,6 +494,7 @@ export class AgentIPCHandlers {
           sequence,
           correlationId: traceId,
         };
+        this.eventBus?.emitEvent(errorEvent);
         sender?.send(AGENT_IPC_CHANNELS.AGENT_EVENT, errorEvent);
         return {
           success: false,
@@ -308,6 +547,19 @@ export class AgentIPCHandlers {
           );
         }
       }
+
+      // Emit approval_resolved event via EventBus
+      this.eventBus?.emitEvent({
+        type: 'approval_resolved',
+        payload: {
+          approvalId: parsed.data.approvalId,
+          decision: parsed.data.decision,
+          reason: parsed.data.reason,
+        },
+        source: targetAdapterId ?? 'system',
+        timestamp: Date.now(),
+        reliability: 'confirmed',
+      });
 
       return { success: resolvedInManager || Boolean(targetAdapterId) };
     });

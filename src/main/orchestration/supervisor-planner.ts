@@ -9,10 +9,13 @@ import type {
   AdapterPublicInfo,
   AgentAdapter,
   DeliverableVerificationSummary,
+  OrganizationalAgentProfile,
+  StructuredReviewEvaluation,
   Task,
   TaskResult,
   ValidationRunResult,
 } from '@shared/types';
+import { structuredReviewEvaluationSchema } from '@shared/schemas';
 import { generateUUID } from '@shared/utils';
 
 export interface PlannedStepSpec {
@@ -32,7 +35,7 @@ export interface SupervisorPlanResult {
 
 export interface DeliverableReview {
   approved: boolean;
-  reviewedBy: 'hermes' | 'master';
+  reviewedBy: 'hermes' | 'master' | (string & NonNullable<unknown>);
   notes: string;
   requiresRevision: boolean;
   qaDecision: 'approved' | 'rejected' | 'revision_requested' | 'inconclusive';
@@ -47,6 +50,9 @@ export async function analyzeAndPlanGoal(params: {
   description: string;
   availableAgents: AdapterPublicInfo[];
   supervisorAdapter?: AgentAdapter;
+  supervisorCharacterId?: string;
+  supervisorModel?: string;
+  supervisorInstructions?: string;
   timeoutMs?: number;
 }): Promise<SupervisorPlanResult> {
   const healthyAgents = params.availableAgents.filter(a => a.healthy);
@@ -62,7 +68,12 @@ export async function analyzeAndPlanGoal(params: {
           params.title,
           params.description,
           candidateAgents,
-          params.timeoutMs ?? 20_000
+          params.timeoutMs ?? 20_000,
+          {
+            characterId: params.supervisorCharacterId,
+            model: params.supervisorModel,
+            instructions: params.supervisorInstructions,
+          }
         );
         if (hermesPlan && hermesPlan.steps.length > 0) {
           return hermesPlan;
@@ -81,13 +92,20 @@ async function queryHermesForPlan(
   title: string,
   description: string,
   agents: AdapterPublicInfo[],
-  timeoutMs: number
+  timeoutMs: number,
+  options?: {
+    characterId?: string;
+    model?: string;
+    instructions?: string;
+  }
 ): Promise<SupervisorPlanResult | null> {
   const sessionId = generateUUID();
   await supervisor.createSession({
     sessionId,
-    characterId: 'hermes',
+    characterId: options?.characterId ?? 'hermes',
+    model: options?.model,
     instructions:
+      options?.instructions ??
       'Você é a supervisora Hermes do AI MANSION. Responda apenas com JSON válido para decompor objetivos em subtarefas.',
   });
 
@@ -236,18 +254,43 @@ function buildDeterministicPlan(
 
 export function selectCapableAgent(objectiveText: string, agents: AdapterPublicInfo[]): AdapterId {
   const lower = objectiveText.toLowerCase();
+  if (lower.includes('antigravity') || lower.includes('agy') || lower.includes('gemini')) {
+    const agy = agents.find(
+      a => (a.providerKind === 'antigravity' || a.id === 'antigravity') && a.healthy
+    );
+    if (agy) return agy.id;
+  }
+  if (lower.includes('claude') || lower.includes('anthropic')) {
+    const claude = agents.find(
+      a => (a.providerKind === 'claude' || a.id === 'claude') && a.healthy
+    );
+    if (claude) return claude.id;
+  }
   if (lower.includes('codex') || lower.includes('código') || lower.includes('refator')) {
-    const codex = agents.find(a => a.id === 'codex' && a.healthy);
+    const codex = agents.find(a => (a.providerKind === 'codex' || a.id === 'codex') && a.healthy);
     if (codex) return codex.id;
   }
   if (lower.includes('local') || lower.includes('ollama')) {
-    const ollama = agents.find(a => a.id === 'ollama' && a.healthy);
+    const ollama = agents.find(
+      a => (a.providerKind === 'ollama' || a.id === 'ollama') && a.healthy
+    );
     if (ollama) return ollama.id;
   }
   if (lower.includes('lm studio') || lower.includes('lmstudio')) {
-    const lms = agents.find(a => a.id === 'lmstudio' && a.healthy);
+    const lms = agents.find(
+      a => (a.providerKind === 'lmstudio' || a.id === 'lmstudio') && a.healthy
+    );
     if (lms) return lms.id;
   }
+
+  const requiresFilesOrTools = /arquivo|código|code|edit|patch|test|pesquis|search/i.test(lower);
+  if (requiresFilesOrTools) {
+    const toolCapable = agents.find(
+      a => a.id !== 'mock' && a.healthy && a.capabilities.tools && a.capabilities.fileOperations
+    );
+    if (toolCapable) return toolCapable.id;
+  }
+
   const nonMock = agents.find(a => a.id !== 'mock' && a.healthy);
   return nonMock?.id ?? agents.find(a => a.healthy)?.id ?? agents[0]?.id ?? 'mock';
 }
@@ -396,5 +439,380 @@ export function toTaskResult(
         : undefined,
     validationStatus: review.validationStatus,
     qaDecision: review.qaDecision,
+  };
+}
+
+/**
+ * Parse a structured JSON evaluation returned by a Reviewer or Supervisor agent.
+ * Returns null if the response is not valid structured JSON (fail-closed: never assume approval).
+ */
+export function parseStructuredReviewJson(
+  rawText: string,
+  attempt: number
+): StructuredReviewEvaluation | null {
+  const jsonMatch = /\{[\s\S]*\}/.exec(rawText);
+  if (!jsonMatch) return null;
+
+  try {
+    const parsedRaw = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
+    const normalized: Record<string, unknown> = {
+      ...parsedRaw,
+      nextAssignee:
+        typeof parsedRaw.nextAssignee === 'string'
+          ? parsedRaw.nextAssignee
+          : typeof parsedRaw.next_assignee === 'string'
+            ? parsedRaw.next_assignee
+            : undefined,
+      issues: Array.isArray(parsedRaw.issues)
+        ? parsedRaw.issues.map((item): unknown => {
+            if (!item || typeof item !== 'object') return item;
+            const rec = item as Record<string, unknown>;
+            return {
+              severity: rec.severity ?? 'medium',
+              description: rec.description ?? '',
+              requiredChange: rec.requiredChange ?? rec.required_change ?? '',
+            };
+          })
+        : [],
+      attempt: typeof parsedRaw.attempt === 'number' ? parsedRaw.attempt : attempt,
+    };
+
+    const result = structuredReviewEvaluationSchema.safeParse(normalized);
+    if (!result.success) return null;
+
+    if (
+      result.data.decision === 'rejected' &&
+      !result.data.justification &&
+      result.data.summary.trim().length < 5
+    ) {
+      return null;
+    }
+    return result.data;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Formal structured evaluation (Section 7):
+ * - Runs deterministic QA verification first (never auto-approves failed/missing/inconclusive QA)
+ * - When `isReviewStage` is true, requires explicit structured JSON review decision from the reviewer/supervisor
+ * - When `supervisorAdapter` is provided for formal post-step evaluation, queries supervisor with criteria & deliverables
+ * - Fail-closed: inconclusive evaluations return `decision: 'escalated'` for Master or supervisor resolution.
+ */
+export async function evaluateWithFormalReview(params: {
+  task: Task;
+  output: string;
+  hadError?: string;
+  qaEvidence?: {
+    deliverableVerification?: DeliverableVerificationSummary;
+    validationStatus?: 'passed' | 'failed' | 'inconclusive';
+    validationNotes?: string;
+    validationRuns?: ValidationRunResult[];
+  };
+  isReviewStage: boolean;
+  requireSupervisorEvaluation: boolean;
+  supervisorAdapter?: AgentAdapter;
+  supervisorProfile?: OrganizationalAgentProfile;
+  supervisorSystemPrompt?: string;
+  attempt: number;
+  timeoutMs?: number;
+}): Promise<{
+  evaluation: StructuredReviewEvaluation;
+  legacyReview: DeliverableReview;
+  reviewerProfileId?: string;
+  reviewerAdapterId?: AdapterId;
+}> {
+  const baseReview = evaluateDeliverable(
+    params.task,
+    params.output,
+    params.hadError,
+    params.qaEvidence
+  );
+
+  // 1. Deterministic QA failures/inconclusives block approval immediately
+  if (!baseReview.approved) {
+    if (baseReview.qaDecision === 'inconclusive') {
+      return {
+        evaluation: {
+          decision: 'escalated',
+          summary: baseReview.notes,
+          issues: [
+            {
+              severity: 'high',
+              description: baseReview.notes,
+              requiredChange:
+                'Revisão manual pelo supervisor ou Master devido a resultado inconclusivo.',
+            },
+          ],
+          attempt: params.attempt,
+        },
+        legacyReview: baseReview,
+        reviewerProfileId: params.supervisorProfile?.id,
+        reviewerAdapterId: params.supervisorAdapter?.id,
+      };
+    }
+
+    if (baseReview.qaDecision === 'rejected') {
+      return {
+        evaluation: {
+          decision: 'rejected',
+          summary: baseReview.notes,
+          justification: baseReview.notes,
+          issues: [
+            {
+              severity: 'critical',
+              description: baseReview.notes,
+              requiredChange: 'Corrigir violação de segurança ou política de caminhos.',
+            },
+          ],
+          attempt: params.attempt,
+        },
+        legacyReview: baseReview,
+        reviewerProfileId: params.supervisorProfile?.id,
+        reviewerAdapterId: params.supervisorAdapter?.id,
+      };
+    }
+
+    return {
+      evaluation: {
+        decision: 'revision_requested',
+        summary: baseReview.notes,
+        issues: [
+          {
+            severity: 'high',
+            description: baseReview.notes,
+            requiredChange: 'Atender aos entregáveis e validações obrigatórias antes de reenviar.',
+          },
+        ],
+        nextAssignee: params.task.assigneeProfileId ?? params.task.assignee,
+        attempt: params.attempt,
+      },
+      legacyReview: baseReview,
+      reviewerProfileId: params.supervisorProfile?.id,
+      reviewerAdapterId: params.supervisorAdapter?.id,
+    };
+  }
+
+  // 2. Review or Supervisor workflow stage: agent's own output must explicitly evaluate deliverables
+  if (params.isReviewStage) {
+    const parsedSelfReview = parseStructuredReviewJson(params.output, params.attempt);
+    if (!parsedSelfReview) {
+      const escalatedNotes =
+        'Avaliação inconclusiva da etapa de revisão/supervisão: resposta sem decisão JSON estruturada. Encaminhada para intervenção.';
+      return {
+        evaluation: {
+          decision: 'escalated',
+          summary: escalatedNotes,
+          issues: [
+            {
+              severity: 'medium',
+              description: 'Saída da revisão não retornou decisão estruturada válida.',
+              requiredChange: 'Reavaliar manualmente ou solicitar nova revisão estruturada.',
+            },
+          ],
+          attempt: params.attempt,
+        },
+        legacyReview: {
+          approved: false,
+          reviewedBy: params.supervisorProfile?.id ?? params.task.assignee ?? 'hermes',
+          notes: escalatedNotes,
+          requiresRevision: false,
+          qaDecision: 'inconclusive',
+          validationStatus: 'inconclusive',
+        },
+        reviewerProfileId: params.task.assigneeProfileId,
+        reviewerAdapterId: params.task.assignee,
+      };
+    }
+
+    const approved = parsedSelfReview.decision === 'approved';
+    return {
+      evaluation: parsedSelfReview,
+      legacyReview: {
+        approved,
+        reviewedBy: params.task.assigneeProfileId ?? params.task.assignee ?? 'hermes',
+        notes: parsedSelfReview.justification
+          ? `${parsedSelfReview.summary} (${parsedSelfReview.justification})`
+          : parsedSelfReview.summary,
+        requiresRevision: parsedSelfReview.decision === 'revision_requested',
+        qaDecision:
+          parsedSelfReview.decision === 'escalated' ? 'inconclusive' : parsedSelfReview.decision,
+        validationStatus: approved ? 'passed' : 'failed',
+      },
+      reviewerProfileId: params.task.assigneeProfileId,
+      reviewerAdapterId: params.task.assignee,
+    };
+  }
+
+  // 3. Optional active supervisor evaluation after non-review execution step
+  if (params.requireSupervisorEvaluation && params.supervisorAdapter) {
+    try {
+      const health = await params.supervisorAdapter.healthCheck();
+      if (!health.healthy) {
+        const offlineNote = `Supervisor (${params.supervisorProfile?.name ?? params.supervisorAdapter.id}) indisponível para avaliar entrega; aprovação automática bloqueada.`;
+        return {
+          evaluation: {
+            decision: 'escalated',
+            summary: offlineNote,
+            issues: [
+              {
+                severity: 'high',
+                description: offlineNote,
+                requiredChange: 'Reconectar o supervisor ou realizar revisão pelo Master.',
+              },
+            ],
+            attempt: params.attempt,
+          },
+          legacyReview: {
+            approved: false,
+            reviewedBy: params.supervisorProfile?.id ?? params.supervisorAdapter.id,
+            notes: offlineNote,
+            requiresRevision: false,
+            qaDecision: 'inconclusive',
+            validationStatus: 'inconclusive',
+          },
+          reviewerProfileId: params.supervisorProfile?.id,
+          reviewerAdapterId: params.supervisorAdapter.id,
+        };
+      }
+
+      const supSessionId = generateUUID();
+      await params.supervisorAdapter.createSession({
+        sessionId: supSessionId,
+        characterId:
+          params.supervisorProfile?.characterId ??
+          params.supervisorProfile?.id ??
+          params.supervisorAdapter.id,
+        model: params.supervisorProfile?.modelId,
+        instructions:
+          params.supervisorSystemPrompt ??
+          'Você é o supervisor responsável por avaliar entregas com rigor contra os critérios de aceitação. Responda apenas em JSON válido.',
+      });
+
+      const verifiedList =
+        params.qaEvidence?.deliverableVerification?.items
+          .map(i => `- ${i.requestedPath}: ${i.status}`)
+          .join('\n') ?? 'Nenhum arquivo explícito listado.';
+
+      const evalPrompt = [
+        `Avalie a entrega da tarefa "${params.task.title}" (tentativa #${params.attempt}).`,
+        `Critérios de aceitação:\n- ${params.task.acceptanceCriteria.join('\n- ') || 'Cumprir integralmente o objetivo.'}`,
+        `Verificação de arquivos:\n${verifiedList}`,
+        `Saída produzida pelo agente (${params.task.assigneeProfileId ?? params.task.assignee ?? 'agente'}):\n${params.output}`,
+        'Responda SOMENTE com JSON estrito:',
+        '{"decision":"approved|rejected|revision_requested|escalated","summary":"...","justification":"...","issues":[{"severity":"low|medium|high|critical","description":"...","requiredChange":"..."}],"nextAssignee":"optional_agent_id"}',
+      ].join('\n\n');
+
+      const stream = await params.supervisorAdapter.sendMessage(supSessionId, evalPrompt, {
+        stream: true,
+      });
+      let supText = '';
+      const timeoutPromise = new Promise<never>((_resolve, reject) =>
+        setTimeout(
+          () => reject(new Error('Supervisor evaluation timeout')),
+          params.timeoutMs ?? 20_000
+        )
+      );
+      await Promise.race([
+        (async () => {
+          for await (const ev of stream) {
+            if (ev.type === 'message_delta') {
+              supText += ev.payload.text;
+            } else if (ev.type === 'message_complete' && ev.payload.text) {
+              supText = ev.payload.text;
+            } else if (ev.type === 'error') {
+              throw new Error(ev.payload.message);
+            }
+          }
+        })(),
+        timeoutPromise,
+      ]);
+
+      const parsedSup = parseStructuredReviewJson(supText, params.attempt);
+      if (!parsedSup) {
+        const inconclusiveNote =
+          'Avaliação do supervisor foi inconclusiva (não retornou JSON estruturado); encaminhada para o Master.';
+        return {
+          evaluation: {
+            decision: 'escalated',
+            summary: inconclusiveNote,
+            issues: [
+              {
+                severity: 'high',
+                description: inconclusiveNote,
+                requiredChange: 'Avaliar entrega manualmente no painel de Revisões.',
+              },
+            ],
+            attempt: params.attempt,
+          },
+          legacyReview: {
+            approved: false,
+            reviewedBy: params.supervisorProfile?.id ?? params.supervisorAdapter.id,
+            notes: inconclusiveNote,
+            requiresRevision: false,
+            qaDecision: 'inconclusive',
+            validationStatus: 'inconclusive',
+          },
+          reviewerProfileId: params.supervisorProfile?.id,
+          reviewerAdapterId: params.supervisorAdapter.id,
+        };
+      }
+
+      const approved = parsedSup.decision === 'approved';
+      return {
+        evaluation: parsedSup,
+        legacyReview: {
+          approved,
+          reviewedBy: params.supervisorProfile?.id ?? params.supervisorAdapter.id,
+          notes: parsedSup.justification
+            ? `${parsedSup.summary} (${parsedSup.justification})`
+            : parsedSup.summary,
+          requiresRevision: parsedSup.decision === 'revision_requested',
+          qaDecision: parsedSup.decision === 'escalated' ? 'inconclusive' : parsedSup.decision,
+          validationStatus: approved ? 'passed' : 'failed',
+        },
+        reviewerProfileId: params.supervisorProfile?.id,
+        reviewerAdapterId: params.supervisorAdapter.id,
+      };
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : 'Erro na avaliação do supervisor';
+      return {
+        evaluation: {
+          decision: 'escalated',
+          summary: `Falha ao obter parecer do supervisor: ${errMsg}`,
+          issues: [
+            {
+              severity: 'high',
+              description: errMsg,
+              requiredChange: 'Revisar entrega ou verificar conexão do supervisor.',
+            },
+          ],
+          attempt: params.attempt,
+        },
+        legacyReview: {
+          approved: false,
+          reviewedBy: params.supervisorProfile?.id ?? params.supervisorAdapter.id,
+          notes: `Avaliação inconclusiva (${errMsg}); aguardando Master.`,
+          requiresRevision: false,
+          qaDecision: 'inconclusive',
+          validationStatus: 'inconclusive',
+        },
+        reviewerProfileId: params.supervisorProfile?.id,
+        reviewerAdapterId: params.supervisorAdapter.id,
+      };
+    }
+  }
+
+  return {
+    evaluation: {
+      decision: 'approved',
+      summary: baseReview.notes,
+      issues: [],
+      attempt: params.attempt,
+    },
+    legacyReview: baseReview,
+    reviewerProfileId: params.supervisorProfile?.id,
+    reviewerAdapterId: params.supervisorAdapter?.id,
   };
 }

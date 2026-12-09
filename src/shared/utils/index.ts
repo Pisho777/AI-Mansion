@@ -340,6 +340,14 @@ export function sanitizeForLogging(obj: unknown): unknown {
   return sanitize(obj);
 }
 
+/** Sanitize untrusted error messages before returning them over IPC/HTTP/WebSocket */
+export function sanitizeErrorMessage(raw: string): string {
+  return raw
+    .replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [REDACTED]')
+    .replace(/sk-[A-Za-z0-9_-]{8,}/g, '[REDACTED_KEY]')
+    .replace(/(?:api[_-]?key|token|secret|password)\s*[:=]\s*["']?[^\s"']+/gi, '[REDACTED_SECRET]');
+}
+
 // ============================================================================
 // Async Utilities
 // ============================================================================

@@ -340,12 +340,12 @@ export abstract class BaseLocalLLMAdapter implements AgentAdapter {
 
   protected _capabilities: AgentCapabilities = {
     streaming: true,
-    tools: true,
+    tools: false,
     approvals: false,
     fileOperations: false,
     webSearch: false,
     subagents: false,
-    reasoning: true,
+    reasoning: false,
     sessionPersistence: false,
     cancellation: true,
   };

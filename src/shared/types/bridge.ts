@@ -1,0 +1,447 @@
+/**
+ * Shared Bridge & World Communication Contracts — AI MANSION
+ * Standardized DTOs, semantic environment context, validated world actions,
+ * and correlated event envelopes between backend and external visual clients (Godot 4.7).
+ */
+
+import type {
+  AgentCapabilities,
+  AgentStatus,
+  ApprovalDecision,
+  ApprovalRequest,
+  ConversationEntry,
+  OrchestrationStatusSnapshot,
+  Task,
+} from './index';
+
+export const BRIDGE_PROTOCOL_VERSION = '1.0' as const;
+
+export type EventReliability = 'confirmed' | 'inferred' | 'fallback';
+
+export type EnvironmentEventType =
+  | 'environment.room.created'
+  | 'environment.room.removed'
+  | 'environment.wall.created'
+  | 'environment.wall.removed'
+  | 'environment.door.created'
+  | 'environment.door.removed'
+  | 'environment.window.created'
+  | 'environment.window.removed'
+  | 'environment.stair.created'
+  | 'environment.stair.removed'
+  | 'environment.object.placed'
+  | 'environment.object.moved'
+  | 'environment.object.removed'
+  | 'environment.navigation.updated'
+  | 'environment.floor.changed'
+  | 'environment.context.updated'
+  | 'environment.action.requested'
+  | 'environment.action.completed'
+  | 'environment.action.rejected';
+
+export type BridgeEventType =
+  | 'system.welcome'
+  | 'system.heartbeat'
+  | 'agent.connected'
+  | 'agent.disconnected'
+  | 'agent.status_changed'
+  | 'session.created'
+  | 'session.completed'
+  | 'message.sent'
+  | 'message.received'
+  | 'message.delta'
+  | 'message.completed'
+  | 'run.started'
+  | 'run.progress'
+  | 'run.completed'
+  | 'run.failed'
+  | 'run.cancelled'
+  | 'tool.started'
+  | 'tool.completed'
+  | 'tool.failed'
+  | 'approval.requested'
+  | 'approval.resolved'
+  | 'task.started'
+  | 'task.completed'
+  | 'task.failed'
+  | 'orchestration.updated'
+  | 'ui.central.opened'
+  | 'ui.central.closed'
+  | 'store.updated'
+  | 'preferences.updated'
+  | EnvironmentEventType;
+
+export interface BridgeEventEnvelope {
+  event_id: string;
+  sequence: number;
+  timestamp: number;
+  event_type: BridgeEventType;
+  source_event_type?: string;
+  agent_id: string;
+  character_id: string | null;
+  session_id: string | null;
+  run_id: string | null;
+  task_id: string | null;
+  message_id: string | null;
+  reliability: EventReliability;
+  payload: Record<string, unknown>;
+}
+
+// ============================================================================
+// Semantic Environment Context Contracts
+// ============================================================================
+
+export interface EnvironmentPoint3D {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface EnvironmentVoidZone {
+  id: string;
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+}
+
+export interface EnvironmentFloorInfo {
+  index: number;
+  id: string;
+  name: string;
+  elevation_m: number;
+  builder_elevation_m?: number;
+  ceiling_height_m: number;
+  active: boolean;
+  void_zones: EnvironmentVoidZone[];
+}
+
+export interface EnvironmentRoomBounds {
+  min_x: number;
+  max_x: number;
+  min_z: number;
+  max_z: number;
+  width_m: number;
+  depth_m: number;
+  center: EnvironmentPoint3D;
+}
+
+export interface EnvironmentRoomInfo {
+  id: string;
+  name: string;
+  floor: number;
+  category: string;
+  source: 'estate' | 'builder';
+  bounds: EnvironmentRoomBounds;
+  accessible: boolean;
+}
+
+export interface EnvironmentDoorPassageInfo {
+  id: string;
+  wall_id?: string;
+  kind: 'door' | 'archway' | 'portal' | 'window';
+  floor: number;
+  position: EnvironmentPoint3D;
+  width_m: number;
+  height_m: number;
+  sill_y: number;
+  connected_rooms: string[];
+  source: 'estate' | 'builder';
+}
+
+export interface EnvironmentStairConnectionInfo {
+  id: string;
+  name?: string;
+  from_floor: number;
+  to_floor: number;
+  start: EnvironmentPoint3D;
+  end: EnvironmentPoint3D;
+  width_m: number;
+  clear_landing: boolean;
+  accessible: boolean;
+  source: 'estate' | 'builder';
+}
+
+export interface EnvironmentObjectInfo {
+  id: string;
+  asset_id: string;
+  name: string;
+  category: string;
+  floor: number;
+  room_id: string;
+  position: EnvironmentPoint3D;
+  rotation_deg: number;
+  interaction_kinds: string[];
+  occupied_by: string | null;
+  available: boolean;
+  source: 'estate' | 'builder';
+}
+
+export interface EnvironmentWorkstationInfo {
+  id: string;
+  object_id: string;
+  label: string;
+  room_id: string;
+  floor: number;
+  position: EnvironmentPoint3D;
+  interaction_kind: string;
+  occupied_by: string | null;
+  available: boolean;
+  assigned_character_id?: string | null;
+}
+
+export interface EnvironmentAccessibleAreas {
+  floors: number[];
+  rooms_by_floor: Record<string, string[]>;
+  navigation_ready: boolean;
+}
+
+export interface EnvironmentNavigationState {
+  map_ready: boolean;
+  region_count: number;
+  last_baked_at: number;
+  active_floor: number;
+  view_mode: string;
+  custom_wall_count: number;
+  custom_door_count: number;
+  custom_stair_count: number;
+  custom_object_count: number;
+}
+
+export interface EnvironmentOccupancyEntry {
+  entity_id: string;
+  kind: 'master' | 'agent' | 'ambient';
+  floor: number;
+  room_id: string;
+  position: EnvironmentPoint3D;
+  operational_status?: string;
+  anchor_id?: string | null;
+}
+
+export interface EnvironmentContextSnapshot {
+  revision: number;
+  timestamp: number;
+  environment_id: string;
+  active_floor: number;
+  view_mode: string;
+  floors: EnvironmentFloorInfo[];
+  rooms: EnvironmentRoomInfo[];
+  doors_and_passages: EnvironmentDoorPassageInfo[];
+  stairs_and_connections: EnvironmentStairConnectionInfo[];
+  installed_objects: EnvironmentObjectInfo[];
+  workstations: EnvironmentWorkstationInfo[];
+  accessible_areas: EnvironmentAccessibleAreas;
+  navigation: EnvironmentNavigationState;
+  occupancy: EnvironmentOccupancyEntry[];
+  summary_text?: string;
+}
+
+export interface EnvironmentEventInput {
+  event_type: EnvironmentEventType;
+  timestamp?: number;
+  payload: Record<string, unknown>;
+}
+
+export interface EnvironmentReportRequest {
+  snapshot?: EnvironmentContextSnapshot;
+  events?: EnvironmentEventInput[];
+}
+
+// ============================================================================
+// Validated Agent World Action Contracts
+// ============================================================================
+
+export type WorldActionType =
+  | 'move_to_room'
+  | 'use_workstation'
+  | 'sit_on_object'
+  | 'go_to_floor'
+  | 'interact_with_object'
+  | 'return_to_workstation';
+
+export type WorldActionStatus =
+  'pending' | 'dispatched' | 'in_progress' | 'completed' | 'rejected' | 'cancelled';
+
+export interface WorldActionRequestInput {
+  characterId: string;
+  actionType: WorldActionType;
+  targetId?: string;
+  targetFloor?: number;
+  reason?: string;
+  requestedBy?: 'agent' | 'master' | 'orchestrator';
+  sessionId?: string;
+  runId?: string;
+}
+
+export interface WorldActionRecord {
+  actionId: string;
+  characterId: string;
+  agentId: string;
+  actionType: WorldActionType;
+  targetId: string | null;
+  targetFloor: number | null;
+  status: WorldActionStatus;
+  requestedBy: 'agent' | 'master' | 'orchestrator';
+  reason?: string;
+  rejectionCode?: string;
+  rejectionReason?: string;
+  sessionId?: string | null;
+  runId?: string | null;
+  finalPosition?: EnvironmentPoint3D;
+  finalRoomId?: string;
+  finalFloor?: number;
+  createdAt: number;
+  updatedAt: number;
+  completedAt?: number;
+}
+
+export interface WorldActionResultReport {
+  status: 'in_progress' | 'completed' | 'rejected' | 'cancelled';
+  code?: string;
+  reason?: string;
+  finalPosition?: EnvironmentPoint3D;
+  finalRoomId?: string;
+  finalFloor?: number;
+  occupiedObjectId?: string | null;
+  snapshot?: EnvironmentContextSnapshot;
+}
+
+// ============================================================================
+// Conversation, Session & Snapshot Contracts
+// ============================================================================
+
+export interface ConversationSession {
+  id: string;
+  characterId: string;
+  agentId: string;
+  modelId: string;
+  title: string;
+  externalSessionId?: string;
+  status: 'active' | 'archived';
+  messageCount: number;
+  createdAt: number;
+  updatedAt: number;
+  lastMessageAt: number;
+}
+
+export interface BridgeCharacterSnapshot {
+  id: string;
+  name: string;
+  displayName: string;
+  role: string;
+  department: string;
+  agentId: string;
+  modelId: string;
+  room: string;
+  workstation: string;
+  restLocation: string;
+  enabled: boolean;
+  connected: boolean;
+  healthy: boolean;
+  busy: boolean;
+  operationalStatus: AgentStatus;
+  activeRunId: string | null;
+  activeSessionId: string | null;
+  activeTool: string | null;
+  version?: string;
+  capabilities: AgentCapabilities;
+  lastHealthCheckAt: number | null;
+  lastActivityAt: number | null;
+  reliability: EventReliability;
+  lastError: string | null;
+}
+
+export interface BridgeAgentSnapshot {
+  id: string;
+  name: string;
+  enabled: boolean;
+  connected: boolean;
+  healthy: boolean;
+  busy: boolean;
+  status: AgentStatus;
+  version?: string;
+  capabilities: AgentCapabilities;
+  lastHealthCheckAt: number | null;
+  lastError: string | null;
+}
+
+export interface BridgeSnapshot {
+  protocolVersion: typeof BRIDGE_PROTOCOL_VERSION;
+  serverTime: number;
+  recoverySequence: number;
+  characters: BridgeCharacterSnapshot[];
+  agents: BridgeAgentSnapshot[];
+  sessions: ConversationSession[];
+  pendingApprovals: ApprovalRequest[];
+  tasks: Task[];
+  orchestration: OrchestrationStatusSnapshot | null;
+  environment?: EnvironmentContextSnapshot | null;
+  pendingWorldActions?: WorldActionRecord[];
+}
+
+export interface BridgeHealthSummary {
+  ok: boolean;
+  protocolVersion: typeof BRIDGE_PROTOCOL_VERSION;
+  serverTime: number;
+  recoverySequence: number;
+  connectedAgents: string[];
+  busyAgents: string[];
+  bridgeClients: number;
+}
+
+export interface BridgeDiscoveryInfo {
+  protocolVersion: typeof BRIDGE_PROTOCOL_VERSION;
+  host: string;
+  port: number;
+  httpUrl: string;
+  wsUrl: string;
+  token: string;
+  pid: number;
+  startedAt: number;
+}
+
+export interface CreateSessionRequest {
+  characterId: string;
+  title?: string;
+  systemPrompt?: string;
+}
+
+export interface SendConversationMessageRequest {
+  characterId?: string;
+  content: string;
+  model?: string;
+  orchestrate?: boolean;
+}
+
+export interface SendConversationMessageResult {
+  ok: boolean;
+  sessionId: string;
+  characterId: string;
+  agentId: string;
+  userMessage: ConversationEntry;
+  assistantMessageId: string;
+  streamingSupported: boolean;
+  orchestrated: boolean;
+  taskId?: string;
+  acceptedAt: number;
+}
+
+export interface ResolveApprovalBridgeRequest {
+  decision: ApprovalDecision;
+  reason?: string;
+  adapterId?: string;
+}
+
+export interface OrchestrationGoalBridgeRequest {
+  goal: string;
+  characterId?: string;
+  sessionId?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface BridgeRecoveryResponse {
+  sequence: number;
+  snapshotRequired: boolean;
+  events: BridgeEventEnvelope[];
+  snapshot?: BridgeSnapshot;
+}

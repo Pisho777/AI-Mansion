@@ -1,0 +1,43 @@
+{
+  "id": "plant_pot",
+  "name": "Vaso Ornamental",
+  "category": "plantas",
+  "description": "Planta ornamental em vaso ceramico para interiores.",
+  "model_path": "res://assets/models/plant_pot.glb",
+  "dimensions": {
+    "x": 0.55,
+    "y": 1.1,
+    "z": 0.55
+  },
+  "origin_offset": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+  },
+  "default_rotation_deg": 0.0,
+  "support_type": "floor",
+  "footprint_cells": {
+    "x": 1,
+    "z": 1
+  },
+  "snap_points": [],
+  "collision_boxes": [
+    {
+      "offset": {
+        "x": 0.0,
+        "y": 0.55,
+        "z": 0.0
+      },
+      "size": {
+        "x": 0.55,
+        "y": 1.1,
+        "z": 0.55
+      }
+    }
+  ],
+  "allowed_floors": [
+    0,
+    1
+  ],
+  "thumbnail_path": ""
+}

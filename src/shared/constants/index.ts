@@ -58,6 +58,44 @@ export const IPC_CHANNELS = {
   // System
   SYSTEM_SHUTDOWN: 'system:shutdown',
   SYSTEM_RESTART: 'system:restart',
+
+  // Usage / metrics (Bloco I — I-HER-004 & Central)
+  USAGE_LIST: 'usage:list',
+  USAGE_AGGREGATE: 'usage:aggregate',
+  USAGE_SUMMARY: 'usage:summary',
+  USAGE_LIMIT_SAVE: 'usage:saveLimit',
+  USAGE_LIMIT_DELETE: 'usage:deleteLimit',
+  USAGE_LIMIT_OVERRIDE: 'usage:grantOverride',
+  USAGE_PRICING_SAVE: 'usage:savePricing',
+
+  // Personalities (Social / Conversation — decoupled from Roles)
+  PERSONALITY_LIST: 'personality:list',
+  PERSONALITY_GET: 'personality:get',
+  PERSONALITY_SAVE: 'personality:save',
+  PERSONALITY_TEMPLATE_LIST: 'personality:listTemplates',
+  PERSONALITY_TEMPLATE_SAVE: 'personality:saveTemplate',
+  PERSONALITY_TEMPLATE_DELETE: 'personality:deleteTemplate',
+
+  // Providers & Protected Credentials (SecretsManager DPAPI backed)
+  PROVIDER_LIST: 'provider:list',
+  PROVIDER_SAVE: 'provider:save',
+  PROVIDER_DELETE: 'provider:delete',
+  PROVIDER_TEST: 'provider:test',
+  PROVIDER_CLEAR_KEY: 'provider:clearKey',
+  PROVIDER_BIND_AGENT: 'provider:bindAgent',
+
+  // Store & Shared Catalog
+  STORE_SNAPSHOT: 'store:snapshot',
+  STORE_PURCHASE: 'store:purchase',
+  STORE_SYNC_INSTALLED: 'store:syncInstalled',
+
+  // Preferences, Shutdown Check & Central Window Coordination
+  PREFS_GET: 'prefs:get',
+  PREFS_UPDATE: 'prefs:update',
+  PREFS_RESET_CONTROLS: 'prefs:resetControls',
+  SYSTEM_SHUTDOWN_STATUS: 'system:shutdownStatus',
+  UI_CENTRAL_CLOSE: 'ui:centralClose',
+  UI_CENTRAL_STATE: 'ui:centralState',
 } as const;
 
 // ============================================================================
@@ -76,16 +114,25 @@ export const DEFAULT_WINDOW_CONFIG = {
 } as const;
 
 export const DEFAULT_MANSION_CONFIG = {
-  defaultMap: 'mansion_main',
-  tileSize: 64,
+  defaultMap: 'garden',
+  tileSize: 40,
   camera: {
-    zoom: 1.5,
-    minZoom: 0.5,
-    maxZoom: 3.0,
+    zoom: 1.0,
+    minZoom: 0.55,
+    maxZoom: 2.2,
     smoothing: 0.1,
   },
   dayNightCycle: true,
   timeScale: 60, // 1 real minute = 1 game hour
+  cameraMode: 'follow' as const,
+  masterPosition: {
+    name: 'Master',
+    mapId: 'garden' as const,
+    x: 800,
+    y: 780,
+    facing: 'up' as const,
+  },
+  audioEnabled: true,
 } as const;
 
 export const DEFAULT_CAMERA_CONFIG = {

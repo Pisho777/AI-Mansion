@@ -1,0 +1,82 @@
+{
+  "id": "bookshelf_tall",
+  "name": "Estante Alta Modular",
+  "category": "armarios",
+  "description": "Estante alta modular de biblioteca com encaixes laterais para composicao.",
+  "model_path": "res://assets/models/furniture_bookshelf_tall.glb",
+  "dimensions": {
+    "x": 1.2,
+    "y": 2.4,
+    "z": 0.48
+  },
+  "origin_offset": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+  },
+  "default_rotation_deg": 0.0,
+  "support_type": "floor",
+  "footprint_cells": {
+    "x": 1,
+    "z": 1
+  },
+  "snap_points": [
+    {
+      "id": "cabinet_side_l",
+      "local_pos": {
+        "x": -0.6,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "normal": {
+        "x": -1.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "provides": [
+        "cabinet_side_l"
+      ],
+      "accepts": [
+        "cabinet_side_r"
+      ]
+    },
+    {
+      "id": "cabinet_side_r",
+      "local_pos": {
+        "x": 0.6,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "normal": {
+        "x": 1.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "provides": [
+        "cabinet_side_r"
+      ],
+      "accepts": [
+        "cabinet_side_l"
+      ]
+    }
+  ],
+  "collision_boxes": [
+    {
+      "offset": {
+        "x": 0.0,
+        "y": 1.2,
+        "z": 0.0
+      },
+      "size": {
+        "x": 1.2,
+        "y": 2.4,
+        "z": 0.48
+      }
+    }
+  ],
+  "allowed_floors": [
+    0,
+    1
+  ],
+  "thumbnail_path": ""
+}

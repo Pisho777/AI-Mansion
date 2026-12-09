@@ -36,7 +36,11 @@ export const CharacterPortrait: React.FC<CharacterPortraitProps> = ({
           : expression
   ) as VNExpression;
 
-  const customAssetUrl = character.appearance?.vnSprites[normalizedExpr];
+  const defaultOfficialPortrait =
+    character.id === 'hermes' && normalizedExpr === 'idle'
+      ? './assets/characters/portraits/hermes/idle.png'
+      : undefined;
+  const customAssetUrl = character.appearance?.vnSprites[normalizedExpr] ?? defaultOfficialPortrait;
 
   useEffect(() => {
     setCustomAssetFailed(false);

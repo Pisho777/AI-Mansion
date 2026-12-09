@@ -1,0 +1,1335 @@
+extends Node
+
+## Main controller for AI MANSION (Godot 4.7 — 3D Isometric Pixel Art).
+## Manages the expanded multi-room MansionGroundFloor and GardenCourtyard,
+## MasterPlayer, Hermes AIAgentNPC, Clara [Simulação] AmbientSimNPC,
+## furniture anchors, day/night cycle, ambient/SFX audio, and crisp HUD labels.
+
+const BackendClientScript := preload("res://scripts/backend_client.gd")
+const ConversationPanelScript := preload("res://scripts/conversation_panel.gd")
+const CommandCenterOverlayScript := preload("res://scripts/command_center_overlay.gd")
+const EnvironmentContextScript := preload("res://scripts/builder/environment_context.gd")
+const AudioSettingsScript := preload("res://scripts/settings/audio_settings.gd")
+const GraphicsSettingsScript := preload("res://scripts/settings/graphics_settings.gd")
+const GraphicsSettingsPanelScript := preload("res://scripts/settings/graphics_settings_panel.gd")
+const InputSettingsScript := preload("res://scripts/settings/input_settings.gd")
+const PauseMenuPanelScript := preload("res://scripts/settings/pause_menu_panel.gd")
+const LocalizationScript := preload("res://scripts/i18n/localization_manager.gd")
+
+const STATE_PATH := "user://godot_state.json"
+
+@onready var native_display: TextureRect = get_node_or_null("NativeViewportDisplay") as TextureRect
+@onready var sub_vc: SubViewportContainer = $SubViewportContainer
+@onready var sub_viewport: SubViewport = $SubViewportContainer/SubViewport
+@onready var world_env: WorldEnvironment = $SubViewportContainer/SubViewport/World3D/WorldEnvironment
+@onready var env_root: Node3D = $SubViewportContainer/SubViewport/World3D/EnvironmentRoot
+@onready var cam_rig: IsometricCameraRig = $SubViewportContainer/SubViewport/World3D/IsometricCameraRig
+@onready var master: MasterPlayer = $SubViewportContainer/SubViewport/World3D/MasterPlayer
+@onready var hermes: AIAgentNPC = $SubViewportContainer/SubViewport/World3D/HermesAgent
+@onready var clara_sim: AmbientSimNPC = $SubViewportContainer/SubViewport/World3D/ClaraSimAgent
+@onready var sun_light: DirectionalLight3D = $SubViewportContainer/SubViewport/World3D/DirectionalLight3D
+
+@onready var world_labels_layer: Control = $HUD/WorldLabels
+@onready var env_label: Label = $HUD/TopBar/EnvLabel
+@onready var hermes_badge: Label = $HUD/TopBar/HermesBadge
+@onready var cam_button: Button = $HUD/BottomBar/CameraModeBtn
+@onready var time_button: Button = $HUD/BottomBar/TimeBtn
+@onready var audio_button: Button = $HUD/BottomBar/AudioBtn
+@onready var prompt_label: Label = $HUD/PromptLabel
+@onready var inspector_panel: PanelContainer = $HUD/InspectorPanel
+@onready var inspector_title: Label = $HUD/InspectorPanel/VBox/Title
+@onready var inspector_body: Label = $HUD/InspectorPanel/VBox/Body
+@onready var demo_btn: Button = $HUD/InspectorPanel/VBox/Buttons/DemoBtn
+
+var active_env_id: String = "continuous_estate"
+var _active_env_node: Node3D = null
+var smart_walls: SmartWallSystem
+var wall_button: Button
+var _persist_timer: float = 0.0
+var time_of_day_hours: float = 21.5
+var day_night_cycle_enabled: bool = true
+var audio_enabled: bool = true
+
+var _master_label: Label
+var _hermes_label: Label
+var _clara_label: Label
+var _portal_labels: Dictionary = {}
+
+var _ambient_player: AudioStreamPlayer
+var _sfx_player: AudioStreamPlayer
+var backend_client: BackendClientScript
+var conversation_panel: ConversationPanelScript
+var command_center_overlay: CommandCenterOverlayScript
+var chat_button: Button
+var localization: LocalizationScript
+var input_settings: InputSettingsScript
+var audio_settings: AudioSettingsScript
+var pause_menu: PauseMenuPanelScript
+var graphics_settings: GraphicsSettingsScript
+var graphics_panel: GraphicsSettingsPanelScript
+var graphics_button: Button
+var _persist_graphics_enabled: bool = true
+var _persist_state_enabled: bool = true
+
+var floor_manager: FloorManager
+var builder_world: BuilderWorld
+var builder_ui: BuilderUI
+var builder_controller: BuilderController
+var environment_context: Node
+
+func _ready() -> void:
+	cam_rig.target_node = master
+	cam_rig.camera_mode_changed.connect(_on_camera_mode_changed)
+	master.interact_requested.connect(_on_master_interact)
+	master.nearby_prompt_changed.connect(_on_prompt_changed)
+	master.step_taken.connect(_on_master_step)
+	hermes.agent_interacted.connect(_on_hermes_interacted)
+
+	inspector_panel.visible = false
+	prompt_label.visible = false
+	get_tree().set_auto_accept_quit(false)
+	smart_walls = SmartWallSystem.new()
+	smart_walls.name = "SmartWallSystem"
+	add_child(smart_walls)
+	smart_walls.visibility_mode_changed.connect(func(_m: String) -> void:
+		_refresh_hud()
+		_update_smart_walls(true)
+	)
+	_setup_localization_and_inputs()
+	_setup_audio()
+	_setup_crisp_world_labels()
+	_setup_graphics_system()
+	_setup_backend_and_chat_ui()
+	_setup_pause_and_central_ui()
+	_setup_wall_button()
+	_setup_builder_system()
+	_sync_master_input_state()
+
+	_load_state()
+	load_environment(active_env_id, master.position, false)
+	if FileAccess.file_exists(BuilderPersistence.DEFAULT_SAVE_PATH):
+		builder_controller.load_construction(BuilderPersistence.DEFAULT_SAVE_PATH)
+	cam_rig.snap_to_target()
+	_refresh_hud()
+	_apply_day_night_lighting()
+	_update_smart_walls(true)
+
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--render-style="):
+			graphics_settings.render_style = arg.trim_prefix("--render-style=")
+			apply_graphics_settings(false, false)
+		elif arg.begins_with("--quality="):
+			graphics_settings.quality_preset = arg.trim_prefix("--quality=")
+			apply_graphics_settings(false, false)
+		elif arg.begins_with("--resolution="):
+			graphics_settings.resolution_preset = arg.trim_prefix("--resolution=")
+			apply_graphics_settings(true, false)
+
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--screenshot"):
+			_persist_state_enabled = false
+		if arg.begins_with("--screenshot="):
+			_run_screenshot_tour(arg.trim_prefix("--screenshot="))
+			break
+		elif arg.begins_with("--screenshot-builder="):
+			_run_builder_screenshot_tour(arg.trim_prefix("--screenshot-builder="))
+			break
+		elif arg.begins_with("--screenshot-surface="):
+			_run_surface_screenshot_tour(arg.trim_prefix("--screenshot-surface="))
+			break
+		elif arg.begins_with("--screenshot-grass="):
+			_run_grass_screenshot_tour(arg.trim_prefix("--screenshot-grass="))
+			break
+		elif arg.begins_with("--screenshot-graphics="):
+			_run_graphics_screenshot_tour(arg.trim_prefix("--screenshot-graphics="))
+			break
+		elif arg.begins_with("--screenshot-ui="):
+			_run_ui_screenshot_tour(arg.trim_prefix("--screenshot-ui="))
+			break
+
+func _process(delta: float) -> void:
+	_persist_timer += delta
+	if _persist_timer >= 1.5:
+		_persist_timer = 0.0
+		_save_state()
+
+	var is_world_paused := (pause_menu != null and pause_menu.visible) or (command_center_overlay != null and command_center_overlay.visible)
+	if day_night_cycle_enabled and not is_world_paused:
+		time_of_day_hours = fmod(time_of_day_hours + delta * 0.08, 24.0)
+		_apply_day_night_lighting()
+
+	_refresh_hermes_badge()
+	_update_room_indicator()
+	_update_smart_walls(false)
+	_update_crisp_world_labels()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if pause_menu != null and not get_cmdline_tour_active():
+			pause_menu.open_menu("quit")
+			_sync_master_input_state()
+		else:
+			_perform_safe_quit()
+
+func get_cmdline_tour_active() -> bool:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--screenshot"):
+			return true
+	return false
+
+func _perform_safe_quit() -> void:
+	_save_state()
+	if builder_controller != null and builder_controller.is_active:
+		builder_controller.save_construction(BuilderPersistence.DEFAULT_SAVE_PATH)
+	if backend_client != null:
+		backend_client.disconnect_from_backend()
+	get_tree().quit(0)
+
+func _exit_tree() -> void:
+	_save_state()
+
+func _setup_localization_and_inputs() -> void:
+	localization = LocalizationScript.new()
+	localization.locale_changed.connect(func(_loc: String) -> void:
+		_refresh_hud()
+	)
+	input_settings = InputSettingsScript.new()
+	input_settings.load_from_disk()
+
+func _setup_audio() -> void:
+	audio_settings = AudioSettingsScript.new()
+	audio_settings.load_from_disk()
+	audio_settings.ensure_buses()
+	audio_enabled = audio_settings.enabled
+
+	_ambient_player = AudioStreamPlayer.new()
+	_ambient_player.bus = "Ambient"
+	_ambient_player.volume_db = -18.0
+	add_child(_ambient_player)
+
+	_sfx_player = AudioStreamPlayer.new()
+	_sfx_player.bus = "SFX"
+	_sfx_player.volume_db = -12.0
+	add_child(_sfx_player)
+	audio_settings.apply()
+
+func _play_sfx(path: String) -> void:
+	if not audio_enabled or not ResourceLoader.exists(path):
+		return
+	var stream := load(path) as AudioStream
+	if stream != null:
+		_sfx_player.stream = stream
+		_sfx_player.play()
+
+func _switch_ambient_audio(_env_id: String) -> void:
+	if not audio_enabled:
+		_ambient_player.stop()
+		return
+	var is_garden := master.position.z > 4.2
+	var path := "res://assets/audio/ambient/garden.wav" if is_garden else "res://assets/audio/ambient/interior.wav"
+	if ResourceLoader.exists(path):
+		var stream := load(path) as AudioStreamWAV
+		if stream != null:
+			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			stream.loop_end = int(stream.mix_rate * 7.5)
+			if _ambient_player.stream != stream or not _ambient_player.playing:
+				_ambient_player.stream = stream
+				_ambient_player.play()
+
+func _on_master_step() -> void:
+	_play_sfx("res://assets/audio/sfx/step.wav")
+
+func load_environment(env_id: String, spawn_pos: Vector3, save_after: bool = true) -> void:
+	if _active_env_node != null:
+		if _active_env_node.get_parent() == env_root:
+			env_root.remove_child(_active_env_node)
+		_active_env_node.queue_free()
+		_active_env_node = null
+
+	if smart_walls != null:
+		smart_walls.clear()
+
+	master.exit_furniture_anchor()
+	active_env_id = "continuous_estate" if env_id == "" else env_id
+
+	_active_env_node = MansionEnvironmentBuilder.build_continuous_estate(smart_walls)
+	cam_rig.bounds_min = Vector2(-20.0, -18.0)
+	cam_rig.bounds_max = Vector2(20.0, 24.0)
+
+	hermes.visible = true
+	hermes.process_mode = Node.PROCESS_MODE_INHERIT
+	hermes.position = Vector3(8.1, 3.6, -9.2)
+	clara_sim.visible = true
+	clara_sim.process_mode = Node.PROCESS_MODE_INHERIT
+	clara_sim.position = Vector3(-7.0, 0.0, 0.5)
+
+	env_root.add_child(_active_env_node)
+	_attach_builder_world_to_estate()
+	_connect_world_interactables(_active_env_node)
+	if environment_context != null:
+		environment_context.bind_systems(
+			_active_env_node,
+			builder_world,
+			floor_manager,
+			backend_client,
+			{
+				"master": {"node": master, "kind": "master"},
+				"hermes": {"node": hermes, "kind": "agent"},
+				"clara_sim": {"node": clara_sim, "kind": "ambient"},
+			},
+			active_env_id
+		)
+	master.position = spawn_pos
+	master.velocity = Vector3.ZERO
+	cam_rig.snap_to_target()
+	_apply_day_night_lighting()
+	_switch_ambient_audio(active_env_id)
+	_update_room_indicator()
+	_update_smart_walls(true)
+	if save_after:
+		_save_state()
+
+func _connect_world_interactables(node: Node) -> void:
+	for child in node.get_children():
+		if child is WorldInteractable:
+			var wi := child as WorldInteractable
+			if not wi.anchor_activated.is_connected(_on_anchor_activated):
+				wi.anchor_activated.connect(_on_anchor_activated)
+			if not wi.portal_triggered.is_connected(_on_portal_triggered):
+				wi.portal_triggered.connect(_on_portal_triggered)
+			if not wi.object_inspected.is_connected(_on_object_inspected):
+				wi.object_inspected.connect(_on_object_inspected)
+		_connect_world_interactables(child)
+
+func _update_room_indicator() -> void:
+	env_label.text = MansionEnvironmentBuilder.get_room_label_for_position(master.position)
+	_switch_ambient_audio(active_env_id)
+
+func _update_smart_walls(force: bool) -> void:
+	if smart_walls == null:
+		return
+	var focus_pos: Vector3 = master.global_position if cam_rig.mode == IsometricCameraRig.Mode.FOLLOW else cam_rig.global_position
+	var room_id := MansionEnvironmentBuilder.get_room_id_for_position(focus_pos)
+	var floor_idx := MansionEnvironmentBuilder.get_floor_index_for_position(focus_pos)
+	smart_walls.update_visibility(focus_pos, room_id, floor_idx, cam_rig.ortho_size, force)
+
+func _apply_day_night_lighting() -> void:
+	var h := time_of_day_hours
+	var is_night := (h >= 19.0 or h < 6.0)
+	var is_dusk := (h >= 17.0 and h < 19.0) or (h >= 6.0 and h < 8.0)
+
+	if is_night:
+		sun_light.light_energy = 0.28
+		sun_light.light_color = Color(0.42, 0.48, 0.85)
+		if world_env.environment != null:
+			world_env.environment.ambient_light_energy = 0.30
+	elif is_dusk:
+		sun_light.light_energy = 0.78
+		sun_light.light_color = Color(1.0, 0.68, 0.48)
+		if world_env.environment != null:
+			world_env.environment.ambient_light_energy = 0.45
+	else:
+		sun_light.light_energy = 1.15 if active_env_id == "garden_courtyard" else 0.85
+		sun_light.light_color = Color(1.0, 0.96, 0.90)
+		if world_env.environment != null:
+			world_env.environment.ambient_light_energy = 0.58
+
+	for light in get_tree().get_nodes_in_group("dynamic_lights"):
+		if light is OmniLight3D:
+			var ol := light as OmniLight3D
+			var base_e := float(ol.get_meta("base_energy", 1.5))
+			var night_only := bool(ol.get_meta("night_lamp", false))
+			if night_only:
+				ol.light_energy = base_e if (is_night or is_dusk) else base_e * 0.25
+			else:
+				ol.light_energy = base_e * (1.25 if is_night else 0.9)
+
+	# Apply base day/night light settings BEFORE graphics quality/environment tuning runs again
+	if graphics_settings != null and world_env != null and world_env.environment != null:
+		var fx_on := false
+		if graphics_settings.quality_preset == GraphicsSettingsScript.QUALITY_HIGH or graphics_settings.quality_preset == GraphicsSettingsScript.QUALITY_ULTRA:
+			fx_on = true
+		elif graphics_settings.quality_preset == GraphicsSettingsScript.QUALITY_CUSTOM:
+			fx_on = graphics_settings.visual_effects_enabled
+		world_env.environment.ssao_enabled = fx_on
+		world_env.environment.glow_enabled = fx_on
+
+	if time_button != null:
+		var icon := "Noite" if is_night else ("Entardecer" if is_dusk else "Dia")
+		time_button.text = "%s (%02dh)" % [icon, int(h)]
+
+func _on_portal_triggered(target_env: String, spawn_pos: Vector3) -> void:
+	_play_sfx("res://assets/audio/sfx/door.wav")
+	load_environment(target_env, spawn_pos, true)
+
+func _on_master_interact(target: Node) -> void:
+	_play_sfx("res://assets/audio/sfx/click.wav")
+	if target.has_method("interact"):
+		target.call("interact", master)
+
+func _on_anchor_activated(anchor_pos: Vector3, facing_dir: String, anim_name: String, _title: String) -> void:
+	master.enter_furniture_anchor(anchor_pos, facing_dir, anim_name)
+
+func _on_prompt_changed(text: String) -> void:
+	prompt_label.text = text
+	_refresh_prompt_visibility()
+
+func _refresh_prompt_visibility() -> void:
+	if prompt_label == null:
+		return
+	var builder_active := builder_controller != null and builder_controller.is_active
+	var modal_open := (
+		(graphics_panel != null and graphics_panel.visible)
+		or (conversation_panel != null and conversation_panel.visible)
+		or (pause_menu != null and pause_menu.visible)
+		or (command_center_overlay != null and command_center_overlay.visible)
+	)
+	prompt_label.visible = (prompt_label.text != "") and (not builder_active) and (not modal_open)
+
+func _on_object_inspected(title: String, detail: String) -> void:
+	inspector_title.text = title
+	inspector_body.text = detail
+	demo_btn.visible = false
+	inspector_panel.visible = true
+	_sync_master_input_state()
+
+func _on_hermes_interacted(agent: AIAgentNPC) -> void:
+	inspector_panel.visible = false
+	if conversation_panel != null:
+		conversation_panel.open_for_character(agent.character_id)
+		return
+	inspector_title.text = "Agente IA: %s" % agent.display_name
+	var demo_note := "\nModo: Demonstração visual (não é execução real)" if agent.is_demo_mode else ""
+	inspector_body.text = "Estado operacional: %s\nFonte: %s\nEndpoint: %s%s" % [
+		agent.operational_status,
+		agent.status_source,
+		agent.endpoint_url,
+		demo_note,
+	]
+	demo_btn.visible = true
+	demo_btn.text = "Encerrar Demo" if agent.is_demo_mode else "Demo Work [Visual]"
+	inspector_panel.visible = true
+
+func _on_camera_mode_changed(_mode_name: String) -> void:
+	_refresh_hud()
+	_save_state()
+
+func _refresh_hud() -> void:
+	cam_button.text = "Câmera: %s [Y]" % ("Vinculada" if cam_rig.get_mode_name() == "follow" else "Livre")
+	audio_button.text = "Som: ON" if audio_enabled else "Som: OFF"
+	if wall_button != null and smart_walls != null:
+		wall_button.text = "%s [V]" % smart_walls.get_mode_label()
+	var hint_lbl := $HUD/BottomBar/ControlsHint as Label
+	if hint_lbl != null and localization != null:
+		hint_lbl.text = localization.t("hud.hints_minimal")
+	var builder_active := builder_controller != null and builder_controller.is_active
+	var top_bar := $HUD/TopBar as Control
+	var bottom_bar := $HUD/BottomBar as Control
+	if top_bar != null:
+		top_bar.visible = not builder_active
+	if bottom_bar != null:
+		bottom_bar.visible = not builder_active
+
+func _setup_graphics_system() -> void:
+	if native_display == null:
+		native_display = TextureRect.new()
+		native_display.name = "NativeViewportDisplay"
+		native_display.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		native_display.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		native_display.stretch_mode = TextureRect.STRETCH_SCALE
+		native_display.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		native_display.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(native_display)
+		move_child(native_display, 0)
+
+	var cfg_path := GraphicsSettingsScript.DEFAULT_SETTINGS_PATH
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--graphics-config="):
+			cfg_path = arg.trim_prefix("--graphics-config=")
+		elif arg.begins_with("--screenshot"):
+			_persist_graphics_enabled = false
+
+	graphics_settings = GraphicsSettingsScript.new(cfg_path)
+	graphics_settings.load_from_disk()
+
+	graphics_panel = GraphicsSettingsPanelScript.new()
+	$HUD.add_child(graphics_panel)
+	graphics_panel.bind_settings(graphics_settings)
+	graphics_panel.apply_requested.connect(func() -> void:
+		apply_graphics_settings(true, _persist_graphics_enabled)
+	)
+	graphics_panel.reset_requested.connect(func() -> void:
+		graphics_settings.reset_defaults()
+		apply_graphics_settings(true, _persist_graphics_enabled)
+		graphics_panel.sync_from_settings()
+	)
+	graphics_panel.panel_visibility_changed.connect(func(_is_open: bool) -> void:
+		_sync_master_input_state()
+	)
+
+	var bottom_bar := $HUD/BottomBar
+	if bottom_bar != null:
+		graphics_button = Button.new()
+		graphics_button.name = "GraphicsBtn"
+		graphics_button.visible = false
+		graphics_button.text = "Gráficos [G]"
+		graphics_button.pressed.connect(_on_toggle_graphics_pressed)
+		bottom_bar.add_child(graphics_button)
+		var hint := bottom_bar.get_node_or_null("ControlsHint")
+		if hint != null:
+			bottom_bar.move_child(hint, bottom_bar.get_child_count() - 1)
+
+	var root_win := get_tree().root
+	if root_win != null and not root_win.size_changed.is_connected(_on_root_viewport_resized):
+		root_win.size_changed.connect(_on_root_viewport_resized)
+
+	apply_graphics_settings(true, false)
+
+func apply_graphics_settings(apply_window_geometry: bool = true, persist: bool = true) -> void:
+	if graphics_settings == null:
+		return
+	var root_win := get_tree().root
+	graphics_settings.apply_all(
+		root_win,
+		sub_vc,
+		sub_viewport,
+		native_display,
+		world_env,
+		sun_light,
+		apply_window_geometry
+	)
+	if persist:
+		graphics_settings.save_to_disk()
+	if graphics_panel != null:
+		graphics_panel.update_runtime_summary(
+			graphics_settings.get_runtime_summary(root_win, sub_viewport)
+		)
+	if pause_menu != null:
+		pause_menu.update_graphics_summary(
+			graphics_settings.get_runtime_summary(root_win, sub_viewport)
+		)
+		pause_menu.sync_all_from_settings()
+
+func _on_root_viewport_resized() -> void:
+	if graphics_settings == null:
+		return
+	var root_win := get_tree().root
+	graphics_settings.sync_native_viewport_size(root_win, sub_vc, sub_viewport)
+	if graphics_panel != null:
+		graphics_panel.update_runtime_summary(
+			graphics_settings.get_runtime_summary(root_win, sub_viewport)
+		)
+	if pause_menu != null:
+		pause_menu.update_graphics_summary(
+			graphics_settings.get_runtime_summary(root_win, sub_viewport)
+		)
+		pause_menu.sync_all_from_settings()
+
+func _on_toggle_graphics_pressed() -> void:
+	if graphics_panel == null:
+		return
+	if graphics_panel.visible:
+		graphics_panel.close_panel()
+	else:
+		inspector_panel.visible = false
+		if conversation_panel != null and conversation_panel.visible:
+			conversation_panel.close_panel()
+		graphics_panel.open_panel()
+
+func _sync_master_input_state() -> void:
+	var chat_blocking := conversation_panel != null and conversation_panel.visible
+	var builder_blocking := builder_controller != null and builder_controller.is_active
+	var graphics_blocking := graphics_panel != null and graphics_panel.visible
+	var pause_blocking := pause_menu != null and pause_menu.visible
+	var central_blocking := command_center_overlay != null and command_center_overlay.visible
+	var inspector_blocking := inspector_panel != null and inspector_panel.visible
+	var free_world := (
+		not chat_blocking
+		and not builder_blocking
+		and not graphics_blocking
+		and not pause_blocking
+		and not central_blocking
+	)
+	master.input_enabled = free_world and (not inspector_blocking)
+	if cam_rig != null:
+		cam_rig.input_enabled = not chat_blocking and not graphics_blocking and not pause_blocking and not central_blocking
+	if hermes != null:
+		hermes.click_enabled = free_world and not inspector_blocking
+	if builder_controller != null:
+		builder_controller.modal_input_blocked = pause_blocking or central_blocking or chat_blocking or graphics_blocking
+	_refresh_prompt_visibility()
+
+func _setup_pause_and_central_ui() -> void:
+	pause_menu = PauseMenuPanelScript.new()
+	$HUD.add_child(pause_menu)
+	pause_menu.bind_systems(localization, input_settings, graphics_settings, audio_settings)
+	pause_menu.panel_visibility_changed.connect(func(is_open: bool) -> void:
+		_sync_master_input_state()
+		if clara_sim != null:
+			var builder_active := builder_controller != null and builder_controller.is_active
+			clara_sim.process_mode = Node.PROCESS_MODE_DISABLED if (is_open or builder_active) else Node.PROCESS_MODE_INHERIT
+	)
+	pause_menu.resume_requested.connect(func() -> void:
+		_sync_master_input_state()
+	)
+	pause_menu.graphics_apply_requested.connect(func() -> void:
+		apply_graphics_settings(true, _persist_graphics_enabled)
+		if graphics_panel != null:
+			graphics_panel.sync_from_settings()
+	)
+	pause_menu.graphics_reset_requested.connect(func() -> void:
+		graphics_settings.reset_defaults()
+		apply_graphics_settings(true, _persist_graphics_enabled)
+		pause_menu.sync_all_from_settings()
+		if graphics_panel != null:
+			graphics_panel.sync_from_settings()
+	)
+	pause_menu.preferences_sync_requested.connect(_sync_preferences_to_backend)
+	pause_menu.shutdown_check_requested.connect(func() -> void:
+		if backend_client != null and backend_client.is_backend_connected:
+			backend_client.fetch_shutdown_status()
+		else:
+			pause_menu.update_shutdown_status({"safeToQuit": true, "activeTurnsCount": 0, "runningTasksCount": 0, "pendingApprovalsCount": 0})
+	)
+	pause_menu.quit_confirmed.connect(_perform_safe_quit)
+
+	command_center_overlay = CommandCenterOverlayScript.new()
+	$HUD.add_child(command_center_overlay)
+	command_center_overlay.bind_systems(backend_client, localization)
+	command_center_overlay.overlay_visibility_changed.connect(func(_is_open: bool) -> void:
+		_sync_master_input_state()
+	)
+	command_center_overlay.open_chat_requested.connect(func(cid: String) -> void:
+		if conversation_panel != null:
+			conversation_panel.open_for_character(cid)
+	)
+
+	if backend_client != null:
+		backend_client.shutdown_status_received.connect(func(st: Dictionary) -> void:
+			if pause_menu != null:
+				pause_menu.update_shutdown_status(st)
+		)
+		backend_client.preferences_loaded.connect(_on_backend_preferences_loaded)
+		backend_client.approval_requested.connect(func(_ap: Dictionary) -> void:
+			_play_sfx("res://assets/audio/sfx/chime.wav")
+		)
+		backend_client.backend_connection_changed.connect(func(connected: bool, _reason: String) -> void:
+			if connected:
+				backend_client.fetch_preferences()
+				backend_client.fetch_store_snapshot()
+		)
+
+func _sync_preferences_to_backend() -> void:
+	if backend_client == null or not backend_client.is_backend_connected:
+		return
+	var controls_patch: Dictionary = {}
+	for def in InputSettingsScript.ACTION_DEFINITIONS:
+		var aid := str(def["id"])
+		var kc := input_settings.get_keycode(aid)
+		var label := OS.get_keycode_string(kc)
+		controls_patch[aid] = {
+			"action": aid,
+			"category": "interface" if aid in ["pause_menu", "master_central"] else ("builder" if aid in ["toggle_builder", "builder_rotate"] else ("camera" if aid in ["toggle_camera", "smart_walls"] else ("interaction" if aid == "interact" else "movement"))),
+			"labelKey": str(def["label_key"]),
+			"keyLabel": label,
+			"physicalCode": "Key%s" % label if label.length() == 1 else label,
+			"godotKeycode": kc,
+		}
+	backend_client.update_preferences({
+		"language": localization.current_locale if localization != null else "pt-BR",
+		"audio": {
+			"enabled": audio_settings.enabled if audio_settings != null else true,
+			"masterVolume": audio_settings.master_volume if audio_settings != null else 0.85,
+			"ambientVolume": audio_settings.ambient_volume if audio_settings != null else 0.75,
+			"sfxVolume": audio_settings.sfx_volume if audio_settings != null else 0.85,
+		},
+		"graphics": {
+			"renderStyle": graphics_settings.render_style,
+			"pixelScale": graphics_settings.pixel_scale,
+			"displayMode": graphics_settings.display_mode,
+			"resolutionPreset": graphics_settings.resolution_preset,
+			"qualityPreset": graphics_settings.quality_preset,
+			"msaaOverride": graphics_settings.msaa_override,
+			"vsync": graphics_settings.vsync_enabled,
+			"renderScale": graphics_settings.render_scale,
+			"shadowQuality": graphics_settings.shadow_quality,
+		},
+		"controls": controls_patch,
+	})
+
+func _on_backend_preferences_loaded(prefs: Dictionary) -> void:
+	if localization != null and prefs.has("language"):
+		var lang := str(prefs["language"])
+		if lang != localization.current_locale:
+			localization.set_locale(lang, true)
+	if audio_settings != null and prefs.get("audio") is Dictionary:
+		var aud := prefs["audio"] as Dictionary
+		audio_settings.enabled = bool(aud.get("enabled", audio_settings.enabled))
+		audio_settings.master_volume = clampf(float(aud.get("masterVolume", audio_settings.master_volume)), 0.0, 1.0)
+		audio_settings.ambient_volume = clampf(float(aud.get("ambientVolume", audio_settings.ambient_volume)), 0.0, 1.0)
+		audio_settings.sfx_volume = clampf(float(aud.get("sfxVolume", audio_settings.sfx_volume)), 0.0, 1.0)
+		audio_enabled = audio_settings.enabled
+		audio_settings.apply()
+		audio_settings.save_to_disk()
+	if pause_menu != null:
+		pause_menu.sync_all_from_settings()
+
+func _setup_wall_button() -> void:
+	var bottom_bar := $HUD/BottomBar
+	if bottom_bar == null:
+		return
+	wall_button = Button.new()
+	wall_button.name = "WallModeBtn"
+	wall_button.visible = false
+	wall_button.text = "Paredes Inteligentes [V]"
+	wall_button.pressed.connect(func() -> void:
+		if smart_walls != null:
+			smart_walls.cycle_mode()
+	)
+	bottom_bar.add_child(wall_button)
+	var hint := bottom_bar.get_node_or_null("ControlsHint")
+	if hint != null:
+		bottom_bar.move_child(hint, bottom_bar.get_child_count() - 1)
+
+func _refresh_hermes_badge() -> void:
+	var demo_tag := " [Demo]" if hermes.is_demo_mode else ""
+	if hermes.is_demo_mode:
+		hermes_badge.text = "Hermes: %s%s" % [hermes.operational_status, demo_tag]
+		return
+	if backend_client == null or not backend_client.is_backend_connected:
+		hermes_badge.text = "Hermes: disconnected (backend offline)"
+		return
+	if not hermes.is_agent_connected:
+		hermes_badge.text = "Hermes: disconnected"
+		return
+	var tool_suffix := " (%s)" % hermes.active_tool if hermes.active_tool != "" else ""
+	hermes_badge.text = "Hermes: %s%s" % [hermes.operational_status, tool_suffix]
+
+func _setup_backend_and_chat_ui() -> void:
+	backend_client = BackendClientScript.new()
+	backend_client.name = "MansionBackendClient"
+	add_child(backend_client)
+	hermes.bind_backend_client(backend_client)
+
+	conversation_panel = ConversationPanelScript.new()
+	$HUD.add_child(conversation_panel)
+	conversation_panel.bind_backend_client(backend_client)
+	conversation_panel.panel_visibility_changed.connect(func(_is_open: bool) -> void:
+		_sync_master_input_state()
+	)
+
+	var bottom_bar := $HUD/BottomBar
+	if bottom_bar != null:
+		chat_button = Button.new()
+		chat_button.name = "ChatHermesBtn"
+		chat_button.visible = false
+		chat_button.text = "Chat [C]"
+		chat_button.pressed.connect(_on_open_chat_pressed)
+		bottom_bar.add_child(chat_button)
+		var hint := bottom_bar.get_node_or_null("ControlsHint")
+		if hint != null:
+			bottom_bar.move_child(hint, bottom_bar.get_child_count() - 1)
+
+func _on_open_chat_pressed() -> void:
+	if conversation_panel == null:
+		return
+	if conversation_panel.visible:
+		conversation_panel.close_panel()
+	else:
+		inspector_panel.visible = false
+		conversation_panel.open_for_character(hermes.character_id)
+
+func _setup_builder_system() -> void:
+	floor_manager = FloorManager.new()
+	floor_manager.name = "FloorManager"
+	add_child(floor_manager)
+
+	builder_world = BuilderWorld.new()
+	builder_world.name = "BuilderWorld"
+
+	builder_ui = BuilderUI.new()
+	$HUD.add_child(builder_ui)
+
+	builder_controller = BuilderController.new()
+	builder_controller.name = "BuilderController"
+	add_child(builder_controller)
+
+	environment_context = EnvironmentContextScript.new()
+	environment_context.name = "MansionEnvironmentContext"
+	add_child(environment_context)
+	hermes.bind_environment_context(environment_context)
+
+	floor_manager.bind_systems(cam_rig, smart_walls, builder_world)
+	builder_controller.setup(builder_world, floor_manager, builder_ui, cam_rig, sub_vc, sub_viewport)
+	builder_controller.bind_input_settings(input_settings)
+	builder_controller.builder_mode_changed.connect(_on_builder_mode_changed)
+	builder_controller.store_installs_changed.connect(func(counts: Dictionary) -> void:
+		if backend_client != null and backend_client.is_backend_connected:
+			backend_client.sync_store_installed(counts)
+	)
+	if backend_client != null:
+		backend_client.store_snapshot_received.connect(func(st: Dictionary) -> void:
+			builder_controller.bind_store_snapshot(st)
+		)
+
+func _attach_builder_world_to_estate() -> void:
+	if builder_world == null or _active_env_node == null:
+		return
+	var nav_reg := _active_env_node.get_node_or_null("NavigationRegion3D")
+	var target_parent: Node = nav_reg if nav_reg != null else _active_env_node
+	if builder_world.get_parent() != null:
+		builder_world.get_parent().remove_child(builder_world)
+	target_parent.add_child(builder_world)
+
+	if floor_manager != null:
+		floor_manager.clear_registered_nodes()
+		var uf := _active_env_node.get_node_or_null("NavigationRegion3D/Architecture/UpperFloorSlabs") as Node3D
+		if uf != null:
+			floor_manager.register_floor_node(uf, 1)
+
+func _on_builder_mode_changed(active: bool) -> void:
+	_sync_master_input_state()
+	_refresh_hud()
+	if active:
+		clara_sim.process_mode = Node.PROCESS_MODE_DISABLED
+	else:
+		var pause_open := pause_menu != null and pause_menu.visible
+		clara_sim.process_mode = Node.PROCESS_MODE_DISABLED if pause_open else Node.PROCESS_MODE_INHERIT
+		if environment_context != null:
+			environment_context.schedule_rebake_only()
+		elif _active_env_node != null:
+			var nav_reg := _active_env_node.get_node_or_null("NavigationRegion3D")
+			if nav_reg != null and nav_reg.is_inside_tree():
+				nav_reg.call_deferred("bake_navigation_mesh", true)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if pause_menu != null and pause_menu.is_capturing_key():
+		return
+
+	if event is InputEventKey:
+		var key := event as InputEventKey
+		if key.pressed and not key.echo:
+			var is_esc := key.keycode == KEY_ESCAPE or (input_settings != null and input_settings.matches_key("pause_menu", key))
+			if pause_menu != null and pause_menu.visible:
+				if is_esc:
+					pause_menu.handle_escape_key()
+					get_viewport().set_input_as_handled()
+				return
+
+			var is_tab := key.keycode == KEY_TAB or (input_settings != null and input_settings.matches_key("master_central", key))
+			if is_tab and (builder_controller == null or not builder_controller.is_active):
+				if inspector_panel != null:
+					inspector_panel.visible = false
+				if graphics_panel != null and graphics_panel.visible:
+					graphics_panel.close_panel()
+				if conversation_panel != null and conversation_panel.visible:
+					conversation_panel.close_panel()
+				if command_center_overlay != null:
+					command_center_overlay.toggle_central()
+				get_viewport().set_input_as_handled()
+				return
+
+	if command_center_overlay != null and command_center_overlay.visible:
+		if event is InputEventKey:
+			var key_c := event as InputEventKey
+			if key_c.pressed and not key_c.echo and (key_c.keycode == KEY_ESCAPE or key_c.keycode == KEY_TAB):
+				command_center_overlay.close_overlay(true)
+				get_viewport().set_input_as_handled()
+		return
+
+	if builder_controller != null and builder_controller.handle_input_event(event):
+		get_viewport().set_input_as_handled()
+		return
+
+	if event is InputEventKey:
+		var key := event as InputEventKey
+		if key.pressed and not key.echo:
+			var is_esc := key.keycode == KEY_ESCAPE or (input_settings != null and input_settings.matches_key("pause_menu", key))
+			if is_esc:
+				if inspector_panel != null and inspector_panel.visible:
+					inspector_panel.visible = false
+				elif graphics_panel != null and graphics_panel.visible:
+					graphics_panel.close_panel()
+				elif conversation_panel != null and conversation_panel.visible:
+					conversation_panel.close_panel()
+				elif pause_menu != null:
+					pause_menu.open_menu("main")
+				_sync_master_input_state()
+				get_viewport().set_input_as_handled()
+			elif key.keycode == KEY_G and master.input_enabled:
+				_on_toggle_graphics_pressed()
+				get_viewport().set_input_as_handled()
+			elif key.keycode == KEY_C and master.input_enabled and conversation_panel != null:
+				_on_open_chat_pressed()
+				get_viewport().set_input_as_handled()
+			elif ((input_settings != null and input_settings.matches_key("smart_walls", key)) or key.keycode == KEY_V) and master.input_enabled and smart_walls != null:
+				smart_walls.cycle_mode()
+				get_viewport().set_input_as_handled()
+
+func _on_camera_btn_pressed() -> void:
+	cam_rig.toggle_mode()
+
+func _on_switch_env_btn_pressed() -> void:
+	_play_sfx("res://assets/audio/sfx/door.wav")
+	master.exit_furniture_anchor()
+	if master.position.z > 4.2:
+		master.position = Vector3(0.0, 0.0, -0.5)
+	elif master.position.y < 2.4:
+		master.position = Vector3(7.2, 3.6, -11.8)
+	else:
+		master.position = Vector3(0.0, 0.0, 8.2)
+	master.velocity = Vector3.ZERO
+	cam_rig.snap_to_target()
+	_update_room_indicator()
+	_update_smart_walls(true)
+	_save_state()
+
+func _on_time_btn_pressed() -> void:
+	time_of_day_hours = 21.5 if (time_of_day_hours >= 7.0 and time_of_day_hours < 19.0) else 14.0
+	_apply_day_night_lighting()
+
+func _on_audio_btn_pressed() -> void:
+	audio_enabled = not audio_enabled
+	if audio_settings != null:
+		audio_settings.enabled = audio_enabled
+		audio_settings.apply()
+		audio_settings.save_to_disk()
+	_refresh_hud()
+	_switch_ambient_audio(active_env_id)
+	_save_state()
+
+func _on_zoom_in_pressed() -> void:
+	cam_rig.set_ortho_size(cam_rig.ortho_size - 0.8)
+	_save_state()
+
+func _on_zoom_out_pressed() -> void:
+	cam_rig.set_ortho_size(cam_rig.ortho_size + 0.8)
+	_save_state()
+
+func _on_close_inspector_pressed() -> void:
+	inspector_panel.visible = false
+	_sync_master_input_state()
+
+func _on_demo_btn_pressed() -> void:
+	hermes.toggle_demo_work()
+	_on_hermes_interacted(hermes)
+
+# --- Crisp Native-Resolution World Labels ---
+
+func _setup_crisp_world_labels() -> void:
+	_master_label = _make_floating_label("Master", Color(1.0, 0.86, 0.28))
+	_hermes_label = _make_floating_label("Hermes", Color(1.0, 0.50, 0.68))
+	_clara_label = _make_floating_label("Clara [Simulação]", Color(0.55, 0.88, 1.0))
+
+func _make_floating_label(text: String, font_color: Color) -> Label:
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 14)
+	lbl.add_theme_color_override("font_color", font_color)
+	lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.04, 0.12, 0.95))
+	lbl.add_theme_constant_override("outline_size", 4)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.07, 0.06, 0.14, 0.78)
+	bg.set_corner_radius_all(5)
+	bg.content_margin_left = 6
+	bg.content_margin_right = 6
+	bg.content_margin_top = 2
+	bg.content_margin_bottom = 2
+	lbl.add_theme_stylebox_override("normal", bg)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	world_labels_layer.add_child(lbl)
+	return lbl
+
+func _project_to_hud(world_pos: Vector3) -> Vector2:
+	var cam := cam_rig.camera
+	if cam == null or sub_viewport.size.x <= 0 or sub_viewport.size.y <= 0:
+		return Vector2(-9999, -9999)
+	if cam.is_position_behind(world_pos):
+		return Vector2(-9999, -9999)
+	var vp_pos := cam.unproject_position(world_pos)
+	var scale_x := sub_vc.size.x / float(sub_viewport.size.x)
+	var scale_y := sub_vc.size.y / float(sub_viewport.size.y)
+	return Vector2(vp_pos.x * scale_x, vp_pos.y * scale_y) + sub_vc.position
+
+func _place_floating_label(lbl: Label, world_pos: Vector3, is_vis: bool) -> void:
+	if not is_vis:
+		lbl.visible = false
+		return
+	var screen_pos := _project_to_hud(world_pos)
+	if screen_pos.x < -500:
+		lbl.visible = false
+		return
+	lbl.visible = true
+	var sz := lbl.get_minimum_size()
+	lbl.position = screen_pos - Vector2(sz.x * 0.5, sz.y + 4.0)
+
+func _update_crisp_world_labels() -> void:
+	if _master_label != null:
+		_place_floating_label(_master_label, master.global_position + Vector3(0.0, 1.65, 0.0), master.visible)
+
+	if _hermes_label != null:
+		var demo_tag := " [Demo]" if hermes.is_demo_mode else ""
+		_hermes_label.text = "Hermes (%s%s)" % [hermes.operational_status, demo_tag]
+		_place_floating_label(_hermes_label, hermes.global_position + Vector3(0.0, 1.65, 0.0), hermes.visible)
+
+	if _clara_label != null:
+		_place_floating_label(_clara_label, clara_sim.global_position + Vector3(0.0, 1.65, 0.0), clara_sim.visible)
+
+	var active_markers := get_tree().get_nodes_in_group("portal_markers")
+	for key in _portal_labels.keys():
+		if not is_instance_valid(key):
+			var old_lbl := _portal_labels[key] as Label
+			if is_instance_valid(old_lbl):
+				old_lbl.queue_free()
+			_portal_labels.erase(key)
+
+	for m in active_markers:
+		if not is_instance_valid(m) or not (m is Node3D):
+			continue
+		var m3d := m as Node3D
+		if not _portal_labels.has(m3d):
+			var text := str(m3d.get_meta("label_text", "[E]"))
+			_portal_labels[m3d] = _make_floating_label(text, Color(1.0, 0.85, 0.25))
+		var p_lbl := _portal_labels[m3d] as Label
+		_place_floating_label(p_lbl, m3d.global_position, m3d.is_visible_in_tree())
+
+# --- Persistence ---
+
+func _save_state() -> void:
+	if not _persist_state_enabled:
+		return
+	var data := {
+		"env_id": active_env_id,
+		"master_x": master.position.x,
+		"master_y": master.position.y,
+		"master_z": master.position.z,
+		"camera_mode": cam_rig.get_mode_name(),
+		"ortho_size": cam_rig.ortho_size,
+		"audio_enabled": audio_enabled,
+	}
+	var f := FileAccess.open(STATE_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(data))
+		f.close()
+
+func _load_state() -> void:
+	if not FileAccess.file_exists(STATE_PATH):
+		master.position = Vector3(0.5, 0.0, -1.5)
+		return
+	var f := FileAccess.open(STATE_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	var d := parsed as Dictionary
+	var loaded_env := str(d.get("env_id", "ground_floor"))
+	if loaded_env == "study_room":
+		loaded_env = "ground_floor"
+	active_env_id = loaded_env
+	master.position = Vector3(
+		float(d.get("master_x", 0.5)),
+		float(d.get("master_y", 0.0)),
+		float(d.get("master_z", -1.5))
+	)
+	cam_rig.set_mode_by_name(str(d.get("camera_mode", "follow")), false)
+	cam_rig.set_ortho_size(float(d.get("ortho_size", 8.5)))
+	audio_enabled = bool(d.get("audio_enabled", true))
+
+# --- Automated Screenshot Tour ---
+
+func _run_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	day_night_cycle_enabled = false
+	time_of_day_hours = 21.5
+	load_environment("continuous_estate", Vector3(0.0, 0.0, -0.5), false)
+	_apply_day_night_lighting()
+
+	# 1. Estate overview (distant zoom showing 2-floor mansion + integrated garden)
+	cam_rig.set_mode_by_name("free", false)
+	cam_rig.focus_world_point(Vector3(0.0, 1.4, 2.5), 22.0)
+	smart_walls.set_mode_by_name("full")
+	_update_smart_walls(true)
+	await get_tree().create_timer(1.0).timeout
+	_capture_png(out_dir.path_join("recon-01-estate-overview.png"))
+
+	# 2. Intermediate architectural zoom (Grand Hall, Imperial Staircase & Wings)
+	smart_walls.set_mode_by_name("smart")
+	cam_rig.focus_world_point(Vector3(0.0, 1.2, -3.5), 13.0)
+	_update_smart_walls(true)
+	await get_tree().create_timer(0.6).timeout
+	_capture_png(out_dir.path_join("recon-02-architectural-mid.png"))
+
+	# 3. Close room inspection with smart walls cutting away front occluders
+	cam_rig.set_mode_by_name("follow", false)
+	master.position = Vector3(-9.5, 0.0, 0.2)
+	cam_rig.set_ortho_size(6.2)
+	cam_rig.snap_to_target()
+	_update_smart_walls(true)
+	await get_tree().create_timer(0.6).timeout
+	_capture_png(out_dir.path_join("recon-03-room-smart-walls.png"))
+
+	# 4. Upper floor & Imperial Staircase connection (Tech Study + Hermes + Gallery)
+	master.position = Vector3(6.8, 3.6, -11.0)
+	cam_rig.set_ortho_size(10.5)
+	cam_rig.snap_to_target()
+	_update_smart_walls(true)
+	await get_tree().create_timer(0.6).timeout
+	_capture_png(out_dir.path_join("recon-04-staircase-and-upper.png"))
+
+	# 5. Integrated Moonlit Garden Courtyard (Fountain, Gazebo, Mansion Facade)
+	master.position = Vector3(1.5, 0.0, 11.5)
+	cam_rig.set_ortho_size(11.5)
+	cam_rig.snap_to_target()
+	_update_smart_walls(true)
+	await get_tree().create_timer(0.6).timeout
+	_capture_png(out_dir.path_join("recon-05-garden-courtyard.png"))
+
+	get_tree().quit(0)
+
+func _run_builder_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	day_night_cycle_enabled = false
+	time_of_day_hours = 14.0
+	load_environment("continuous_estate", Vector3(0.0, 0.0, 8.0), false)
+	_apply_day_night_lighting()
+	builder_world.clear_all()
+	builder_controller.set_builder_active(true)
+	cam_rig.set_mode_by_name("free", false)
+	cam_rig.focus_world_point(Vector3(0.0, 0.0, 10.0), 10.5)
+	await get_tree().create_timer(0.8).timeout
+	_capture_png(out_dir.path_join("builder-01-mode-and-catalog.png"))
+
+	# Build modular walls with door & window, snapped table + decor, and stair
+	var w1 := builder_controller.command_stack.execute_command(
+		BuilderCommandStack.AddWallCommand.new(0, Vector3(-4.0, 0.0, 8.0), Vector3(2.0, 0.0, 8.0)), builder_world
+	)
+	var walls0 := builder_world.get_all_walls(0)
+	if not walls0.is_empty():
+		var wid := str(walls0[0]["id"])
+		builder_controller.command_stack.execute_command(
+			BuilderCommandStack.AddOpeningCommand.new(wid, {"kind": "door", "asset_id": "door_frame_classic", "offset": 2.0, "width": 1.2, "height": 2.2, "sill_y": 0.0}),
+			builder_world
+		)
+		builder_controller.command_stack.execute_command(
+			BuilderCommandStack.AddOpeningCommand.new(wid, {"kind": "window", "asset_id": "window_frame_classic", "offset": 4.4, "width": 1.3, "height": 1.3, "sill_y": 1.0}),
+			builder_world
+		)
+
+	# Place table & snapped tabletop globe + lateral bookshelves
+	var tbl_cmd := BuilderCommandStack.PlaceObjectCommand.new({"asset_id": "table_round", "floor": 0, "position": [-2.0, 0.0, 11.0], "rotation_deg": 0.0})
+	builder_controller.command_stack.execute_command(tbl_cmd, builder_world)
+	builder_controller.command_stack.execute_command(
+		BuilderCommandStack.PlaceObjectCommand.new({"asset_id": "globe_stand", "floor": 0, "position": [-2.0, 0.78, 11.0], "rotation_deg": 0.0, "parent_instance_id": tbl_cmd.object_id}),
+		builder_world
+	)
+	builder_controller.command_stack.execute_command(
+		BuilderCommandStack.PlaceObjectCommand.new({"asset_id": "bookshelf_tall", "floor": 0, "position": [0.5, 0.0, 9.0], "rotation_deg": 0.0}),
+		builder_world
+	)
+	builder_controller.select_asset("globe_stand")
+	builder_controller._update_preview_at(Vector3(-2.0, 0.0, 11.0))
+	await get_tree().create_timer(0.6).timeout
+	_capture_png(out_dir.path_join("builder-02-walls-doors-snap.png"))
+
+	# Build 2-floor stair (Y=0.0 -> Y=4.5) and switch to 2nd Floor view
+	builder_controller.command_stack.execute_command(
+		BuilderCommandStack.AddStairCommand.new({"from_floor": 0, "to_floor": 1, "start": [3.5, 0.0, 13.0], "direction": [0.0, 0.0, -1.0], "length": 6.0, "width": 1.8}),
+		builder_world
+	)
+	floor_manager.set_floor_view_mode(BuilderConstants.FloorViewMode.FLOOR_1_ONLY)
+	builder_ui.set_floor_view_mode(BuilderConstants.FloorViewMode.FLOOR_1_ONLY)
+	cam_rig.focus_world_point(Vector3(3.5, 4.5, 10.0), 11.5)
+	await get_tree().create_timer(0.6).timeout
+	_capture_png(out_dir.path_join("builder-03-stair-and-floor2.png"))
+
+	get_tree().quit(0)
+
+func _run_surface_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	day_night_cycle_enabled = false
+	time_of_day_hours = 14.0
+	load_environment("continuous_estate", Vector3(0.0, 0.0, 8.0), false)
+	_apply_day_night_lighting()
+	builder_world.clear_all()
+	builder_controller.set_builder_active(true)
+	builder_controller.select_tool(BuilderConstants.ToolMode.SURFACE)
+	builder_controller.select_surface_family("stone")
+	cam_rig.set_mode_by_name("free", false)
+	cam_rig.focus_world_point(Vector3(-5.0, 0.0, 15.0), 8.5)
+
+	# Build a continuous L-shaped stone plaza + wood + grass + 2x2m marble showcase
+	for gx in range(-14, -6, 2):
+		for gz in range(28, 34, 2):
+			builder_controller.command_stack.execute_command(
+				BuilderCommandStack.PlaceSurfaceTileCommand.new("stone", 0, Vector2i(gx, gz)), builder_world
+			)
+	# Extend a narrow stone path & add grass border + 2x2m marble tile
+	builder_controller.command_stack.execute_command(
+		BuilderCommandStack.PlaceSurfaceTileCommand.new("stone", 0, Vector2i(-6, 30)), builder_world
+	)
+	builder_controller.command_stack.execute_command(
+		BuilderCommandStack.PlaceSurfaceTileCommand.new("grass", 0, Vector2i(-14, 26)), builder_world
+	)
+	builder_controller.command_stack.execute_command(
+		BuilderCommandStack.PlaceSurfaceTileCommand.new("grass", 0, Vector2i(-12, 26)), builder_world
+	)
+	builder_controller.command_stack.execute_command(
+		BuilderCommandStack.PlaceSurfaceTileCommand.new("marble", 0, Vector2i(-12, 34)), builder_world
+	)
+	# Show live green preview next to the plaza
+	builder_controller._update_preview_at(Vector3(-2.0, 0.0, 15.0))
+	await get_tree().create_timer(0.8).timeout
+	_capture_png(out_dir.path_join("surface-01-autotile-plaza.png"))
+
+	# Show occupied red preview over an existing stone tile
+	builder_controller._update_preview_at(Vector3(-5.0, 0.0, 15.0))
+	await get_tree().create_timer(0.4).timeout
+	_capture_png(out_dir.path_join("surface-02-occupied-preview.png"))
+
+	get_tree().quit(0)
+
+func _run_grass_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	day_night_cycle_enabled = false
+	time_of_day_hours = 14.0
+	load_environment("continuous_estate", Vector3(-6.0, 0.0, 15.0), false)
+	_apply_day_night_lighting()
+	builder_world.clear_all()
+	builder_controller.set_builder_active(false)
+	cam_rig.set_mode_by_name("free", false)
+
+	# Build a 4x4 patch of 1x1m grass1.png tiles right next to the existing grass.png lawn
+	for gx in range(-16, -8, 2):
+		for gz in range(28, 36, 2):
+			builder_controller.command_stack.execute_command(
+				BuilderCommandStack.PlaceSurfaceTileCommand.new("grass", 0, Vector2i(gx, gz)), builder_world
+			)
+
+	cam_rig.focus_world_point(Vector3(-6.0, 0.0, 15.5), 5.0)
+	await get_tree().create_timer(0.8).timeout
+	_capture_png(out_dir.path_join("grass1-01-close.png"))
+
+	cam_rig.focus_world_point(Vector3(-6.0, 0.0, 15.5), 9.5)
+	await get_tree().create_timer(0.4).timeout
+	_capture_png(out_dir.path_join("grass1-02-mid.png"))
+
+	cam_rig.focus_world_point(Vector3(-4.0, 0.0, 13.0), 17.0)
+	await get_tree().create_timer(0.4).timeout
+	_capture_png(out_dir.path_join("grass1-03-far.png"))
+
+	get_tree().quit(0)
+
+func _run_graphics_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	day_night_cycle_enabled = false
+	time_of_day_hours = 14.0
+	load_environment("continuous_estate", Vector3(0.0, 0.0, -0.5), false)
+	_apply_day_night_lighting()
+	cam_rig.set_mode_by_name("follow", false)
+	cam_rig.set_ortho_size(7.8)
+	master.position = Vector3(-9.2, 0.0, 0.4)
+	cam_rig.snap_to_target()
+	smart_walls.set_mode_by_name("smart")
+	_update_smart_walls(true)
+
+	# 1. Nativo 1920x1080 Alta (padrão)
+	graphics_settings.render_style = GraphicsSettingsScript.RENDER_STYLE_NATIVE
+	graphics_settings.display_mode = GraphicsSettingsScript.DISPLAY_MODE_WINDOWED
+	graphics_settings.resolution_preset = "1920x1080"
+	graphics_settings.quality_preset = GraphicsSettingsScript.QUALITY_HIGH
+	apply_graphics_settings(true, false)
+	await get_tree().create_timer(0.6).timeout
+	await RenderingServer.frame_post_draw
+	_capture_png(out_dir.path_join("gfx-01-native-1080p-high.png"))
+
+	# 2. Nativo Ultrawide/Alternativo 1280x960 (4:3) + UI/Builder visível
+	graphics_settings.resolution_preset = "1280x960"
+	graphics_settings.quality_preset = GraphicsSettingsScript.QUALITY_HIGH
+	apply_graphics_settings(true, false)
+	builder_controller.set_builder_active(true)
+	await get_tree().create_timer(0.5).timeout
+	await RenderingServer.frame_post_draw
+	_capture_png(out_dir.path_join("gfx-02-native-4_3-builder-ui.png"))
+	builder_controller.set_builder_active(false)
+
+	# 3. Nativo 1920x1080 com Painel de Configurações aberto
+	graphics_settings.resolution_preset = "1920x1080"
+	graphics_settings.quality_preset = GraphicsSettingsScript.QUALITY_LOW
+	apply_graphics_settings(true, false)
+	graphics_panel.open_panel()
+	await get_tree().create_timer(0.5).timeout
+	await RenderingServer.frame_post_draw
+	_capture_png(out_dir.path_join("gfx-03-native-low-settings-ui.png"))
+	graphics_panel.close_panel()
+
+	# 4. Modo Pixelado 3x opcional em 1280x720
+	graphics_settings.render_style = GraphicsSettingsScript.RENDER_STYLE_PIXELATED
+	graphics_settings.pixel_scale = 3
+	graphics_settings.resolution_preset = "1280x720"
+	graphics_settings.quality_preset = GraphicsSettingsScript.QUALITY_HIGH
+	apply_graphics_settings(true, false)
+	await get_tree().create_timer(0.6).timeout
+	await RenderingServer.frame_post_draw
+	_capture_png(out_dir.path_join("gfx-04-pixelated-3x-720p.png"))
+
+	# 5. Volta ao Nativo 1920x1080 no jardim ao anoitecer (2D sprites + iluminação)
+	graphics_settings.render_style = GraphicsSettingsScript.RENDER_STYLE_NATIVE
+	graphics_settings.resolution_preset = "1920x1080"
+	graphics_settings.quality_preset = GraphicsSettingsScript.QUALITY_ULTRA
+	apply_graphics_settings(true, false)
+	time_of_day_hours = 21.5
+	master.position = Vector3(1.0, 0.0, 11.2)
+	cam_rig.set_ortho_size(9.5)
+	cam_rig.snap_to_target()
+	_apply_day_night_lighting()
+	_update_smart_walls(true)
+	await get_tree().create_timer(0.6).timeout
+	await RenderingServer.frame_post_draw
+	_capture_png(out_dir.path_join("gfx-05-native-ultra-garden-night.png"))
+
+	get_tree().quit(0)
+
+func _run_ui_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	time_of_day_hours = 14.0
+	load_environment("continuous_estate", Vector3(-9.2, 0.0, 0.4), false)
+	_apply_day_night_lighting()
+	cam_rig.set_mode_by_name("follow", false)
+	cam_rig.set_ortho_size(7.8)
+	cam_rig.snap_to_target()
+	smart_walls.set_mode_by_name("smart")
+	_update_smart_walls(true)
+
+	await get_tree().create_timer(0.5).timeout
+	await RenderingServer.frame_post_draw
+	_capture_png(out_dir.path_join("ui-01-clean-world.png"))
+
+	if pause_menu != null:
+		pause_menu.open_menu("main")
+		await get_tree().create_timer(0.35).timeout
+		await RenderingServer.frame_post_draw
+		_capture_png(out_dir.path_join("ui-02-pause-menu.png"))
+
+		pause_menu.open_menu("settings", 0)
+		await get_tree().create_timer(0.35).timeout
+		await RenderingServer.frame_post_draw
+		_capture_png(out_dir.path_join("ui-03-pause-controls.png"))
+		pause_menu.close_menu()
+
+	if builder_controller != null:
+		builder_controller.set_builder_active(true)
+		await get_tree().create_timer(0.35).timeout
+		await RenderingServer.frame_post_draw
+		_capture_png(out_dir.path_join("ui-04-builder-ui.png"))
+		builder_controller.set_builder_active(false)
+
+	get_tree().quit(0)
+
+func _capture_png(path: String) -> void:
+	var img := get_viewport().get_texture().get_image()
+	if img != null:
+		img.save_png(path)
+		print("Saved screenshot: ", path)

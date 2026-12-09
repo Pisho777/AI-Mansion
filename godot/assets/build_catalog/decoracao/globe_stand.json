@@ -1,0 +1,61 @@
+{
+  "id": "globe_stand",
+  "name": "Globo Decorativo",
+  "category": "decoracao",
+  "description": "Globo terrestre classico para apoio sobre mesas e escrivaninhas.",
+  "model_path": "res://assets/models/decor_globe_stand.glb",
+  "dimensions": {
+    "x": 0.38,
+    "y": 0.52,
+    "z": 0.38
+  },
+  "origin_offset": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+  },
+  "default_rotation_deg": 0.0,
+  "support_type": "surface",
+  "footprint_cells": {
+    "x": 1,
+    "z": 1
+  },
+  "snap_points": [
+    {
+      "id": "surface_base",
+      "local_pos": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "normal": {
+        "x": 0.0,
+        "y": -1.0,
+        "z": 0.0
+      },
+      "provides": [],
+      "accepts": [
+        "table_top"
+      ]
+    }
+  ],
+  "collision_boxes": [
+    {
+      "offset": {
+        "x": 0.0,
+        "y": 0.26,
+        "z": 0.0
+      },
+      "size": {
+        "x": 0.38,
+        "y": 0.52,
+        "z": 0.38
+      }
+    }
+  ],
+  "allowed_floors": [
+    0,
+    1
+  ],
+  "thumbnail_path": ""
+}

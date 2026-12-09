@@ -1,12 +1,17 @@
 /**
  * Mansion Store — AI MANSION
- * Centralized Zustand state synchronized with Electron IPC, SQLite, and real-time agent events.
+ * Centralized Zustand state synchronized with Electron IPC, SQLite,
+ * Central Command Center, Pause/Preferences, Store Inventory, and real-time agent events.
  */
 
 import { create } from 'zustand';
 import type {
   AdapterPublicInfo,
+  AgentPersonalityInput,
+  AgentPersonalityProfile,
+  AgentProviderBindingInput,
   AgentStatus,
+  AppPreferences,
   ApprovalDecision,
   ApprovalRequest,
   Character,
@@ -14,12 +19,41 @@ import type {
   OrchestrationExecution,
   OrchestrationMessage,
   OrchestrationStatusSnapshot,
+  OrganizationMonitoringSnapshot,
+  PersonalityTemplate,
+  PersonalityTemplateInput,
+  ProviderConfigInput,
+  ProviderConfigRecord,
+  ProviderTestResult,
+  ShutdownStatus,
+  StoreSnapshot,
   Task,
   TypedAgentEvent,
+  UsageFilterParams,
+  UsageLimitConfig,
+  UsageMonitoringSummary,
   ValidationRunResult,
 } from '@shared/types';
 
-export type ActiveDrawerPanel = 'none' | 'agents' | 'tasks' | 'logs' | 'settings';
+export type ActiveDrawerPanel = 'none' | 'agents' | 'organization' | 'tasks' | 'logs' | 'settings';
+
+export type CentralTabId =
+  'overview' | 'agents' | 'organization' | 'tasks' | 'store' | 'ai_settings';
+
+export type AgentDetailSubtabId =
+  'conversation' | 'profile' | 'personality' | 'role' | 'model' | 'usage' | 'tasks' | 'history';
+
+export type AISettingsSubtabId = 'providers' | 'credentials' | 'usage';
+
+export type PauseSectionId = 'menu' | 'settings' | 'controls_help';
+export type PauseSettingsTabId = 'controls' | 'language' | 'graphics' | 'audio';
+
+export interface CentralBackStep {
+  tab: CentralTabId;
+  agentId?: string | null;
+  agentSubtab?: AgentDetailSubtabId;
+  aiSubtab?: AISettingsSubtabId;
+}
 
 export interface AuditLogItem {
   id: string;
@@ -31,15 +65,39 @@ export interface AuditLogItem {
   timestamp: number;
 }
 
+export interface AgentEventMeta {
+  reliability: 'confirmed' | 'inferred' | 'unknown';
+  lastEventType: string;
+  lastEventAt: number;
+  connected: boolean;
+}
+
+function normalizeCentralTab(raw?: string | null): CentralTabId {
+  switch (raw) {
+    case 'agents':
+    case 'organization':
+    case 'tasks':
+    case 'store':
+    case 'ai_settings':
+      return raw;
+    case 'settings':
+      return 'ai_settings';
+    default:
+      return 'overview';
+  }
+}
+
 interface MansionStoreState {
   agents: AdapterPublicInfo[];
   agentStatuses: Record<string, AgentStatus>;
+  agentEventMeta: Record<string, AgentEventMeta>;
   characters: Character[];
   tasks: Task[];
   orchestrationStatus: OrchestrationStatusSnapshot | null;
   orchestrationExecutions: OrchestrationExecution[];
   orchestrationMessages: OrchestrationMessage[];
   orchestrationValidations: ValidationRunResult[];
+  organization: OrganizationMonitoringSnapshot | null;
   activeCharacterSessions: Record<string, { sessionId: string; agentId: string; modelId?: string }>;
   pendingApprovals: ApprovalRequest[];
   logs: AuditLogItem[];
@@ -49,7 +107,49 @@ interface MansionStoreState {
   vnSessionId: string | null;
   recentEvents: TypedAgentEvent[];
 
+  // Ambiente B (Pause) & Ambiente C (Central do Master)
+  companionMode: boolean;
+  centralOpen: boolean;
+  centralTab: CentralTabId;
+  centralAgentId: string | null;
+  agentDetailSubtab: AgentDetailSubtabId;
+  aiSettingsSubtab: AISettingsSubtabId;
+  centralBackStack: CentralBackStep[];
+  pauseOpen: boolean;
+  pauseSection: PauseSectionId;
+  pauseSettingsTab: PauseSettingsTabId;
+
+  // Extended persisted state slices
+  personalities: AgentPersonalityProfile[];
+  personalityTemplates: PersonalityTemplate[];
+  providers: ProviderConfigRecord[];
+  usageSummary: UsageMonitoringSummary | null;
+  storeSnapshot: StoreSnapshot | null;
+  preferences: AppPreferences | null;
+  shutdownStatus: ShutdownStatus | null;
+
+  setCompanionMode: (enabled: boolean) => void;
   setActivePanel: (panel: ActiveDrawerPanel) => void;
+  openCentral: (
+    tab?: CentralTabId,
+    agentId?: string | null,
+    subtab?: AgentDetailSubtabId,
+    aiSubtab?: AISettingsSubtabId
+  ) => void;
+  closeCentral: () => Promise<void>;
+  toggleCentral: () => void;
+  navigateCentralBack: () => void;
+  setCentralTab: (tab: CentralTabId, pushHistory?: boolean) => void;
+  selectCentralAgent: (agentId: string | null, subtab?: AgentDetailSubtabId) => void;
+  setAgentDetailSubtab: (subtab: AgentDetailSubtabId) => void;
+  setAiSettingsSubtab: (subtab: AISettingsSubtabId) => void;
+  setPauseOpen: (open: boolean, section?: PauseSectionId, settingsTab?: PauseSettingsTabId) => void;
+  applyCentralWindowState: (raw: {
+    open: boolean;
+    initialTab?: string;
+    initialAgentId?: string;
+  }) => void;
+
   openVN: (
     characterId: string,
     existingSessionId?: string,
@@ -86,6 +186,7 @@ interface MansionStoreState {
   cancelTask: (id: string) => Promise<void>;
   completeTask: (id: string) => Promise<void>;
   refreshOrchestration: (taskId?: string) => Promise<void>;
+  refreshOrganization: () => Promise<void>;
   handleOrchestrationEvent: (event: OrchestrationEvent) => void;
 
   createCharacter: (input: Partial<Character>) => Promise<void>;
@@ -97,17 +198,58 @@ interface MansionStoreState {
   handleAgentEvent: (event: TypedAgentEvent) => void;
   addApprovalRequest: (request: ApprovalRequest) => void;
   removeApprovalRequest: (approvalId: string) => void;
+
+  // Extended Central actions
+  refreshPersonalities: () => Promise<void>;
+  savePersonality: (input: AgentPersonalityInput) => Promise<AgentPersonalityProfile>;
+  savePersonalityTemplate: (input: PersonalityTemplateInput) => Promise<PersonalityTemplate>;
+  deletePersonalityTemplate: (id: string) => Promise<boolean>;
+
+  refreshProviders: () => Promise<void>;
+  saveProvider: (input: ProviderConfigInput) => Promise<ProviderConfigRecord>;
+  deleteProvider: (id: string) => Promise<boolean>;
+  testProvider: (id: string) => Promise<ProviderTestResult>;
+  clearProviderKey: (id: string) => Promise<ProviderConfigRecord>;
+  bindAgentProvider: (input: AgentProviderBindingInput) => Promise<void>;
+
+  refreshUsage: (filters?: UsageFilterParams) => Promise<void>;
+  saveUsageLimit: (
+    input: Partial<UsageLimitConfig> & {
+      scopeType: UsageLimitConfig['scopeType'];
+      targetId: string;
+    }
+  ) => Promise<UsageLimitConfig>;
+  deleteUsageLimit: (id: string) => Promise<boolean>;
+  grantUsageOverride: (limitId: string, durationMs?: number) => Promise<void>;
+  savePricingRule: (input: {
+    id?: string;
+    providerId: string;
+    modelPattern: string;
+    inputPer1mUsd: number;
+    outputPer1mUsd: number;
+  }) => Promise<void>;
+
+  refreshStore: () => Promise<void>;
+  purchaseStoreItem: (itemId: string, quantity?: number) => Promise<void>;
+  syncStoreInstalled: (installedCounts: Record<string, number>) => Promise<void>;
+
+  refreshPreferences: () => Promise<void>;
+  updatePreferences: (patch: unknown) => Promise<AppPreferences>;
+  resetControlBindings: () => Promise<AppPreferences>;
+  refreshShutdownStatus: () => Promise<ShutdownStatus>;
 }
 
 export const useMansionStore = create<MansionStoreState>((set, get) => ({
   agents: [],
   agentStatuses: {},
+  agentEventMeta: {},
   characters: [],
   tasks: [],
   orchestrationStatus: null,
   orchestrationExecutions: [],
   orchestrationMessages: [],
   orchestrationValidations: [],
+  organization: null,
   activeCharacterSessions: {},
   pendingApprovals: [],
   logs: [],
@@ -117,8 +259,161 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
   vnSessionId: null,
   recentEvents: [],
 
+  companionMode: false,
+  centralOpen: false,
+  centralTab: 'overview',
+  centralAgentId: null,
+  agentDetailSubtab: 'conversation',
+  aiSettingsSubtab: 'providers',
+  centralBackStack: [],
+  pauseOpen: false,
+  pauseSection: 'menu',
+  pauseSettingsTab: 'controls',
+
+  personalities: [],
+  personalityTemplates: [],
+  providers: [],
+  usageSummary: null,
+  storeSnapshot: null,
+  preferences: null,
+  shutdownStatus: null,
+
+  setCompanionMode: enabled =>
+    set(state => ({
+      companionMode: enabled,
+      centralOpen: enabled ? true : state.centralOpen,
+    })),
+
   setActivePanel: panel =>
     set(state => ({ activePanel: state.activePanel === panel ? 'none' : panel })),
+
+  openCentral: (tab, agentId, subtab, aiSubtab) =>
+    set(state => {
+      const nextTab = tab ?? state.centralTab;
+      const pushCurrent =
+        state.centralOpen &&
+        (nextTab !== state.centralTab ||
+          (agentId !== undefined && agentId !== state.centralAgentId) ||
+          (subtab !== undefined && subtab !== state.agentDetailSubtab));
+      const nextStack = pushCurrent
+        ? [
+            ...state.centralBackStack.slice(-11),
+            {
+              tab: state.centralTab,
+              agentId: state.centralAgentId,
+              agentSubtab: state.agentDetailSubtab,
+              aiSubtab: state.aiSettingsSubtab,
+            },
+          ]
+        : state.centralBackStack;
+      return {
+        pauseOpen: false,
+        activePanel: 'none',
+        centralOpen: true,
+        centralTab: nextTab,
+        centralAgentId: agentId !== undefined ? agentId : state.centralAgentId,
+        agentDetailSubtab: subtab ?? state.agentDetailSubtab,
+        aiSettingsSubtab: aiSubtab ?? state.aiSettingsSubtab,
+        centralBackStack: nextStack,
+      };
+    }),
+
+  closeCentral: async () => {
+    set(state => ({
+      centralOpen: state.companionMode ? state.centralOpen : false,
+      activePanel: 'none',
+    }));
+    try {
+      await window.aiMansion.ui.closeCentral();
+    } catch {
+      // Ignore outside Electron IPC context
+    }
+  },
+
+  toggleCentral: () => {
+    if (get().centralOpen) {
+      void get().closeCentral();
+    } else {
+      get().openCentral();
+    }
+  },
+
+  navigateCentralBack: () =>
+    set(state => {
+      const stack = [...state.centralBackStack];
+      const prev = stack.pop();
+      if (!prev) {
+        return { centralBackStack: [] };
+      }
+      return {
+        centralTab: prev.tab,
+        centralAgentId: prev.agentId ?? null,
+        agentDetailSubtab: prev.agentSubtab ?? 'conversation',
+        aiSettingsSubtab: prev.aiSubtab ?? 'providers',
+        centralBackStack: stack,
+      };
+    }),
+
+  setCentralTab: (tab, pushHistory = true) =>
+    set(state => {
+      if (state.centralTab === tab) return state;
+      const nextStack =
+        pushHistory && state.centralOpen
+          ? [
+              ...state.centralBackStack.slice(-11),
+              {
+                tab: state.centralTab,
+                agentId: state.centralAgentId,
+                agentSubtab: state.agentDetailSubtab,
+                aiSubtab: state.aiSettingsSubtab,
+              },
+            ]
+          : state.centralBackStack;
+      return {
+        centralTab: tab,
+        centralBackStack: nextStack,
+      };
+    }),
+
+  selectCentralAgent: (agentId, subtab) =>
+    set(state => {
+      const changed = agentId !== state.centralAgentId || state.centralTab !== 'agents';
+      const nextStack =
+        changed && state.centralOpen
+          ? [
+              ...state.centralBackStack.slice(-11),
+              {
+                tab: state.centralTab,
+                agentId: state.centralAgentId,
+                agentSubtab: state.agentDetailSubtab,
+                aiSubtab: state.aiSettingsSubtab,
+              },
+            ]
+          : state.centralBackStack;
+      return {
+        centralTab: 'agents',
+        centralAgentId: agentId,
+        agentDetailSubtab: subtab ?? state.agentDetailSubtab,
+        centralBackStack: nextStack,
+      };
+    }),
+
+  setAgentDetailSubtab: subtab => set({ agentDetailSubtab: subtab }),
+  setAiSettingsSubtab: subtab => set({ aiSettingsSubtab: subtab }),
+
+  setPauseOpen: (open, section, settingsTab) =>
+    set(state => ({
+      pauseOpen: open,
+      pauseSection: section ?? (open ? 'menu' : state.pauseSection),
+      pauseSettingsTab: settingsTab ?? state.pauseSettingsTab,
+    })),
+
+  applyCentralWindowState: raw =>
+    set(state => ({
+      centralOpen: state.companionMode ? true : raw.open,
+      centralTab: raw.initialTab ? normalizeCentralTab(raw.initialTab) : state.centralTab,
+      centralAgentId: raw.initialAgentId ?? state.centralAgentId,
+    })),
 
   openVN: async (characterId, existingSessionId, forceNewSession = false) => {
     const char = get().characters.find(c => c.id === characterId);
@@ -164,12 +459,18 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
   closeVN: () => set({ vnOpen: false, vnCharacterId: null, vnSessionId: null }),
 
   refreshAll: async () => {
-    await Promise.all([
+    await Promise.allSettled([
       get().refreshAgents(),
       get().refreshCharacters(),
       get().refreshTasks(),
       get().refreshOrchestration(),
+      get().refreshOrganization(),
       get().refreshLogs(),
+      get().refreshPersonalities(),
+      get().refreshProviders(),
+      get().refreshUsage(),
+      get().refreshStore(),
+      get().refreshPreferences(),
     ]);
   },
 
@@ -177,16 +478,30 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
     try {
       const agents = (await window.aiMansion.agents.list()) as AdapterPublicInfo[];
       const statuses: Record<string, AgentStatus> = { ...get().agentStatuses };
+      const meta: Record<string, AgentEventMeta> = { ...get().agentEventMeta };
       for (const a of agents) {
-        const nextStatus = statuses[a.id] ?? a.status;
+        const nextStatus = a.healthy === false && a.status === 'idle' ? 'disconnected' : a.status;
         statuses[a.id] = nextStatus;
-        window.dispatchEvent(
-          new CustomEvent('agent:statusUpdate', {
-            detail: { agentId: a.id, status: nextStatus },
-          })
-        );
+        meta[a.id] = {
+          reliability: meta[a.id]?.reliability ?? 'confirmed',
+          lastEventType: meta[a.id]?.lastEventType ?? 'health_sync',
+          lastEventAt: Date.now(),
+          connected: a.healthy,
+        };
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent('agent:statusUpdate', {
+              detail: {
+                agentId: a.id,
+                status: nextStatus,
+                reliability: meta[a.id]?.reliability ?? 'confirmed',
+                eventType: 'health_sync',
+              },
+            })
+          );
+        }
       }
-      set({ agents, agentStatuses: statuses });
+      set({ agents, agentStatuses: statuses, agentEventMeta: meta });
     } catch {
       // Ignore if IPC not ready
     }
@@ -196,7 +511,9 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
     try {
       const characters = (await window.aiMansion.characters.list()) as Character[];
       set({ characters });
-      window.dispatchEvent(new CustomEvent('world:syncCharacters', { detail: characters }));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('world:syncCharacters', { detail: characters }));
+      }
     } catch {
       // Ignore
     }
@@ -213,7 +530,7 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
 
   refreshLogs: async () => {
     try {
-      const logs = (await window.aiMansion.logs.list(50)) as AuditLogItem[];
+      const logs = (await window.aiMansion.logs.list(80)) as AuditLogItem[];
       set({ logs });
     } catch {
       // Ignore
@@ -289,9 +606,20 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
     }
   },
 
+  refreshOrganization: async () => {
+    try {
+      const snapshot = await window.aiMansion.org.getMonitoring();
+      set({ organization: snapshot });
+    } catch {
+      // Ignore if IPC unavailable
+    }
+  },
+
   handleOrchestrationEvent: _event => {
     void get().refreshTasks();
     void get().refreshOrchestration();
+    void get().refreshOrganization();
+    void get().refreshUsage();
   },
 
   createCharacter: async input => {
@@ -343,29 +671,105 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
   handleAgentEvent: event => {
     set(state => {
       const nextStatuses = { ...state.agentStatuses };
-      if (event.type === 'status_change') {
-        nextStatuses[event.source] = event.payload.status;
-      } else if (event.type === 'tool_start') {
-        nextStatuses[event.source] = 'working';
-      } else if (event.type === 'approval_request') {
-        nextStatuses[event.source] = 'waiting_approval';
-      } else if (event.type === 'turn_complete') {
-        nextStatuses[event.source] = 'idle';
-      } else if (event.type === 'error') {
-        nextStatuses[event.source] = 'error';
+      const nextMeta = { ...state.agentEventMeta };
+      const prevStatus = nextStatuses[event.source] ?? 'offline';
+      const reliability = event.reliability ?? 'confirmed';
+
+      let nextStatus: AgentStatus = prevStatus;
+      let connected = nextMeta[event.source]?.connected ?? prevStatus !== 'disconnected';
+
+      switch (event.type) {
+        case 'status_change':
+          nextStatus = event.payload.status;
+          connected = nextStatus !== 'disconnected' && nextStatus !== 'offline';
+          break;
+        case 'agent:connected':
+          connected = true;
+          nextStatus =
+            prevStatus === 'disconnected' || prevStatus === 'offline' ? 'idle' : prevStatus;
+          break;
+        case 'agent:disconnected':
+          connected = false;
+          nextStatus = 'disconnected';
+          break;
+        case 'session:started':
+          connected = true;
+          nextStatus =
+            prevStatus === 'offline' || prevStatus === 'disconnected' ? 'initializing' : prevStatus;
+          break;
+        case 'session:completed':
+          if (prevStatus !== 'disconnected' && prevStatus !== 'error') {
+            nextStatus = 'idle';
+          }
+          break;
+        case 'execution:started':
+        case 'tool_start':
+          nextStatus = 'working';
+          break;
+        case 'tool_complete':
+          nextStatus = 'thinking';
+          break;
+        case 'search:started':
+          nextStatus = 'researching';
+          break;
+        case 'search:completed':
+          nextStatus = 'thinking';
+          break;
+        case 'approval_request':
+          nextStatus = 'waiting_approval';
+          break;
+        case 'approval_resolved':
+          nextStatus = event.payload.decision === 'reject' ? 'idle' : 'working';
+          break;
+        case 'execution:completed':
+        case 'turn_complete':
+          nextStatus = 'idle';
+          break;
+        case 'execution:failed':
+        case 'tool_error':
+        case 'error':
+          nextStatus = 'error';
+          break;
+        case 'message_delta':
+        case 'message_complete':
+          if (prevStatus === 'disconnected' || prevStatus === 'offline') {
+            nextStatus = 'working';
+            connected = true;
+          }
+          break;
       }
 
-      window.dispatchEvent(
-        new CustomEvent('agent:statusUpdate', {
-          detail: { agentId: event.source, status: nextStatuses[event.source] },
-        })
-      );
+      nextStatuses[event.source] = nextStatus;
+      nextMeta[event.source] = {
+        reliability,
+        lastEventType: event.type,
+        lastEventAt: event.timestamp || Date.now(),
+        connected,
+      };
+
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('agent:statusUpdate', {
+            detail: {
+              agentId: event.source,
+              status: nextStatus,
+              reliability,
+              eventType: event.type,
+            },
+          })
+        );
+      }
 
       return {
         agentStatuses: nextStatuses,
-        recentEvents: [event, ...state.recentEvents].slice(0, 50),
+        agentEventMeta: nextMeta,
+        recentEvents: [event, ...state.recentEvents].slice(0, 60),
       };
     });
+
+    if (event.type === 'turn_complete' || event.type === 'message_complete') {
+      void get().refreshUsage();
+    }
   },
 
   addApprovalRequest: request => {
@@ -378,5 +782,163 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
     set(state => ({
       pendingApprovals: state.pendingApprovals.filter(r => r.id !== approvalId),
     }));
+  },
+
+  // ============================================================================
+  // Extended Central Actions
+  // ============================================================================
+
+  refreshPersonalities: async () => {
+    try {
+      const [personalities, personalityTemplates] = await Promise.all([
+        window.aiMansion.personalities.list(),
+        window.aiMansion.personalities.listTemplates(),
+      ]);
+      set({ personalities, personalityTemplates });
+    } catch {
+      // Ignore if IPC unavailable
+    }
+  },
+
+  savePersonality: async input => {
+    const saved = await window.aiMansion.personalities.save(input);
+    await get().refreshPersonalities();
+    return saved;
+  },
+
+  savePersonalityTemplate: async input => {
+    const saved = await window.aiMansion.personalities.saveTemplate(input);
+    await get().refreshPersonalities();
+    return saved;
+  },
+
+  deletePersonalityTemplate: async id => {
+    const ok = await window.aiMansion.personalities.deleteTemplate(id);
+    if (ok) await get().refreshPersonalities();
+    return ok;
+  },
+
+  refreshProviders: async () => {
+    try {
+      const providers = await window.aiMansion.providers.list();
+      set({ providers });
+    } catch {
+      // Ignore
+    }
+  },
+
+  saveProvider: async input => {
+    const saved = await window.aiMansion.providers.save(input);
+    await Promise.all([get().refreshProviders(), get().refreshAgents()]);
+    return saved;
+  },
+
+  deleteProvider: async id => {
+    const ok = await window.aiMansion.providers.delete(id);
+    await Promise.all([get().refreshProviders(), get().refreshAgents()]);
+    return ok;
+  },
+
+  testProvider: async id => {
+    const res = await window.aiMansion.providers.test(id);
+    await Promise.all([get().refreshProviders(), get().refreshAgents()]);
+    return res;
+  },
+
+  clearProviderKey: async id => {
+    const saved = await window.aiMansion.providers.clearKey(id);
+    await get().refreshProviders();
+    return saved;
+  },
+
+  bindAgentProvider: async input => {
+    await window.aiMansion.providers.bindAgent(input);
+    await Promise.all([get().refreshCharacters(), get().refreshOrganization()]);
+  },
+
+  refreshUsage: async filters => {
+    try {
+      const usageSummary = await window.aiMansion.usage.summary(filters);
+      set({ usageSummary });
+    } catch {
+      // Ignore
+    }
+  },
+
+  saveUsageLimit: async input => {
+    const saved = await window.aiMansion.usage.saveLimit(input);
+    await get().refreshUsage();
+    return saved;
+  },
+
+  deleteUsageLimit: async id => {
+    const ok = await window.aiMansion.usage.deleteLimit(id);
+    await get().refreshUsage();
+    return ok;
+  },
+
+  grantUsageOverride: async (limitId, durationMs) => {
+    await window.aiMansion.usage.grantOverride(limitId, durationMs);
+    await get().refreshUsage();
+  },
+
+  savePricingRule: async input => {
+    await window.aiMansion.usage.savePricing(input);
+    await get().refreshUsage();
+  },
+
+  refreshStore: async () => {
+    try {
+      const storeSnapshot = await window.aiMansion.store.snapshot();
+      set({ storeSnapshot });
+    } catch {
+      // Ignore
+    }
+  },
+
+  purchaseStoreItem: async (itemId, quantity = 1) => {
+    await window.aiMansion.store.purchase(itemId, quantity);
+    await get().refreshStore();
+  },
+
+  syncStoreInstalled: async installedCounts => {
+    const storeSnapshot = await window.aiMansion.store.syncInstalled(installedCounts);
+    set({ storeSnapshot });
+  },
+
+  refreshPreferences: async () => {
+    try {
+      const preferences = await window.aiMansion.prefs.get();
+      set({ preferences });
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('world:applyPreferences', { detail: preferences }));
+      }
+    } catch {
+      // Ignore
+    }
+  },
+
+  updatePreferences: async patch => {
+    const preferences = await window.aiMansion.prefs.update(patch);
+    set({ preferences });
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('world:applyPreferences', { detail: preferences }));
+    }
+    return preferences;
+  },
+
+  resetControlBindings: async () => {
+    const preferences = await window.aiMansion.prefs.resetControls();
+    set({ preferences });
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('world:applyPreferences', { detail: preferences }));
+    }
+    return preferences;
+  },
+
+  refreshShutdownStatus: async () => {
+    const shutdownStatus = await window.aiMansion.system.shutdownStatus();
+    set({ shutdownStatus });
+    return shutdownStatus;
   },
 }));

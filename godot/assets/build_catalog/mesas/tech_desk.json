@@ -1,0 +1,78 @@
+{
+  "id": "tech_desk",
+  "name": "Escrivaninha Tech",
+  "category": "mesas",
+  "description": "Mesa de trabalho ampla ideal para computadores e equipamentos.",
+  "model_path": "res://assets/models/furniture_tech_desk.glb",
+  "dimensions": {
+    "x": 1.6,
+    "y": 0.75,
+    "z": 0.8
+  },
+  "origin_offset": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+  },
+  "default_rotation_deg": 0.0,
+  "support_type": "floor",
+  "footprint_cells": {
+    "x": 2,
+    "z": 1
+  },
+  "snap_points": [
+    {
+      "id": "desk_top_center",
+      "local_pos": {
+        "x": 0.0,
+        "y": 0.75,
+        "z": 0.0
+      },
+      "normal": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0
+      },
+      "provides": [
+        "table_top"
+      ],
+      "accepts": []
+    },
+    {
+      "id": "desk_top_side",
+      "local_pos": {
+        "x": 0.45,
+        "y": 0.75,
+        "z": 0.0
+      },
+      "normal": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0
+      },
+      "provides": [
+        "table_top"
+      ],
+      "accepts": []
+    }
+  ],
+  "collision_boxes": [
+    {
+      "offset": {
+        "x": 0.0,
+        "y": 0.375,
+        "z": 0.0
+      },
+      "size": {
+        "x": 1.6,
+        "y": 0.75,
+        "z": 0.8
+      }
+    }
+  ],
+  "allowed_floors": [
+    0,
+    1
+  ],
+  "thumbnail_path": ""
+}

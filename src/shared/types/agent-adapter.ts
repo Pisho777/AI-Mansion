@@ -28,6 +28,36 @@ export type {
   TypedAgentEvent,
 } from './index';
 
+/** Authentication state reported by an adapter */
+export type AdapterAuthState =
+  'authenticated' | 'unauthenticated' | 'api_key' | 'not_required' | 'unknown';
+
+/** Model metadata discovered from an adapter */
+export interface AdapterModelInfo {
+  id: string;
+  name?: string;
+  loaded?: boolean;
+  quantization?: string;
+  contextWindow?: number;
+}
+
+/** Structured diagnostic snapshot for an adapter (never contains raw credentials) */
+export interface AdapterDiagnostics {
+  adapterId: AdapterId;
+  providerKind?: string;
+  installed: boolean;
+  resolvedBinaryPath?: string;
+  version?: string;
+  authenticated: boolean;
+  authStatus: AdapterAuthState;
+  authMethod?: string;
+  authDetails?: string;
+  errorCode?: string;
+  errorMessage?: string;
+  hint?: string;
+  checkedAt: number;
+}
+
 /** Result of an adapter health check */
 export interface HealthCheckResult {
   healthy: boolean;
@@ -35,6 +65,7 @@ export interface HealthCheckResult {
   version?: string;
   capabilities?: Partial<AgentCapabilities>;
   checkedAt?: number;
+  diagnostics?: AdapterDiagnostics;
 }
 
 /** Decision for a pending approval request */
@@ -55,11 +86,14 @@ export interface MockAdapterConfig {
 export interface AdapterPublicInfo {
   id: AdapterId;
   name: string;
+  providerKind?: string;
   enabled: boolean;
   status: AgentStatus;
   capabilities: AgentCapabilities;
   healthy: boolean;
   version?: string;
+  diagnostics?: AdapterDiagnostics;
+  lastError?: string;
 }
 
 /** Core contract implemented by every AI agent adapter */
@@ -104,6 +138,17 @@ export interface AgentAdapter {
 
   /** Subscribe to adapter events; returns an unsubscribe function */
   onEvent(handler: (event: TypedAgentEvent) => void): () => void;
+
+  /** Run extended installation, binary, and authentication diagnostics */
+  diagnose?(): Promise<AdapterDiagnostics>;
+
+  /** Discover available models supported by this runtime instance */
+  listModels?(): Promise<AdapterModelInfo[]>;
+
+  /** Retrieve conversation history for a session if supported by runtime */
+  getHistory?(
+    sessionId: string
+  ): Promise<Array<{ role: string; content: string; timestamp?: number }>>;
 }
 
 /** Constructor type for dynamically discovered adapters */

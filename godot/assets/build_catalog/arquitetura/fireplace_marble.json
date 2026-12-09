@@ -1,0 +1,43 @@
+{
+  "id": "fireplace_marble",
+  "name": "Lareira de Marmore",
+  "category": "arquitetura",
+  "description": "Lareira monumental em marmore esculpido para salas principais.",
+  "model_path": "res://assets/models/decor_fireplace_marble.glb",
+  "dimensions": {
+    "x": 1.9,
+    "y": 1.65,
+    "z": 0.75
+  },
+  "origin_offset": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+  },
+  "default_rotation_deg": 0.0,
+  "support_type": "floor",
+  "footprint_cells": {
+    "x": 2,
+    "z": 1
+  },
+  "snap_points": [],
+  "collision_boxes": [
+    {
+      "offset": {
+        "x": 0.0,
+        "y": 0.825,
+        "z": 0.0
+      },
+      "size": {
+        "x": 1.9,
+        "y": 1.65,
+        "z": 0.75
+      }
+    }
+  ],
+  "allowed_floors": [
+    0,
+    1
+  ],
+  "thumbnail_path": ""
+}

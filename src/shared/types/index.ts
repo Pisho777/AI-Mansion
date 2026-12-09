@@ -62,6 +62,7 @@ export type TypedAgentEvent =
       runId?: string;
       sequence?: number;
       correlationId?: string;
+      reliability?: 'confirmed' | 'inferred' | 'unknown';
     }
   | {
       type: 'message_delta';
@@ -72,6 +73,7 @@ export type TypedAgentEvent =
       runId?: string;
       sequence?: number;
       correlationId?: string;
+      reliability?: 'confirmed' | 'inferred' | 'unknown';
     }
   | {
       type: 'message_complete';
@@ -82,6 +84,7 @@ export type TypedAgentEvent =
       runId?: string;
       sequence?: number;
       correlationId?: string;
+      reliability?: 'confirmed' | 'inferred' | 'unknown';
     }
   | {
       type: 'tool_start';
@@ -92,6 +95,7 @@ export type TypedAgentEvent =
       runId?: string;
       sequence?: number;
       correlationId?: string;
+      reliability?: 'confirmed' | 'inferred' | 'unknown';
     }
   | {
       type: 'tool_complete';
@@ -108,6 +112,7 @@ export type TypedAgentEvent =
       runId?: string;
       sequence?: number;
       correlationId?: string;
+      reliability?: 'confirmed' | 'inferred' | 'unknown';
     }
   | {
       type: 'tool_error';
@@ -118,6 +123,7 @@ export type TypedAgentEvent =
       runId?: string;
       sequence?: number;
       correlationId?: string;
+      reliability?: 'confirmed' | 'inferred' | 'unknown';
     }
   | {
       type: 'approval_request';
@@ -128,6 +134,22 @@ export type TypedAgentEvent =
       runId?: string;
       sequence?: number;
       correlationId?: string;
+      reliability?: 'confirmed' | 'inferred' | 'unknown';
+    }
+  | {
+      type: 'approval_resolved';
+      payload: {
+        approvalId: string;
+        decision: 'approve' | 'reject' | 'approve_always';
+        reason?: string;
+      };
+      source: AdapterId;
+      timestamp: number;
+      sessionId?: string;
+      runId?: string;
+      sequence?: number;
+      correlationId?: string;
+      reliability?: 'confirmed' | 'inferred' | 'unknown';
     }
   | {
       type: 'turn_complete';
@@ -138,6 +160,7 @@ export type TypedAgentEvent =
       runId?: string;
       sequence?: number;
       correlationId?: string;
+      reliability?: 'confirmed' | 'inferred' | 'unknown';
     }
   | {
       type: 'error';
@@ -148,6 +171,133 @@ export type TypedAgentEvent =
       runId?: string;
       sequence?: number;
       correlationId?: string;
+      reliability?: 'confirmed' | 'inferred' | 'unknown';
+    }
+  | {
+      type: 'agent:connected';
+      payload: { adapterId: AdapterId; capabilities: string[]; connectedAt: number };
+      source: AdapterId;
+      timestamp: number;
+      sessionId?: string;
+      runId?: string;
+      sequence?: number;
+      correlationId?: string;
+      reliability?: 'confirmed' | 'inferred' | 'unknown';
+    }
+  | {
+      type: 'agent:disconnected';
+      payload: { adapterId: AdapterId; reason?: string; disconnectedAt: number };
+      source: AdapterId;
+      timestamp: number;
+      sessionId?: string;
+      runId?: string;
+      sequence?: number;
+      correlationId?: string;
+      reliability?: 'confirmed' | 'inferred' | 'unknown';
+    }
+  | {
+      type: 'session:started';
+      payload: { sessionId: string; characterId: string; model?: string; adapterId: AdapterId };
+      source: AdapterId;
+      timestamp: number;
+      sessionId: string;
+      runId?: string;
+      sequence?: number;
+      correlationId?: string;
+      reliability?: 'confirmed' | 'inferred' | 'unknown';
+    }
+  | {
+      type: 'session:completed';
+      payload: {
+        sessionId: string;
+        status: 'completed' | 'failed' | 'cancelled';
+        adapterId: AdapterId;
+      };
+      source: AdapterId;
+      timestamp: number;
+      sessionId: string;
+      runId?: string;
+      sequence?: number;
+      correlationId?: string;
+      reliability?: 'confirmed' | 'inferred' | 'unknown';
+    }
+  | {
+      type: 'execution:started';
+      payload: { runId: string; sessionId: string; adapterId: AdapterId; tool?: string };
+      source: AdapterId;
+      timestamp: number;
+      sessionId: string;
+      runId: string;
+      sequence?: number;
+      correlationId?: string;
+      reliability?: 'confirmed' | 'inferred' | 'unknown';
+    }
+  | {
+      type: 'execution:completed';
+      payload: {
+        runId: string;
+        sessionId: string;
+        status: 'success' | 'failed' | 'cancelled';
+        adapterId: AdapterId;
+      };
+      source: AdapterId;
+      timestamp: number;
+      sessionId: string;
+      runId: string;
+      sequence?: number;
+      correlationId?: string;
+      reliability?: 'confirmed' | 'inferred' | 'unknown';
+    }
+  | {
+      type: 'execution:failed';
+      payload: { runId: string; sessionId: string; error: string; adapterId: AdapterId };
+      source: AdapterId;
+      timestamp: number;
+      sessionId: string;
+      runId: string;
+      sequence?: number;
+      correlationId?: string;
+      reliability?: 'confirmed' | 'inferred' | 'unknown';
+    }
+  | {
+      type: 'search:started';
+      payload: { query: string; sessionId?: string; adapterId: AdapterId };
+      source: AdapterId;
+      timestamp: number;
+      sessionId?: string;
+      runId?: string;
+      sequence?: number;
+      correlationId?: string;
+      reliability?: 'confirmed' | 'inferred' | 'unknown';
+    }
+  | {
+      type: 'search:completed';
+      payload: { query: string; results: number; sessionId?: string; adapterId: AdapterId };
+      source: AdapterId;
+      timestamp: number;
+      sessionId?: string;
+      runId?: string;
+      sequence?: number;
+      correlationId?: string;
+      reliability?: 'confirmed' | 'inferred' | 'unknown';
+    }
+  | {
+      type: 'environment:event';
+      payload: {
+        eventType: string;
+        data: Record<string, unknown>;
+        revision?: number;
+        characterId?: string;
+        roomId?: string;
+        floor?: number;
+      };
+      source: AdapterId;
+      timestamp: number;
+      sessionId?: string;
+      runId?: string;
+      sequence?: number;
+      correlationId?: string;
+      reliability?: 'confirmed' | 'inferred' | 'unknown';
     };
 
 export type AgentEventType = TypedAgentEvent['type'];
@@ -201,6 +351,8 @@ export interface AdapterConfig {
   id: AdapterId;
   name: string;
   enabled: boolean;
+  /** Explicit provider runtime kind when adapter id differs from kind (multi-instance support) */
+  providerKind?: 'hermes' | 'codex' | 'antigravity' | 'claude' | 'ollama' | 'lmstudio' | 'mock';
   hermes?: { baseURL: string; apiKey: string };
   codex?: {
     codexHome?: string;
@@ -211,6 +363,29 @@ export interface AdapterConfig {
     sandbox?: 'read-only' | 'workspace-write' | 'danger-full-access';
     requestTimeoutMs?: number;
     maxPendingRequests?: number;
+  };
+  antigravity?: {
+    binaryPath?: string;
+    defaultModel?: string;
+    cwd?: string;
+    addDirs?: string[];
+    agentName?: string;
+    mode?: string;
+    thoughtLevel?: string;
+    sandbox?: boolean;
+    requestTimeoutMs?: number;
+  };
+  claude?: {
+    binaryPath?: string;
+    apiKey?: string;
+    defaultModel?: string;
+    cwd?: string;
+    addDirs?: string[];
+    permissionMode?: 'default' | 'acceptEdits' | 'plan' | 'dontAsk';
+    allowedTools?: string[];
+    disallowedTools?: string[];
+    maxTurns?: number;
+    requestTimeoutMs?: number;
   };
   ollama?: {
     baseURL: string;
@@ -225,7 +400,12 @@ export interface AdapterConfig {
     requestTimeoutMs?: number;
     allowRemoteHost?: boolean;
   };
-  mock?: { latencyMs?: number; errorRate?: number };
+  mock?: {
+    latencyMs?: number;
+    errorRate?: number;
+    capabilities?: Partial<AgentCapabilities>;
+    version?: string;
+  };
 }
 
 // ============================================================================
@@ -241,6 +421,8 @@ export interface Character {
   function: string;
   department: string;
   agentId: AdapterId;
+  /** Associated organizational agent profile ID when mapped explicitly */
+  organizationalAgentId?: string;
   modelId?: string;
   tools: string[];
   memory: CharacterMemory;
@@ -498,7 +680,18 @@ export interface Task {
   priority: 'low' | 'normal' | 'high' | 'critical';
   status: TaskStatus;
   assignee?: AdapterId;
-  creator: 'master' | 'hermes' | 'system';
+  assigneeProfileId?: string;
+  departmentId?: string;
+  roleId?: string;
+  supervisorProfileId?: string;
+  projectId?: string;
+  workflowId?: string;
+  workflowVersion?: number;
+  workflowRunId?: string;
+  workflowStepKey?: string;
+  reviewStatus?: 'pending_review' | 'approved' | 'rejected' | 'revision_requested' | 'escalated';
+  waitingAvailabilityReason?: string;
+  creator: 'master' | 'hermes' | 'system' | 'supervisor' | 'workflow';
   createdAt: number;
   updatedAt: number;
   startedAt?: number;
@@ -624,7 +817,7 @@ export interface TaskResult {
   output?: string;
   files?: string[];
   error?: string;
-  reviewedBy?: 'master' | 'hermes';
+  reviewedBy?: 'master' | 'hermes' | (string & NonNullable<unknown>);
   reviewedAt?: number;
   reviewNotes?: string;
   deliverableVerification?: DeliverableVerificationSummary;
@@ -638,6 +831,10 @@ export interface OrchestrationGoalRequest {
   description: string;
   priority: 'low' | 'normal' | 'high' | 'critical';
   supervisorId?: AdapterId;
+  supervisorProfileId?: string;
+  departmentId?: string;
+  projectId?: string;
+  targetProfileId?: string;
   acceptanceCriteria?: string[];
   autoExecute?: boolean;
   stepTimeoutMs?: number;
@@ -693,10 +890,23 @@ export interface OrchestrationEvent {
     | 'execution_failed'
     | 'execution_cancelled'
     | 'task_reviewed'
-    | 'message_logged';
+    | 'message_logged'
+    | 'workflow_started'
+    | 'workflow_completed'
+    | 'workflow_failed'
+    | 'handoff_created'
+    | 'handoff_delivered'
+    | 'handoff_failed'
+    | 'review_decision'
+    | 'schedule_triggered'
+    | 'organization_updated';
   taskId: string;
   executionId?: string;
   agentId?: AdapterId;
+  agentProfileId?: string;
+  projectId?: string;
+  workflowRunId?: string;
+  handoffId?: string;
   message?: string;
   timestamp: number;
 }
@@ -796,12 +1006,23 @@ export interface WindowConfig {
   icon: string;
 }
 
+export interface MasterPlayerState {
+  name: string;
+  mapId: 'garden' | 'ground_floor';
+  x: number;
+  y: number;
+  facing: 'down' | 'up' | 'left' | 'right';
+}
+
 export interface MansionConfig {
   defaultMap: string;
   tileSize: number;
   camera: CameraConfig;
   dayNightCycle: boolean;
   timeScale: number; // 1 = realtime, 60 = 1 min = 1 hour
+  cameraMode?: 'follow' | 'free';
+  masterPosition?: MasterPlayerState;
+  audioEnabled?: boolean;
 }
 
 export interface CameraConfig {
@@ -859,6 +1080,9 @@ export type RunIdBrand = Branded<string, 'RunId'>;
 
 export type {
   AdapterApprovalDecision,
+  AdapterAuthState,
+  AdapterDiagnostics,
+  AdapterModelInfo,
   AdapterPublicInfo,
   AgentAdapter,
   AgentAdapterConstructor,
@@ -878,3 +1102,7 @@ export type {
   PermissionOperationType,
   PermissionProfile,
 } from './security';
+
+export * from './bridge';
+export * from './organization';
+export * from './central';

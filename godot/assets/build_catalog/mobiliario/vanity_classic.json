@@ -1,0 +1,61 @@
+{
+  "id": "vanity_classic",
+  "name": "Penteadeira Classica",
+  "category": "mobiliario",
+  "description": "Penteadeira ornamentada com espelho e tampo de apoio.",
+  "model_path": "res://assets/models/furniture_vanity.glb",
+  "dimensions": {
+    "x": 1.2,
+    "y": 1.45,
+    "z": 0.55
+  },
+  "origin_offset": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+  },
+  "default_rotation_deg": 0.0,
+  "support_type": "floor",
+  "footprint_cells": {
+    "x": 2,
+    "z": 1
+  },
+  "snap_points": [
+    {
+      "id": "vanity_top",
+      "local_pos": {
+        "x": 0.0,
+        "y": 0.78,
+        "z": 0.0
+      },
+      "normal": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0
+      },
+      "provides": [
+        "table_top"
+      ],
+      "accepts": []
+    }
+  ],
+  "collision_boxes": [
+    {
+      "offset": {
+        "x": 0.0,
+        "y": 0.725,
+        "z": 0.0
+      },
+      "size": {
+        "x": 1.2,
+        "y": 1.45,
+        "z": 0.55
+      }
+    }
+  ],
+  "allowed_floors": [
+    0,
+    1
+  ],
+  "thumbnail_path": ""
+}

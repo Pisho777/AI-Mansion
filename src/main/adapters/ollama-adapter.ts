@@ -46,7 +46,7 @@ export default class OllamaAdapter extends BaseLocalLLMAdapter {
       ollamaCfg?.baseURL ?? DEFAULT_OLLAMA_URL,
       this.id,
       ollamaCfg?.allowRemoteHost ?? false
-    );
+    ).replace(/\/v1$/i, '');
     this.defaultModel = ollamaCfg?.defaultModel ?? 'llama3.2';
     this.keepAlive = ollamaCfg?.keepAlive;
     this.requestTimeoutMs = ollamaCfg?.requestTimeoutMs ?? 120_000;

@@ -340,33 +340,49 @@ export class MansionNavGrid {
   constructor(
     objects: ReadonlyArray<
       Pick<InteractiveObjectSpec, 'x' | 'y' | 'width' | 'height' | 'interactionPoint'>
-    >
+    >,
+    options?: {
+      walkableMask?: boolean[][];
+      extraObstacles?: ReadonlyArray<{ x: number; y: number; width: number; height: number }>;
+    }
   ) {
     this.walkable = new Array<boolean>(NAV_COLS * NAV_ROWS).fill(false);
 
-    // 1. Mark rooms + doorway corridors walkable (leaving interior borders as solid walls)
-    for (let r = 0; r < NAV_ROWS; r++) {
-      for (let c = 0; c < NAV_COLS; c++) {
-        const px = c * NAV_CELL_SIZE + NAV_CELL_SIZE / 2;
-        const py = r * NAV_CELL_SIZE + NAV_CELL_SIZE / 2;
+    if (options?.walkableMask) {
+      for (let r = 0; r < NAV_ROWS; r++) {
+        for (let c = 0; c < NAV_COLS; c++) {
+          this.walkable[r * NAV_COLS + c] = Boolean(options.walkableMask[r]?.[c]);
+        }
+      }
+    } else {
+      // 1. Mark rooms + doorway corridors walkable (leaving interior borders as solid walls)
+      for (let r = 0; r < NAV_ROWS; r++) {
+        for (let c = 0; c < NAV_COLS; c++) {
+          const px = c * NAV_CELL_SIZE + NAV_CELL_SIZE / 2;
+          const py = r * NAV_CELL_SIZE + NAV_CELL_SIZE / 2;
 
-        const inRoom = MANSION_ROOMS.some(
-          room =>
-            px >= room.x + 12 &&
-            px <= room.x + room.width - 12 &&
-            py >= room.y + 12 &&
-            py <= room.y + room.height - 12
-        );
-        const inCorridor = CORRIDOR_ZONES.some(
-          cor => px >= cor.x && px <= cor.x + cor.width && py >= cor.y && py <= cor.y + cor.height
-        );
+          const inRoom = MANSION_ROOMS.some(
+            room =>
+              px >= room.x + 12 &&
+              px <= room.x + room.width - 12 &&
+              py >= room.y + 12 &&
+              py <= room.y + room.height - 12
+          );
+          const inCorridor = CORRIDOR_ZONES.some(
+            cor => px >= cor.x && px <= cor.x + cor.width && py >= cor.y && py <= cor.y + cor.height
+          );
 
-        this.walkable[r * NAV_COLS + c] = inRoom || inCorridor;
+          this.walkable[r * NAV_COLS + c] = inRoom || inCorridor;
+        }
       }
     }
 
-    // 2. Block furniture footprints as solid obstacles
-    for (const obj of objects) {
+    // 2. Block furniture & prop footprints as solid obstacles
+    const allObstacles = [
+      ...objects.map(o => ({ x: o.x, y: o.y, width: o.width, height: o.height })),
+      ...(options?.extraObstacles ?? []),
+    ];
+    for (const obj of allObstacles) {
       const minC = Math.max(0, Math.floor((obj.x - obj.width / 2) / NAV_CELL_SIZE));
       const maxC = Math.min(NAV_COLS - 1, Math.floor((obj.x + obj.width / 2) / NAV_CELL_SIZE));
       const minR = Math.max(0, Math.floor((obj.y - obj.height / 2) / NAV_CELL_SIZE));

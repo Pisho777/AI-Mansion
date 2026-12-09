@@ -14,6 +14,7 @@
     "build:main": "tsc -b tsconfig.main.json",
     "build:renderer": "vite build --mode production",
     "preview": "vite preview --mode production",
+    "start:headless": "electron dist/main/index.js --headless",
     "lint": "eslint \"src/**/*.{ts,tsx}\" --max-warnings 0",
     "lint:fix": "eslint \"src/**/*.{ts,tsx}\" --fix",
     "format": "prettier --write \"src/**/*.{ts,tsx,json,md}\"",

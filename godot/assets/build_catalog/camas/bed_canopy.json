@@ -1,0 +1,43 @@
+{
+  "id": "bed_canopy",
+  "name": "Cama com Dossel",
+  "category": "camas",
+  "description": "Cama de casal luxuosa com estrutura de dossel.",
+  "model_path": "res://assets/models/furniture_bed_canopy.glb",
+  "dimensions": {
+    "x": 2.1,
+    "y": 2.2,
+    "z": 2.2
+  },
+  "origin_offset": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+  },
+  "default_rotation_deg": 0.0,
+  "support_type": "floor",
+  "footprint_cells": {
+    "x": 2,
+    "z": 2
+  },
+  "snap_points": [],
+  "collision_boxes": [
+    {
+      "offset": {
+        "x": 0.0,
+        "y": 1.1,
+        "z": 0.0
+      },
+      "size": {
+        "x": 2.1,
+        "y": 2.2,
+        "z": 2.2
+      }
+    }
+  ],
+  "allowed_floors": [
+    0,
+    1
+  ],
+  "thumbnail_path": ""
+}

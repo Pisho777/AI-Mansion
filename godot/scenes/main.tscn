@@ -1,0 +1,239 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/isometric_camera.gd" id="2_cam"]
+[ext_resource type="Script" path="res://scripts/master_player.gd" id="3_master"]
+[ext_resource type="Script" path="res://scripts/ai_agent_npc.gd" id="4_hermes"]
+[ext_resource type="Script" path="res://scripts/ambient_npc.gd" id="5_clara"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
+sky_top_color = Color(0.12, 0.14, 0.28, 1)
+sky_horizon_color = Color(0.24, 0.24, 0.42, 1)
+ground_bottom_color = Color(0.08, 0.07, 0.14, 1)
+
+[sub_resource type="Sky" id="Sky_1"]
+sky_material = SubResource("ProceduralSkyMaterial_1")
+
+[sub_resource type="Environment" id="Environment_1"]
+background_mode = 2
+sky = SubResource("Sky_1")
+ambient_light_source = 2
+ambient_light_color = Color(0.75, 0.76, 0.88, 1)
+ambient_light_energy = 0.55
+
+[node name="Main" type="Node"]
+script = ExtResource("1_main")
+
+[node name="NativeViewportDisplay" type="TextureRect" parent="."]
+texture_filter = 2
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 0
+
+[node name="SubViewportContainer" type="SubViewportContainer" parent="."]
+self_modulate = Color(1, 1, 1, 0)
+texture_filter = 2
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+stretch = false
+stretch_shrink = 1
+
+[node name="SubViewport" type="SubViewport" parent="SubViewportContainer"]
+handle_input_locally = false
+msaa_3d = 2
+screen_space_aa = 1
+size = Vector2i(1280, 720)
+render_target_update_mode = 4
+
+[node name="World3D" type="Node3D" parent="SubViewportContainer/SubViewport"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="SubViewportContainer/SubViewport/World3D"]
+environment = SubResource("Environment_1")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="SubViewportContainer/SubViewport/World3D"]
+transform = Transform3D(0.766044, -0.454519, 0.454519, 0, 0.707107, 0.707107, -0.642788, -0.541675, 0.541675, 0, 10, 0)
+light_color = Color(0.95, 0.94, 1, 1)
+light_energy = 0.95
+shadow_enabled = true
+
+[node name="EnvironmentRoot" type="Node3D" parent="SubViewportContainer/SubViewport/World3D"]
+
+[node name="IsometricCameraRig" type="Node3D" parent="SubViewportContainer/SubViewport/World3D"]
+script = ExtResource("2_cam")
+
+[node name="MasterPlayer" type="CharacterBody3D" parent="SubViewportContainer/SubViewport/World3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0, -1.5)
+script = ExtResource("3_master")
+
+[node name="HermesAgent" type="CharacterBody3D" parent="SubViewportContainer/SubViewport/World3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.0, 0, -5.6)
+script = ExtResource("4_hermes")
+
+[node name="ClaraSimAgent" type="CharacterBody3D" parent="SubViewportContainer/SubViewport/World3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.5, 0, 4.2)
+script = ExtResource("5_clara")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="WorldLabels" type="Control" parent="HUD"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="TopBar" type="HBoxContainer" parent="HUD"]
+anchor_right = 1.0
+offset_left = 16.0
+offset_top = 12.0
+offset_right = -230.0
+offset_bottom = 44.0
+theme_override_constants/separation = 16
+
+[node name="TitleLabel" type="Label" parent="HUD/TopBar"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_outline_color = Color(0.05, 0.05, 0.1, 0.92)
+theme_override_constants/outline_size = 4
+text = "AI MANSION — Godot 4.7"
+
+[node name="EnvLabel" type="Label" parent="HUD/TopBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.92, 0.80, 0.96)
+theme_override_colors/font_outline_color = Color(0.05, 0.05, 0.1, 0.95)
+theme_override_constants/outline_size = 4
+text = "Térreo — Salão Principal"
+
+[node name="HermesBadge" type="Label" parent="HUD/TopBar"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_outline_color = Color(0.05, 0.05, 0.1, 0.92)
+theme_override_constants/outline_size = 4
+text = "Hermes: disconnected"
+
+[node name="BottomBar" type="HFlowContainer" parent="HUD"]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -44.0
+offset_right = -16.0
+offset_bottom = -12.0
+grow_horizontal = 2
+grow_vertical = 0
+alignment = 0
+last_wrap_alignment = 1
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
+
+[node name="CameraModeBtn" type="Button" parent="HUD/BottomBar"]
+visible = false
+layout_mode = 2
+text = "Câmera: Vinculada [Y]"
+
+[node name="SwitchEnvBtn" type="Button" parent="HUD/BottomBar"]
+visible = false
+layout_mode = 2
+text = "Mover Foco"
+
+[node name="TimeBtn" type="Button" parent="HUD/BottomBar"]
+visible = false
+layout_mode = 2
+text = "Dia (14h)"
+
+[node name="AudioBtn" type="Button" parent="HUD/BottomBar"]
+visible = false
+layout_mode = 2
+text = "Som: ON"
+
+[node name="ZoomInBtn" type="Button" parent="HUD/BottomBar"]
+visible = false
+layout_mode = 2
+text = "+"
+
+[node name="ZoomOutBtn" type="Button" parent="HUD/BottomBar"]
+visible = false
+layout_mode = 2
+text = "-"
+
+[node name="ControlsHint" type="Label" parent="HUD/BottomBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.90, 0.84, 0.88)
+theme_override_colors/font_outline_color = Color(0.05, 0.05, 0.1, 0.92)
+theme_override_constants/outline_size = 4
+text = "WASD Mover  |  [E] Interagir  |  [TAB] Central  |  [ESC] Pausa  |  [B] Construção"
+
+[node name="PromptLabel" type="Label" parent="HUD"]
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -240.0
+offset_top = -84.0
+offset_right = 240.0
+offset_bottom = -52.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.99, 0.91, 0.65, 1.0)
+theme_override_colors/font_outline_color = Color(0.05, 0.05, 0.1, 0.95)
+theme_override_constants/outline_size = 4
+horizontal_alignment = 1
+text = "[E] Interagir"
+
+[node name="InspectorPanel" type="PanelContainer" parent="HUD"]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -360.0
+offset_top = -236.0
+offset_right = -16.0
+offset_bottom = -64.0
+grow_horizontal = 0
+grow_vertical = 0
+
+[node name="VBox" type="VBoxContainer" parent="HUD/InspectorPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="HUD/InspectorPanel/VBox"]
+layout_mode = 2
+text = "Inspetor"
+
+[node name="Body" type="Label" parent="HUD/InspectorPanel/VBox"]
+layout_mode = 2
+autowrap_mode = 3
+text = "Detalhes"
+
+[node name="Buttons" type="HBoxContainer" parent="HUD/InspectorPanel/VBox"]
+layout_mode = 2
+
+[node name="DemoBtn" type="Button" parent="HUD/InspectorPanel/VBox/Buttons"]
+layout_mode = 2
+text = "Demo Work"
+
+[node name="CloseBtn" type="Button" parent="HUD/InspectorPanel/VBox/Buttons"]
+layout_mode = 2
+text = "Fechar"
+
+[connection signal="pressed" from="HUD/BottomBar/CameraModeBtn" to="." method="_on_camera_btn_pressed"]
+[connection signal="pressed" from="HUD/BottomBar/SwitchEnvBtn" to="." method="_on_switch_env_btn_pressed"]
+[connection signal="pressed" from="HUD/BottomBar/TimeBtn" to="." method="_on_time_btn_pressed"]
+[connection signal="pressed" from="HUD/BottomBar/AudioBtn" to="." method="_on_audio_btn_pressed"]
+[connection signal="pressed" from="HUD/BottomBar/ZoomInBtn" to="." method="_on_zoom_in_pressed"]
+[connection signal="pressed" from="HUD/BottomBar/ZoomOutBtn" to="." method="_on_zoom_out_pressed"]
+[connection signal="pressed" from="HUD/InspectorPanel/VBox/Buttons/DemoBtn" to="." method="_on_demo_btn_pressed"]
+[connection signal="pressed" from="HUD/InspectorPanel/VBox/Buttons/CloseBtn" to="." method="_on_close_inspector_pressed"]

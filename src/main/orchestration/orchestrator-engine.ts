@@ -10,17 +10,32 @@
 
 import type {
   AdapterId,
+  DeliverableVersion,
+  MasterReviewSubmission,
   OrchestrationEvent,
   OrchestrationExecution,
   OrchestrationGoalRequest,
   OrchestrationMessage,
   OrchestrationStatusSnapshot,
+  OrganizationalAgentProfile,
   PermissionSet,
+  ProjectRunStartRequest,
+  ProjectRunStartResult,
+  PromptCompositionSnapshot,
+  ReviewDecision,
+  ReviewDecisionStatus,
+  ReviewIssue,
   Task,
+  TaskHandoff,
   TypedAgentEvent,
   ValidationRunResult,
+  WorkflowFailurePolicy,
+  WorkflowRoutingConditionType,
+  WorkflowStep,
+  WorkflowStepType,
 } from '@shared/types';
-import { generateUUID } from '@shared/utils';
+import { masterReviewSubmissionSchema, projectRunStartSchema } from '@shared/schemas';
+import { NotFoundError, ValidationError, generateUUID } from '@shared/utils';
 import type { AdapterRegistry } from '../adapters';
 import type { StructuredLogger } from '../observability/structured-logger';
 import { TraceContext } from '../observability/trace-context';
@@ -29,7 +44,14 @@ import type { ApprovalManager } from '../security/approval-manager';
 import { PathValidator } from '../security/path-validator';
 import type { PermissionManager } from '../security/permission-manager';
 import { verifyDeliverables } from './deliverable-verifier';
-import { analyzeAndPlanGoal, evaluateDeliverable, toTaskResult } from './supervisor-planner';
+import { HandoffManager } from './handoff-manager';
+import type { OrganizationService } from './organization-service';
+import {
+  analyzeAndPlanGoal,
+  evaluateDeliverable,
+  evaluateWithFormalReview,
+  toTaskResult,
+} from './supervisor-planner';
 import {
   evaluateDependencies,
   findDependencyCycle,
@@ -44,6 +66,8 @@ export interface OrchestratorEngineOptions {
   permissionManager?: PermissionManager;
   approvalManager?: ApprovalManager;
   pathValidator?: PathValidator;
+  organizationService?: OrganizationService;
+  handoffManager?: HandoffManager;
   logger?: StructuredLogger;
   allowedRoots?: string[];
   additionalProtectedPaths?: string[];
@@ -54,12 +78,21 @@ export interface OrchestratorEngineOptions {
   defaultStepTimeoutMs?: number;
   onAgentEvent?: (event: TypedAgentEvent) => void;
   onOrchestrationEvent?: (event: OrchestrationEvent) => void;
+  onCharacterActivity?: (activity: {
+    characterId: string;
+    agentId: AdapterId;
+    agentProfileId?: string;
+    taskId: string;
+    status: 'working' | 'idle' | 'waiting_approval' | 'error';
+  }) => void;
 }
 
 interface ActiveRunControl {
   taskId: string;
   executionId: string;
   agentId: AdapterId;
+  agentProfileId?: string;
+  characterId?: string;
   sessionId?: string;
   cancelled: boolean;
   timedOut: boolean;
@@ -73,6 +106,8 @@ export class OrchestratorEngine {
   private readonly permissionManager?: PermissionManager;
   private readonly approvalManager?: ApprovalManager;
   private readonly pathValidator: PathValidator;
+  private readonly organizationService?: OrganizationService;
+  private readonly handoffManager: HandoffManager;
   private readonly logger?: StructuredLogger;
   private readonly allowedRoots: string[];
   private readonly additionalProtectedPaths: string[];
@@ -83,9 +118,11 @@ export class OrchestratorEngine {
   private readonly defaultStepTimeoutMs: number;
   private readonly onAgentEvent?: (event: TypedAgentEvent) => void;
   private readonly onOrchestrationEvent?: (event: OrchestrationEvent) => void;
+  private readonly onCharacterActivity?: OrchestratorEngineOptions['onCharacterActivity'];
 
   private readonly activeRuns = new Map<string, ActiveRunControl>();
   private scheduling = false;
+  private stopped = false;
 
   constructor(options: OrchestratorEngineOptions) {
     this.registry = options.registry;
@@ -93,6 +130,9 @@ export class OrchestratorEngine {
     this.permissionManager = options.permissionManager;
     this.approvalManager = options.approvalManager;
     this.pathValidator = options.pathValidator ?? new PathValidator(options.logger);
+    this.organizationService = options.organizationService;
+    this.handoffManager =
+      options.handoffManager ?? new HandoffManager(options.database, options.logger);
     this.logger = options.logger;
     this.allowedRoots = options.allowedRoots ?? [];
     this.additionalProtectedPaths = options.additionalProtectedPaths ?? [];
@@ -103,11 +143,318 @@ export class OrchestratorEngine {
     this.defaultStepTimeoutMs = options.defaultStepTimeoutMs ?? 60_000;
     this.onAgentEvent = options.onAgentEvent;
     this.onOrchestrationEvent = options.onOrchestrationEvent;
+    this.onCharacterActivity = options.onCharacterActivity;
+  }
+
+  /** Stop active runs and prevent background queue ticks during shutdown */
+  shutdown(): void {
+    this.stopped = true;
+    for (const control of this.activeRuns.values()) {
+      control.cancelled = true;
+      if (control.timer) clearTimeout(control.timer);
+      control.validationAbort?.abort();
+    }
+    this.activeRuns.clear();
+  }
+
+  private isStopped(): boolean {
+    return this.stopped;
   }
 
   /** Reconcile stale running tasks left from previous session crash/exit */
   recoverOnStartup(): number {
     return this.database.recoverInterruptedOrchestrations();
+  }
+
+  /** Reconcile interrupted runs and automatically resume remaining pending workflow/queued tasks */
+  recoverAndResumePending(autoResumeQueue = true): number {
+    const recovered = this.database.recoverInterruptedOrchestrations();
+    if (autoResumeQueue) {
+      const pending = this.database
+        .listTasks()
+        .filter(t => t.status === 'pending' || t.status === 'assigned');
+      if (pending.length > 0) {
+        void this.processQueue();
+      }
+    }
+    return recovered;
+  }
+
+  /** Reopen tasks interrupted by an unexpected restart within a workflowRunId cleanly */
+  resumeInterruptedWorkflow(workflowRunId: string): Task[] {
+    const allTasks = this.database.listTasks().filter(t => t.workflowRunId === workflowRunId);
+    const reopened: Task[] = [];
+    const failedRecoveredIds = new Set(
+      allTasks
+        .filter(t => t.status === 'failed' && t.metadata.recoveredFromCrash === true)
+        .map(t => t.id)
+    );
+
+    for (const task of allTasks) {
+      const blockedByCrash =
+        task.status === 'failed' &&
+        Array.isArray(task.metadata.blockedByDependency) &&
+        (task.metadata.blockedByDependency as string[]).some(id => failedRecoveredIds.has(id));
+
+      if (failedRecoveredIds.has(task.id) || blockedByCrash) {
+        const updated = this.database.updateTask(task.id, {
+          status: 'pending',
+          completedAt: undefined,
+          result: undefined,
+          metadata: {
+            ...task.metadata,
+            recoveredFromCrash: false,
+            blockedByDependency: undefined,
+            resumedAt: Date.now(),
+          },
+        });
+        if (updated) {
+          reopened.push(updated);
+        }
+      }
+    }
+
+    const projectId = allTasks[0]?.projectId;
+    if (projectId && reopened.length > 0) {
+      const proj = this.database.org.getProject(projectId);
+      if (proj) {
+        this.database.org.saveProject({ ...proj, status: 'active', completedAt: undefined });
+      }
+    }
+
+    if (reopened.length > 0) {
+      void this.processQueue();
+    }
+    return reopened;
+  }
+
+  /** Real-time active task count grouped by OrganizationalAgentProfile ID */
+  getActiveProfileLoad(): Map<string, number> {
+    const counts = new Map<string, number>();
+    for (const run of this.activeRuns.values()) {
+      if (run.agentProfileId) {
+        counts.set(run.agentProfileId, (counts.get(run.agentProfileId) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }
+
+  /** Start a persistent workflow run for a Project (using immutable WorkflowVersion snapshot) */
+  startProjectWorkflow(rawReq: ProjectRunStartRequest): ProjectRunStartResult {
+    const parsed = projectRunStartSchema.safeParse(rawReq);
+    if (!parsed.success) {
+      throw new ValidationError(
+        parsed.error.issues[0]?.message ?? 'Requisição de projeto inválida'
+      );
+    }
+
+    const project = this.database.org.getProject(parsed.data.projectId);
+    if (!project) {
+      throw new NotFoundError('Project', parsed.data.projectId);
+    }
+
+    const workflowId = parsed.data.workflowId ?? project.workflowId;
+    if (!workflowId) {
+      throw new ValidationError(`Projeto "${project.name}" não possui workflow associado.`);
+    }
+
+    const workflow = this.database.org.getWorkflow(workflowId);
+    if (!workflow) {
+      throw new NotFoundError('WorkflowDefinition', workflowId);
+    }
+    if (!workflow.active) {
+      throw new ValidationError(`Workflow "${workflow.name}" está desativado.`);
+    }
+
+    const wfVersion = this.database.org.getWorkflowVersion(workflow.id, workflow.currentVersion);
+    const steps = [...(wfVersion?.steps ?? workflow.steps)].sort(
+      (a, b) => a.orderIndex - b.orderIndex
+    );
+    if (steps.length === 0) {
+      throw new ValidationError(`Workflow "${workflow.name}" não possui etapas configuradas.`);
+    }
+
+    const cycle = findDependencyCycle(
+      steps.map(s => ({ id: s.key, dependencies: s.dependsOnStepKeys }))
+    );
+    if (cycle) {
+      throw new ValidationError(
+        `Ciclo de dependências detectado no workflow: ${cycle.join(' -> ')}`
+      );
+    }
+
+    const workflowRunId = generateUUID();
+    const effectiveObjective = parsed.data.objectiveOverride ?? project.objective;
+    const projectSupervisorProfileId =
+      project.supervisorProfileId ?? workflow.defaultSupervisorProfileId;
+    const dept = project.departmentId
+      ? this.database.org.getDepartment(project.departmentId)
+      : workflow.departmentId
+        ? this.database.org.getDepartment(workflow.departmentId)
+        : null;
+    const deptRequiresSupervisor = dept?.settings.requireSupervisorApproval === true;
+
+    const keyToTaskId = new Map<string, string>();
+    for (const step of steps) {
+      keyToTaskId.set(step.key, generateUUID());
+    }
+
+    const activeLoad = this.getActiveProfileLoad();
+    const createdTasks: Task[] = [];
+
+    for (const step of steps) {
+      const taskId = keyToTaskId.get(step.key)!;
+      const deps = step.dependsOnStepKeys
+        .map(k => keyToTaskId.get(k))
+        .filter((id): id is string => Boolean(id));
+
+      const supervisorProfileId = step.supervisorProfileId ?? projectSupervisorProfileId;
+      let resolvedProfile: OrganizationalAgentProfile | null = null;
+      let availabilityReason: string | undefined;
+
+      if (this.organizationService) {
+        const selection = this.organizationService.selectEligibleAgentForStep({
+          step,
+          departmentId: project.departmentId ?? workflow.departmentId,
+          activeProfileLoad: activeLoad,
+          projectMemberProfileIds: project.memberProfileIds,
+        });
+        resolvedProfile = selection.profile;
+        availabilityReason = selection.reason;
+      } else if (step.assigneeProfileId) {
+        resolvedProfile = this.database.org.getAgentProfile(step.assigneeProfileId);
+      }
+
+      const stepCriteria = Array.from(
+        new Set([...step.acceptanceCriteria, ...project.acceptanceCriteria])
+      );
+      if (stepCriteria.length === 0) {
+        stepCriteria.push('Cumprir integralmente as instruções da etapa');
+      }
+
+      const allowedRoots = project.workspaceRoot ? [project.workspaceRoot] : undefined;
+      const stepInstructions = [
+        `Projeto: ${project.name}`,
+        `Objetivo geral: ${effectiveObjective}`,
+        step.instructions || step.description,
+        step.entryCriteria.length > 0
+          ? `Critérios de entrada:\n- ${step.entryCriteria.join('\n- ')}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+      const created = this.database.createTask({
+        id: taskId,
+        title: `${step.name} — ${project.name}`,
+        description: stepInstructions,
+        priority: parsed.data.priority,
+        status: resolvedProfile ? 'assigned' : 'pending',
+        assignee: resolvedProfile?.providerAdapterId,
+        assigneeProfileId: resolvedProfile?.id ?? step.assigneeProfileId,
+        waitingAvailabilityReason: resolvedProfile ? undefined : availabilityReason,
+        departmentId: project.departmentId ?? workflow.departmentId,
+        roleId: step.roleId ?? resolvedProfile?.roleId,
+        supervisorProfileId,
+        projectId: project.id,
+        workflowId: workflow.id,
+        workflowVersion: workflow.currentVersion,
+        workflowRunId,
+        workflowStepKey: step.key,
+        reviewStatus: 'pending_review',
+        creator: supervisorProfileId ? 'supervisor' : 'workflow',
+        dependencies: deps,
+        acceptanceCriteria: stepCriteria,
+        metadata: {
+          rootGroupId: workflowRunId,
+          goalTitle: effectiveObjective,
+          plannerSource: 'workflow',
+          stepKey: step.key,
+          stepName: step.name,
+          stepType: step.stepType,
+          routingCondition: step.routingCondition,
+          conditionKey: step.conditionKey,
+          conditionValue: step.conditionValue,
+          dependsOnStepKeys: step.dependsOnStepKeys,
+          assigneeType: step.assigneeType,
+          requestedRoleId: step.roleId,
+          requestedProfileId: step.assigneeProfileId,
+          substituteProfileIds: step.substituteProfileIds,
+          projectMemberProfileIds: project.memberProfileIds,
+          requireSupervisorReview:
+            deptRequiresSupervisor || step.stepType === 'supervisor_approval',
+          stepInstructions,
+          expectedDeliverables: step.expectedDeliverables,
+          validationCommands: step.validationCommands,
+          stepTimeoutMs: step.retryPolicy.timeoutMs,
+          maxRevisions: step.retryPolicy.maxRevisions,
+          maxRetries: step.retryPolicy.maxRetries,
+          onFailure: step.retryPolicy.onFailure,
+          escalateToSupervisor: step.retryPolicy.escalateToSupervisor,
+          allowedRoots,
+          waitingAvailabilityReason: resolvedProfile ? undefined : availabilityReason,
+          delegationChain:
+            supervisorProfileId && supervisorProfileId !== resolvedProfile?.id
+              ? ['master', supervisorProfileId]
+              : ['master'],
+          revisionCount: 0,
+          retryCount: 0,
+        },
+      });
+      createdTasks.push(created);
+    }
+
+    const updatedProject = this.database.org.saveProject({
+      ...project,
+      workflowId: workflow.id,
+      workflowVersion: workflow.currentVersion,
+      activeWorkflowRunId: workflowRunId,
+      status: 'active',
+      startedAt: project.startedAt ?? Date.now(),
+      completedAt: undefined,
+    });
+
+    // Supervisor formally distributes first stage (audit & supervised orchestration message)
+    const rootSteps = createdTasks.filter(t => t.dependencies.length === 0);
+    const supervisorSender = projectSupervisorProfileId ?? 'hermes';
+    for (const firstStep of rootSteps) {
+      this.logMessage({
+        taskId: firstStep.id,
+        executionId: `workflow-kickoff:${workflowRunId}`,
+        fromAgentId: supervisorSender,
+        toAgentId: firstStep.assigneeProfileId ?? firstStep.assignee ?? 'role-queue',
+        role: 'supervisor',
+        content: `Supervisor (${supervisorSender}) distribuiu a etapa "${firstStep.title}" para o objetivo: ${effectiveObjective}`,
+        status: 'delivered',
+      });
+    }
+
+    this.emitOrchestration({
+      type: 'workflow_started',
+      taskId: createdTasks[0]?.id ?? workflowRunId,
+      projectId: updatedProject.id,
+      workflowRunId,
+      message: `Projeto "${updatedProject.name}" iniciado no workflow "${workflow.name}" v${workflow.currentVersion} (${createdTasks.length} etapas)`,
+      timestamp: Date.now(),
+    });
+
+    if (parsed.data.autoExecute) {
+      void this.processQueue();
+    }
+
+    return {
+      project: updatedProject,
+      workflowRunId,
+      workflowVersion: workflow.currentVersion,
+      tasks: createdTasks.map(t => ({
+        id: t.id,
+        title: t.title,
+        stepKey: t.workflowStepKey,
+        assignee: t.assignee,
+        assigneeProfileId: t.assigneeProfileId,
+        status: t.status,
+      })),
+    };
   }
 
   /** Receive a Master objective, decompose into DAG tasks (Hermes supervisor), and start execution */
@@ -118,15 +465,34 @@ export class OrchestratorEngine {
     tasks: Task[];
   }> {
     return TraceContext.runWith({}, async () => {
-      const supervisorId = req.supervisorId ?? 'hermes';
+      const supervisorProfile = req.supervisorProfileId
+        ? this.database.org.getAgentProfile(req.supervisorProfileId)
+        : null;
+      const targetProfile = req.targetProfileId
+        ? this.database.org.getAgentProfile(req.targetProfileId)
+        : null;
+      const supervisorId = supervisorProfile?.providerAdapterId ?? req.supervisorId ?? 'hermes';
       const supervisorAdapter = this.registry.getAdapter(supervisorId);
       const availableAgents = this.registry.listPublicInfo();
+      const supervisorPrompt =
+        supervisorProfile && this.organizationService
+          ? this.organizationService.prompts.composeSnapshot({
+              agentProfileId: supervisorProfile.id,
+              departmentId: req.departmentId ?? supervisorProfile.departmentId,
+              roleId: supervisorProfile.roleId,
+              taskInstructions:
+                'Responda apenas com JSON válido para decompor o objetivo do Master em subtarefas executáveis.',
+            }).composedSystemPrompt
+          : undefined;
 
       const plan = await analyzeAndPlanGoal({
         title: req.title,
         description: req.description,
         availableAgents,
         supervisorAdapter,
+        supervisorCharacterId: supervisorProfile?.characterId ?? supervisorProfile?.id,
+        supervisorModel: supervisorProfile?.modelId,
+        supervisorInstructions: supervisorPrompt,
         timeoutMs: req.stepTimeoutMs ?? this.defaultStepTimeoutMs,
       });
 
@@ -140,6 +506,9 @@ export class OrchestratorEngine {
         orderedIds.push(taskId);
       }
 
+      const resolvedDeptId =
+        req.departmentId ?? supervisorProfile?.departmentId ?? targetProfile?.departmentId;
+
       const createdTasks: Task[] = plan.steps.map((step, idx) => {
         const taskId = orderedIds[idx]!;
         const deps = step.dependencies
@@ -152,8 +521,18 @@ export class OrchestratorEngine {
           description: step.description,
           priority: req.priority,
           status: 'pending',
-          assignee: step.assignee,
-          creator: plan.plannerSource === 'hermes' ? 'hermes' : 'master',
+          assignee: targetProfile?.providerAdapterId ?? step.assignee,
+          assigneeProfileId: targetProfile?.id,
+          departmentId: resolvedDeptId,
+          roleId: targetProfile?.roleId,
+          supervisorProfileId: supervisorProfile?.id,
+          projectId: req.projectId,
+          creator:
+            supervisorProfile !== null
+              ? 'supervisor'
+              : plan.plannerSource === 'hermes'
+                ? 'hermes'
+                : 'master',
           dependencies: deps,
           acceptanceCriteria:
             step.acceptanceCriteria.length > 0
@@ -164,10 +543,13 @@ export class OrchestratorEngine {
             goalTitle: req.title,
             plannerSource: plan.plannerSource,
             delegationChain:
-              plan.plannerSource === 'hermes' && step.assignee !== supervisorId
-                ? ['master', supervisorId]
-                : ['master'],
+              supervisorProfile !== null
+                ? ['master', supervisorProfile.id]
+                : plan.plannerSource === 'hermes' && step.assignee !== supervisorId
+                  ? ['master', supervisorId]
+                  : ['master'],
             stepTimeoutMs: req.stepTimeoutMs ?? this.defaultStepTimeoutMs,
+            requireSupervisorReview: Boolean(supervisorProfile),
             revisionCount: 0,
           },
         });
@@ -227,18 +609,27 @@ export class OrchestratorEngine {
 
   /** Schedule and run one pass of runnable tasks (respecting concurrency & dependency DAG) */
   processQueue(): Promise<void> {
-    if (this.scheduling) return Promise.resolve();
+    if (this.stopped || this.scheduling) return Promise.resolve();
     this.scheduling = true;
 
     try {
       const tasks = this.database.listTasks();
       const byId = new Map(tasks.map(t => [t.id, t]));
 
-      // Mark any waiting tasks whose upstream dependencies failed/cancelled as failed immediately
+      // Mark any waiting tasks whose upstream dependencies failed/cancelled permanently as failed immediately,
+      // but keep downstream tasks pending when upstream crashed across restart (`recoveredFromCrash`).
       for (const task of tasks) {
         if (task.status !== 'pending' && task.status !== 'assigned') continue;
         const depState = evaluateDependencies(task, byId);
         if (!depState.ready && depState.reason === 'blocked_failed') {
+          const onlyCrashRecovered =
+            depState.failedDeps.length > 0 &&
+            depState.failedDeps.every(
+              depId => byId.get(depId)?.metadata.recoveredFromCrash === true
+            );
+          if (onlyCrashRecovered) {
+            continue;
+          }
           this.database.updateTask(task.id, {
             status: 'failed',
             completedAt: Date.now(),
@@ -257,11 +648,42 @@ export class OrchestratorEngine {
       const freshTasks = this.database.listTasks();
       const runnable = selectRunnableTasks(freshTasks);
       const availableSlots = Math.max(0, this.maxConcurrentExecutions - this.activeRuns.size);
-      const batch = runnable.slice(0, availableSlots);
+      const activeProfileLoad = this.getActiveProfileLoad();
+      const selected: Task[] = [];
 
-      for (const task of batch) {
-        if (!task.assignee) continue;
-        if (this.isAgentBusy(task.assignee)) continue;
+      for (const task of runnable) {
+        if (selected.length >= availableSlots) break;
+
+        if (!this.evaluateRoutingCondition(task, byId)) {
+          this.database.updateTask(task.id, {
+            status: 'cancelled',
+            completedAt: Date.now(),
+            metadata: {
+              ...task.metadata,
+              skippedByCondition: true,
+            },
+            result: {
+              success: false,
+              error: `Etapa ignorada por condição de roteamento (${String(task.metadata.routingCondition ?? 'conditional')}).`,
+            },
+          });
+          continue;
+        }
+
+        const resolvedTask = this.resolveRunnableTaskAssignment(task, activeProfileLoad);
+        if (!resolvedTask?.assignee) continue;
+        if (this.isTaskTargetBusy(resolvedTask, activeProfileLoad)) continue;
+
+        selected.push(resolvedTask);
+        if (resolvedTask.assigneeProfileId) {
+          activeProfileLoad.set(
+            resolvedTask.assigneeProfileId,
+            (activeProfileLoad.get(resolvedTask.assigneeProfileId) ?? 0) + 1
+          );
+        }
+      }
+
+      for (const task of selected) {
         void this.executeTask(task.id);
       }
     } finally {
@@ -271,15 +693,33 @@ export class OrchestratorEngine {
     return Promise.resolve();
   }
 
-  /** Execute a single task on its assigned real agent adapter */
+  /** Execute a single task on its assigned real agent adapter (isolated per profile/session) */
   async executeTask(taskId: string): Promise<Task | null> {
-    const task = this.database.getTask(taskId);
+    if (this.stopped) return null;
+    let task = this.database.getTask(taskId);
     if (!task) return null;
+
+    if (!task.assignee && task.roleId && this.organizationService) {
+      const resolved = this.resolveRunnableTaskAssignment(task, this.getActiveProfileLoad());
+      if (resolved) {
+        task = resolved;
+      }
+    }
 
     if (!task.assignee) {
       return this.failTask(task, 'Nenhum agente atribuído para executar a tarefa.');
     }
     const assignedAgent: AdapterId = task.assignee;
+    const orgProfile: OrganizationalAgentProfile | null = task.assigneeProfileId
+      ? this.database.org.getAgentProfile(task.assigneeProfileId)
+      : null;
+
+    if (orgProfile && (!orgProfile.active || orgProfile.availability === 'disabled')) {
+      return this.failTask(
+        task,
+        `Perfil organizacional "${orgProfile.name}" está desativado e não pode executar tarefas.`
+      );
+    }
 
     const byId = new Map(this.database.listTasks().map(t => [t.id, t]));
     const depState = evaluateDependencies(task, byId);
@@ -300,29 +740,55 @@ export class OrchestratorEngine {
     const chain = Array.isArray(task.metadata.delegationChain)
       ? (task.metadata.delegationChain as AdapterId[])
       : [];
-    const hopCheck = validateDelegationHop(chain, assignedAgent, this.maxDelegationDepth);
+    const hopTarget = orgProfile?.id ?? assignedAgent;
+    const effectiveChain =
+      chain.length >= 2 &&
+      chain[chain.length - 1] === hopTarget &&
+      chain[chain.length - 2] === 'master' &&
+      Boolean(task.workflowRunId ?? task.projectId)
+        ? (['master'] as AdapterId[])
+        : chain;
+    const hopCheck = validateDelegationHop(effectiveChain, hopTarget, this.maxDelegationDepth);
     if (!hopCheck.allowed) {
       return this.failTask(task, hopCheck.reason);
     }
 
-    // Security check (never bypass PermissionManager)
+    const project = task.projectId ? this.database.org.getProject(task.projectId) : null;
+    const permissionSubjectId = orgProfile?.id ?? assignedAgent;
+
+    // Security check (never bypass PermissionManager; roles never elevate beyond base policy)
     if (this.permissionManager) {
-      const permSet = task.metadata.permissions as PermissionSet | undefined;
-      if (permSet) {
+      if (orgProfile && this.organizationService) {
+        const intersected = this.organizationService.computeEffectivePermissions(
+          orgProfile.id,
+          project?.workspaceRoot
+        );
+        const baseApproval = this.permissionManager.loadProfile(assignedAgent).approvalRequired;
         this.permissionManager.registerProfile({
-          id: assignedAgent,
-          name: assignedAgent,
-          permissions: permSet,
-          approvalRequired: [
-            'file_write',
-            'command_exec',
-            'network_request',
-            'delete',
-            'spend_credits',
-          ],
+          id: orgProfile.id,
+          name: orgProfile.name,
+          permissions: intersected,
+          approvalRequired: [...baseApproval],
         });
+      } else {
+        const permSet = task.metadata.permissions as PermissionSet | undefined;
+        if (permSet) {
+          this.permissionManager.registerProfile({
+            id: assignedAgent,
+            name: assignedAgent,
+            permissions: permSet,
+            approvalRequired: [
+              'file_write',
+              'command_exec',
+              'network_request',
+              'delete',
+              'spend_credits',
+            ],
+          });
+        }
       }
-      const permDecision = await this.permissionManager.enforce(assignedAgent, {
+
+      const permDecision = await this.permissionManager.enforce(permissionSubjectId, {
         type: 'tool_use',
         resource: 'orchestration:delegate',
       });
@@ -331,7 +797,7 @@ export class OrchestratorEngine {
           taskId: task.id,
           executionId: 'pre-flight',
           fromAgentId: 'system',
-          toAgentId: assignedAgent,
+          toAgentId: permissionSubjectId,
           role: 'supervisor',
           content: `Delegação bloqueada por política de segurança: ${permDecision.reason}`,
           status: 'blocked',
@@ -353,12 +819,32 @@ export class OrchestratorEngine {
     const now = Date.now();
     const prevExecs = this.database.listExecutions(task.id);
     const attempt = prevExecs.length + 1;
-    const delegationChain = [...chain, assignedAgent];
+    const delegationChain = [...chain, hopTarget];
+
+    // Preserve existing prompt snapshot if execution is already locked for this task,
+    // or compose a fresh immutable snapshot at start so future prompt edits never affect active/past runs.
+    let promptSnapshot = task.metadata.promptSnapshot as PromptCompositionSnapshot | undefined;
+    if (!promptSnapshot && this.organizationService) {
+      const taskInstr =
+        typeof task.metadata.stepInstructions === 'string'
+          ? task.metadata.stepInstructions
+          : task.description;
+      promptSnapshot = this.organizationService.prompts.composeSnapshot({
+        departmentId: task.departmentId,
+        roleId: task.roleId,
+        agentProfileId: orgProfile?.id,
+        taskId: task.id,
+        taskTitle: task.title,
+        taskInstructions: taskInstr,
+      });
+    }
 
     const control: ActiveRunControl = {
       taskId: task.id,
       executionId,
       agentId: assignedAgent,
+      agentProfileId: orgProfile?.id,
+      characterId: orgProfile?.characterId,
       cancelled: false,
       timedOut: false,
     };
@@ -375,17 +861,37 @@ export class OrchestratorEngine {
       startedAt: now,
     };
     this.database.saveExecution(execRecord);
+    this.handoffManager.markTaskHandoffsAccepted(task.id);
     this.database.updateTask(task.id, {
       status: 'running',
       startedAt: task.startedAt ?? now,
+      metadata: {
+        ...task.metadata,
+        ...(promptSnapshot ? { promptSnapshot } : {}),
+        activeExecutionId: executionId,
+      },
     });
+    task = this.database.getTask(task.id) ?? task;
+
+    if (orgProfile?.characterId) {
+      this.onCharacterActivity?.({
+        characterId: orgProfile.characterId,
+        agentId: assignedAgent,
+        agentProfileId: orgProfile.id,
+        taskId: task.id,
+        status: 'working',
+      });
+    }
 
     this.emitOrchestration({
       type: 'execution_started',
       taskId: task.id,
       executionId,
       agentId: assignedAgent,
-      message: `Iniciando "${task.title}" em ${assignedAgent} (tentativa #${attempt})`,
+      agentProfileId: orgProfile?.id,
+      projectId: task.projectId,
+      workflowRunId: task.workflowRunId,
+      message: `Iniciando "${task.title}" em ${orgProfile?.name ?? assignedAgent} (tentativa #${attempt})`,
       timestamp: now,
     });
 
@@ -393,8 +899,8 @@ export class OrchestratorEngine {
     this.logMessage({
       taskId: task.id,
       executionId,
-      fromAgentId: chain[chain.length - 1] ?? 'hermes',
-      toAgentId: assignedAgent,
+      fromAgentId: chain[chain.length - 1] ?? task.supervisorProfileId ?? 'hermes',
+      toAgentId: orgProfile?.id ?? assignedAgent,
       role: 'delegate',
       content: prompt,
       status: 'delivered',
@@ -405,10 +911,16 @@ export class OrchestratorEngine {
     let sequence = 0;
 
     try {
+      const composedInstructions =
+        promptSnapshot?.composedSystemPrompt ??
+        `Tarefa orquestrada (${task.id}): ${task.title}. Critérios: ${task.acceptanceCriteria.join('; ') || 'concluir com clareza'}.`;
+
       const sessionId = await adapter.createSession({
         sessionId: generateUUID(),
-        characterId: assignedAgent,
-        instructions: `Tarefa orquestrada (${task.id}): ${task.title}. Critérios: ${task.acceptanceCriteria.join('; ') || 'concluir com clareza'}.`,
+        characterId: orgProfile?.characterId ?? orgProfile?.id ?? assignedAgent,
+        model: orgProfile?.modelId,
+        instructions: composedInstructions,
+        tools: orgProfile?.tools,
       });
       control.sessionId = sessionId;
       execRecord.sessionId = sessionId;
@@ -417,7 +929,7 @@ export class OrchestratorEngine {
       const stepTimeoutMs =
         typeof task.metadata.stepTimeoutMs === 'number'
           ? task.metadata.stepTimeoutMs
-          : this.defaultStepTimeoutMs;
+          : (orgProfile?.executionLimits.timeoutMs ?? this.defaultStepTimeoutMs);
 
       const stream = await adapter.sendMessage(sessionId, prompt, { stream: true });
 
@@ -491,6 +1003,10 @@ export class OrchestratorEngine {
 
     const completedAt = Date.now();
     const durationMs = completedAt - now;
+
+    if (this.isStopped()) {
+      return null;
+    }
 
     if (control.cancelled) {
       const updated = this.database.updateTask(task.id, {
@@ -585,6 +1101,10 @@ export class OrchestratorEngine {
       }
     }
 
+    if (this.isStopped()) {
+      return null;
+    }
+
     if (validationAborted || this.database.getTask(task.id)?.status === 'cancelled') {
       const updated = this.database.updateTask(task.id, {
         status: 'cancelled',
@@ -609,122 +1129,147 @@ export class OrchestratorEngine {
       return updated;
     }
 
-    // Evaluate deliverable against acceptance criteria, disk verification (F09-QA-003) & tests (F09-QA-004)
-    const review = evaluateDeliverable(task, accumulatedText, streamError, {
-      deliverableVerification,
-      validationStatus: validationSummary?.status,
-      validationNotes: validationSummary?.notes,
-      validationRuns: validationSummary?.runs,
-    });
-    const revisionCount =
-      typeof task.metadata.revisionCount === 'number' ? task.metadata.revisionCount : 0;
+    // Evaluate deliverable against QA, structured review stage, or organizational supervisor
+    const isOrganizationalTask = Boolean(
+      task.workflowRunId ??
+      task.projectId ??
+      task.assigneeProfileId ??
+      task.metadata.requireSupervisorReview === true
+    );
 
-    if (
-      !review.approved &&
-      review.requiresRevision &&
-      !control.timedOut &&
-      revisionCount < this.maxRevisions
-    ) {
+    if (!isOrganizationalTask) {
+      const review = evaluateDeliverable(task, accumulatedText, streamError, {
+        deliverableVerification,
+        validationStatus: validationSummary?.status,
+        validationNotes: validationSummary?.notes,
+        validationRuns: validationSummary?.runs,
+      });
+      const revisionCount =
+        typeof task.metadata.revisionCount === 'number' ? task.metadata.revisionCount : 0;
+
+      if (
+        !review.approved &&
+        review.requiresRevision &&
+        !control.timedOut &&
+        revisionCount < this.maxRevisions
+      ) {
+        this.logMessage({
+          taskId: task.id,
+          executionId,
+          fromAgentId: 'hermes',
+          toAgentId: assignedAgent,
+          role: 'review',
+          content: `Correção solicitada (${revisionCount + 1}/${this.maxRevisions}): ${review.notes}`,
+          status: 'rejected',
+        });
+        this.database.saveExecution({
+          ...execRecord,
+          status: 'failed',
+          completedAt,
+          durationMs,
+          output: accumulatedText,
+          error: review.notes,
+        });
+        const retried = this.database.updateTask(task.id, {
+          status: 'pending',
+          metadata: {
+            ...task.metadata,
+            inReview: true,
+            revisionCount: revisionCount + 1,
+            lastReviewFeedback: review.notes,
+          },
+          result: toTaskResult(review, accumulatedText, {
+            deliverableVerification,
+            validationRuns: validationSummary?.runs,
+          }),
+        });
+        void this.processQueue();
+        return retried;
+      }
+
+      const finalStatus =
+        review.qaDecision === 'inconclusive'
+          ? 'waiting_approval'
+          : review.approved
+            ? 'completed'
+            : 'failed';
+      const taskResult = toTaskResult(review, accumulatedText, {
+        deliverableVerification,
+        validationRuns: validationSummary?.runs,
+      });
+
       this.logMessage({
         taskId: task.id,
         executionId,
-        fromAgentId: 'hermes',
-        toAgentId: task.assignee,
+        fromAgentId: assignedAgent,
+        toAgentId: 'hermes',
         role: 'review',
-        content: `Correção solicitada (${revisionCount + 1}/${this.maxRevisions}): ${review.notes}`,
-        status: 'rejected',
+        content: review.approved ? accumulatedText : review.notes,
+        status: review.approved ? 'delivered' : 'rejected',
       });
+
       this.database.saveExecution({
         ...execRecord,
-        status: 'failed',
-        completedAt,
-        durationMs,
+        status: finalStatus,
+        completedAt: Date.now(),
+        durationMs: Date.now() - now,
         output: accumulatedText,
-        error: review.notes,
+        error: taskResult.error,
       });
-      const retried = this.database.updateTask(task.id, {
-        status: 'pending',
+      const finalTask = this.database.updateTask(task.id, {
+        status: finalStatus,
+        completedAt: finalStatus === 'waiting_approval' ? undefined : Date.now(),
         metadata: {
           ...task.metadata,
-          inReview: true,
-          revisionCount: revisionCount + 1,
-          lastReviewFeedback: review.notes,
+          inReview: finalStatus === 'waiting_approval',
         },
-        result: toTaskResult(review, accumulatedText, {
-          deliverableVerification,
-          validationRuns: validationSummary?.runs,
-        }),
+        result: taskResult,
       });
+
+      this.emitOrchestration({
+        type:
+          finalStatus === 'completed'
+            ? 'execution_completed'
+            : finalStatus === 'waiting_approval'
+              ? 'task_reviewed'
+              : 'execution_failed',
+        taskId: task.id,
+        executionId,
+        agentId: task.assignee,
+        message: review.notes,
+        timestamp: Date.now(),
+      });
+
+      this.logger?.info({
+        action:
+          finalStatus === 'completed'
+            ? 'orchestration_task_completed'
+            : finalStatus === 'waiting_approval'
+              ? 'orchestration_task_inconclusive'
+              : 'orchestration_task_failed',
+        agentId: task.assignee,
+        payload: { taskId: task.id, executionId, durationMs: Date.now() - now },
+      });
+
       void this.processQueue();
-      return retried;
+      return finalTask;
     }
 
-    const finalStatus =
-      review.qaDecision === 'inconclusive'
-        ? 'waiting_approval'
-        : review.approved
-          ? 'completed'
-          : 'failed';
-    const taskResult = toTaskResult(review, accumulatedText, {
+    // Organizational / Workflow Execution Path: DeliverableVersion + Formal Review + Handoff + Anti-Loop
+    return this.settleOrganizationalExecution({
+      task,
+      execRecord,
+      orgProfile,
+      assignedAgent,
+      accumulatedText,
+      streamError,
+      timedOut: control.timedOut,
+      startedAt: now,
+      completedAt,
+      attempt,
       deliverableVerification,
-      validationRuns: validationSummary?.runs,
+      validationSummary,
     });
-
-    this.logMessage({
-      taskId: task.id,
-      executionId,
-      fromAgentId: task.assignee,
-      toAgentId: 'hermes',
-      role: 'review',
-      content: review.approved ? accumulatedText : review.notes,
-      status: review.approved ? 'delivered' : 'rejected',
-    });
-
-    this.database.saveExecution({
-      ...execRecord,
-      status: finalStatus,
-      completedAt: Date.now(),
-      durationMs: Date.now() - now,
-      output: accumulatedText,
-      error: taskResult.error,
-    });
-    const finalTask = this.database.updateTask(task.id, {
-      status: finalStatus,
-      completedAt: finalStatus === 'waiting_approval' ? undefined : Date.now(),
-      metadata: {
-        ...task.metadata,
-        inReview: finalStatus === 'waiting_approval',
-      },
-      result: taskResult,
-    });
-
-    this.emitOrchestration({
-      type:
-        finalStatus === 'completed'
-          ? 'execution_completed'
-          : finalStatus === 'waiting_approval'
-            ? 'task_reviewed'
-            : 'execution_failed',
-      taskId: task.id,
-      executionId,
-      agentId: task.assignee,
-      message: review.notes,
-      timestamp: Date.now(),
-    });
-
-    this.logger?.info({
-      action:
-        finalStatus === 'completed'
-          ? 'orchestration_task_completed'
-          : finalStatus === 'waiting_approval'
-            ? 'orchestration_task_inconclusive'
-            : 'orchestration_task_failed',
-      agentId: task.assignee,
-      payload: { taskId: task.id, executionId, durationMs: Date.now() - now },
-    });
-
-    void this.processQueue();
-    return finalTask;
   }
 
   /** Cancel active or queued task execution and propagate cancellation safely */
@@ -767,6 +1312,10 @@ export class OrchestratorEngine {
       },
     });
     if (updated) {
+      const incoming = this.database.org.listHandoffs({ toTaskId: taskId });
+      for (const h of incoming) {
+        this.handoffManager.markHandoffReassigned(h.id, updated.assigneeProfileId, newAgentId);
+      }
       this.logMessage({
         taskId,
         executionId: 'reassignment',
@@ -781,51 +1330,264 @@ export class OrchestratorEngine {
     return updated;
   }
 
+  /** Reassign an organizational task to another Agent Profile, preserving upstream deliverables & handoffs */
+  reassignTaskProfile(taskId: string, newProfileId: string): Task | null {
+    const task = this.database.getTask(taskId);
+    if (!task || this.activeRuns.has(taskId)) return null;
+    const profile = this.database.org.getAgentProfile(newProfileId);
+    if (!profile) {
+      throw new NotFoundError('OrganizationalAgentProfile', newProfileId);
+    }
+
+    const updated = this.database.updateTask(taskId, {
+      assignee: profile.providerAdapterId,
+      assigneeProfileId: profile.id,
+      roleId: profile.roleId ?? task.roleId,
+      departmentId: profile.departmentId ?? task.departmentId,
+      status: 'assigned',
+      metadata: {
+        ...task.metadata,
+        reassignedAt: Date.now(),
+        waitingAvailabilityReason: undefined,
+      },
+    });
+    if (updated) {
+      const incoming = this.database.org.listHandoffs({ toTaskId: taskId });
+      for (const h of incoming) {
+        this.handoffManager.markHandoffReassigned(h.id, profile.id, profile.providerAdapterId);
+      }
+      this.logMessage({
+        taskId,
+        executionId: 'profile-reassignment',
+        fromAgentId: 'master',
+        toAgentId: profile.id,
+        role: 'master',
+        content: `Tarefa reatribuída para o perfil organizacional ${profile.name} (${profile.providerAdapterId})`,
+        status: 'delivered',
+      });
+      void this.processQueue();
+    }
+    return updated;
+  }
+
+  pauseTask(taskId: string): Task | null {
+    const task = this.database.getTask(taskId);
+    if (!task || this.activeRuns.has(taskId)) return null;
+    if (task.status !== 'pending' && task.status !== 'assigned') return task;
+    return this.database.updateTask(taskId, { status: 'paused' });
+  }
+
+  resumeTask(taskId: string): Task | null {
+    const task = this.database.getTask(taskId);
+    if (!task) return null;
+    if (task.status !== 'paused') return task;
+    const updated = this.database.updateTask(taskId, { status: 'pending' });
+    void this.processQueue();
+    return updated;
+  }
+
   /** Master supervision action: approve, reject, or request revision (H-012) */
   reviewTask(
     taskId: string,
     decision: 'approve' | 'reject' | 'request_revision',
     notes?: string
   ): Task | null {
+    return this.submitMasterReview({
+      taskId,
+      decision,
+      summary:
+        notes ??
+        (decision === 'approve'
+          ? 'Aprovado pelo Master'
+          : decision === 'reject'
+            ? 'Rejeitado pelo Master'
+            : 'Revisão solicitada pelo Master'),
+      justification: decision === 'reject' ? (notes ?? 'Rejeitado pelo Master') : undefined,
+      issues: [],
+    });
+  }
+
+  /** Formal Master review intervention creating immutable ReviewDecision and triggering handoffs/loopbacks */
+  submitMasterReview(rawInput: MasterReviewSubmission): Task | null {
+    const parsed = masterReviewSubmissionSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      throw new ValidationError(parsed.error.issues[0]?.message ?? 'Decisão de revisão inválida');
+    }
+
+    const { taskId, decision, summary, justification, issues, nextAssignee } = parsed.data;
     const task = this.database.getTask(taskId);
     if (!task) return null;
 
+    const mappedDecision: ReviewDecisionStatus =
+      decision === 'approve'
+        ? 'approved'
+        : decision === 'reject'
+          ? 'rejected'
+          : decision === 'escalate'
+            ? 'escalated'
+            : 'revision_requested';
+
+    const latestDeliverable = this.database.org.listDeliverableVersions({ taskId, limit: 1 })[0];
+    const latestExec = this.database.listExecutions(taskId, 1)[0];
+
+    const reviewRecord = this.database.org.appendReviewDecision({
+      taskId,
+      projectId: task.projectId,
+      deliverableVersionId: latestDeliverable?.id,
+      executionId: latestExec?.executionId,
+      workflowRunId: task.workflowRunId,
+      decision: mappedDecision,
+      summary,
+      justification,
+      issues: issues ?? [],
+      nextAssignee,
+      reviewerType: 'master',
+      reviewerProfileId: 'master',
+      reviewerAdapterId: 'master',
+      attempt:
+        (typeof task.metadata.revisionCount === 'number' ? task.metadata.revisionCount : 0) + 1,
+    });
+
+    this.emitOrchestration({
+      type: 'review_decision',
+      taskId,
+      projectId: task.projectId,
+      workflowRunId: task.workflowRunId,
+      message: `Master decidiu "${mappedDecision}": ${summary}`,
+      timestamp: reviewRecord.createdAt,
+    });
+
     if (decision === 'request_revision') {
-      const updated = this.database.updateTask(taskId, {
+      const targetTask = this.findTargetTaskForRevision(task, nextAssignee) ?? task;
+      const prevRev =
+        typeof targetTask.metadata.revisionCount === 'number'
+          ? targetTask.metadata.revisionCount
+          : 0;
+      const feedback = this.formatIssuesFeedback(summary, issues ?? []);
+
+      if (latestDeliverable) {
+        this.database.org.updateDeliverableStatus(latestDeliverable.id, 'revision_requested');
+      }
+
+      const masterExec: OrchestrationExecution = latestExec ?? {
+        executionId: `master-review:${reviewRecord.id}`,
+        taskId: task.id,
+        runId: `master-review:${reviewRecord.id}`,
+        agentId: 'master',
+        attempt: prevRev + 1,
+        status: 'completed',
+        delegationChain: ['master'],
+        startedAt: reviewRecord.createdAt,
+        completedAt: reviewRecord.createdAt,
+      };
+      this.handoffManager.createRevisionHandoff({
+        reviewerTask: task,
+        targetProducerTask: targetTask,
+        reviewerExecution: masterExec,
+        feedbackSummary: feedback,
+        attempt: prevRev + 1,
+      });
+
+      const updatedTarget = this.database.updateTask(targetTask.id, {
         status: 'pending',
+        reviewStatus: 'revision_requested',
+        completedAt: undefined,
+        result: undefined,
         metadata: {
-          ...task.metadata,
-          lastReviewFeedback: notes ?? 'Revisão solicitada pelo Master',
+          ...targetTask.metadata,
+          inReview: true,
+          revisionCount: prevRev + 1,
+          lastReviewFeedback: feedback,
+          lastReviewIssues: issues ?? [],
         },
       });
+
+      if (targetTask.id !== task.id) {
+        this.resetIntermediateStepsForRevision(task, targetTask);
+        this.database.updateTask(task.id, {
+          status: 'pending',
+          reviewStatus: 'revision_requested',
+          completedAt: undefined,
+          metadata: { ...task.metadata, inReview: true },
+        });
+      }
+
       this.emitOrchestration({
         type: 'task_reviewed',
-        taskId,
-        message: notes ?? 'Revisão solicitada pelo Master',
+        taskId: targetTask.id,
+        message: feedback,
         timestamp: Date.now(),
       });
       void this.processQueue();
+      return updatedTarget;
+    }
+
+    if (decision === 'escalate') {
+      const updated = this.database.updateTask(taskId, {
+        status: 'waiting_approval',
+        reviewStatus: 'escalated',
+      });
       return updated;
     }
 
     const nextStatus = decision === 'approve' ? 'completed' : 'rejected';
     const updated = this.database.updateTask(taskId, {
       status: nextStatus,
+      reviewStatus: mappedDecision,
       completedAt: task.completedAt ?? Date.now(),
+      metadata: {
+        ...task.metadata,
+        inReview: false,
+      },
       result: {
+        ...task.result,
         success: decision === 'approve',
         output: task.result?.output,
-        error: decision === 'reject' ? (notes ?? 'Rejeitado pelo Master') : undefined,
+        error: decision === 'reject' ? (justification ?? summary) : undefined,
         reviewedBy: 'master',
         reviewedAt: Date.now(),
-        reviewNotes: notes ?? (decision === 'approve' ? 'Aprovado pelo Master' : 'Rejeitado'),
+        reviewNotes: decision === 'reject' ? `${summary} — ${justification ?? ''}` : summary,
+        qaDecision: decision === 'approve' ? 'approved' : 'rejected',
       },
     });
+
+    if (updated && decision === 'approve') {
+      if (latestDeliverable) {
+        this.database.org.updateDeliverableStatus(latestDeliverable.id, 'approved');
+      }
+      const execForHandoff: OrchestrationExecution = latestExec ?? {
+        executionId: 'master-approval',
+        taskId: updated.id,
+        runId: 'master-approval',
+        agentId: updated.assignee ?? 'master',
+        attempt: 1,
+        status: 'completed',
+        delegationChain: ['master'],
+        startedAt: updated.startedAt ?? Date.now(),
+        completedAt: Date.now(),
+        output: updated.result?.output ?? '',
+      };
+      const deliv =
+        latestDeliverable ??
+        this.handoffManager.recordDeliverableVersion({
+          task: updated,
+          execution: execForHandoff,
+          output: updated.result?.output ?? summary,
+          summary,
+        });
+      this.triggerDownstreamHandoffs(updated, execForHandoff, deliv, summary);
+      this.checkWorkflowCompletion(updated);
+    } else if (updated && decision === 'reject') {
+      if (latestDeliverable) {
+        this.database.org.updateDeliverableStatus(latestDeliverable.id, 'rejected');
+      }
+      this.markProjectStatusOnWorkflowFailure(updated, summary);
+    }
 
     this.emitOrchestration({
       type: 'task_reviewed',
       taskId,
-      message: notes ?? nextStatus,
+      message: summary,
       timestamp: Date.now(),
     });
     void this.processQueue();
@@ -887,7 +1649,10 @@ export class OrchestratorEngine {
   private buildPromptWithDependencies(task: Task): string {
     const parts = [`[Tarefa: ${task.title}]`, task.description || task.title];
 
-    if (task.dependencies.length > 0) {
+    const incomingHandoffs = this.database.org.listHandoffs({ toTaskId: task.id });
+    if (incomingHandoffs.length > 0) {
+      parts.push(this.handoffManager.formatHandoffContext(incomingHandoffs));
+    } else if (task.dependencies.length > 0) {
       const upstreamOutputs: string[] = [];
       for (const depId of task.dependencies) {
         const dep = this.database.getTask(depId);
@@ -897,7 +1662,7 @@ export class OrchestratorEngine {
               ? `\nArquivos verificados: ${dep.result.files.join(', ')}`
               : '';
           upstreamOutputs.push(
-            `- ${dep.title} (${dep.assignee ?? 'agent'}):${filesLine}\n${dep.result.output}`
+            `- ${dep.title} (${dep.assigneeProfileId ?? dep.assignee ?? 'agent'}):${filesLine}\n${dep.result.output}`
           );
         }
       }
@@ -907,11 +1672,21 @@ export class OrchestratorEngine {
     }
 
     if (typeof task.metadata.lastReviewFeedback === 'string') {
-      parts.push(`Feedback de revisão anterior:\n${task.metadata.lastReviewFeedback}`);
+      parts.push(`Feedback de revisão / problemas apontados:\n${task.metadata.lastReviewFeedback}`);
     }
 
     if (task.acceptanceCriteria.length > 0) {
       parts.push(`Critérios de aceitação:\n- ${task.acceptanceCriteria.join('\n- ')}`);
+    }
+
+    const stepType = task.metadata.stepType as WorkflowStepType | undefined;
+    if (stepType === 'review' || stepType === 'supervisor_approval') {
+      parts.push(
+        [
+          'Formato obrigatório de avaliação formal (responda SOMENTE com JSON estrito):',
+          '{"decision":"approved|rejected|revision_requested|escalated","summary":"...","justification":"obrigatória se rejected","issues":[{"severity":"low|medium|high|critical","description":"...","requiredChange":"..."}],"nextAssignee":"stepKey ou perfil a corrigir"}',
+        ].join('\n')
+      );
     }
 
     return parts.join('\n\n');
@@ -922,6 +1697,893 @@ export class OrchestratorEngine {
       if (run.agentId === agentId) return true;
     }
     return false;
+  }
+
+  private isTaskTargetBusy(task: Task, activeProfileLoad: ReadonlyMap<string, number>): boolean {
+    if (task.assigneeProfileId) {
+      const profile = this.database.org.getAgentProfile(task.assigneeProfileId);
+      const maxLoad = profile?.executionLimits.maxConcurrentTasks ?? 1;
+      return (activeProfileLoad.get(task.assigneeProfileId) ?? 0) >= maxLoad;
+    }
+    return task.assignee ? this.isAgentBusy(task.assignee) : false;
+  }
+
+  private evaluateRoutingCondition(task: Task, tasksById: ReadonlyMap<string, Task>): boolean {
+    const condition = task.metadata.routingCondition as WorkflowRoutingConditionType | undefined;
+    if (!condition || condition === 'always') return true;
+    if (task.dependencies.length === 0) return true;
+
+    const deps = task.dependencies
+      .map(id => tasksById.get(id))
+      .filter((t): t is Task => Boolean(t));
+    if (deps.length === 0) return true;
+
+    switch (condition) {
+      case 'on_upstream_approved':
+        return deps.every(
+          d => d.result?.success === true && (!d.reviewStatus || d.reviewStatus === 'approved')
+        );
+      case 'on_previous_output_nonempty':
+        return deps.some(d => Boolean(d.result?.output && d.result.output.trim().length > 0));
+      case 'on_metadata_match': {
+        const key =
+          typeof task.metadata.conditionKey === 'string' ? task.metadata.conditionKey : '';
+        const val = task.metadata.conditionValue;
+        if (!key) return true;
+        return deps.some(d => String(d.metadata[key] ?? '') === String(val ?? ''));
+      }
+    }
+  }
+
+  private resolveRunnableTaskAssignment(
+    task: Task,
+    activeProfileLoad: ReadonlyMap<string, number>
+  ): Task | null {
+    if (!this.organizationService) return task;
+
+    // 1. Resolve role-assigned task dynamically
+    if ((!task.assignee || !task.assigneeProfileId) && task.roleId) {
+      const stepSpec: WorkflowStep = {
+        key: task.workflowStepKey ?? 'step',
+        name: task.title,
+        description: task.description,
+        orderIndex: 0,
+        stepType: (task.metadata.stepType as WorkflowStepType | undefined) ?? 'execution',
+        dependsOnStepKeys: [],
+        routingCondition: 'always',
+        assigneeType: 'role',
+        roleId: task.roleId,
+        instructions: task.description,
+        entryCriteria: [],
+        acceptanceCriteria: task.acceptanceCriteria,
+        expectedDeliverables: task.metadata.expectedDeliverables as Task['result'] extends never
+          ? never
+          : WorkflowStep['expectedDeliverables'],
+        retryPolicy: {
+          maxRetries: 1,
+          maxRevisions: 2,
+          timeoutMs: this.defaultStepTimeoutMs,
+          onFailure: (task.metadata.onFailure as WorkflowFailurePolicy | undefined) ?? 'retry',
+          escalateToSupervisor: true,
+        },
+      };
+      const selection = this.organizationService.selectEligibleAgentForStep({
+        step: stepSpec,
+        departmentId: task.departmentId,
+        activeProfileLoad,
+        projectMemberProfileIds: Array.isArray(task.metadata.projectMemberProfileIds)
+          ? (task.metadata.projectMemberProfileIds as string[])
+          : undefined,
+      });
+      if (selection.profile) {
+        return this.database.updateTask(task.id, {
+          assignee: selection.profile.providerAdapterId,
+          assigneeProfileId: selection.profile.id,
+          status: 'assigned',
+          waitingAvailabilityReason: undefined,
+          metadata: {
+            ...task.metadata,
+            waitingAvailabilityReason: undefined,
+          },
+        });
+      }
+      this.database.updateTask(task.id, {
+        waitingAvailabilityReason: selection.reason,
+        metadata: {
+          ...task.metadata,
+          waitingAvailabilityReason: selection.reason,
+        },
+      });
+      return null;
+    }
+
+    // 2. Check existing assigned organizational profile availability / provider health
+    if (task.assigneeProfileId) {
+      const profile = this.database.org.getAgentProfile(task.assigneeProfileId);
+      const info = profile
+        ? this.registry.listPublicInfo().find(a => a.id === profile.providerAdapterId)
+        : undefined;
+      const isUnavailable =
+        !profile ||
+        !profile.active ||
+        profile.availability === 'disabled' ||
+        profile.availability === 'offline' ||
+        !info?.healthy;
+
+      if (isUnavailable) {
+        const failurePolicy = task.metadata.onFailure as WorkflowFailurePolicy | undefined;
+        if (failurePolicy === 'reassign' && task.roleId) {
+          const alt = this.organizationService.selectEligibleAgentForStep({
+            step: {
+              key: task.workflowStepKey ?? 'step',
+              name: task.title,
+              description: task.description,
+              orderIndex: 0,
+              stepType: 'execution',
+              dependsOnStepKeys: [],
+              routingCondition: 'always',
+              assigneeType: 'role',
+              roleId: task.roleId,
+              instructions: task.description,
+              entryCriteria: [],
+              acceptanceCriteria: task.acceptanceCriteria,
+              retryPolicy: {
+                maxRetries: 1,
+                maxRevisions: 2,
+                timeoutMs: this.defaultStepTimeoutMs,
+                onFailure: 'reassign',
+                escalateToSupervisor: true,
+              },
+            },
+            departmentId: task.departmentId,
+            activeProfileLoad,
+            excludeProfileIds: new Set([task.assigneeProfileId]),
+          });
+          if (alt.profile) {
+            return this.reassignTaskProfile(task.id, alt.profile.id);
+          }
+        }
+        if (failurePolicy === 'escalate' && task.metadata.escalatedOffline !== true) {
+          return this.database.updateTask(task.id, {
+            status: 'waiting_approval',
+            reviewStatus: 'escalated',
+            metadata: {
+              ...task.metadata,
+              escalatedOffline: true,
+              waitingAvailabilityReason: `Agente "${profile?.name ?? task.assigneeProfileId}" offline/indisponível`,
+            },
+          });
+        }
+        return null;
+      }
+    }
+
+    return task;
+  }
+
+  private async settleOrganizationalExecution(params: {
+    task: Task;
+    execRecord: OrchestrationExecution;
+    orgProfile: OrganizationalAgentProfile | null;
+    assignedAgent: AdapterId;
+    accumulatedText: string;
+    streamError?: string;
+    timedOut: boolean;
+    startedAt: number;
+    completedAt: number;
+    attempt: number;
+    deliverableVerification?: Awaited<ReturnType<typeof verifyDeliverables>>;
+    validationSummary?: Awaited<ReturnType<typeof runPostDeliveryValidations>>;
+  }): Promise<Task | null> {
+    const {
+      task,
+      execRecord,
+      orgProfile,
+      assignedAgent,
+      accumulatedText,
+      streamError,
+      timedOut,
+      startedAt,
+      completedAt,
+      attempt,
+      deliverableVerification,
+      validationSummary,
+    } = params;
+
+    const durationMs = Date.now() - startedAt;
+    const stepType: WorkflowStepType =
+      (task.metadata.stepType as WorkflowStepType | undefined) ?? 'execution';
+    const isReviewStage = stepType === 'review' || stepType === 'supervisor_approval';
+
+    const maxRetries =
+      typeof task.metadata.maxRetries === 'number'
+        ? task.metadata.maxRetries
+        : (orgProfile?.executionLimits.maxRetries ?? 1);
+    const retryCount = typeof task.metadata.retryCount === 'number' ? task.metadata.retryCount : 0;
+    const failurePolicy: WorkflowFailurePolicy =
+      (task.metadata.onFailure as WorkflowFailurePolicy | undefined) ?? 'retry';
+
+    // Handle adapter/runtime failure or timeout respecting retry/reassign/escalate policy
+    if (Boolean(streamError ?? timedOut) && retryCount < maxRetries && failurePolicy === 'retry') {
+      this.database.saveExecution({
+        ...execRecord,
+        status: 'failed',
+        completedAt,
+        durationMs,
+        output: accumulatedText,
+        error: streamError ?? 'Timeout',
+      });
+      const retried = this.database.updateTask(task.id, {
+        status: 'pending',
+        metadata: {
+          ...task.metadata,
+          retryCount: retryCount + 1,
+          lastReviewFeedback: `Tentativa anterior falhou (${streamError ?? 'timeout'}). Reexecutando com contexto preservado.`,
+        },
+      });
+      this.notifyCharacterIdle(orgProfile, assignedAgent, task.id, 'idle');
+      void this.processQueue();
+      return retried;
+    }
+
+    if (
+      Boolean(streamError ?? timedOut) &&
+      failurePolicy === 'reassign' &&
+      task.roleId &&
+      this.organizationService
+    ) {
+      const alt = this.organizationService.selectEligibleAgentForStep({
+        step: {
+          key: task.workflowStepKey ?? 'step',
+          name: task.title,
+          description: task.description,
+          orderIndex: 0,
+          stepType,
+          dependsOnStepKeys: [],
+          routingCondition: 'always',
+          assigneeType: 'role',
+          roleId: task.roleId,
+          instructions: task.description,
+          entryCriteria: [],
+          acceptanceCriteria: task.acceptanceCriteria,
+          retryPolicy: {
+            maxRetries,
+            maxRevisions: this.maxRevisions,
+            timeoutMs: this.defaultStepTimeoutMs,
+            onFailure: 'reassign',
+            escalateToSupervisor: true,
+          },
+        },
+        departmentId: task.departmentId,
+        activeProfileLoad: this.getActiveProfileLoad(),
+        excludeProfileIds: orgProfile ? new Set([orgProfile.id]) : undefined,
+      });
+      if (alt.profile) {
+        this.database.saveExecution({
+          ...execRecord,
+          status: 'failed',
+          completedAt,
+          durationMs,
+          output: accumulatedText,
+          error: streamError ?? 'Falha; reatribuído',
+        });
+        this.notifyCharacterIdle(orgProfile, assignedAgent, task.id, 'idle');
+        return this.reassignTaskProfile(task.id, alt.profile.id);
+      }
+    }
+
+    // Record immutable DeliverableVersion when there is meaningful output or verified artifacts
+    const hasDeliverableContent =
+      accumulatedText.trim().length > 0 ||
+      (deliverableVerification?.validCount ?? 0) > 0 ||
+      !streamError;
+
+    const deliverableVersion = hasDeliverableContent
+      ? this.handoffManager.recordDeliverableVersion({
+          task,
+          execution: execRecord,
+          output: accumulatedText,
+          verification: deliverableVerification,
+          validationRuns: validationSummary?.runs,
+        })
+      : undefined;
+
+    // Resolve designated organizational supervisor (never assume Hermes unconditionally)
+    let supervisorProfile = task.supervisorProfileId
+      ? this.database.org.getAgentProfile(task.supervisorProfileId)
+      : null;
+    if (!supervisorProfile && this.organizationService) {
+      const rolesById = new Map(this.organizationService.listRoles(false).map(r => [r.id, r]));
+      const publicInfos = new Map(this.registry.listPublicInfo().map(i => [i.id, i]));
+      const activeProfiles = this.organizationService.listAgentProfiles({ includeInactive: false });
+      const eligibleSup = activeProfiles.find(p => {
+        const r = p.roleId ? rolesById.get(p.roleId) : undefined;
+        return (
+          (Boolean(r?.isSupervisorRole) || r?.roleCategory === 'supervisor') &&
+          Boolean(publicInfos.get(p.providerAdapterId)?.healthy)
+        );
+      });
+      if (eligibleSup) {
+        supervisorProfile = eligibleSup;
+      }
+    }
+    const supervisorAdapterId = supervisorProfile?.providerAdapterId ?? 'hermes';
+    const supervisorAdapter = this.registry.getAdapter(supervisorAdapterId);
+
+    const hasDownstreamReview =
+      !isReviewStage &&
+      Boolean(task.workflowRunId) &&
+      this.database
+        .listTasks()
+        .some(
+          other =>
+            other.workflowRunId === task.workflowRunId &&
+            other.dependencies.includes(task.id) &&
+            (other.metadata.stepType === 'review' ||
+              other.metadata.stepType === 'supervisor_approval')
+        );
+
+    const requireSupervisorEval =
+      !isReviewStage && !hasDownstreamReview && task.metadata.requireSupervisorReview === true;
+
+    const supervisorSystemPrompt =
+      supervisorProfile && this.organizationService
+        ? this.organizationService.prompts.composeSnapshot({
+            departmentId: supervisorProfile.departmentId ?? task.departmentId,
+            roleId: supervisorProfile.roleId,
+            agentProfileId: supervisorProfile.id,
+            taskId: task.id,
+            taskTitle: `Supervisão: ${task.title}`,
+            taskInstructions:
+              'Avalie a entrega contra os critérios e devolva decisão JSON estrita.',
+          }).composedSystemPrompt
+        : undefined;
+
+    const formal = await evaluateWithFormalReview({
+      task,
+      output: accumulatedText,
+      hadError: streamError,
+      qaEvidence: {
+        deliverableVerification,
+        validationStatus: validationSummary?.status,
+        validationNotes: validationSummary?.notes,
+        validationRuns: validationSummary?.runs,
+      },
+      isReviewStage,
+      requireSupervisorEvaluation: requireSupervisorEval,
+      supervisorAdapter,
+      supervisorProfile: supervisorProfile ?? undefined,
+      supervisorSystemPrompt,
+      attempt,
+      timeoutMs:
+        typeof task.metadata.stepTimeoutMs === 'number'
+          ? task.metadata.stepTimeoutMs
+          : this.defaultStepTimeoutMs,
+    });
+
+    const evalDecision = formal.evaluation;
+    if (deliverableVersion) {
+      const delivStatus =
+        evalDecision.decision === 'approved'
+          ? 'approved'
+          : evalDecision.decision === 'rejected'
+            ? 'rejected'
+            : evalDecision.decision === 'revision_requested'
+              ? 'revision_requested'
+              : 'submitted';
+      this.database.org.updateDeliverableStatus(deliverableVersion.id, delivStatus);
+    }
+
+    const persistedReview: ReviewDecision = this.database.org.appendReviewDecision({
+      taskId: task.id,
+      projectId: task.projectId,
+      deliverableVersionId: deliverableVersion?.id,
+      executionId: execRecord.executionId,
+      workflowRunId: task.workflowRunId,
+      decision: evalDecision.decision,
+      summary: evalDecision.summary,
+      justification: evalDecision.justification,
+      issues: evalDecision.issues,
+      nextAssignee: evalDecision.nextAssignee,
+      reviewerType: 'supervisor',
+      reviewerProfileId: formal.reviewerProfileId ?? supervisorProfile?.id ?? 'supervisor',
+      reviewerAdapterId: formal.reviewerAdapterId ?? supervisorAdapterId,
+      attempt,
+    });
+
+    this.emitOrchestration({
+      type: 'review_decision',
+      taskId: task.id,
+      executionId: execRecord.executionId,
+      agentId: assignedAgent,
+      agentProfileId: orgProfile?.id,
+      projectId: task.projectId,
+      workflowRunId: task.workflowRunId,
+      message: `Decisão (${persistedReview.decision}): ${persistedReview.summary}`,
+      timestamp: persistedReview.createdAt,
+    });
+
+    const stepMaxRevisions =
+      typeof task.metadata.maxRevisions === 'number'
+        ? task.metadata.maxRevisions
+        : this.maxRevisions;
+
+    // Revision Requested Branch
+    if (evalDecision.decision === 'revision_requested' && !timedOut) {
+      const feedback = this.formatIssuesFeedback(evalDecision.summary, evalDecision.issues);
+
+      // Review stage requesting revision of an upstream producer task
+      if (isReviewStage && task.dependencies.length > 0) {
+        const targetProducer = this.findTargetTaskForRevision(task, evalDecision.nextAssignee);
+        if (targetProducer) {
+          const producerRevCount =
+            typeof targetProducer.metadata.revisionCount === 'number'
+              ? targetProducer.metadata.revisionCount
+              : 0;
+
+          if (producerRevCount < stepMaxRevisions) {
+            const latestProducerDeliv = this.database.org.listDeliverableVersions({
+              taskId: targetProducer.id,
+              limit: 1,
+            })[0];
+            if (latestProducerDeliv) {
+              this.database.org.updateDeliverableStatus(
+                latestProducerDeliv.id,
+                'revision_requested'
+              );
+            }
+            this.handoffManager.createRevisionHandoff({
+              reviewerTask: task,
+              targetProducerTask: targetProducer,
+              reviewerExecution: execRecord,
+              feedbackSummary: feedback,
+              attempt: producerRevCount + 1,
+            });
+            this.logMessage({
+              taskId: targetProducer.id,
+              executionId: execRecord.executionId,
+              fromAgentId: orgProfile?.id ?? assignedAgent,
+              toAgentId: targetProducer.assigneeProfileId ?? targetProducer.assignee ?? 'agent',
+              role: 'review',
+              content: `Revisão solicitada (${producerRevCount + 1}/${stepMaxRevisions}): ${feedback}`,
+              status: 'rejected',
+            });
+            this.database.saveExecution({
+              ...execRecord,
+              status: 'completed',
+              completedAt: Date.now(),
+              durationMs,
+              output: accumulatedText,
+            });
+            this.database.updateTask(targetProducer.id, {
+              status: 'pending',
+              reviewStatus: 'revision_requested',
+              completedAt: undefined,
+              metadata: {
+                ...targetProducer.metadata,
+                inReview: true,
+                revisionCount: producerRevCount + 1,
+                lastReviewFeedback: feedback,
+                lastReviewIssues: evalDecision.issues,
+              },
+            });
+            this.resetIntermediateStepsForRevision(task, targetProducer);
+            const resetReview = this.database.updateTask(task.id, {
+              status: 'pending',
+              reviewStatus: 'revision_requested',
+              completedAt: undefined,
+              metadata: {
+                ...task.metadata,
+                inReview: true,
+              },
+              result: toTaskResult(formal.legacyReview, accumulatedText, {
+                deliverableVerification,
+                validationRuns: validationSummary?.runs,
+              }),
+            });
+            this.notifyCharacterIdle(orgProfile, assignedAgent, task.id, 'idle');
+            void this.processQueue();
+            return resetReview;
+          }
+
+          // Revision limit reached -> escalate to prevent infinite loops
+          const escNote = `Limite de revisões (${stepMaxRevisions}) atingido na etapa "${targetProducer.title}"; escalonado para intervenção do Master.`;
+          this.database.org.appendReviewDecision({
+            taskId: task.id,
+            projectId: task.projectId,
+            deliverableVersionId: deliverableVersion?.id,
+            executionId: execRecord.executionId,
+            workflowRunId: task.workflowRunId,
+            decision: 'escalated',
+            summary: escNote,
+            issues: evalDecision.issues,
+            reviewerType: 'supervisor',
+            reviewerProfileId: supervisorProfile?.id ?? 'supervisor',
+            reviewerAdapterId: supervisorAdapterId,
+            attempt,
+          });
+          this.database.saveExecution({
+            ...execRecord,
+            status: 'waiting_approval',
+            completedAt: Date.now(),
+            durationMs,
+            output: accumulatedText,
+            error: escNote,
+          });
+          const escalated = this.database.updateTask(task.id, {
+            status: 'waiting_approval',
+            reviewStatus: 'escalated',
+            result: {
+              ...toTaskResult(formal.legacyReview, accumulatedText, {
+                deliverableVerification,
+                validationRuns: validationSummary?.runs,
+              }),
+              qaDecision: 'inconclusive',
+              error: escNote,
+            },
+          });
+          this.notifyCharacterIdle(orgProfile, assignedAgent, task.id, 'waiting_approval');
+          return escalated;
+        }
+      }
+
+      // Self-revision on non-review stage
+      const currentRev =
+        typeof task.metadata.revisionCount === 'number' ? task.metadata.revisionCount : 0;
+      if (currentRev < stepMaxRevisions) {
+        this.database.saveExecution({
+          ...execRecord,
+          status: 'failed',
+          completedAt: Date.now(),
+          durationMs,
+          output: accumulatedText,
+          error: feedback,
+        });
+        const retriedSelf = this.database.updateTask(task.id, {
+          status: 'pending',
+          reviewStatus: 'revision_requested',
+          completedAt: undefined,
+          metadata: {
+            ...task.metadata,
+            inReview: true,
+            revisionCount: currentRev + 1,
+            lastReviewFeedback: feedback,
+            lastReviewIssues: evalDecision.issues,
+          },
+          result: toTaskResult(formal.legacyReview, accumulatedText, {
+            deliverableVerification,
+            validationRuns: validationSummary?.runs,
+          }),
+        });
+        this.notifyCharacterIdle(orgProfile, assignedAgent, task.id, 'idle');
+        void this.processQueue();
+        return retriedSelf;
+      }
+
+      // Escalate instead of silently passing or looping forever
+      this.database.saveExecution({
+        ...execRecord,
+        status: 'waiting_approval',
+        completedAt: Date.now(),
+        durationMs,
+        output: accumulatedText,
+        error: `Limite de revisões atingido: ${feedback}`,
+      });
+      const escTask = this.database.updateTask(task.id, {
+        status: 'waiting_approval',
+        reviewStatus: 'escalated',
+        result: toTaskResult(formal.legacyReview, accumulatedText, {
+          deliverableVerification,
+          validationRuns: validationSummary?.runs,
+        }),
+      });
+      this.notifyCharacterIdle(orgProfile, assignedAgent, task.id, 'waiting_approval');
+      return escTask;
+    }
+
+    // Approved / Rejected / Escalated final state for this execution attempt
+    const finalStatus =
+      evalDecision.decision === 'approved'
+        ? 'completed'
+        : evalDecision.decision === 'rejected'
+          ? 'rejected'
+          : 'waiting_approval';
+
+    const taskResult = toTaskResult(formal.legacyReview, accumulatedText, {
+      deliverableVerification,
+      validationRuns: validationSummary?.runs,
+    });
+
+    this.logMessage({
+      taskId: task.id,
+      executionId: execRecord.executionId,
+      fromAgentId: orgProfile?.id ?? assignedAgent,
+      toAgentId: supervisorProfile?.id ?? 'hermes',
+      role: 'review',
+      content: evalDecision.decision === 'approved' ? accumulatedText : evalDecision.summary,
+      status: evalDecision.decision === 'approved' ? 'delivered' : 'rejected',
+    });
+
+    const settledExec = this.database.saveExecution({
+      ...execRecord,
+      status: finalStatus,
+      completedAt: Date.now(),
+      durationMs,
+      output: accumulatedText,
+      error: taskResult.error,
+    });
+
+    const finalTask = this.database.updateTask(task.id, {
+      status: finalStatus,
+      reviewStatus: evalDecision.decision,
+      completedAt: finalStatus === 'waiting_approval' ? undefined : Date.now(),
+      metadata: {
+        ...task.metadata,
+        inReview: finalStatus === 'waiting_approval',
+        ...(deliverableVersion
+          ? {
+              latestDeliverableVersion: deliverableVersion.version,
+              latestDeliverableId: deliverableVersion.id,
+            }
+          : {}),
+      },
+      result: taskResult,
+    });
+
+    this.notifyCharacterIdle(
+      orgProfile,
+      assignedAgent,
+      task.id,
+      finalStatus === 'waiting_approval'
+        ? 'waiting_approval'
+        : finalStatus === 'rejected'
+          ? 'error'
+          : 'idle'
+    );
+
+    if (finalTask && finalStatus === 'completed' && deliverableVersion) {
+      // Automatic idempotent handoffs to all downstream workflow steps depending on this task
+      this.triggerDownstreamHandoffs(
+        finalTask,
+        settledExec,
+        deliverableVersion,
+        evalDecision.summary
+      );
+      this.checkWorkflowCompletion(finalTask);
+    } else if (finalTask && finalStatus === 'completed') {
+      this.checkWorkflowCompletion(finalTask);
+    } else if (finalTask && finalStatus === 'rejected') {
+      this.markProjectStatusOnWorkflowFailure(
+        finalTask,
+        evalDecision.justification ?? evalDecision.summary
+      );
+    }
+
+    this.emitOrchestration({
+      type:
+        finalStatus === 'completed'
+          ? 'execution_completed'
+          : finalStatus === 'waiting_approval'
+            ? 'task_reviewed'
+            : 'execution_failed',
+      taskId: task.id,
+      executionId: execRecord.executionId,
+      agentId: assignedAgent,
+      agentProfileId: orgProfile?.id,
+      projectId: task.projectId,
+      workflowRunId: task.workflowRunId,
+      message: evalDecision.summary,
+      timestamp: Date.now(),
+    });
+
+    void this.processQueue();
+    return finalTask;
+  }
+
+  private triggerDownstreamHandoffs(
+    completedTask: Task,
+    execution: OrchestrationExecution,
+    deliverableVersion: DeliverableVersion,
+    senderNotes?: string
+  ): TaskHandoff[] {
+    const allTasks = this.database.listTasks();
+    const downstream = allTasks.filter(t => t.dependencies.includes(completedTask.id));
+    const createdHandoffs: TaskHandoff[] = [];
+
+    for (const nextTask of downstream) {
+      const { handoff, created } = this.handoffManager.createIdempotentHandoff({
+        fromTask: completedTask,
+        toTask: nextTask,
+        fromExecution: execution,
+        deliverableVersion,
+        senderNotes,
+      });
+      createdHandoffs.push(handoff);
+      if (created) {
+        this.emitOrchestration({
+          type: 'handoff_delivered',
+          taskId: nextTask.id,
+          executionId: execution.executionId,
+          projectId: nextTask.projectId ?? completedTask.projectId,
+          workflowRunId: nextTask.workflowRunId ?? completedTask.workflowRunId,
+          handoffId: handoff.id,
+          agentId: nextTask.assignee,
+          agentProfileId: nextTask.assigneeProfileId,
+          message: `Entrega v${deliverableVersion.version} transferida: ${completedTask.workflowStepKey ?? completedTask.title} -> ${nextTask.workflowStepKey ?? nextTask.title}`,
+          timestamp: Date.now(),
+        });
+      }
+    }
+    return createdHandoffs;
+  }
+
+  private checkWorkflowCompletion(settledTask: Task): void {
+    if (!settledTask.projectId || !settledTask.workflowRunId) return;
+    const runTasks = this.database
+      .listTasks()
+      .filter(t => t.workflowRunId === settledTask.workflowRunId);
+    if (runTasks.length === 0) return;
+
+    const allCompleted = runTasks.every(
+      t =>
+        t.status === 'completed' ||
+        (t.status === 'cancelled' && t.metadata.skippedByCondition === true)
+    );
+    if (!allCompleted) return;
+
+    const project = this.database.org.getProject(settledTask.projectId);
+    if (project) {
+      this.database.org.saveProject({
+        ...project,
+        status: 'completed',
+        deliverableSummary: settledTask.result?.output ?? settledTask.result?.reviewNotes,
+        completedAt: Date.now(),
+      });
+    }
+
+    this.emitOrchestration({
+      type: 'workflow_completed',
+      taskId: settledTask.id,
+      projectId: settledTask.projectId,
+      workflowRunId: settledTask.workflowRunId,
+      message: `Workflow concluído para o projeto (${runTasks.length} etapas).`,
+      timestamp: Date.now(),
+    });
+  }
+
+  private markProjectStatusOnWorkflowFailure(failedTask: Task, reason: string): void {
+    if (!failedTask.projectId) return;
+    const proj = this.database.org.getProject(failedTask.projectId);
+    if (proj && proj.status === 'active') {
+      this.database.org.saveProject({
+        ...proj,
+        status: 'failed',
+        deliverableSummary: reason,
+        completedAt: Date.now(),
+      });
+    }
+    this.emitOrchestration({
+      type: 'workflow_failed',
+      taskId: failedTask.id,
+      projectId: failedTask.projectId,
+      workflowRunId: failedTask.workflowRunId,
+      message: reason,
+      timestamp: Date.now(),
+    });
+  }
+
+  private findTargetTaskForRevision(reviewTask: Task, nextAssigneeHint?: string): Task | null {
+    const candidates = reviewTask.dependencies
+      .map(id => this.database.getTask(id))
+      .filter((t): t is Task => Boolean(t));
+    if (candidates.length === 0) return null;
+
+    if (nextAssigneeHint) {
+      const lower = nextAssigneeHint.toLowerCase();
+      const matched = candidates.find(
+        c =>
+          c.workflowStepKey?.toLowerCase() === lower ||
+          c.assigneeProfileId?.toLowerCase() === lower ||
+          c.assignee?.toLowerCase() === lower ||
+          c.roleId?.toLowerCase() === lower
+      );
+      if (matched) return matched;
+
+      // Also search earlier steps within the same workflowRunId
+      if (reviewTask.workflowRunId) {
+        const sameRun = this.database
+          .listTasks()
+          .filter(t => t.workflowRunId === reviewTask.workflowRunId && t.id !== reviewTask.id);
+        const deeper = sameRun.find(
+          c =>
+            c.workflowStepKey?.toLowerCase() === lower ||
+            c.assigneeProfileId?.toLowerCase() === lower ||
+            c.assignee?.toLowerCase() === lower
+        );
+        if (deeper) return deeper;
+      }
+    }
+
+    return candidates[candidates.length - 1] ?? null;
+  }
+
+  private resetIntermediateStepsForRevision(reviewTask: Task, targetTask: Task): void {
+    if (!reviewTask.workflowRunId) return;
+    const sameRun = this.database
+      .listTasks()
+      .filter(t => t.workflowRunId === reviewTask.workflowRunId);
+    const byId = new Map(sameRun.map(t => [t.id, t]));
+
+    // Exact multi-hop DAG reachability: forward from targetTask ∩ backward from reviewTask
+    const forwardFromTarget = new Set<string>();
+    const queueForward: string[] = [targetTask.id];
+    while (queueForward.length > 0) {
+      const curr = queueForward.shift()!;
+      for (const candidate of sameRun) {
+        if (
+          candidate.id !== targetTask.id &&
+          candidate.id !== reviewTask.id &&
+          candidate.dependencies.includes(curr) &&
+          !forwardFromTarget.has(candidate.id)
+        ) {
+          forwardFromTarget.add(candidate.id);
+          queueForward.push(candidate.id);
+        }
+      }
+    }
+
+    const ancestorsOfReview = new Set<string>();
+    const queueBackward: string[] = [...reviewTask.dependencies];
+    while (queueBackward.length > 0) {
+      const currId = queueBackward.shift()!;
+      if (currId === targetTask.id || currId === reviewTask.id || ancestorsOfReview.has(currId)) {
+        continue;
+      }
+      const node = byId.get(currId);
+      if (!node) continue;
+      ancestorsOfReview.add(currId);
+      for (const depId of node.dependencies) {
+        queueBackward.push(depId);
+      }
+    }
+
+    for (const candidateId of forwardFromTarget) {
+      if (!ancestorsOfReview.has(candidateId)) continue;
+      const candidate = byId.get(candidateId);
+      if (candidate && candidate.status !== 'pending') {
+        this.database.updateTask(candidate.id, {
+          status: 'pending',
+          reviewStatus: 'pending_review',
+          completedAt: undefined,
+          result: undefined,
+        });
+      }
+    }
+  }
+
+  private formatIssuesFeedback(summary: string, issues: ReviewIssue[]): string {
+    if (issues.length === 0) return summary;
+    const lines = issues.map(
+      (i, idx) =>
+        `${idx + 1}. [${i.severity.toUpperCase()}] ${i.description} -> Ação requerida: ${i.requiredChange}`
+    );
+    return `${summary}\n\nProblemas apontados:\n${lines.join('\n')}`;
+  }
+
+  private notifyCharacterIdle(
+    orgProfile: OrganizationalAgentProfile | null,
+    assignedAgent: AdapterId,
+    taskId: string,
+    status: 'idle' | 'waiting_approval' | 'error'
+  ): void {
+    if (!orgProfile?.characterId) return;
+    this.onCharacterActivity?.({
+      characterId: orgProfile.characterId,
+      agentId: assignedAgent,
+      agentProfileId: orgProfile.id,
+      taskId,
+      status,
+    });
   }
 
   private failTask(task: Task, reason: string): Task | null {
@@ -945,6 +2607,22 @@ export class OrchestratorEngine {
       executionId: entry.executionId,
       message: `${entry.fromAgentId} -> ${entry.toAgentId}: ${entry.role}`,
       timestamp: msg.timestamp,
+    });
+  }
+
+  recordExternalScheduleTrigger(
+    scheduleId: string,
+    workflowRunId: string | undefined,
+    message: string,
+    agentProfileId?: string
+  ): void {
+    this.emitOrchestration({
+      type: 'schedule_triggered',
+      taskId: scheduleId,
+      workflowRunId,
+      agentProfileId,
+      message,
+      timestamp: Date.now(),
     });
   }
 

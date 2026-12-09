@@ -1,0 +1,43 @@
+{
+  "id": "painting_minimal",
+  "name": "Quadro Galeria",
+  "category": "quadros",
+  "description": "Quadro retangular para composicao de paredes internas.",
+  "model_path": "res://assets/models/painting.glb",
+  "dimensions": {
+    "x": 1.0,
+    "y": 0.8,
+    "z": 0.08
+  },
+  "origin_offset": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+  },
+  "default_rotation_deg": 0.0,
+  "support_type": "wall",
+  "footprint_cells": {
+    "x": 1,
+    "z": 1
+  },
+  "snap_points": [],
+  "collision_boxes": [
+    {
+      "offset": {
+        "x": 0.0,
+        "y": 0.4,
+        "z": 0.0
+      },
+      "size": {
+        "x": 1.0,
+        "y": 0.8,
+        "z": 0.08
+      }
+    }
+  ],
+  "allowed_floors": [
+    0,
+    1
+  ],
+  "thumbnail_path": ""
+}

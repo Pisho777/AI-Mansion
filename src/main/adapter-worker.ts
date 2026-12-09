@@ -11,6 +11,8 @@ import type {
   SessionConfig,
   TypedAgentEvent,
 } from '@shared/types';
+import AntigravityAdapter from './adapters/antigravity-adapter';
+import ClaudeCodeAdapter from './adapters/claude-code-adapter';
 import CodexAdapter from './adapters/codex-adapter';
 import HermesAdapter from './adapters/hermes-adapter';
 import LMStudioAdapter from './adapters/lmstudio-adapter';
@@ -20,6 +22,8 @@ import OllamaAdapter from './adapters/ollama-adapter';
 export type WorkerMethod =
   | 'initialize'
   | 'healthCheck'
+  | 'diagnose'
+  | 'listModels'
   | 'createSession'
   | 'sendMessage'
   | 'resolveApproval'
@@ -54,6 +58,8 @@ const WORKER_ADAPTER_FACTORIES = new Map<string, WorkerAdapterFactory>([
   ['ollama', () => new OllamaAdapter()],
   ['lmstudio', () => new LMStudioAdapter()],
   ['codex', () => new CodexAdapter()],
+  ['antigravity', () => new AntigravityAdapter()],
+  ['claude', () => new ClaudeCodeAdapter()],
 ]);
 
 export function registerWorkerAdapterFactory(id: string, factory: WorkerAdapterFactory): void {
@@ -121,6 +127,54 @@ export function createWorkerMessageHandler(
           postMessage({ type: 'response', requestId, result });
           break;
         }
+        case 'diagnose': {
+          if (typeof adapter.diagnose === 'function') {
+            const diagnostics = await adapter.diagnose();
+            postMessage({ type: 'response', requestId, result: diagnostics });
+          } else {
+            const health = await adapter.healthCheck();
+            postMessage({
+              type: 'response',
+              requestId,
+              result: health.diagnostics ?? {
+                adapterId: adapter.id,
+                installed: health.healthy,
+                authenticated: health.healthy,
+                authStatus: health.healthy ? 'unknown' : 'unauthenticated',
+                version: health.version,
+                errorMessage: health.healthy ? undefined : health.details,
+                checkedAt: Date.now(),
+              },
+            });
+          }
+          break;
+        }
+        case 'listModels': {
+          if (typeof adapter.listModels === 'function') {
+            const rawModels = await adapter.listModels();
+            const normalized = rawModels.map(m => {
+              const raw = m as {
+                id: string;
+                name?: string;
+                loaded?: boolean;
+                quantization?: string;
+                contextWindow?: number;
+                contextLength?: number;
+              };
+              return {
+                id: raw.id,
+                name: raw.name ?? raw.id,
+                loaded: raw.loaded,
+                quantization: raw.quantization,
+                contextWindow: raw.contextWindow ?? raw.contextLength,
+              };
+            });
+            postMessage({ type: 'response', requestId, result: normalized });
+          } else {
+            postMessage({ type: 'response', requestId, result: [] });
+          }
+          break;
+        }
         case 'createSession': {
           const sessionId = await adapter.createSession(payload as SessionConfig);
           postMessage({ type: 'response', requestId, result: sessionId });
@@ -134,13 +188,34 @@ export function createWorkerMessageHandler(
           };
           const stream = await adapter.sendMessage(sessionId, message, options);
           postMessage({ type: 'response', requestId, result: { streaming: true } });
-          for await (const event of stream) {
-            const enrichedEvent: TypedAgentEvent = traceId
-              ? { ...event, correlationId: event.correlationId ?? traceId }
-              : event;
-            postMessage({ type: 'stream_event', requestId, event: enrichedEvent });
+          try {
+            for await (const event of stream) {
+              const enrichedEvent: TypedAgentEvent = traceId
+                ? { ...event, correlationId: event.correlationId ?? traceId }
+                : event;
+              postMessage({ type: 'stream_event', requestId, event: enrichedEvent });
+            }
+          } catch (streamError) {
+            postMessage({
+              type: 'stream_event',
+              requestId,
+              event: {
+                type: 'error',
+                payload: {
+                  message:
+                    streamError instanceof Error ? streamError.message : 'Stream execution failed',
+                  code: 'STREAM_ERROR',
+                  recoverable: true,
+                },
+                source: adapter.id,
+                timestamp: Date.now(),
+                sessionId,
+                correlationId: traceId,
+              },
+            });
+          } finally {
+            postMessage({ type: 'stream_end', requestId });
           }
-          postMessage({ type: 'stream_end', requestId });
           break;
         }
         case 'resolveApproval': {
@@ -178,8 +253,8 @@ export function createWorkerMessageHandler(
 // Bootstrap when executed inside an Electron UtilityProcess
 const runtimePort = (process as unknown as { parentPort?: ParentPortLike }).parentPort;
 if (runtimePort) {
-  const adapterId = process.env.ADAPTER_ID ?? 'mock';
-  void resolveAdapterByIdAsync(adapterId).then(adapter => {
+  const providerKind = process.env.PROVIDER_KIND ?? process.env.ADAPTER_ID ?? 'mock';
+  void resolveAdapterByIdAsync(providerKind).then(adapter => {
     const handler = createWorkerMessageHandler(adapter, msg => runtimePort.postMessage(msg));
     runtimePort.on('message', ev => {
       void handler(ev.data);

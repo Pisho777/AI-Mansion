@@ -2,6 +2,58 @@
 /// <reference types="vite-plugin-electron/renderer" />
 
 import type React from 'react';
+import type {
+  AgentAvailability,
+  AgentPersonalityInput,
+  AgentPersonalityProfile,
+  AgentProviderBindingInput,
+  AppPreferences,
+  CentralWindowState,
+  DeliverableVersion,
+  Department,
+  DepartmentInput,
+  MasterReviewSubmission,
+  OrganizationalAgentInput,
+  OrganizationalAgentProfile,
+  OrganizationalAgentRuntimeState,
+  OrganizationalRole,
+  OrganizationalRoleInput,
+  OrganizationMonitoringSnapshot,
+  PersonalityTemplate,
+  PersonalityTemplateInput,
+  Project,
+  ProjectInput,
+  ProjectRunStartRequest,
+  ProjectRunStartResult,
+  PromptComparisonResult,
+  PromptCompositionSnapshot,
+  PromptRestoreInput,
+  PromptSaveInput,
+  PromptScope,
+  PromptVersion,
+  ProviderConfigInput,
+  ProviderConfigRecord,
+  ProviderPricingRule,
+  ProviderTestResult,
+  ReviewDecision,
+  ReviewDecisionStatus,
+  ScheduleExecutionRecord,
+  ShutdownStatus,
+  StoreCatalogItem,
+  StoreSnapshot,
+  StoreTransaction,
+  StoreWallet,
+  Task,
+  TaskHandoff,
+  UsageFilterParams,
+  UsageLimitConfig,
+  UsageMonitoringSummary,
+  WorkSchedule,
+  WorkScheduleInput,
+  WorkflowDefinition,
+  WorkflowInput,
+  WorkflowVersion,
+} from '@shared/types';
 
 declare module '*.css' {
   const content: string;
@@ -109,6 +161,10 @@ declare global {
           description: string;
           priority: 'low' | 'normal' | 'high' | 'critical';
           supervisorId?: string;
+          supervisorProfileId?: string;
+          departmentId?: string;
+          projectId?: string;
+          targetProfileId?: string;
           acceptanceCriteria?: string[];
           autoExecute?: boolean;
         }) => Promise<{
@@ -129,6 +185,90 @@ declare global {
         listMessages: (taskId?: string) => Promise<unknown[]>;
         listValidations: (taskId?: string) => Promise<unknown[]>;
         onOrchestrationEvent: (listener: (event: unknown) => void) => () => void;
+      };
+      org: {
+        getMonitoring: () => Promise<OrganizationMonitoringSnapshot>;
+        listDepartments: (includeInactive?: boolean) => Promise<Department[]>;
+        saveDepartment: (input: DepartmentInput) => Promise<Department>;
+        setDepartmentActive: (id: string, active: boolean) => Promise<Department>;
+        deleteDepartment: (id: string) => Promise<boolean>;
+
+        listRoles: (includeInactive?: boolean) => Promise<OrganizationalRole[]>;
+        saveRole: (input: OrganizationalRoleInput) => Promise<OrganizationalRole>;
+        setRoleActive: (id: string, active: boolean) => Promise<OrganizationalRole>;
+        cloneRole: (id: string, newName?: string) => Promise<OrganizationalRole>;
+        deleteRole: (id: string) => Promise<boolean>;
+
+        listAgents: (includeInactive?: boolean) => Promise<OrganizationalAgentProfile[]>;
+        listAgentStates: () => Promise<OrganizationalAgentRuntimeState[]>;
+        saveAgent: (input: OrganizationalAgentInput) => Promise<OrganizationalAgentProfile>;
+        setAgentAvailability: (
+          id: string,
+          availability: AgentAvailability
+        ) => Promise<OrganizationalAgentProfile>;
+        setAgentActive: (id: string, active: boolean) => Promise<OrganizationalAgentProfile>;
+        deleteAgent: (id: string) => Promise<boolean>;
+
+        listPromptVersions: (scope?: PromptScope, targetId?: string) => Promise<PromptVersion[]>;
+        savePromptVersion: (input: PromptSaveInput) => Promise<PromptVersion>;
+        restorePromptVersion: (input: PromptRestoreInput) => Promise<PromptVersion>;
+        comparePromptVersions: (
+          fromVersionId: string,
+          toVersionId: string
+        ) => Promise<PromptComparisonResult>;
+        previewPromptComposition: (payload: {
+          profileId?: string;
+          departmentId?: string;
+          roleId?: string;
+          taskInstructions?: string;
+        }) => Promise<PromptCompositionSnapshot>;
+        getTaskPromptSnapshot: (taskId: string) => Promise<PromptCompositionSnapshot | null>;
+
+        listWorkflows: (includeInactive?: boolean) => Promise<WorkflowDefinition[]>;
+        saveWorkflow: (input: WorkflowInput) => Promise<WorkflowDefinition>;
+        cloneWorkflowTemplate: (
+          templateId: string,
+          overrides?: { name?: string; departmentId?: string; isTemplate?: boolean }
+        ) => Promise<WorkflowDefinition>;
+        listWorkflowVersions: (workflowId: string) => Promise<WorkflowVersion[]>;
+        setWorkflowActive: (id: string, active: boolean) => Promise<WorkflowDefinition>;
+
+        listProjects: () => Promise<Project[]>;
+        saveProject: (input: ProjectInput) => Promise<Project>;
+        startProjectWorkflow: (req: ProjectRunStartRequest) => Promise<ProjectRunStartResult>;
+
+        listHandoffs: (filter?: {
+          projectId?: string;
+          workflowRunId?: string;
+          taskId?: string;
+        }) => Promise<TaskHandoff[]>;
+        listDeliverables: (filter?: {
+          projectId?: string;
+          workflowRunId?: string;
+          taskId?: string;
+        }) => Promise<DeliverableVersion[]>;
+        listReviews: (filter?: {
+          projectId?: string;
+          workflowRunId?: string;
+          taskId?: string;
+          decision?: ReviewDecisionStatus;
+        }) => Promise<ReviewDecision[]>;
+        submitMasterReview: (submission: MasterReviewSubmission) => Promise<Task | null>;
+
+        reassignTaskProfile: (taskId: string, profileId: string) => Promise<Task | null>;
+        pauseTask: (taskId: string) => Promise<Task | null>;
+        resumeTask: (taskId: string) => Promise<Task | null>;
+        resumeWorkflow: (workflowRunId: string) => Promise<Task[]>;
+
+        listSchedules: (onlyActive?: boolean) => Promise<WorkSchedule[]>;
+        listScheduleExecutions: (
+          scheduleId?: string,
+          limit?: number
+        ) => Promise<ScheduleExecutionRecord[]>;
+        saveSchedule: (input: WorkScheduleInput) => Promise<WorkSchedule>;
+        setScheduleActive: (id: string, active: boolean) => Promise<WorkSchedule>;
+        deleteSchedule: (id: string) => Promise<boolean>;
+        triggerSchedule: (id: string) => Promise<ScheduleExecutionRecord>;
       };
       conversations: {
         list: (characterId: string, limit?: number, sessionId?: string) => Promise<unknown[]>;
@@ -161,9 +301,72 @@ declare global {
         sendCharacterMoved: (data: unknown) => void;
         sendCharacterStateChanged: (data: unknown) => void;
       };
+      usage: {
+        list: () => Promise<unknown>;
+        aggregate: (groupBy?: 'model' | 'agent' | 'session') => Promise<unknown>;
+        summary: (filters?: UsageFilterParams) => Promise<UsageMonitoringSummary>;
+        saveLimit: (
+          input: Partial<UsageLimitConfig> & {
+            scopeType: UsageLimitConfig['scopeType'];
+            targetId: string;
+          }
+        ) => Promise<UsageLimitConfig>;
+        deleteLimit: (id: string) => Promise<boolean>;
+        grantOverride: (limitId: string, durationMs?: number) => Promise<UsageLimitConfig | null>;
+        savePricing: (input: {
+          id?: string;
+          providerId: string;
+          modelPattern: string;
+          inputPer1mUsd: number;
+          outputPer1mUsd: number;
+        }) => Promise<ProviderPricingRule>;
+      };
+      personalities: {
+        list: () => Promise<AgentPersonalityProfile[]>;
+        get: (lookup: {
+          id?: string;
+          agentProfileId?: string;
+          characterId?: string;
+        }) => Promise<AgentPersonalityProfile>;
+        save: (input: AgentPersonalityInput) => Promise<AgentPersonalityProfile>;
+        listTemplates: () => Promise<PersonalityTemplate[]>;
+        saveTemplate: (input: PersonalityTemplateInput) => Promise<PersonalityTemplate>;
+        deleteTemplate: (id: string) => Promise<boolean>;
+      };
+      providers: {
+        list: () => Promise<ProviderConfigRecord[]>;
+        save: (input: ProviderConfigInput) => Promise<ProviderConfigRecord>;
+        delete: (id: string) => Promise<boolean>;
+        test: (id: string) => Promise<ProviderTestResult>;
+        clearKey: (id: string) => Promise<ProviderConfigRecord>;
+        bindAgent: (input: AgentProviderBindingInput) => Promise<{ ok: boolean }>;
+      };
+      store: {
+        snapshot: () => Promise<StoreSnapshot>;
+        purchase: (
+          itemId: string,
+          quantity?: number
+        ) => Promise<{
+          wallet: StoreWallet;
+          item: StoreCatalogItem;
+          transaction: StoreTransaction;
+        }>;
+        syncInstalled: (installedCounts: Record<string, number>) => Promise<StoreSnapshot>;
+      };
+      prefs: {
+        get: () => Promise<AppPreferences>;
+        update: (patch: unknown) => Promise<AppPreferences>;
+        resetControls: () => Promise<AppPreferences>;
+      };
+      ui: {
+        getCentralState: () => Promise<CentralWindowState>;
+        closeCentral: () => Promise<CentralWindowState>;
+        onCentralStateChanged: (listener: (state: CentralWindowState) => void) => () => void;
+      };
       system: {
         shutdown: () => Promise<void>;
         restart: () => Promise<void>;
+        shutdownStatus: () => Promise<ShutdownStatus>;
         openExternalApp: (
           appId: 'hermes' | 'codex' | 'antigravity' | 'lmstudio'
         ) => Promise<{ success: boolean; error?: string }>;

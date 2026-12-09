@@ -1,0 +1,61 @@
+{
+  "id": "coffee_machine",
+  "name": "Cafeteira Expresso",
+  "category": "equipamentos",
+  "description": "Maquina de cafe expresso para bancadas e ilhas de cozinha.",
+  "model_path": "res://assets/models/coffee_machine.glb",
+  "dimensions": {
+    "x": 0.35,
+    "y": 0.42,
+    "z": 0.38
+  },
+  "origin_offset": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+  },
+  "default_rotation_deg": 0.0,
+  "support_type": "surface",
+  "footprint_cells": {
+    "x": 1,
+    "z": 1
+  },
+  "snap_points": [
+    {
+      "id": "surface_base",
+      "local_pos": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "normal": {
+        "x": 0.0,
+        "y": -1.0,
+        "z": 0.0
+      },
+      "provides": [],
+      "accepts": [
+        "table_top"
+      ]
+    }
+  ],
+  "collision_boxes": [
+    {
+      "offset": {
+        "x": 0.0,
+        "y": 0.21,
+        "z": 0.0
+      },
+      "size": {
+        "x": 0.35,
+        "y": 0.42,
+        "z": 0.38
+      }
+    }
+  ],
+  "allowed_floors": [
+    0,
+    1
+  ],
+  "thumbnail_path": ""
+}

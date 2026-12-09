@@ -31,6 +31,7 @@ export interface VNOverlayProps {
   characterId?: string | null;
   sessionId?: string | null;
   onClose?: () => void;
+  embedded?: boolean;
   style?: React.CSSProperties;
 }
 
@@ -87,7 +88,13 @@ function getStatusBadgeInfo(status?: ConversationMessageStatus): {
   }
 }
 
-export const VNOverlay: React.FC<VNOverlayProps> = ({ characterId, sessionId, onClose, style }) => {
+export const VNOverlay: React.FC<VNOverlayProps> = ({
+  characterId,
+  sessionId,
+  onClose,
+  embedded = false,
+  style,
+}) => {
   const {
     vnOpen,
     vnCharacterId,
@@ -892,34 +899,46 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({ characterId, sessionId, on
 
   return (
     <div
-      className="vn-overlay"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        backgroundColor: 'rgba(10, 10, 22, 0.78)',
-        backdropFilter: 'blur(8px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 1000,
-        padding: 20,
-        fontFamily: "'Inter', sans-serif",
-        ...style,
-      }}
+      className={embedded ? 'vn-overlay vn-overlay--embedded' : 'vn-overlay'}
+      style={
+        embedded
+          ? {
+              width: '100%',
+              height: '100%',
+              minHeight: 460,
+              display: 'flex',
+              flexDirection: 'column',
+              fontFamily: "'Inter', sans-serif",
+              ...style,
+            }
+          : {
+              position: 'fixed',
+              inset: 0,
+              backgroundColor: 'rgba(10, 10, 22, 0.78)',
+              backdropFilter: 'blur(8px)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 1000,
+              padding: 20,
+              fontFamily: "'Inter', sans-serif",
+              ...style,
+            }
+      }
       onClick={e => {
-        if (e.target === e.currentTarget) handleClose();
+        if (!embedded && e.target === e.currentTarget) handleClose();
       }}
     >
       <div
         className="vn-modal"
         style={{
           width: '100%',
-          maxWidth: showInspectorSidebar ? 1120 : 940,
-          height: '86vh',
+          maxWidth: embedded ? 'none' : showInspectorSidebar ? 1120 : 940,
+          height: embedded ? '100%' : '86vh',
           backgroundColor: '#16162A',
-          borderRadius: 18,
+          borderRadius: embedded ? 12 : 18,
           border: `1px solid ${identity.palette.primary}44`,
-          boxShadow: '0 24px 70px rgba(0,0,0,0.6)',
+          boxShadow: embedded ? 'none' : '0 24px 70px rgba(0,0,0,0.6)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
@@ -1044,21 +1063,23 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({ characterId, sessionId, on
               {showInspectorSidebar ? 'Ocultar Fatos' : 'Perfil & Fatos'}
             </button>
 
-            <button
-              onClick={handleClose}
-              aria-label="Fechar conversa"
-              style={{
-                background: 'rgba(255,255,255,0.08)',
-                border: 'none',
-                borderRadius: 8,
-                color: '#E5E7EB',
-                padding: '5px 10px',
-                fontSize: 12.5,
-                cursor: 'pointer',
-              }}
-            >
-              ✕
-            </button>
+            {!embedded && (
+              <button
+                onClick={handleClose}
+                aria-label="Fechar conversa"
+                style={{
+                  background: 'rgba(255,255,255,0.08)',
+                  border: 'none',
+                  borderRadius: 8,
+                  color: '#E5E7EB',
+                  padding: '5px 10px',
+                  fontSize: 12.5,
+                  cursor: 'pointer',
+                }}
+              >
+                ✕
+              </button>
+            )}
           </div>
         </div>
 

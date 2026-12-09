@@ -1,0 +1,42 @@
+{
+  "id": "poste_jardim_1",
+  "name": "Poste de Jardim 1",
+  "category": "iluminacao",
+  "description": "Poste de iluminação ornamental para área externa e caminhos do jardim.",
+  "model_path": "res://assets/models/poste_jardim_1.glb",
+  "dimensions": {
+    "x": 0.46,
+    "y": 3.00,
+    "z": 0.46
+  },
+  "origin_offset": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+  },
+  "default_rotation_deg": 0.0,
+  "support_type": "floor",
+  "footprint_cells": {
+    "x": 1,
+    "z": 1
+  },
+  "snap_points": [],
+  "collision_boxes": [
+    {
+      "offset": {
+        "x": 0.0,
+        "y": 1.50,
+        "z": 0.0
+      },
+      "size": {
+        "x": 0.46,
+        "y": 3.00,
+        "z": 0.46
+      }
+    }
+  ],
+  "allowed_floors": [
+    0
+  ],
+  "thumbnail_path": ""
+}

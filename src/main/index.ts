@@ -7,7 +7,37 @@ import { app, BrowserWindow, ipcMain, shell } from 'electron';
 import { spawn } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { existsSync, mkdirSync } from 'node:fs';
-import type { AppConfig, SessionConfig, TypedAgentEvent } from '@shared/types';
+import type {
+  AgentAvailability,
+  AgentPersonalityInput,
+  AgentProviderBindingInput,
+  AppConfig,
+  CentralWindowState,
+  DepartmentInput,
+  MasterReviewSubmission,
+  OrganizationalAgentInput,
+  OrganizationalRoleInput,
+  PersonalityTemplateInput,
+  ProjectInput,
+  ProjectRunStartRequest,
+  PromptRestoreInput,
+  PromptSaveInput,
+  PromptScope,
+  ProviderConfigInput,
+  ReviewDecisionStatus,
+  SessionConfig,
+  TypedAgentEvent,
+  UsageFilterParams,
+  WorkScheduleInput,
+  WorkflowInput,
+} from '@shared/types';
+import {
+  appConfigSchema,
+  providerPricingInputSchema,
+  storeInstallSyncSchema,
+  storePurchaseInputSchema,
+  usageLimitInputSchema,
+} from '@shared/schemas';
 import {
   DEFAULT_WINDOW_CONFIG,
   DEFAULT_MANSION_CONFIG,
@@ -16,28 +46,42 @@ import {
   DEFAULT_PERFORMANCE_CONFIG,
 } from '@shared/constants';
 import { sanitizeForLogging } from '@shared/utils';
-import { appConfigSchema } from '@shared/schemas';
 import { AdapterRegistry } from './adapters';
 import { resolveCodexExecutable } from './adapters/codex-protocol';
 import LMStudioAdapter from './adapters/lmstudio-adapter';
 import OllamaAdapter from './adapters/ollama-adapter';
 import { ResourceMonitor } from './adapters/local-llm-manager';
+import { ProviderManager } from './adapters/provider-manager';
+import { PreferencesService } from './config/preferences-service';
 import { AgentIPCHandlers } from './ipc/handlers';
 import { AGENT_IPC_CHANNELS } from './ipc/channels';
 import { readVNAttachmentPreview } from './ipc/attachment-preview';
+import { EventBus } from './events/event-bus';
+import { DedupManager } from './events/dedup-manager';
+import { HeartbeatMonitor } from './events/heartbeat-monitor';
+import { StateRecoveryManager } from './events/state-recovery';
+import { UsageTracker } from './events/usage-tracker';
+import { MansionRuntime } from './runtime/mansion-runtime';
+import { LocalBridgeServer } from './bridge/local-bridge-server';
 import { StructuredLogger } from './observability/structured-logger';
 import { MansionDatabase, type StoredConversationMessage } from './persistence/database';
+import { HandoffManager } from './orchestration/handoff-manager';
 import { OrchestratorEngine } from './orchestration/orchestrator-engine';
+import { OrganizationService } from './orchestration/organization-service';
+import { PersonalityService } from './orchestration/personality-service';
+import { ScheduleManager } from './orchestration/schedule-manager';
 import { ApprovalManager } from './security/approval-manager';
 import { PathValidator } from './security/path-validator';
 import { PermissionManager } from './security/permission-manager';
 import { SecretsManager } from './security/secrets-manager';
+import { StoreService } from './store/store-service';
 
 // ============================================================================
 // Global State
 // ============================================================================
 
 let mainWindow: BrowserWindow | null = null;
+let centralWindow: BrowserWindow | null = null;
 let config: AppConfig;
 let isQuitting = false;
 let shutdownCompleted = false;
@@ -45,10 +89,41 @@ let logger: StructuredLogger;
 let database: MansionDatabase;
 let secretsManager: SecretsManager;
 let adapterRegistry: AdapterRegistry;
+let eventBus: EventBus;
+let usageTracker: UsageTracker;
 let approvalManager: ApprovalManager;
 let permissionManager: PermissionManager;
+let organizationService: OrganizationService;
+let personalityService: PersonalityService;
+let providerManager: ProviderManager;
+let storeService: StoreService;
+let preferencesService: PreferencesService;
+let handoffManager: HandoffManager;
 let orchestratorEngine: OrchestratorEngine;
+let scheduleManager: ScheduleManager | null = null;
 let agentIPCHandlers: AgentIPCHandlers;
+let mansionRuntime: MansionRuntime | null = null;
+let bridgeServer: LocalBridgeServer | null = null;
+
+const isHeadlessMode =
+  process.argv.includes('--headless') ||
+  process.argv.includes('--backend-only') ||
+  process.env.AI_MANSION_HEADLESS === '1';
+
+const allowCompanionWindow =
+  !process.argv.includes('--no-ui') &&
+  process.env.AI_MANSION_NO_UI !== '1' &&
+  process.env.NODE_ENV !== 'test';
+
+let centralState: CentralWindowState = {
+  open: false,
+  companionHostAvailable: !isHeadlessMode || allowCompanionWindow,
+};
+
+const customUserData = process.env.AI_MANSION_USER_DATA?.trim();
+if (customUserData) {
+  app.setPath('userData', customUserData);
+}
 
 // ============================================================================
 // Security: Context Isolation & CSP
@@ -65,8 +140,16 @@ void app.whenReady().then(async () => {
   // Initialize config
   await initializeConfig();
 
-  // Create main window
-  createMainWindow();
+  // Create main window (skipped in headless Godot-companion backend mode)
+  if (!isHeadlessMode) {
+    createMainWindow();
+  }
+
+  // Initialize event bus
+  eventBus = new EventBus();
+
+  // Initialize usage tracker
+  usageTracker = new UsageTracker(eventBus);
 
   // Register IPC handlers
   registerIPCHandlers();
@@ -78,11 +161,16 @@ void app.whenReady().then(async () => {
   startBackgroundServices();
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
+    if (!isHeadlessMode && BrowserWindow.getAllWindows().length === 0) {
+      createMainWindow();
+    }
   });
 });
 
 app.on('window-all-closed', () => {
+  if (isHeadlessMode) {
+    return;
+  }
   if (!isQuitting && process.platform !== 'darwin') {
     app.quit();
   }
@@ -99,6 +187,14 @@ app.on('before-quit', event => {
     app.quit();
   });
 });
+
+for (const sig of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(sig, () => {
+    if (!isQuitting) {
+      app.quit();
+    }
+  });
+}
 
 // ============================================================================
 // Configuration Management
@@ -239,6 +335,156 @@ function createMainWindow(): void {
   });
 }
 
+function broadcastToRenderers(channel: string, payload: unknown): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(channel, payload);
+  }
+  if (centralWindow && !centralWindow.isDestroyed()) {
+    centralWindow.webContents.send(channel, payload);
+  }
+}
+
+function ensureCompanionCentralWindow(): BrowserWindow | null {
+  if (!allowCompanionWindow || !app.isReady()) return null;
+  if (centralWindow && !centralWindow.isDestroyed()) {
+    return centralWindow;
+  }
+
+  centralWindow = new BrowserWindow({
+    width: Math.min(1480, config.window.width),
+    height: Math.min(920, config.window.height),
+    minWidth: 1120,
+    minHeight: 700,
+    title: 'AI MANSION — Central do Master',
+    show: false,
+    backgroundColor: '#0b0e14',
+    webPreferences: {
+      preload: join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      experimentalFeatures: false,
+      spellcheck: false,
+    },
+  });
+
+  if (process.env.NODE_ENV === 'development') {
+    void centralWindow.loadURL('http://localhost:5173/?mode=central');
+  } else {
+    void centralWindow.loadFile(join(__dirname, '..', 'renderer', 'index.html'), {
+      query: { mode: 'central' },
+    });
+  }
+
+  centralWindow.on('close', event => {
+    if (!isQuitting) {
+      event.preventDefault();
+      mansionRuntime?.closeCentralUi();
+    }
+  });
+
+  centralWindow.on('closed', () => {
+    centralWindow = null;
+  });
+
+  centralWindow.webContents.setWindowOpenHandler(({ url }) => {
+    void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+
+  return centralWindow;
+}
+
+const centralUiController = {
+  openCentral(initialTab?: string, initialAgentId?: string): CentralWindowState {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      centralState = {
+        open: true,
+        initialTab,
+        initialAgentId,
+        companionHostAvailable: true,
+      };
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+      mainWindow.webContents.send('ui:centralState', centralState);
+      return centralState;
+    }
+
+    if (!allowCompanionWindow) {
+      centralState = {
+        open: false,
+        initialTab,
+        initialAgentId,
+        companionHostAvailable: false,
+      };
+      return centralState;
+    }
+
+    const win = ensureCompanionCentralWindow();
+    if (!win) {
+      centralState = { open: false, companionHostAvailable: false };
+      return centralState;
+    }
+
+    centralState = {
+      open: true,
+      initialTab,
+      initialAgentId,
+      companionHostAvailable: true,
+    };
+
+    const dispatchState = () => {
+      if (!win.isDestroyed()) {
+        win.webContents.send('ui:centralState', centralState);
+      }
+    };
+
+    if (win.webContents.isLoading()) {
+      win.webContents.once('did-finish-load', () => {
+        dispatchState();
+        if (!win.isDestroyed()) {
+          win.show();
+          win.focus();
+        }
+      });
+    } else {
+      dispatchState();
+      win.show();
+      win.focus();
+    }
+
+    return centralState;
+  },
+
+  closeCentral(): CentralWindowState {
+    centralState = {
+      ...centralState,
+      open: false,
+      companionHostAvailable:
+        Boolean(mainWindow && !mainWindow.isDestroyed()) || allowCompanionWindow,
+    };
+    if (centralWindow && !centralWindow.isDestroyed()) {
+      centralWindow.hide();
+    }
+    broadcastToRenderers('ui:centralState', centralState);
+    return centralState;
+  },
+
+  toggleCentral(initialTab?: string, initialAgentId?: string): CentralWindowState {
+    if (centralState.open) {
+      return this.closeCentral();
+    }
+    return this.openCentral(initialTab, initialAgentId);
+  },
+
+  getState(): CentralWindowState {
+    return centralState;
+  },
+};
+
 // ============================================================================
 // IPC Handlers Registration
 // ============================================================================
@@ -259,6 +505,110 @@ function registerIPCHandlers(): void {
   ipcMain.handle('agent:resolveApproval', handleAgentResolveApproval);
   ipcMain.handle('agent:cancelTurn', handleAgentCancelTurn);
   ipcMain.handle('agent:reconnect', handleAgentReconnect);
+  ipcMain.handle('usage:list', handleUsageList);
+  ipcMain.handle('usage:aggregate', handleUsageAggregate);
+  ipcMain.handle('usage:summary', (_e, filters?: UsageFilterParams) =>
+    usageTracker.getMonitoringSummary(filters ?? {})
+  );
+  ipcMain.handle('usage:saveLimit', (_e, rawInput: unknown) => {
+    const parsed = usageLimitInputSchema.parse(rawInput);
+    return usageTracker.saveLimit({
+      id: parsed.id ?? `ulim_${Date.now()}`,
+      scopeType: parsed.scopeType,
+      targetId: parsed.targetId,
+      dailyTokenLimit: parsed.dailyTokenLimit,
+      monthlyTokenLimit: parsed.monthlyTokenLimit,
+      dailyRequestLimit: parsed.dailyRequestLimit,
+      monthlyBudgetUsd: parsed.monthlyBudgetUsd,
+      alertThresholdPct: parsed.alertThresholdPct,
+      onLimitAction: parsed.onLimitAction,
+      masterOverrideUntil: parsed.masterOverrideUntil,
+      active: parsed.active,
+    });
+  });
+  ipcMain.handle('usage:deleteLimit', (_e, id: string) => usageTracker.deleteLimit(id));
+  ipcMain.handle('usage:grantOverride', (_e, payload: { limitId: string; durationMs?: number }) =>
+    usageTracker.grantOverride(payload.limitId, payload.durationMs)
+  );
+  ipcMain.handle('usage:savePricing', (_e, rawInput: unknown) => {
+    const parsed = providerPricingInputSchema.parse(rawInput);
+    return usageTracker.savePricingRule({
+      id: parsed.id ?? `price_${parsed.providerId}_${Date.now()}`,
+      providerId: parsed.providerId,
+      modelPattern: parsed.modelPattern,
+      inputPer1mUsd: parsed.inputPer1mUsd,
+      outputPer1mUsd: parsed.outputPer1mUsd,
+    });
+  });
+
+  // Personalities (Social only — decoupled from Cargo)
+  ipcMain.handle('personality:list', () => personalityService.listPersonalities());
+  ipcMain.handle(
+    'personality:get',
+    (_e, lookup: { id?: string; agentProfileId?: string; characterId?: string }) =>
+      personalityService.getForAgent(lookup)
+  );
+  ipcMain.handle('personality:save', (_e, input: AgentPersonalityInput) =>
+    personalityService.savePersonality(input)
+  );
+  ipcMain.handle('personality:listTemplates', () => personalityService.listTemplates());
+  ipcMain.handle('personality:saveTemplate', (_e, input: PersonalityTemplateInput) =>
+    personalityService.saveTemplate(input)
+  );
+  ipcMain.handle('personality:deleteTemplate', (_e, id: string) =>
+    personalityService.deleteTemplate(id)
+  );
+
+  // Providers & Masked Credentials (DPAPI SecretsManager backed)
+  ipcMain.handle('provider:list', () => providerManager.listProviders());
+  ipcMain.handle('provider:save', (_e, input: ProviderConfigInput) =>
+    providerManager.saveProvider(input)
+  );
+  ipcMain.handle('provider:delete', (_e, id: string) => providerManager.deleteProvider(id));
+  ipcMain.handle('provider:test', (_e, id: string) => providerManager.testProvider(id));
+  ipcMain.handle('provider:clearKey', (_e, id: string) => providerManager.clearProviderKey(id));
+  ipcMain.handle('provider:bindAgent', (_e, input: AgentProviderBindingInput) =>
+    providerManager.bindAgentToProvider(input)
+  );
+
+  // Store & Shared Catalog
+  ipcMain.handle('store:snapshot', () => storeService.getSnapshot());
+  ipcMain.handle('store:purchase', (_e, rawInput: unknown) => {
+    const parsed = storePurchaseInputSchema.parse(rawInput);
+    return mansionRuntime
+      ? mansionRuntime.purchaseStoreItem(parsed.itemId, parsed.quantity)
+      : storeService.purchaseItem(parsed.itemId, parsed.quantity);
+  });
+  ipcMain.handle('store:syncInstalled', (_e, rawInput: unknown) => {
+    const parsed = storeInstallSyncSchema.parse(rawInput);
+    return mansionRuntime
+      ? mansionRuntime.syncStoreInstalledCounts(parsed.installedCounts)
+      : storeService.syncInstalledCounts(parsed.installedCounts);
+  });
+
+  // Preferences & Safe Shutdown
+  ipcMain.handle('prefs:get', () => preferencesService.getPreferences());
+  ipcMain.handle('prefs:update', (_e, patch: unknown) =>
+    mansionRuntime
+      ? mansionRuntime.updatePreferences(patch)
+      : preferencesService.updatePreferences(patch)
+  );
+  ipcMain.handle('prefs:resetControls', () =>
+    mansionRuntime ? mansionRuntime.resetControls() : preferencesService.resetControls()
+  );
+  ipcMain.handle('system:shutdownStatus', () =>
+    mansionRuntime
+      ? mansionRuntime.getShutdownStatus()
+      : preferencesService.buildShutdownStatus({
+          pendingApprovals: approvalManager.getPending(),
+        })
+  );
+  ipcMain.handle('ui:centralClose', () =>
+    mansionRuntime ? mansionRuntime.closeCentralUi() : centralUiController.closeCentral()
+  );
+  ipcMain.handle('ui:centralState', () =>
+    mansionRuntime ? mansionRuntime.getCentralUiState() : centralUiController.getState()
+  );
 
   // Session management
   ipcMain.handle('session:create', handleSessionCreate);
@@ -277,6 +627,9 @@ function registerIPCHandlers(): void {
   ipcMain.handle('orchestration:listExecutions', handleOrchestrationListExecutions);
   ipcMain.handle('orchestration:listMessages', handleOrchestrationListMessages);
   ipcMain.handle('orchestration:listValidations', handleOrchestrationListValidations);
+
+  // Organizational Structure, Prompts, Workflows, Projects, Reviews & Continuous Schedules
+  registerOrganizationIPCHandlers();
 
   // Conversations & Audit Logs
   ipcMain.handle('conversation:list', handleConversationList);
@@ -425,11 +778,265 @@ function handleOrchestrationSubmitGoal(
     description: string;
     priority: 'low' | 'normal' | 'high' | 'critical';
     supervisorId?: string;
+    supervisorProfileId?: string;
+    departmentId?: string;
+    projectId?: string;
+    targetProfileId?: string;
     acceptanceCriteria?: string[];
     autoExecute?: boolean;
   }
 ): Promise<unknown> {
   return orchestratorEngine.submitGoal(payload);
+}
+
+function emitOrganizationUpdated(message = 'Estado organizacional atualizado'): void {
+  mainWindow?.webContents.send('orchestration:event', {
+    type: 'organization_updated',
+    taskId: 'org',
+    message,
+    timestamp: Date.now(),
+  });
+}
+
+function registerOrganizationIPCHandlers(): void {
+  ipcMain.handle('org:monitoring', () =>
+    organizationService.getMonitoringSnapshot(orchestratorEngine.getActiveProfileLoad())
+  );
+  ipcMain.handle('org:departments:list', (_e, includeInactive?: boolean) =>
+    organizationService.listDepartments(includeInactive)
+  );
+  ipcMain.handle('org:departments:save', (_e, input: DepartmentInput) => {
+    const saved = organizationService.saveDepartment(input);
+    emitOrganizationUpdated(`Departamento "${saved.name}" salvo`);
+    return saved;
+  });
+  ipcMain.handle('org:departments:setActive', (_e, payload: { id: string; active: boolean }) => {
+    const updated = organizationService.setDepartmentActive(payload.id, payload.active);
+    emitOrganizationUpdated();
+    return updated;
+  });
+  ipcMain.handle('org:departments:delete', (_e, id: string) => {
+    const removed = organizationService.deleteDepartment(id);
+    if (removed) emitOrganizationUpdated();
+    return removed;
+  });
+
+  ipcMain.handle('org:roles:list', (_e, includeInactive?: boolean) =>
+    organizationService.listRoles(includeInactive)
+  );
+  ipcMain.handle('org:roles:save', (_e, input: OrganizationalRoleInput) => {
+    const saved = organizationService.saveRole(input);
+    emitOrganizationUpdated(`Cargo "${saved.name}" salvo`);
+    return saved;
+  });
+  ipcMain.handle('org:roles:setActive', (_e, payload: { id: string; active: boolean }) => {
+    const updated = organizationService.setRoleActive(payload.id, payload.active);
+    emitOrganizationUpdated();
+    return updated;
+  });
+  ipcMain.handle('org:roles:clone', (_e, payload: { id: string; newName?: string }) => {
+    const cloned = organizationService.cloneRole(payload.id, payload.newName);
+    emitOrganizationUpdated(`Cargo "${cloned.name}" clonado`);
+    return cloned;
+  });
+  ipcMain.handle('org:roles:delete', (_e, id: string) => {
+    const removed = organizationService.deleteRole(id);
+    if (removed) emitOrganizationUpdated();
+    return removed;
+  });
+
+  ipcMain.handle('org:agents:list', (_e, includeInactive?: boolean) =>
+    organizationService.listAgentProfiles({ includeInactive })
+  );
+  ipcMain.handle(
+    'org:agents:listStates',
+    () =>
+      organizationService.getMonitoringSnapshot(orchestratorEngine.getActiveProfileLoad())
+        .agentProfiles
+  );
+  ipcMain.handle('org:agents:save', (_e, input: OrganizationalAgentInput) => {
+    const saved = organizationService.saveAgentProfile(input);
+    emitOrganizationUpdated(`Agente "${saved.name}" salvo`);
+    return saved;
+  });
+  ipcMain.handle(
+    'org:agents:setAvailability',
+    (_e, payload: { id: string; availability: AgentAvailability }) => {
+      const updated = organizationService.setAgentAvailability(payload.id, payload.availability);
+      emitOrganizationUpdated();
+      return updated;
+    }
+  );
+  ipcMain.handle('org:agents:setActive', (_e, payload: { id: string; active: boolean }) => {
+    const updated = organizationService.setAgentActive(payload.id, payload.active);
+    emitOrganizationUpdated();
+    return updated;
+  });
+  ipcMain.handle('org:agents:delete', (_e, id: string) => {
+    const removed = organizationService.deleteAgentProfile(id);
+    if (removed) emitOrganizationUpdated();
+    return removed;
+  });
+
+  ipcMain.handle('org:prompts:list', (_e, payload?: { scope?: PromptScope; targetId?: string }) =>
+    organizationService.prompts.listVersions(payload?.scope, payload?.targetId)
+  );
+  ipcMain.handle('org:prompts:save', (_e, input: PromptSaveInput) => {
+    const saved = organizationService.prompts.saveVersion(input);
+    emitOrganizationUpdated('Nova versão de prompt salva');
+    return saved;
+  });
+  ipcMain.handle('org:prompts:restore', (_e, input: PromptRestoreInput) => {
+    const restored = organizationService.prompts.restoreVersion(input);
+    emitOrganizationUpdated('Versão de prompt restaurada');
+    return restored;
+  });
+  ipcMain.handle(
+    'org:prompts:compare',
+    (_e, payload: { fromVersionId: string; toVersionId: string }) =>
+      organizationService.prompts.compareVersions(payload.fromVersionId, payload.toVersionId)
+  );
+  ipcMain.handle(
+    'org:prompts:preview',
+    (
+      _e,
+      payload: {
+        profileId?: string;
+        departmentId?: string;
+        roleId?: string;
+        taskInstructions?: string;
+      }
+    ) => {
+      return organizationService.prompts.composeSnapshot({
+        agentProfileId: payload.profileId,
+        departmentId: payload.departmentId,
+        roleId: payload.roleId,
+        taskInstructions: payload.taskInstructions,
+      });
+    }
+  );
+  ipcMain.handle('org:prompts:taskSnapshot', (_e, taskId: string) => {
+    const task = database.getTask(taskId);
+    return task?.metadata.promptSnapshot ?? null;
+  });
+
+  ipcMain.handle('org:workflows:list', (_e, includeInactive?: boolean) =>
+    organizationService.listWorkflows(includeInactive)
+  );
+  ipcMain.handle('org:workflows:save', (_e, input: WorkflowInput) => {
+    const saved = organizationService.saveWorkflow(input);
+    emitOrganizationUpdated(`Workflow "${saved.name}" salvo (v${saved.currentVersion})`);
+    return saved;
+  });
+  ipcMain.handle(
+    'org:workflows:cloneTemplate',
+    (
+      _e,
+      payload: {
+        templateId: string;
+        overrides?: { name?: string; departmentId?: string; isTemplate?: boolean };
+      }
+    ) => {
+      const cloned = organizationService.cloneWorkflowTemplate(
+        payload.templateId,
+        payload.overrides
+      );
+      emitOrganizationUpdated(`Workflow clonado "${cloned.name}"`);
+      return cloned;
+    }
+  );
+  ipcMain.handle('org:workflows:versions', (_e, workflowId: string) =>
+    database.org.listWorkflowVersions(workflowId)
+  );
+  ipcMain.handle('org:workflows:setActive', (_e, payload: { id: string; active: boolean }) => {
+    const updated = organizationService.setWorkflowActive(payload.id, payload.active);
+    emitOrganizationUpdated();
+    return updated;
+  });
+
+  ipcMain.handle('org:projects:list', () => organizationService.listProjects());
+  ipcMain.handle('org:projects:save', (_e, input: ProjectInput) => {
+    const saved = organizationService.saveProject(input);
+    emitOrganizationUpdated(`Projeto "${saved.name}" salvo`);
+    return saved;
+  });
+  ipcMain.handle('org:projects:startWorkflow', (_e, req: ProjectRunStartRequest) =>
+    orchestratorEngine.startProjectWorkflow(req)
+  );
+
+  ipcMain.handle(
+    'org:handoffs:list',
+    (_e, filter?: { projectId?: string; workflowRunId?: string; taskId?: string }) =>
+      database.org.listHandoffs(filter)
+  );
+  ipcMain.handle(
+    'org:deliverables:list',
+    (_e, filter?: { projectId?: string; workflowRunId?: string; taskId?: string }) =>
+      database.org.listDeliverableVersions(filter)
+  );
+  ipcMain.handle(
+    'org:reviews:list',
+    (
+      _e,
+      filter?: {
+        projectId?: string;
+        workflowRunId?: string;
+        taskId?: string;
+        decision?: ReviewDecisionStatus;
+      }
+    ) => database.org.listReviewDecisions(filter)
+  );
+  ipcMain.handle('org:reviews:submitMaster', (_e, submission: MasterReviewSubmission) =>
+    orchestratorEngine.submitMasterReview(submission)
+  );
+
+  ipcMain.handle(
+    'org:tasks:reassignProfile',
+    (_e, payload: { taskId: string; profileId: string }) =>
+      orchestratorEngine.reassignTaskProfile(payload.taskId, payload.profileId)
+  );
+  ipcMain.handle('org:tasks:pause', (_e, taskId: string) => orchestratorEngine.pauseTask(taskId));
+  ipcMain.handle('org:tasks:resume', (_e, taskId: string) => orchestratorEngine.resumeTask(taskId));
+  ipcMain.handle('org:workflows:resume', (_e, workflowRunId: string) =>
+    orchestratorEngine.resumeInterruptedWorkflow(workflowRunId)
+  );
+
+  ipcMain.handle(
+    'org:schedules:list',
+    (_e, onlyActive?: boolean) => scheduleManager?.listSchedules(onlyActive) ?? []
+  );
+  ipcMain.handle(
+    'org:schedules:executions',
+    (_e, payload?: { scheduleId?: string; limit?: number }) =>
+      scheduleManager?.listExecutions(payload?.scheduleId, payload?.limit) ?? []
+  );
+  ipcMain.handle('org:schedules:save', (_e, input: WorkScheduleInput) => {
+    if (!scheduleManager) {
+      throw new Error('ScheduleManager ainda não inicializado');
+    }
+    const saved = scheduleManager.saveSchedule(input);
+    emitOrganizationUpdated(`Agendamento "${saved.name}" salvo`);
+    return saved;
+  });
+  ipcMain.handle('org:schedules:setActive', (_e, payload: { id: string; active: boolean }) => {
+    if (!scheduleManager) {
+      throw new Error('ScheduleManager ainda não inicializado');
+    }
+    const updated = scheduleManager.setScheduleActive(payload.id, payload.active);
+    emitOrganizationUpdated();
+    return updated;
+  });
+  ipcMain.handle('org:schedules:delete', (_e, id: string) => {
+    const removed = scheduleManager?.deleteSchedule(id) ?? false;
+    if (removed) emitOrganizationUpdated();
+    return removed;
+  });
+  ipcMain.handle('org:schedules:trigger', (_e, id: string) => {
+    if (!scheduleManager) {
+      throw new Error('ScheduleManager ainda não inicializado');
+    }
+    return scheduleManager.triggerSchedule(id, { manual: true });
+  });
 }
 
 function handleOrchestrationRunTask(
@@ -542,30 +1149,19 @@ async function handleConfigureHermes(
   payload: { baseURL: string; apiKey?: string; enabled: boolean }
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    if (payload.apiKey && payload.apiKey.trim().length > 0) {
-      await secretsManager.store('hermes_api_key', payload.apiKey.trim());
-    }
-    config.agents.hermes = {
-      id: 'hermes',
+    const trimmedKey = payload.apiKey?.trim();
+    await providerManager.saveProvider({
+      id: 'prov_hermes_default',
+      adapterId: 'hermes',
+      providerKind: 'hermes',
       name: 'Hermes Agent',
+      baseURL: payload.baseURL.trim(),
+      defaultModel: 'hermes-agent',
       enabled: payload.enabled,
-      hermes: {
-        baseURL: payload.baseURL.trim(),
-        apiKey: '', // Never persist plaintext apiKey in settings.json
-      },
-    };
-    await writeConfig(config);
-
+      apiKey: trimmedKey && trimmedKey.length > 0 ? trimmedKey : undefined,
+    });
     if (payload.enabled) {
-      const storedKey = (await secretsManager.retrieve('hermes_api_key').catch(() => null)) ?? '';
-      await adapterRegistry.initialize([
-        {
-          id: 'hermes',
-          name: 'Hermes Agent',
-          enabled: true,
-          hermes: { baseURL: payload.baseURL.trim(), apiKey: storedKey },
-        },
-      ]);
+      await mansionRuntime?.reconnectCharacterAgent('hermes').catch(() => undefined);
     }
     return { success: true };
   } catch (error) {
@@ -588,23 +1184,21 @@ async function handleConfigureCodex(
   }
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    config.agents.codex = {
-      id: 'codex',
-      name: 'Codex CLI',
+    const trimmedModel = payload.defaultModel?.trim();
+    await providerManager.saveProvider({
+      id: 'prov_codex_default',
+      adapterId: 'codex',
+      providerKind: 'codex',
+      name: 'OpenAI Codex CLI',
+      binaryPath: payload.binaryPath?.trim() ?? '',
+      defaultModel: trimmedModel && trimmedModel.length > 0 ? trimmedModel : 'gpt-5-codex',
       enabled: payload.enabled,
-      codex: {
-        binaryPath: payload.binaryPath?.trim().length ? payload.binaryPath.trim() : undefined,
-        codexHome: payload.codexHome?.trim().length ? payload.codexHome.trim() : undefined,
-        defaultModel: payload.defaultModel?.trim().length ? payload.defaultModel.trim() : undefined,
+      settings: {
+        codexHome: payload.codexHome?.trim() ?? '',
         approvalPolicy: payload.approvalPolicy ?? 'on-request',
         sandbox: payload.sandbox ?? 'workspace-write',
       },
-    };
-    await writeConfig(config);
-
-    if (payload.enabled) {
-      await adapterRegistry.initialize([config.agents.codex]);
-    }
+    });
     return { success: true };
   } catch (error) {
     return {
@@ -627,26 +1221,17 @@ async function handleConfigureLocalLLM(
   try {
     const baseURL = payload.baseURL.trim();
     const defaultModel = payload.defaultModel.trim();
-    if (payload.provider === 'ollama') {
-      config.agents.ollama = {
-        id: 'ollama',
-        name: 'Ollama (Local)',
-        enabled: payload.enabled,
-        ollama: { baseURL, defaultModel, keepAlive: payload.keepAlive },
-      };
-    } else {
-      config.agents.lmstudio = {
-        id: 'lmstudio',
-        name: 'LM Studio (Local)',
-        enabled: payload.enabled,
-        lmstudio: { baseURL, defaultModel },
-      };
-    }
-    await writeConfig(config);
-
-    if (payload.enabled) {
-      await adapterRegistry.initialize([config.agents[payload.provider]!]);
-    }
+    await providerManager.saveProvider({
+      id: payload.provider === 'ollama' ? 'prov_ollama_default' : 'prov_lmstudio_default',
+      adapterId: payload.provider,
+      providerKind: payload.provider,
+      name: payload.provider === 'ollama' ? 'Ollama Local' : 'LM Studio Local',
+      baseURL,
+      defaultModel,
+      enabled: payload.enabled,
+      settings:
+        payload.provider === 'ollama' && payload.keepAlive ? { keepAlive: payload.keepAlive } : {},
+    });
     return { success: true };
   } catch (error) {
     return {
@@ -703,7 +1288,24 @@ async function handleConfigSet(
   key: string,
   value: unknown
 ): Promise<boolean> {
-  (config as unknown as Record<string, unknown>)[key] = value;
+  const parts = key.split('.').filter(Boolean);
+  if (
+    parts.length === 0 ||
+    parts.some(p => p === '__proto__' || p === 'constructor' || p === 'prototype')
+  ) {
+    return false;
+  }
+
+  let cursor = config as unknown as Record<string, unknown>;
+  for (let i = 0; i < parts.length - 1; i++) {
+    const part = parts[i]!;
+    const next = cursor[part];
+    if (next === null || typeof next !== 'object' || Array.isArray(next)) {
+      cursor[part] = {};
+    }
+    cursor = cursor[part] as Record<string, unknown>;
+  }
+  cursor[parts[parts.length - 1]!] = value;
   await writeConfig(config);
   return true;
 }
@@ -741,6 +1343,26 @@ async function handleAgentReconnect(
       success: false,
       error: error instanceof Error ? error.message : 'Failed to reconnect agent',
     };
+  }
+}
+
+function handleUsageList(): unknown {
+  return agentIPCHandlers.getAllUsage();
+}
+
+function handleUsageAggregate(
+  _event: Electron.IpcMainInvokeEvent,
+  groupBy: 'model' | 'agent' | 'session' = 'model'
+): unknown {
+  switch (groupBy) {
+    case 'model':
+      return agentIPCHandlers.getUsageByModel();
+    case 'agent':
+      return agentIPCHandlers.getUsageByAgent();
+    case 'session':
+      return agentIPCHandlers.getUsageBySession();
+    default:
+      return agentIPCHandlers.getUsageByModel();
   }
 }
 
@@ -848,6 +1470,7 @@ function startBackgroundServices(): void {
 
   database = new MansionDatabase(dbPath);
   database.seedDefaultCharacters();
+  usageTracker.attachDatabase(database);
 
   logger = new StructuredLogger({
     component: 'main',
@@ -870,10 +1493,12 @@ function startBackgroundServices(): void {
   approvalManager = new ApprovalManager({
     logger: logger.child('approval-manager'),
     onRequest: request => {
-      mainWindow?.webContents.send(AGENT_IPC_CHANNELS.APPROVAL_REQUEST, request);
+      broadcastToRenderers(AGENT_IPC_CHANNELS.APPROVAL_REQUEST, request);
+      mansionRuntime?.handleApprovalRequest(request);
     },
     onResolved: resolution => {
-      mainWindow?.webContents.send(AGENT_IPC_CHANNELS.APPROVAL_RESOLVED, resolution);
+      broadcastToRenderers(AGENT_IPC_CHANNELS.APPROVAL_RESOLVED, resolution);
+      mansionRuntime?.handleApprovalResolved(resolution);
     },
   });
 
@@ -885,7 +1510,16 @@ function startBackgroundServices(): void {
         id,
         name: id,
         permissions: {
-          allowTools: ['orchestration:delegate'],
+          allowTools: [
+            'orchestration:delegate',
+            'agent:chat',
+            'world:move_to_room',
+            'world:use_workstation',
+            'world:sit_on_object',
+            'world:go_to_floor',
+            'world:interact_with_object',
+            'world:return_to_workstation',
+          ],
           allowRead: [process.cwd()],
           allowCommands: ['doc_check', 'config_check'],
         },
@@ -920,30 +1554,60 @@ function startBackgroundServices(): void {
   adapterRegistry = new AdapterRegistry({
     logger: logger.child('adapter-registry'),
     useUtilityProcess: true,
+    eventBus,
   });
+
+  organizationService = new OrganizationService({
+    database,
+    registry: adapterRegistry,
+    permissionManager,
+    logger: logger.child('organization-service'),
+    allowedRoots: [process.cwd()],
+  });
+  handoffManager = new HandoffManager(database);
 
   orchestratorEngine = new OrchestratorEngine({
     registry: adapterRegistry,
     database,
     permissionManager,
     approvalManager,
+    organizationService,
+    handoffManager,
     logger: logger.child('orchestrator'),
     allowedRoots: [process.cwd()],
     projectRoot: process.cwd(),
     onAgentEvent: event => {
-      mainWindow?.webContents.send(AGENT_IPC_CHANNELS.AGENT_EVENT, event);
+      eventBus.emitEvent(event);
+      broadcastToRenderers(AGENT_IPC_CHANNELS.AGENT_EVENT, event);
     },
     onOrchestrationEvent: orchEvent => {
-      mainWindow?.webContents.send('orchestration:event', orchEvent);
+      broadcastToRenderers('orchestration:event', orchEvent);
+      mansionRuntime?.handleOrchestrationEvent(orchEvent);
+    },
+    onCharacterActivity: activity => {
+      mansionRuntime?.handleCharacterActivity(activity);
     },
   });
-  orchestratorEngine.recoverOnStartup();
+  orchestratorEngine.recoverAndResumePending(false);
+
+  scheduleManager = new ScheduleManager({
+    database,
+    orchestrator: orchestratorEngine,
+    logger: logger.child('schedule-manager'),
+    onScheduleActivity: () => {
+      emitOrganizationUpdated('Ciclo de agendamento executado');
+    },
+  });
 
   agentIPCHandlers = new AgentIPCHandlers({
     registry: adapterRegistry,
     approvalManager,
     logger: logger.child('ipc-handlers'),
-    getEventSender: () => mainWindow?.webContents ?? null,
+    getEventSender: () => ({
+      send: (channel, payload) => broadcastToRenderers(channel, payload),
+    }),
+    eventBus,
+    usageTracker,
   });
 
   secretsManager = new SecretsManager({
@@ -951,35 +1615,165 @@ function startBackgroundServices(): void {
     logger: logger.child('secrets-manager'),
   });
 
+  personalityService = new PersonalityService(database);
+  storeService = new StoreService(database, process.cwd());
+  preferencesService = new PreferencesService(database);
+  providerManager = new ProviderManager(database, adapterRegistry, secretsManager, async cfg => {
+    const safeCopy: typeof cfg = {
+      ...cfg,
+      hermes: cfg.hermes ? { ...cfg.hermes, apiKey: '' } : undefined,
+      claude: cfg.claude ? { ...cfg.claude, apiKey: '' } : undefined,
+    };
+    config.agents[cfg.id] = safeCopy;
+    await writeConfig(config);
+  });
+
   void (async () => {
+    await providerManager.seedFromRuntimeConfig(config);
+    const envHermesUrl = process.env.AI_MANSION_HERMES_BASE_URL?.trim();
+    const envHermesKey = process.env.AI_MANSION_HERMES_API_KEY?.trim();
+    const envHermesEnabled = process.env.AI_MANSION_HERMES_ENABLED === '1';
+
+    const dbConfigs = await providerManager.getEnabledAdapterConfigs().catch(() => []);
+    const mergedById = new Map<string, (typeof config.agents)[string]>();
+    for (const cfg of Object.values(config.agents)) {
+      mergedById.set(cfg.id, cfg);
+    }
+    for (const cfg of dbConfigs) {
+      mergedById.set(cfg.id, cfg);
+    }
+
+    const rawConfigs = [...mergedById.values()];
+    if (
+      !rawConfigs.some(cfg => cfg.id === 'hermes') &&
+      (envHermesEnabled || Boolean(envHermesUrl))
+    ) {
+      rawConfigs.push({
+        id: 'hermes',
+        name: 'Hermes Agent',
+        enabled: true,
+        providerKind: 'hermes',
+        hermes: {
+          baseURL: envHermesUrl ?? 'http://127.0.0.1:8642',
+          apiKey: envHermesKey ?? '',
+        },
+      });
+    }
+
     const configuredAdapters = await Promise.all(
-      Object.values(config.agents).map(async agentCfg => {
-        if (agentCfg.id === 'hermes' && agentCfg.enabled && agentCfg.hermes) {
-          const storedKey = await secretsManager.retrieve('hermes_api_key').catch(() => null);
-          return {
-            ...agentCfg,
-            hermes: {
-              ...agentCfg.hermes,
-              apiKey: storedKey ?? agentCfg.hermes.apiKey,
-            },
+      rawConfigs.map(async agentCfg => {
+        if (agentCfg.id === 'hermes' || agentCfg.providerKind === 'hermes') {
+          const baseConfig = agentCfg.hermes ?? {
+            baseURL: 'http://127.0.0.1:8642',
+            apiKey: '',
           };
+          const storedKey =
+            agentCfg.id === 'hermes'
+              ? await secretsManager.retrieve('hermes_api_key').catch(() => null)
+              : null;
+          const effectiveEnabled = agentCfg.enabled || envHermesEnabled || Boolean(envHermesUrl);
+          if (effectiveEnabled) {
+            return {
+              ...agentCfg,
+              enabled: true,
+              hermes: {
+                ...baseConfig,
+                baseURL: envHermesUrl ?? baseConfig.baseURL,
+                apiKey: envHermesKey ?? storedKey ?? baseConfig.apiKey,
+              },
+            };
+          }
         }
         return agentCfg;
       })
     );
     await adapterRegistry.initialize(configuredAdapters);
-    adapterRegistry.startHealthMonitor(15_000, (id, health, previousHealthy) => {
-      const statusEvent: TypedAgentEvent = {
-        type: 'status_change',
-        payload: {
-          status: health.healthy ? 'idle' : 'disconnected',
-          previous: previousHealthy ? 'idle' : 'disconnected',
-        },
-        source: id,
-        timestamp: Date.now(),
-      };
-      mainWindow?.webContents.send(AGENT_IPC_CHANNELS.AGENT_EVENT, statusEvent);
+
+    const dedupManager = new DedupManager({
+      maxHistorySize: 5000,
+      sequenceTolerance: 50,
+      enableSequenceTracking: true,
     });
+    const stateRecovery = new StateRecoveryManager();
+    const heartbeatMonitor = new HeartbeatMonitor({
+      defaultIntervalMs: 15_000,
+      timeoutMultiplier: 2,
+      maxConsecutiveFailures: 2,
+      enableAutoRecovery: true,
+    });
+
+    mansionRuntime = new MansionRuntime({
+      database,
+      registry: adapterRegistry,
+      handlers: agentIPCHandlers,
+      orchestrator: orchestratorEngine,
+      organizationService,
+      personalityService,
+      providerManager,
+      usageTracker,
+      storeService,
+      preferencesService,
+      uiHostController: centralUiController,
+      approvalManager,
+      permissionManager,
+      eventBus,
+      heartbeatMonitor,
+      dedupManager,
+      stateRecovery,
+      logger: logger.child('runtime'),
+    });
+    mansionRuntime.start();
+    scheduleManager.start();
+    void orchestratorEngine.processQueue();
+
+    // Forward connection state changes to Electron renderer without overwriting busy states
+    eventBus.subscribe(
+      event => {
+        if (event.type === 'agent:connected' || event.type === 'agent:disconnected') {
+          const isConnected = event.type === 'agent:connected';
+          const statusEvent: TypedAgentEvent = {
+            type: 'status_change',
+            payload: {
+              status: isConnected ? 'idle' : 'disconnected',
+              previous: isConnected ? 'disconnected' : 'idle',
+            },
+            source: event.source,
+            timestamp: event.timestamp,
+          };
+          broadcastToRenderers(AGENT_IPC_CHANNELS.AGENT_EVENT, statusEvent);
+        }
+      },
+      { type: ['agent:connected', 'agent:disconnected'] }
+    );
+
+    const bridgePortEnv = process.env.AI_MANSION_BRIDGE_PORT
+      ? Number.parseInt(process.env.AI_MANSION_BRIDGE_PORT, 10)
+      : undefined;
+    const bridgePort =
+      bridgePortEnv !== undefined && Number.isFinite(bridgePortEnv) ? bridgePortEnv : 19470;
+    const bridgeDiscoveryFile =
+      process.env.AI_MANSION_BRIDGE_FILE?.trim() ??
+      join(app.getPath('userData'), 'bridge-connection.json');
+
+    bridgeServer = new LocalBridgeServer({
+      runtime: mansionRuntime,
+      logger,
+      host: '127.0.0.1',
+      port: bridgePort,
+      token: process.env.AI_MANSION_BRIDGE_TOKEN,
+      discoveryFilePath: bridgeDiscoveryFile,
+    });
+    const bridgeInfo = await bridgeServer.start();
+    if (isHeadlessMode) {
+      logger.info({
+        action: 'headless_backend_ready',
+        payload: {
+          httpUrl: bridgeInfo.httpUrl,
+          wsUrl: bridgeInfo.wsUrl,
+          discoveryFile: bridgeDiscoveryFile,
+        },
+      });
+    }
   })().catch(err => {
     logger.error({
       action: 'adapter_registry_init_failed',
@@ -989,10 +1783,20 @@ function startBackgroundServices(): void {
 }
 
 async function shutdownBackgroundServices(): Promise<void> {
+  if (centralWindow && !centralWindow.isDestroyed()) {
+    centralWindow.destroy();
+    centralWindow = null;
+  }
+  scheduleManager?.stop();
+  orchestratorEngine.shutdown();
   approvalManager.cancelAll('Application shutting down');
-  await Promise.race([
-    adapterRegistry.shutdownAll(),
-    new Promise<void>(resolve => setTimeout(resolve, 4000)),
+  await Promise.allSettled([
+    bridgeServer?.stop(),
+    Promise.resolve(mansionRuntime?.stop()),
+    Promise.race([
+      adapterRegistry.shutdownAll(),
+      new Promise<void>(resolve => setTimeout(resolve, 4000)),
+    ]),
   ]);
   database.close();
 }

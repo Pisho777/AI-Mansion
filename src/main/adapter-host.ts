@@ -9,6 +9,8 @@ import { join } from 'node:path';
 import type {
   AdapterApprovalDecision,
   AdapterConfig,
+  AdapterDiagnostics,
+  AdapterModelInfo,
   AgentAdapter,
   AgentCapabilities,
   HealthCheckResult,
@@ -41,6 +43,7 @@ export type UtilityProcessForker = (
 
 export interface AdapterHostOptions {
   adapterId: string;
+  providerKind?: string;
   name: string;
   capabilities: AgentCapabilities;
   workerPath?: string;
@@ -74,9 +77,13 @@ const DEFAULT_CAPABILITIES: AgentCapabilities = {
   cancellation: false,
 };
 
-function createSanitizedWorkerEnv(adapterId: string): Record<string, string> {
+function createSanitizedWorkerEnv(
+  adapterId: string,
+  providerKind?: string
+): Record<string, string> {
   const safeKeys = ['PATH', 'SYSTEMROOT', 'COMSPEC', 'TEMP', 'TMP', 'NODE_ENV'];
-  if (adapterId === 'codex') {
+  const kind = providerKind ?? adapterId;
+  if (kind === 'codex' || kind === 'antigravity' || kind === 'claude') {
     safeKeys.push(
       'USERPROFILE',
       'HOMEDRIVE',
@@ -84,12 +91,19 @@ function createSanitizedWorkerEnv(adapterId: string): Record<string, string> {
       'APPDATA',
       'LOCALAPPDATA',
       'HOME',
-      'CODEX_HOME'
+      'XDG_CONFIG_HOME',
+      'XDG_DATA_HOME'
     );
+  }
+  if (kind === 'codex') {
+    safeKeys.push('CODEX_HOME');
   }
   const env: Record<string, string> = {
     ADAPTER_ID: adapterId,
   };
+  if (providerKind) {
+    env.PROVIDER_KIND = providerKind;
+  }
   for (const key of safeKeys) {
     const val = process.env[key];
     if (val !== undefined) {
@@ -119,6 +133,7 @@ function defaultElectronForker(): UtilityProcessForker {
 
 export class AdapterHost implements AgentAdapter {
   readonly id: string;
+  readonly providerKind: string;
   readonly name: string;
   private _capabilities: AgentCapabilities;
 
@@ -141,6 +156,7 @@ export class AdapterHost implements AgentAdapter {
 
   constructor(options: AdapterHostOptions) {
     this.id = options.adapterId;
+    this.providerKind = options.providerKind ?? options.adapterId;
     this.name = options.name;
     this._capabilities = { ...DEFAULT_CAPABILITIES, ...options.capabilities };
     this.workerPath = options.workerPath ?? join(__dirname, 'adapter-worker.js');
@@ -186,6 +202,29 @@ export class AdapterHost implements AgentAdapter {
       };
     }
     return (await this.invoke('healthCheck')) as HealthCheckResult;
+  }
+
+  async diagnose(): Promise<AdapterDiagnostics> {
+    if (!this.alive || !this.child) {
+      return {
+        adapterId: this.id,
+        providerKind: this.providerKind,
+        installed: false,
+        authenticated: false,
+        authStatus: 'unknown',
+        errorCode: 'WORKER_OFFLINE',
+        errorMessage: 'Adapter worker process is not running',
+        checkedAt: Date.now(),
+      };
+    }
+    return (await this.invoke('diagnose')) as AdapterDiagnostics;
+  }
+
+  async listModels(): Promise<AdapterModelInfo[]> {
+    if (!this.alive || !this.child) {
+      return [];
+    }
+    return (await this.invoke('listModels')) as AdapterModelInfo[];
   }
 
   async shutdown(): Promise<void> {
@@ -265,7 +304,7 @@ export class AdapterHost implements AgentAdapter {
     this.child = this.forker(this.workerPath, [], {
       serviceName: `ai-mansion-adapter-${this.id}`,
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: createSanitizedWorkerEnv(this.id),
+      env: createSanitizedWorkerEnv(this.id, this.providerKind),
     });
     this.alive = true;
 

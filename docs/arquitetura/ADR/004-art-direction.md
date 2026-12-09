@@ -303,3 +303,29 @@ tileset-{area}.png
 |-------|------|------|---------|
 | Master | Pisho | 2026-11-27 | ✅ **Aprovada** — Identidade visual híbrida: Mundo = Chibi Pixel Art isométrico (2.5 heads); VN = Anime semi-realista (6-7 heads); Atmosfera = Fantasia elegante. Refinamentos técnicos pendentes. Princípio de consistência operacional mantido. |
 | Artista (se houver) |  |  | ☐ Aprova / ☐ Rejeita / ☐ Solicita revisão |
+
+---
+
+## 6. Revisão Arquitetural (06/12/2026): Renderização Nativa 1:1 como Padrão no Godot 4.7
+
+> **Status:** Implementado no cliente Godot 4.7 (`godot/`); projeto original Electron/Phaser (`src/`) preservado integralmente.
+
+### Contexto da Revisão
+
+Na implementação inicial do protótipo Godot 4.7 (descrita no ADR-010 e consolidada antes desta revisão), o `SubViewportContainer` aplicava `stretch_shrink = 3` com `SubViewport` travado em resolução interna reduzida (`426×240`) e filtro `NEAREST`. Com a evolução do mundo 3D para texturas pintadas de alta resolução (`512×512` em jardim, pedra e vegetação), iluminação Forward+ (glow, SSAO, sombras direcionais e pontuais) e múltiplas estações de trabalho / construtor 3D, a redução interna obrigatória gerava serrilhado e perda de nitidez incompatíveis com o uso diário em monitores Full HD / QHD / 4K.
+
+### Decisão Revisada (Godot 4.7)
+
+1. **Renderização Nativa 1:1 como Padrão (`render_style = "native"`):**
+   - O `SubViewport` do mundo 3D passa a operar em escala `1:1` com os pixels físicos reais da janela/monitor (`scaling_3d_scale = 1.0`, ex.: `1920×1080` em Full HD, mantendo proporções `16:9`, `16:10`, `21:9` e `4:3` sem distorção ou recorte).
+   - A camada HUD/VN (`Window` com `canvas_items`, `1280×720`, `aspect="expand"`, `default_texture_filter = LINEAR`) escala tipografia e retratos independentemente sem limitar a resolução física do `SubViewport` 3D (via `NativeViewportDisplay`).
+2. **Preservação Intacta dos Sprites 2D-in-3D e Assets Originais:**
+   - Personagens chibi 2D (`Character2DIn3D`, `80×96` por frame) mantêm explicitamente `TEXTURE_FILTER_NEAREST` e `ALPHA_CUT_DISCARD`, preservando o contorno pixel-art nítido dentro do cenário 3D em alta definição.
+   - Nenhum spritesheet ou asset original foi alterado destrutivamente.
+3. **Modo Pixelado Opcional (`render_style = "pixelated"`):**
+   - A estética pixelada anterior (`stretch = true`, `stretch_shrink = 3`, `TEXTURE_FILTER_NEAREST`) permanece totalmente preservada e configurável em tempo real pelo painel **Gráficos, Resolução & Tela (`[G]`)**, com fatores `2x`, `3x` e `4x`.
+4. **Eixos Independentes e Persistentes (`user://graphics_settings.json`):**
+   - **Estilo de renderização:** Nativo 1:1 (padrão) ou Pixelado (`2x`/`3x`/`4x`).
+   - **Modo de exibição:** Janela, Janela sem Bordas ou Tela Cheia.
+   - **Resolução de tela:** Nativa do monitor (padrão) ou presets multi-aspecto (`720p` até `4K`, incluindo `2560×1080` e `1280×960`).
+   - **Qualidade gráfica e AA:** `Baixa`, `Média`, `Alta` (padrão) e `Ultra`, além de override opcional de MSAA 3D, sem jamais reduzir `scaling_3d_scale` abaixo de `1.0` no modo nativo.

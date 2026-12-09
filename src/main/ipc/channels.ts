@@ -10,6 +10,8 @@ export const AGENT_IPC_CHANNELS = {
   AGENT_EVENT: 'agent:event',
   APPROVAL_REQUEST: 'approval:request',
   APPROVAL_RESOLVED: 'approval:resolved',
+  USAGE_LIST: 'usage:list',
+  USAGE_AGGREGATE: 'usage:aggregate',
 } as const;
 
 export type AgentIPCChannel = (typeof AGENT_IPC_CHANNELS)[keyof typeof AGENT_IPC_CHANNELS];

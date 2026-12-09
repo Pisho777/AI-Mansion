@@ -1,27 +1,57 @@
 /**
  * Main React App — AI MANSION
- * Orchestrates Phaser World (Camada A), HUD, ControlDrawer, ApprovalPanel, and VNOverlay (Camada B).
+ * Orchestrates:
+ * - Ambiente A: Clean Virtual World (Phaser + Clean HUD + Contextual VNOverlay)
+ * - Ambiente B: Pause Menu Modal (ESC)
+ * - Ambiente C: Master Command Center (TAB or ?mode=central companion host)
  */
 
-import React, { useEffect, useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import type { ApprovalRequest, OrchestrationEvent, TypedAgentEvent } from '@shared/types';
 import { ApprovalPanel } from './components/ApprovalPanel';
+import { MasterCommandCenter } from './components/central/MasterCommandCenter';
 import { ControlDrawer } from './components/ControlDrawer';
 import { HUD } from './components/HUD';
 import { NotificationToast } from './components/NotificationToast';
+import { OrganizationDrawer } from './components/OrganizationDrawer';
+import { PauseMenuModal } from './components/PauseMenuModal';
 import { VNOverlay } from './components/VNOverlay';
 import { useMansionStore } from './store/useMansionStore';
 
 interface AppProps {
-  game: Phaser.Game;
+  game: Phaser.Game | null;
+  centralOnly?: boolean;
 }
 
-export const App: React.FC<AppProps> = ({ game }) => {
+function isEditableFocused(): boolean {
+  const el = document.activeElement;
+  if (!el) return false;
+  const tag = el.tagName;
+  return (
+    tag === 'INPUT' ||
+    tag === 'TEXTAREA' ||
+    tag === 'SELECT' ||
+    (el as HTMLElement).isContentEditable
+  );
+}
+
+export const App: React.FC<AppProps> = ({ game, centralOnly = false }) => {
   const vnOpen = useMansionStore(s => s.vnOpen);
   const vnCharacterId = useMansionStore(s => s.vnCharacterId);
   const vnSessionId = useMansionStore(s => s.vnSessionId);
+  const activePanel = useMansionStore(s => s.activePanel);
+  const centralOpen = useMansionStore(s => s.centralOpen);
+  const pauseOpen = useMansionStore(s => s.pauseOpen);
+  const pauseSection = useMansionStore(s => s.pauseSection);
+  const preferences = useMansionStore(s => s.preferences);
+
+  const setActivePanel = useMansionStore(s => s.setActivePanel);
   const openVN = useMansionStore(s => s.openVN);
   const closeVN = useMansionStore(s => s.closeVN);
+  const closeCentral = useMansionStore(s => s.closeCentral);
+  const toggleCentral = useMansionStore(s => s.toggleCentral);
+  const setPauseOpen = useMansionStore(s => s.setPauseOpen);
+  const applyCentralWindowState = useMansionStore(s => s.applyCentralWindowState);
   const refreshAll = useMansionStore(s => s.refreshAll);
   const handleAgentEvent = useMansionStore(s => s.handleAgentEvent);
   const addApprovalRequest = useMansionStore(s => s.addApprovalRequest);
@@ -47,8 +77,18 @@ export const App: React.FC<AppProps> = ({ game }) => {
     window.showNotification = showNotification;
   }, [showNotification]);
 
+  // Block world movement whenever Pause, Central, VN, or legacy drawers are open
+  useEffect(() => {
+    const blockingWorld = vnOpen || centralOpen || pauseOpen || activePanel !== 'none';
+    window.dispatchEvent(new CustomEvent('world:vnState', { detail: { open: blockingWorld } }));
+  }, [vnOpen, centralOpen, pauseOpen, activePanel]);
+
   useEffect(() => {
     void refreshAll();
+    void window.aiMansion.ui
+      .getCentralState()
+      .then(st => applyCentralWindowState(st))
+      .catch(() => undefined);
 
     const unsubAgent = window.aiMansion.agents.onEvent(ev => {
       handleAgentEvent(ev as TypedAgentEvent);
@@ -62,6 +102,9 @@ export const App: React.FC<AppProps> = ({ game }) => {
     });
     const unsubOrch = window.aiMansion.tasks.onOrchestrationEvent(ev => {
       handleOrchestrationEvent(ev as OrchestrationEvent);
+    });
+    const unsubCentral = window.aiMansion.ui.onCentralStateChanged(st => {
+      applyCentralWindowState(st);
     });
 
     const handleVNOpen = (event: CustomEvent<{ characterId: string; sessionId?: string }>) => {
@@ -77,18 +120,85 @@ export const App: React.FC<AppProps> = ({ game }) => {
       unsubAppReq();
       unsubAppRes();
       unsubOrch();
+      unsubCentral();
       window.removeEventListener('vn:open', handleVNOpen as EventListener);
       window.removeEventListener('vn:close', handleVNClose as EventListener);
     };
   }, [
     addApprovalRequest,
+    applyCentralWindowState,
     closeVN,
     handleAgentEvent,
     handleOrchestrationEvent,
     openVN,
     refreshAll,
     removeApprovalRequest,
-    showNotification,
+  ]);
+
+  // Strict global keyboard hierarchy for Pause (ESC) and Central (TAB)
+  useEffect(() => {
+    const pauseCode = preferences?.controls.pause_menu?.physicalCode ?? 'Escape';
+    const centralCode = preferences?.controls.command_center?.physicalCode ?? 'Tab';
+
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (centralOnly) {
+        if (ev.code === 'Escape' || ev.code === centralCode) {
+          if (isEditableFocused() && ev.code !== 'Escape') return;
+          ev.preventDefault();
+          void closeCentral();
+        }
+        return;
+      }
+
+      if (ev.code === centralCode) {
+        if (pauseOpen) return;
+        if (isEditableFocused()) return;
+        ev.preventDefault();
+        toggleCentral();
+        return;
+      }
+
+      if (ev.code === pauseCode) {
+        ev.preventDefault();
+        if (activePanel !== 'none') {
+          setActivePanel('none');
+          return;
+        }
+        if (pauseOpen) {
+          if (pauseSection !== 'menu') {
+            setPauseOpen(true, 'menu');
+          } else {
+            setPauseOpen(false);
+          }
+          return;
+        }
+        if (centralOpen) {
+          void closeCentral();
+          return;
+        }
+        if (vnOpen) {
+          closeVN();
+          return;
+        }
+        setPauseOpen(true, 'menu');
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    activePanel,
+    centralOnly,
+    centralOpen,
+    closeCentral,
+    closeVN,
+    pauseOpen,
+    pauseSection,
+    preferences?.controls,
+    setActivePanel,
+    setPauseOpen,
+    toggleCentral,
+    vnOpen,
   ]);
 
   return (
@@ -112,17 +222,27 @@ export const App: React.FC<AppProps> = ({ game }) => {
           pointerEvents: 'none',
         }}
       >
-        <HUD game={game} onNotification={showNotification} style={{ pointerEvents: 'auto' }} />
-        <ControlDrawer onNotification={showNotification} />
-        <ApprovalPanel />
+        {centralOnly ? (
+          <MasterCommandCenter onNotification={showNotification} fullscreen />
+        ) : (
+          <>
+            <HUD game={game} onNotification={showNotification} style={{ pointerEvents: 'auto' }} />
+            <ControlDrawer onNotification={showNotification} />
+            <OrganizationDrawer onNotification={showNotification} />
+            <ApprovalPanel />
 
-        {vnOpen && vnCharacterId && vnSessionId && (
-          <VNOverlay
-            characterId={vnCharacterId}
-            sessionId={vnSessionId}
-            onClose={closeVN}
-            style={{ pointerEvents: 'auto' }}
-          />
+            {vnOpen && vnCharacterId && vnSessionId && !centralOpen && !pauseOpen && (
+              <VNOverlay
+                characterId={vnCharacterId}
+                sessionId={vnSessionId}
+                onClose={closeVN}
+                style={{ pointerEvents: 'auto' }}
+              />
+            )}
+
+            <MasterCommandCenter onNotification={showNotification} />
+            <PauseMenuModal onNotification={showNotification} />
+          </>
         )}
 
         <div style={{ position: 'fixed', top: 72, right: 20, zIndex: 1200, pointerEvents: 'auto' }}>

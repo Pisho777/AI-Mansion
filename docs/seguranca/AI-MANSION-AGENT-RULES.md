@@ -804,9 +804,72 @@ A IA não deverá confundir “código escrito” com “funcionalidade concluí
 
 ---
 
-## 14. Formato de relatório
+## 14. Progress Tracking — Mandatory Continuous Updates
 
-### 14.1. Relatório de tarefa simples
+**Esta seção é obrigatória para todos os agentes que trabalhem no repositório AI MANSION (Hermes, Antigravity e futuros agentes).**
+
+O arquivo `docs/Progress/progresso.md` é o quadro compartilhado de acompanhamento operacional do projeto. Ele deve refletir continuamente o estado real das atividades. A partir de agora, todo agente deve seguir obrigatoriamente este procedimento em todas as tarefas:
+
+### 14.1. Antes de começar
+1. Consultar o `progresso.md`.
+2. Localizar a tarefa correspondente (ou criar nova entrada com identificador único, descrição, responsável e estado inicial).
+3. Conferir descrição, responsável, estado e dependências.
+4. Não iniciar atividade relevante sem que ela esteja registrada.
+
+### 14.2. Durante a execução
+1. Atualizar o `progresso.md` a cada etapa significativa concluída.
+2. Registrar o que foi realizado.
+3. Adicionar o caminho relativo das evidências (arquivos, testes, relatórios, commits).
+4. Atualizar o estado sem esperar a conclusão de toda a demanda.
+5. Se a atividade for interrompida, deixar registrado exatamente onde parou e o que falta.
+
+### 14.3. Ao concluir
+1. Verificar se todos os requisitos da tarefa foram atendidos.
+2. Marcar `[x]` somente quando houver evidência suficiente.
+3. Informar os caminhos dos arquivos, relatórios, testes ou commits que comprovam a conclusão.
+4. Registrar limitações e pendências.
+6. Conferir novamente o arquivo para garantir que nenhuma etapa realizada ficou sem registro.
+
+### 14.4. Antes de modificar o progresso
+- Sempre releia a versão atual do arquivo.
+- Preserve as alterações realizadas por outros agentes.
+- Não sobrescreva atualizações de outro agente.
+- Não remova tarefas ou evidências existentes sem autorização.
+
+### 14.5. Responsabilidade individual
+- Hermes atualiza as próprias tarefas.
+- Antigravity atualiza as próprias tarefas.
+- Em atividades compartilhadas, cada agente registra somente a parte que efetivamente executou.
+- Você não pode marcar como concluído o trabalho de outro agente, mesmo que tenha acesso às evidências.
+
+### 14.6. Estados de execução (diferencie claramente)
+- **Planejado** — tarefa definida, não iniciada.
+- **Em análise** — lendo e avaliando.
+- **Especificado/documentado** — contratos, interfaces, ADRs escritos.
+- **Em implementação** — código sendo escrito.
+- **Implementado** — código funcional escrito.
+- **Em testes** — testes sendo executados/escritos.
+- **Validado/concluído** — critérios de aceitação atendidos e verificados.
+- **Bloqueado** — impedimento técnico ou de decisão.
+
+**Regra crítica:** Planejamento não é implementação. Implementação não é validação. Uma atividade parcialmente realizada não pode ser apresentada como concluída.
+
+### 14.7. Evidência mínima para marcar `[x]`
+A evidência deve ser proporcional à tarefa:
+- Código: caminho dos arquivos e testes relevantes.
+- Configuração: arquivo e validação executada.
+- Integração: prova de comunicação real, não apenas mock.
+- Pesquisa: relatório com fontes e limitações.
+- Decisão: ADR aprovada explicitamente pelo Master.
+- Fase/bloco: todos os itens obrigatórios concluídos e critério de conclusão validado.
+
+Uma checkbox marcada não substitui o registro da evidência.
+
+---
+
+## 15. Formato de relatório
+
+### 15.1. Relatório de tarefa simples
 
 ```text
 Tarefa:
@@ -816,7 +879,7 @@ Verificação realizada:
 Observações:
 ```
 
-### 14.2. Relatório de tarefa complexa
+### 15.2. Relatório de tarefa complexa
 
 ```text
 Tarefa:
@@ -845,7 +908,7 @@ Os relatórios deverão ser objetivos, mas suficientemente completos para que o 
 
 ---
 
-## 15. Comportamento esperado em relação ao usuário
+## 16. Comportamento esperado em relação ao usuário
 
 A IA deverá:
 
@@ -864,7 +927,7 @@ Se o usuário autorizar uma ação ampla, a IA deverá respeitar o escopo exato 
 
 ---
 
-## 16. Regras para subagentes e delegação
+## 17. Regras para subagentes e delegação
 
 Quando uma IA delegar trabalho a outra:
 
@@ -882,7 +945,7 @@ O agente supervisor continua responsável por revisar a entrega, mesmo quando n�
 
 ---
 
-## 17. Aplicação das regras por ferramenta
+## 18. Aplicação das regras por ferramenta
 
 Cada agente poderá ter mecanismos próprios de configuração. A IA deverá adaptar as regras ao ambiente disponível.
 
@@ -904,7 +967,7 @@ Se a ferramenta não oferecer uma restrição solicitada, informar a limitação
 
 ---
 
-## 18. Checklist de início de sessão
+## 19. Checklist de início de sessão
 
 Antes de iniciar uma sessão de programação, verificar:
 
@@ -919,7 +982,7 @@ Antes de iniciar uma sessão de programação, verificar:
 - [ ] Identifiquei riscos e dependências relevantes.
 - [ ] Sei quais ações exigem autorização.
 
-## 19. Checklist antes de encerrar uma tarefa
+## 20. Checklist antes de encerrar uma tarefa
 
 - [ ] O objetivo foi atendido ou as pendências foram identificadas.
 - [ ] Revisei as alterações realizadas.
@@ -934,7 +997,7 @@ Antes de iniciar uma sessão de programação, verificar:
 
 ---
 
-## 20. Regras finais e compromisso operacional
+## 21. Regras finais e compromisso operacional
 
 Estas regras deverão ser lidas antes de qualquer atividade de programação no AI MANSION e permanecer disponíveis durante toda a sessão.
 
@@ -953,7 +1016,7 @@ Ao mesmo tempo, a proteção dos componentes críticos do Windows, dos mecanismo
 
 ---
 
-## 21. Referências e fundamentos consultados
+## 22. Referências e fundamentos consultados
 
 As referências abaixo fundamentam práticas de sandbox, permissões, confiança de workspace, segurança de agentes, proteção contra prompt injection e revisão de arquivos de instrução. A documentação específica de cada ferramenta deverá ser consultada novamente no momento de sua integração, pois configurações e recursos podem mudar.
 

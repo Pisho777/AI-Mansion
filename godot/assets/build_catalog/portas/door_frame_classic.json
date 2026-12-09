@@ -1,0 +1,43 @@
+{
+  "id": "door_frame_classic",
+  "name": "Porta com Batente",
+  "category": "portas",
+  "description": "Abertura de porta com batente classico para insercao em paredes.",
+  "model_path": "res://assets/models/door_frame.glb",
+  "dimensions": {
+    "x": 1.1,
+    "y": 2.3,
+    "z": 0.25
+  },
+  "origin_offset": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+  },
+  "default_rotation_deg": 0.0,
+  "support_type": "opening",
+  "footprint_cells": {
+    "x": 1,
+    "z": 1
+  },
+  "snap_points": [],
+  "collision_boxes": [
+    {
+      "offset": {
+        "x": 0.0,
+        "y": 1.15,
+        "z": 0.0
+      },
+      "size": {
+        "x": 1.1,
+        "y": 2.3,
+        "z": 0.25
+      }
+    }
+  ],
+  "allowed_floors": [
+    0,
+    1
+  ],
+  "thumbnail_path": ""
+}

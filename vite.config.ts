@@ -11,6 +11,7 @@ import renderer from 'vite-plugin-electron-renderer';
 
 export default defineConfig({
   root: resolve(__dirname, 'src/renderer'),
+  publicDir: resolve(__dirname, 'public'),
   base: './',
   resolve: {
     alias: {

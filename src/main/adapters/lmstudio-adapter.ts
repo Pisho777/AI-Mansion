@@ -34,7 +34,7 @@ export default class LMStudioAdapter extends BaseLocalLLMAdapter {
       lmCfg?.baseURL ?? DEFAULT_LMSTUDIO_URL,
       this.id,
       lmCfg?.allowRemoteHost ?? false
-    );
+    ).replace(/\/v1$/i, '');
     this.defaultModel = lmCfg?.defaultModel ?? 'default';
     this.requestTimeoutMs = lmCfg?.requestTimeoutMs ?? 120_000;
 
