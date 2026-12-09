@@ -17,6 +17,7 @@ const PauseMenuPanelScript := preload("res://scripts/settings/pause_menu_panel.g
 const LocalizationScript := preload("res://scripts/i18n/localization_manager.gd")
 
 const STATE_PATH := "user://godot_state.json"
+const PetManagerScript := preload("res://scripts/pets/pet_manager.gd")
 
 @onready var native_display: TextureRect = get_node_or_null("NativeViewportDisplay") as TextureRect
 @onready var sub_vc: SubViewportContainer = $SubViewportContainer
@@ -27,6 +28,7 @@ const STATE_PATH := "user://godot_state.json"
 @onready var master: MasterPlayer = $SubViewportContainer/SubViewport/World3D/MasterPlayer
 @onready var hermes: AIAgentNPC = $SubViewportContainer/SubViewport/World3D/HermesAgent
 @onready var clara_sim: AmbientSimNPC = $SubViewportContainer/SubViewport/World3D/ClaraSimAgent
+var pet_manager: PetManager = null
 @onready var sun_light: DirectionalLight3D = $SubViewportContainer/SubViewport/World3D/DirectionalLight3D
 
 @onready var world_labels_layer: Control = $HUD/WorldLabels
@@ -107,6 +109,7 @@ func _ready() -> void:
 
 	_load_state()
 	load_environment(active_env_id, master.position, false)
+	_setup_pets()
 	if FileAccess.file_exists(BuilderPersistence.DEFAULT_SAVE_PATH):
 		builder_controller.load_construction(BuilderPersistence.DEFAULT_SAVE_PATH)
 	cam_rig.snap_to_target()
@@ -128,6 +131,8 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--screenshot"):
 			_persist_state_enabled = false
+			if pet_manager != null:
+				pet_manager.persist_enabled = false
 		if arg.begins_with("--screenshot="):
 			_run_screenshot_tour(arg.trim_prefix("--screenshot="))
 			break
@@ -179,6 +184,8 @@ func get_cmdline_tour_active() -> bool:
 
 func _perform_safe_quit() -> void:
 	_save_state()
+	if pet_manager != null:
+		pet_manager.save()
 	if builder_controller != null and builder_controller.is_active:
 		builder_controller.save_construction(BuilderPersistence.DEFAULT_SAVE_PATH)
 	if backend_client != null:
@@ -288,6 +295,13 @@ func load_environment(env_id: String, spawn_pos: Vector3, save_after: bool = tru
 	_update_smart_walls(true)
 	if save_after:
 		_save_state()
+
+## Mansion pets (I-ANT-004): local simulation persisted in user://pets.json.
+func _setup_pets() -> void:
+	pet_manager = PetManagerScript.new()
+	pet_manager.name = "PetManager"
+	add_child(pet_manager)
+	pet_manager.setup(hermes.get_parent() as Node3D, master)
 
 func _connect_world_interactables(node: Node) -> void:
 	for child in node.get_children():
@@ -568,6 +582,8 @@ func _setup_pause_and_central_ui() -> void:
 		if clara_sim != null:
 			var builder_active := builder_controller != null and builder_controller.is_active
 			clara_sim.process_mode = Node.PROCESS_MODE_DISABLED if (is_open or builder_active) else Node.PROCESS_MODE_INHERIT
+			if pet_manager != null:
+				pet_manager.set_active(not (is_open or builder_active))
 	)
 	pause_menu.resume_requested.connect(func() -> void:
 		_sync_master_input_state()
@@ -706,6 +722,9 @@ func _refresh_hermes_badge() -> void:
 	if not hermes.is_agent_connected:
 		hermes_badge.text = "Hermes: disconnected"
 		return
+	if hermes.is_paused:
+		hermes_badge.text = "Hermes: pausada pelo Master"
+		return
 	var tool_suffix := " (%s)" % hermes.active_tool if hermes.active_tool != "" else ""
 	hermes_badge.text = "Hermes: %s%s" % [hermes.operational_status, tool_suffix]
 
@@ -796,9 +815,13 @@ func _on_builder_mode_changed(active: bool) -> void:
 	_refresh_hud()
 	if active:
 		clara_sim.process_mode = Node.PROCESS_MODE_DISABLED
+		if pet_manager != null:
+			pet_manager.set_active(false)
 	else:
 		var pause_open := pause_menu != null and pause_menu.visible
 		clara_sim.process_mode = Node.PROCESS_MODE_DISABLED if pause_open else Node.PROCESS_MODE_INHERIT
+		if pet_manager != null:
+			pet_manager.set_active(not pause_open)
 		if environment_context != null:
 			environment_context.schedule_rebake_only()
 		elif _active_env_node != null:
@@ -974,7 +997,8 @@ func _update_crisp_world_labels() -> void:
 
 	if _hermes_label != null:
 		var demo_tag := " [Demo]" if hermes.is_demo_mode else ""
-		_hermes_label.text = "Hermes (%s%s)" % [hermes.operational_status, demo_tag]
+		var hermes_state := "pausada" if hermes.is_paused else hermes.operational_status
+		_hermes_label.text = "Hermes (%s%s)" % [hermes_state, demo_tag]
 		_place_floating_label(_hermes_label, hermes.global_position + Vector3(0.0, 1.65, 0.0), hermes.visible)
 
 	if _clara_label != null:
@@ -1090,6 +1114,16 @@ func _run_screenshot_tour(out_dir: String) -> void:
 	_update_smart_walls(true)
 	await get_tree().create_timer(0.6).timeout
 	_capture_png(out_dir.path_join("recon-05-garden-courtyard.png"))
+
+	# 6. Mansion pets (I-ANT-004) walking on the navigation mesh
+	if pet_manager != null and not pet_manager.pets.is_empty():
+		var pet := pet_manager.pets[0]
+		master.position = pet.global_position + Vector3(1.6, 0.0, 1.2)
+		cam_rig.set_ortho_size(5.5)
+		cam_rig.snap_to_target()
+		_update_smart_walls(true)
+		await get_tree().create_timer(1.2).timeout
+		_capture_png(out_dir.path_join("recon-06-pets.png"))
 
 	get_tree().quit(0)
 

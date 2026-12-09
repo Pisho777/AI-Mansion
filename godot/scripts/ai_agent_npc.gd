@@ -25,6 +25,8 @@ var is_demo_mode: bool = false
 var is_backend_connected: bool = false
 var is_agent_connected: bool = false
 var is_busy: bool = false
+## Individually paused by the Master (F12-CTL-005); new messages are refused by the backend.
+var is_paused: bool = false
 var active_tool: String = ""
 var active_run_id: String = ""
 var last_error: String = ""
@@ -142,6 +144,7 @@ func _on_character_snapshot(ch: Dictionary) -> void:
 	active_run_id = BackendClientScript.safe_str(ch, "activeRunId", "")
 	last_error = BackendClientScript.safe_str(ch, "lastError", "")
 	reliability = BackendClientScript.safe_str(ch, "reliability", "confirmed")
+	is_paused = BackendClientScript.safe_bool(ch, "paused", false)
 	var op := BackendClientScript.safe_str(ch, "operationalStatus", "disconnected")
 	set_operational_state(op, "backend_bridge", false)
 
@@ -171,6 +174,14 @@ func _on_backend_event(env: Dictionary) -> void:
 		is_busy = BackendClientScript.safe_bool(payload, "busy", false)
 		active_tool = BackendClientScript.safe_str(payload, "activeTool", "")
 		set_operational_state(BackendClientScript.safe_str(payload, "status", operational_status), "backend_event", false)
+	elif ev_type == "character.paused":
+		is_paused = true
+		is_busy = false
+		active_tool = ""
+		play_named_animation("sleeping")
+	elif ev_type == "character.resumed":
+		is_paused = false
+		set_operational_state(operational_status, "backend_event", false)
 	elif ev_type == "message.sent":
 		agent_activity_reacted.emit("message_received", payload)
 		if not is_busy:
