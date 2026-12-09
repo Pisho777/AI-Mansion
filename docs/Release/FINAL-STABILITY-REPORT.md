@@ -1,7 +1,9 @@
 # Relatório final de estabilidade — AI MANSION 1.0.0
 
 - **Data:** 2026-12-09
-- **Branch:** `release/v1.0.0` → tag `v1.0.0`
+- **Branch:** `release/v1.0.0` → tag `v1.0.0` (commit de origem `132b993`; código do instalador idêntico a `781435a`)
+- **Artefatos:** [GitHub Release v1.0.0](https://github.com/Pisho777/AI-Mansion/releases/tag/v1.0.0) — `AI-MANSION-Setup-1.0.0.exe` (444.420.289 bytes, SHA-512 em `latest.yml`), `.blockmap`, `latest.yml`; localmente em `release/1.0.0/` (gerados por `npm run dist:win:full`)
+- **Publicação:** manual via `gh release create` ([GUIA-RELEASE.md](GUIA-RELEASE.md)); automação por GitHub Actions ficou pendente porque o build exige o export do Godot 4.7 com templates e o runner Windows ainda não tem esse ambiente
 - **Máquina de validação:** Windows 11 Pro, AMD Ryzen 5 5500, 32 GB RAM, NVIDIA RTX 4070 SUPER
 - **Veredito:** **pronto para release como 1.0.0**, com as limitações externas listadas na seção 6.
   Tudo que depende só do AI MANSION foi validado em execução real; a integração ao vivo com
