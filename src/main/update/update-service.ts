@@ -64,6 +64,8 @@ export interface UpdateServiceOptions {
   onStatus?: (status: UpdateStatus) => void;
   log?: (action: string, payload?: Record<string, unknown>) => void;
   now?: () => number;
+  /** Delay before shutdown + installer launch, so the caller receives the reply (default 300ms). */
+  installDelayMs?: number;
 }
 
 export const DEFAULT_UPDATE_PREFERENCES: UpdatePreferences = {
@@ -282,19 +284,26 @@ export class UpdateService {
       backupPath,
       outcome: 'pending',
     });
-    try {
-      await this.options.prepareForInstall();
-      this.options.log?.('update_install_started', {
-        from: this.options.currentVersion,
-        to: this.status.available.version,
-      });
-      // isSilent=true: the NSIS installer runs without wizard; forceRunAfter relaunches the app.
-      updater.quitAndInstall(true, true);
-      return { ok: true, started: true };
-    } catch (err) {
-      this.fail(err);
-      return { ok: false, started: false, error: errorMessage(err) };
-    }
+    const toVersion = this.status.available.version;
+    // The shutdown runs after this call returns so callers (IPC, bridge) get their answer
+    // before the services that carry it stop.
+    const run = async () => {
+      try {
+        await this.options.prepareForInstall();
+        this.options.log?.('update_install_started', {
+          from: this.options.currentVersion,
+          to: toVersion,
+        });
+        // isSilent=true: the NSIS installer runs without wizard; forceRunAfter relaunches the app.
+        updater.quitAndInstall(true, true);
+      } catch (err) {
+        this.fail(err);
+      }
+    };
+    const delay = this.options.installDelayMs ?? 300;
+    if (delay <= 0) await run();
+    else setTimeout(() => void run(), delay);
+    return { ok: true, started: true };
   }
 
   // ---------------------------------------------------------------------------

@@ -716,6 +716,87 @@ describe('WS Codec + LocalBridgeServer + MansionRuntime', () => {
     );
   });
 
+  it('pauses one character individually, refuses its messages, and broadcasts to several characters', async () => {
+    await wsClient.connect(wsUrl, token);
+    await wsClient.waitForEnvelope(e => e.event_type === 'system.welcome');
+    const auth = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+
+    const sessRes = await fetch(`${baseUrl}/v1/sessions`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ characterId: 'hermes' }),
+    });
+    const { session } = (await sessRes.json()) as { session: { id: string } };
+    await fetch(`${baseUrl}/v1/sessions/${session.id}/messages`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ characterId: 'hermes', content: '[slow] long work' }),
+    });
+    await wsClient.waitForEnvelope(
+      e => e.event_type === 'message.delta' && e.session_id === session.id
+    );
+
+    const pauseRes = await fetch(`${baseUrl}/v1/characters/hermes/pause`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ reason: 'revisão' }),
+    });
+    const paused = (await pauseRes.json()) as { paused: boolean; cancelledSessions: string[] };
+    expect(paused.paused).toBe(true);
+    expect(paused.cancelledSessions).toEqual([session.id]);
+    await wsClient.waitForEnvelope(e => e.event_type === 'character.paused');
+
+    const hist = (await (
+      await fetch(`${baseUrl}/v1/sessions/${session.id}/messages`, { headers: auth })
+    ).json()) as { messages: Array<{ status: string }> };
+    expect(hist.messages[1]?.status).toBe('interrupted');
+
+    const refused = await fetch(`${baseUrl}/v1/sessions/${session.id}/messages`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ characterId: 'hermes', content: 'ainda aí?' }),
+    });
+    expect(refused.status).toBeGreaterThanOrEqual(400);
+    expect(JSON.stringify(await refused.json())).toContain('CHARACTER_PAUSED');
+
+    const chars = (await (
+      await fetch(`${baseUrl}/v1/characters`, { headers: auth })
+    ).json()) as BridgeSnapshot;
+    expect(chars.characters.find(c => c.id === 'hermes')?.paused).toBe(true);
+    expect(chars.characters.find(c => c.id === 'mock')?.paused).toBe(false);
+
+    const broadcast = await fetch(`${baseUrl}/v1/messages/broadcast`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ characterIds: ['hermes', 'mock'], content: 'reunião às 10h' }),
+    });
+    expect(broadcast.status).toBe(202);
+    const bres = (await broadcast.json()) as {
+      results: Array<{ characterId: string; ok: boolean; code?: string; sessionId?: string }>;
+    };
+    expect(bres.results.find(r => r.characterId === 'hermes')).toMatchObject({
+      ok: false,
+      code: 'CHARACTER_PAUSED',
+    });
+    const mockResult = bres.results.find(r => r.characterId === 'mock');
+    expect(mockResult?.ok).toBe(true);
+
+    // The mock adapter cannot resume provider context: the session says so honestly.
+    await wsClient.waitForEnvelope(
+      e => e.event_type === 'message.completed' && e.session_id === mockResult?.sessionId
+    );
+    expect(database.getSessionRecord(mockResult?.sessionId ?? '')?.resumeStatus).toBe(
+      'history_only'
+    );
+
+    const resumed = await fetch(`${baseUrl}/v1/characters/hermes/resume`, {
+      method: 'POST',
+      headers: auth,
+    });
+    expect(((await resumed.json()) as { paused: boolean }).paused).toBe(false);
+    expect(runtime.isCharacterPaused('hermes')).toBe(false);
+  });
+
   it('enforces character isolation, sanitizes errors, handles disconnect/reconnect, and recovers missed WS events', async () => {
     await wsClient.connect(wsUrl, token);
     const welcome = await wsClient.waitForEnvelope(e => e.event_type === 'system.welcome');

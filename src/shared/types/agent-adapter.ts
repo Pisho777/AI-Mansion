@@ -136,6 +136,12 @@ export interface AgentAdapter {
   /** Cancel an in-progress turn */
   cancelTurn(sessionId: string): Promise<void>;
 
+  /**
+   * Provider-side identifiers needed to resume this session after an app restart
+   * (passed back through SessionConfig.metadata). Adapters that cannot resume omit it.
+   */
+  getResumeState?(sessionId: string): Record<string, string> | null;
+
   /** Subscribe to adapter events; returns an unsubscribe function */
   onEvent(handler: (event: TypedAgentEvent) => void): () => void;
 

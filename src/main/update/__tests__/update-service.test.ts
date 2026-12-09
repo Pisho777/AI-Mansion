@@ -70,6 +70,7 @@ describe('UpdateService', () => {
       isPackaged: true,
       configDir: dir,
       feedLabel: 'test',
+      installDelayMs: 0,
       getUpdater: () => updater,
       getInstallBlockers: () => blockers,
       createPreUpdateBackup: () => {

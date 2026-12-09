@@ -4,6 +4,11 @@
 import type React from 'react';
 import type {
   ApprovalType,
+  CharacterMemoryEntryDto,
+  CharacterMemoryViewDto,
+  MemoryCallResult,
+  BroadcastMessageResult,
+  CharacterPauseResult,
   PermissionProfile,
   PermissionSet,
   BackupSummary,
@@ -101,6 +106,29 @@ declare global {
         create: (data: unknown) => Promise<unknown>;
         update: (id: string, data: unknown) => Promise<unknown>;
         delete: (id: string) => Promise<boolean>;
+        pause: (
+          id: string,
+          reason?: string
+        ) => Promise<CharacterPauseResult | { ok: false; error: string }>;
+        resume: (id: string) => Promise<CharacterPauseResult | { ok: false; error: string }>;
+        listPaused: () => Promise<string[] | { ok: false; error: string }>;
+        broadcast: (
+          characterIds: string[],
+          content: string
+        ) => Promise<BroadcastMessageResult | { ok: false; error: string }>;
+      };
+      memory: {
+        view: (characterId: string) => Promise<MemoryCallResult<CharacterMemoryViewDto>>;
+        add: (
+          characterId: string,
+          input: { content: string; tags?: string[]; visibility?: 'private' | 'shared' }
+        ) => Promise<MemoryCallResult<CharacterMemoryEntryDto>>;
+        update: (
+          characterId: string,
+          id: string,
+          patch: { content?: string; tags?: string[]; visibility?: 'private' | 'shared' }
+        ) => Promise<MemoryCallResult<CharacterMemoryEntryDto>>;
+        delete: (characterId: string, id: string) => Promise<MemoryCallResult<boolean>>;
       };
       agents: {
         list: () => Promise<unknown[]>;

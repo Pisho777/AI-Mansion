@@ -278,6 +278,7 @@ describe('Organizational & Autonomous Workflows System (ORG-001..ORG-009)', () =
       'v3_central_store_usage_preferences',
       'v4_multiagent_diagnostics_and_roles',
       'v5_release_permissions_memory_sessions',
+      'v6_character_controls',
     ]);
 
     const dept = orgService.saveDepartment({

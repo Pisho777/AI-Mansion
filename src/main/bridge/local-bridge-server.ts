@@ -506,6 +506,35 @@ export class LocalBridgeServer {
         }
       }
 
+      const characterPauseMatch = /^\/v1\/characters\/([^/]+)\/(pause|resume)$/.exec(pathname);
+      if (method === 'POST' && characterPauseMatch?.[1]) {
+        const characterId = decodeURIComponent(characterPauseMatch[1]);
+        if (characterPauseMatch[2] === 'pause') {
+          const body = (await this.readJsonBody(req)) as { reason?: unknown } | null;
+          const reason = typeof body?.reason === 'string' ? body.reason : undefined;
+          this.sendJson(res, 200, await this.runtime.pauseCharacter(characterId, reason));
+        } else {
+          this.sendJson(res, 200, this.runtime.resumeCharacter(characterId));
+        }
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/v1/messages/broadcast') {
+        const body = (await this.readJsonBody(req)) as {
+          characterIds?: unknown;
+          content?: unknown;
+        } | null;
+        if (!Array.isArray(body?.characterIds) || typeof body.content !== 'string') {
+          throw new ValidationError('characterIds (lista) e content (texto) são obrigatórios');
+        }
+        const result = await this.runtime.broadcastMessage({
+          characterIds: body.characterIds.map(String),
+          content: body.content.slice(0, 20_000),
+        });
+        this.sendJson(res, result.ok ? 202 : 409, result);
+        return;
+      }
+
       const sessionCancelMatch = /^\/v1\/sessions\/([^/]+)\/cancel$/.exec(pathname);
       if (method === 'POST' && sessionCancelMatch?.[1]) {
         const sessionId = decodeURIComponent(sessionCancelMatch[1]);
@@ -669,6 +698,13 @@ export class LocalBridgeServer {
           case 'POST /v1/system/update/download':
             this.sendJson(res, 202, { ok: true, status: await api.downloadUpdate() });
             return;
+          case 'POST /v1/system/update/install': {
+            // Explicit user action from the Godot client; blockers are enforced unless force=true.
+            const body = (await this.readJsonBody(req)) as { force?: unknown } | null;
+            const result = await api.installUpdate(body?.force === true);
+            this.sendJson(res, result.started ? 202 : 409, { ok: result.ok, result });
+            return;
+          }
           case 'GET /v1/system/backups':
             this.sendJson(res, 200, { ok: true, backups: api.listBackups() });
             return;

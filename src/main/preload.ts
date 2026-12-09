@@ -85,6 +85,21 @@ contextBridge.exposeInMainWorld('aiMansion', {
     create: (data: Partial<Character>) => ipc.invoke('character:create', data),
     update: (id: string, data: Partial<Character>) => ipc.invoke('character:update', id, data),
     delete: (id: string) => ipc.invoke('character:delete', id),
+    pause: (id: string, reason?: string) => ipc.invoke('character:pause', id, reason),
+    resume: (id: string) => ipc.invoke('character:resume', id),
+    listPaused: () => ipc.invoke('character:paused'),
+    broadcast: (characterIds: string[], content: string) =>
+      ipc.invoke('message:broadcast', characterIds, content),
+  },
+
+  // Character memory vs runtime memory (J-HER-004)
+  memory: {
+    view: (characterId: string) => ipc.invoke('memory:view', characterId),
+    add: (characterId: string, input: { content: string; tags?: string[]; visibility?: string }) =>
+      ipc.invoke('memory:add', characterId, input),
+    update: (characterId: string, id: string, patch: Record<string, unknown>) =>
+      ipc.invoke('memory:update', characterId, id, patch),
+    delete: (characterId: string, id: string) => ipc.invoke('memory:delete', characterId, id),
   },
 
   // ========================================

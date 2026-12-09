@@ -14,6 +14,9 @@ import {
   type ApprovalResolution,
   type BridgeAgentSnapshot,
   type BridgeCharacterSnapshot,
+  type BroadcastMessageRequest,
+  type BroadcastMessageResult,
+  type CharacterPauseResult,
   type BridgeEventEnvelope,
   type BridgeEventType,
   type BridgeHealthSummary,
@@ -412,6 +415,9 @@ export class MansionRuntime {
 
   listCharacters(): BridgeCharacterSnapshot[] {
     const characters = this.database.listCharacters();
+    const paused = new Map(
+      this.database.listPausedCharacters().map(p => [p.characterId, p.pausedAt])
+    );
     const publicInfos = new Map(this.registry.listPublicInfo().map(info => [info.id, info]));
 
     return characters.map(char => {
@@ -449,8 +455,112 @@ export class MansionRuntime {
         lastActivityAt: live.lastActivityAt,
         reliability: live.reliability,
         lastError: live.lastError,
+        paused: paused.has(char.id),
+        pausedAt: paused.get(char.id) ?? null,
       };
     });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Individual pause (F12-CTL-005) and multi-character messages (F12-CTL-002)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Pauses one character: its running conversation turns are cancelled (recorded as
+   * interrupted, never silently resumed) and new messages are refused until resumed.
+   */
+  async pauseCharacter(characterId: string, reason?: string): Promise<CharacterPauseResult> {
+    const character = this.database.getCharacter(characterId);
+    if (!character) throw new NotFoundError('Character', characterId);
+    this.database.setCharacterPaused(characterId, true, reason?.slice(0, 200));
+    const cancelledSessions: string[] = [];
+    for (const turn of [...this.activeTurnsBySession.values()]) {
+      if (turn.characterId !== characterId || turn.settled) continue;
+      const res = await this.cancelSessionTurn(turn.sessionId);
+      if (res.status === 'cancelled') cancelledSessions.push(turn.sessionId);
+    }
+    this.database.appendAuditLog({
+      component: 'mansion-runtime',
+      action: 'character_paused',
+      agentId: character.agentId,
+      payload: { characterId, reason: reason ?? null, cancelledSessions },
+    });
+    this.publishEnvelope({
+      eventType: 'character.paused',
+      agentId: character.agentId,
+      characterId,
+      reliability: 'confirmed',
+      payload: { reason: reason ?? null, cancelledSessions },
+    });
+    return { ok: true, characterId, paused: true, cancelledSessions };
+  }
+
+  resumeCharacter(characterId: string): CharacterPauseResult {
+    const character = this.database.getCharacter(characterId);
+    if (!character) throw new NotFoundError('Character', characterId);
+    this.database.setCharacterPaused(characterId, false);
+    this.database.appendAuditLog({
+      component: 'mansion-runtime',
+      action: 'character_resumed',
+      agentId: character.agentId,
+      payload: { characterId },
+    });
+    this.publishEnvelope({
+      eventType: 'character.resumed',
+      agentId: character.agentId,
+      characterId,
+      reliability: 'confirmed',
+      payload: {},
+    });
+    return { ok: true, characterId, paused: false, cancelledSessions: [] };
+  }
+
+  isCharacterPaused(characterId: string): boolean {
+    return this.database.listPausedCharacters().some(p => p.characterId === characterId);
+  }
+
+  /**
+   * Sends the same message to several characters. Each one gets it in its latest active
+   * session (or a new one); failures are reported per character and do not stop the others.
+   */
+  async broadcastMessage(req: BroadcastMessageRequest): Promise<BroadcastMessageResult> {
+    const content = req.content.trim();
+    if (!content) throw new ValidationError('Mensagem vazia');
+    const ids = [...new Set(req.characterIds)].slice(0, 24);
+    if (ids.length === 0) throw new ValidationError('Nenhuma personagem selecionada');
+    const results: BroadcastMessageResult['results'] = [];
+    for (const characterId of ids) {
+      try {
+        const latest = this.database
+          .listSessions(characterId, 5)
+          .find(s => s.status === 'active' && !this.activeTurnsBySession.has(s.id));
+        const session = latest ?? (await this.createSession({ characterId }));
+        const sent = await this.sendConversationMessage(session.id, { content });
+        results.push({
+          characterId,
+          ok: true,
+          sessionId: sent.sessionId,
+          assistantMessageId: sent.assistantMessageId,
+        });
+      } catch (error) {
+        results.push({
+          characterId,
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+          code: error instanceof AppError ? error.code : undefined,
+        });
+      }
+    }
+    this.database.appendAuditLog({
+      component: 'mansion-runtime',
+      action: 'broadcast_message_sent',
+      payload: {
+        characterIds: ids,
+        delivered: results.filter(r => r.ok).length,
+        failed: results.filter(r => !r.ok).length,
+      },
+    });
+    return { ok: results.some(r => r.ok), results };
   }
 
   getOrganizationSnapshot(): OrganizationMonitoringSnapshot | null {
@@ -963,6 +1073,15 @@ export class MansionRuntime {
       });
     }
 
+    if (this.isCharacterPaused(character.id)) {
+      throw new AppError(
+        `${character.name} está pausada; retome a personagem para enviar mensagens`,
+        'CHARACTER_PAUSED',
+        true,
+        { characterId: character.id }
+      );
+    }
+
     if (this.handlers.isTurnActive(session.id) || this.activeTurnsBySession.has(session.id)) {
       throw new AppError('Session already has an execution in progress', 'TURN_IN_PROGRESS', true, {
         sessionId: session.id,
@@ -1058,12 +1177,29 @@ export class MansionRuntime {
         ? this.personalityService.composeSocialSystemPrompt(socialPersonality)
         : undefined;
 
+    // After a restart the adapter no longer knows this conversation: hand back the provider
+    // identifiers stored for it (when the adapter supports resuming) instead of faking it.
+    const needsRebind = this.handlers.getSessionMapping(session.id) === null;
+    const providerState = needsRebind ? this.database.getSessionProviderState(session.id) : null;
     await this.handlers.ensureSession(character.agentId, {
       sessionId: session.id,
       characterId: character.id,
       model: req.model ?? character.modelId,
       instructions: socialSystemPrompt,
+      metadata: providerState ?? undefined,
     });
+    if (needsRebind && session.messageCount > 0) {
+      const resumable = providerState !== null && typeof adapter.getResumeState === 'function';
+      this.database.setSessionResumeState(
+        session.id,
+        resumable ? 'provider_resumed' : 'history_only'
+      );
+      this.logger.info({
+        action: resumable ? 'session_provider_resumed' : 'session_history_only',
+        agentId: character.agentId,
+        sessionId: session.id,
+      });
+    }
 
     const assistantMessageId = generateUUID();
     const placeholder: StoredConversationMessage = {
@@ -1487,6 +1623,22 @@ export class MansionRuntime {
     }
   }
 
+  private persistResumeState(sessionId: string, agentId: string): void {
+    try {
+      const adapter = this.registry.getAdapter(agentId);
+      const state = adapter?.getResumeState?.(sessionId) ?? null;
+      if (state) this.database.setSessionResumeState(sessionId, 'provider_resumable', state);
+      else this.database.setSessionResumeState(sessionId, 'history_only');
+    } catch (error) {
+      this.logger.warn({
+        action: 'session_resume_state_failed',
+        agentId,
+        sessionId,
+        payload: { error: error instanceof Error ? error.message : String(error) },
+      });
+    }
+  }
+
   private settleTurn(
     turn: ActiveTurnState,
     status: Extract<ConversationMessageStatus, 'completed' | 'interrupted' | 'error'>,
@@ -1516,6 +1668,7 @@ export class MansionRuntime {
       },
     });
     this.database.touchSessionRecord(turn.sessionId, Date.now());
+    this.persistResumeState(turn.sessionId, turn.agentId);
 
     if (status === 'completed') {
       this.publishEnvelope({

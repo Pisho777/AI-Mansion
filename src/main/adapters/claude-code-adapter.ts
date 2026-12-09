@@ -242,6 +242,13 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
     return list;
   }
 
+  getResumeState(sessionId: string): Record<string, string> | null {
+    const session = this.sessions.get(sessionId);
+    return session?.hasCompletedTurn && session.claudeSessionId
+      ? { claudeSessionId: session.claudeSessionId }
+      : null;
+  }
+
   async createSession(config: SessionConfig): Promise<string> {
     if (!this.config || !this.resolvedBinaryPath) {
       throw new AdapterError('ClaudeCodeAdapter is not initialized', this._id, 'NOT_INITIALIZED');
@@ -253,12 +260,20 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
     }
 
     const sessionUuid = UUID_REGEX.test(config.sessionId) ? config.sessionId : generateUUID();
+    // After an app restart the runtime hands back the Claude session id stored for this
+    // conversation; the next turn then uses `--resume` instead of starting a new session.
+    const resumeId =
+      typeof config.metadata?.claudeSessionId === 'string' &&
+      UUID_REGEX.test(config.metadata.claudeSessionId)
+        ? config.metadata.claudeSessionId
+        : undefined;
     const record: ClaudeSessionRecord = {
       mansionSessionId: config.sessionId,
       sessionUuid,
+      claudeSessionId: resumeId,
       model: config.model ?? this.config.claude?.defaultModel,
       instructions: config.instructions,
-      hasCompletedTurn: false,
+      hasCompletedTurn: resumeId !== undefined,
     };
     this.sessions.set(config.sessionId, record);
 

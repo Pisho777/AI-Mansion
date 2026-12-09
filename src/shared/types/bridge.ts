@@ -69,6 +69,8 @@ export type BridgeEventType =
   | 'ui.central.closed'
   | 'store.updated'
   | 'preferences.updated'
+  | 'character.paused'
+  | 'character.resumed'
   | EnvironmentEventType;
 
 export interface BridgeEventEnvelope {
@@ -310,6 +312,9 @@ export interface WorldActionResultReport {
 // Conversation, Session & Snapshot Contracts
 // ============================================================================
 
+export type SessionResumeStatus =
+  'provider_resumable' | 'provider_resumed' | 'history_only' | 'interrupted';
+
 export interface ConversationSession {
   id: string;
   characterId: string;
@@ -317,6 +322,14 @@ export interface ConversationSession {
   modelId: string;
   title: string;
   externalSessionId?: string;
+  /**
+   * How the provider-side context of this session survives an app restart:
+   * - provider_resumable: the provider session id is stored and is passed back on the next turn;
+   * - provider_resumed: the stored provider session was handed back to the adapter after a restart;
+   * - history_only: the adapter cannot resume; history stays local and the provider starts fresh;
+   * - interrupted: a turn was cut by a restart/crash and was NOT re-executed.
+   */
+  resumeStatus?: SessionResumeStatus;
   status: 'active' | 'archived';
   messageCount: number;
   createdAt: number;
@@ -349,6 +362,33 @@ export interface BridgeCharacterSnapshot {
   lastActivityAt: number | null;
   reliability: EventReliability;
   lastError: string | null;
+  /** Individually paused by the Master: new messages are refused until resumed. */
+  paused?: boolean;
+  pausedAt?: number | null;
+}
+
+export interface BroadcastMessageRequest {
+  characterIds: string[];
+  content: string;
+}
+
+export interface BroadcastMessageResult {
+  ok: boolean;
+  results: Array<{
+    characterId: string;
+    ok: boolean;
+    sessionId?: string;
+    assistantMessageId?: string;
+    error?: string;
+    code?: string;
+  }>;
+}
+
+export interface CharacterPauseResult {
+  ok: boolean;
+  characterId: string;
+  paused: boolean;
+  cancelledSessions: string[];
 }
 
 export interface BridgeAgentSnapshot {

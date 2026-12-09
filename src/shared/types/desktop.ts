@@ -218,3 +218,29 @@ export interface DiagnosticsReport {
   externalApps: ExternalAppAvailability[];
   checks: DiagnosticCheck[];
 }
+
+// ---------------------------------------------------------------------------
+// Character memory vs runtime memory (J-HER-004)
+// ---------------------------------------------------------------------------
+
+export interface CharacterMemoryEntryDto {
+  id: string;
+  characterId: string;
+  scope: 'character' | 'runtime';
+  source: string;
+  sourceRef: string | null;
+  content: string;
+  tags: string[];
+  visibility: 'private' | 'shared';
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CharacterMemoryViewDto {
+  characterId: string;
+  character: CharacterMemoryEntryDto[];
+  runtime: CharacterMemoryEntryDto[];
+  legacyFacts: string[];
+}
+
+export type MemoryCallResult<T> = { ok: true; result: T } | { ok: false; error: string };

@@ -16,6 +16,7 @@ import type {
   HistoryExportFormat,
   UpdatePreferences,
   UpdateStatus,
+  UpdateInstallResult,
 } from '@shared/types';
 import type { BackupService } from '../backup/backup-service';
 import type { MansionDatabase } from '../persistence/database';
@@ -56,6 +57,8 @@ export interface DesktopSystemApi {
   getUpdateStatus(): UpdateStatus;
   checkUpdates(): Promise<UpdateStatus>;
   downloadUpdate(): Promise<UpdateStatus>;
+  /** Installs a downloaded update; refuses while work runs unless forced by the user. */
+  installUpdate(force: boolean): Promise<UpdateInstallResult>;
   listBackups(): BackupSummary[];
   createBackup(label?: string): Promise<BackupSummary>;
   restartGodot(): boolean;
@@ -202,6 +205,10 @@ export class DesktopServices implements DesktopSystemApi {
   }
   downloadUpdate(): Promise<UpdateStatus> {
     return this.deps.updates.download();
+  }
+
+  installUpdate(force: boolean): Promise<UpdateInstallResult> {
+    return this.deps.updates.install({ force });
   }
 
   // ---------------------------------------------------------------- backups

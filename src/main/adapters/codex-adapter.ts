@@ -193,6 +193,11 @@ export default class CodexAdapter implements AgentAdapter {
     this.setStatus('offline');
   }
 
+  getResumeState(sessionId: string): Record<string, string> | null {
+    const session = this.sessions.get(sessionId);
+    return session?.codexThreadId ? { codexThreadId: session.codexThreadId } : null;
+  }
+
   async createSession(config: SessionConfig): Promise<string> {
     await this.ensureConnected();
 

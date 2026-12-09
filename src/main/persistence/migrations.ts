@@ -538,6 +538,19 @@ const MIGRATIONS: MigrationDefinition[] = [
         ON audit_logs(action, timestamp DESC);
     `,
   },
+  {
+    version: 6,
+    name: 'v6_character_controls',
+    sql: `
+      CREATE TABLE IF NOT EXISTS character_controls (
+        character_id TEXT PRIMARY KEY,
+        paused INTEGER NOT NULL DEFAULT 0,
+        paused_at INTEGER,
+        reason TEXT,
+        updated_at INTEGER NOT NULL
+      );
+    `,
+  },
 ];
 
 /** Highest schema version this build knows how to apply. */

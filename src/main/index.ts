@@ -61,6 +61,7 @@ import { HeartbeatMonitor } from './events/heartbeat-monitor';
 import { StateRecoveryManager } from './events/state-recovery';
 import { UsageTracker } from './events/usage-tracker';
 import { MansionRuntime } from './runtime/mansion-runtime';
+import { CharacterMemoryService } from './memory/character-memory-service';
 import { LocalBridgeServer } from './bridge/local-bridge-server';
 import { StructuredLogger } from './observability/structured-logger';
 import { MansionDatabase, type StoredConversationMessage } from './persistence/database';
@@ -148,7 +149,7 @@ let desktopServices: DesktopServices;
 /** Set once services were stopped for an update install; skips the normal quit path. */
 let preparedForUpdate = false;
 
-const UPDATE_FEED_LABEL = 'github: Pisho777/AI-Mansion-Releases';
+const UPDATE_FEED_LABEL = 'github: Pisho777/AI-Mansion';
 
 const gotSingleInstanceLock = process.env.NODE_ENV === 'test' || app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
@@ -553,6 +554,38 @@ function registerIPCHandlers(): void {
   ipcMain.handle('character:create', handleCharacterCreate);
   ipcMain.handle('character:update', handleCharacterUpdate);
   ipcMain.handle('character:delete', handleCharacterDelete);
+  // Individual pause (F12-CTL-005) and multi-character message (F12-CTL-002)
+  const runtimeCall = async <T>(fn: (rt: MansionRuntime) => T | Promise<T>) => {
+    const rt = maybe(mansionRuntime);
+    if (!rt) return { ok: false, error: 'Runtime indisponível' };
+    try {
+      return await fn(rt);
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  };
+  ipcMain.handle('character:pause', (_e, characterId: string, reason?: string) =>
+    runtimeCall(rt => rt.pauseCharacter(String(characterId), reason ? String(reason) : undefined))
+  );
+  ipcMain.handle('character:resume', (_e, characterId: string) =>
+    runtimeCall(rt => rt.resumeCharacter(String(characterId)))
+  );
+  ipcMain.handle('character:paused', () =>
+    runtimeCall(rt =>
+      rt
+        .listCharacters()
+        .filter(c => c.paused)
+        .map(c => c.id)
+    )
+  );
+  ipcMain.handle('message:broadcast', (_e, characterIds: unknown, content: unknown) =>
+    runtimeCall(rt =>
+      rt.broadcastMessage({
+        characterIds: Array.isArray(characterIds) ? characterIds.map(String) : [],
+        content: typeof content === 'string' ? content.slice(0, 20_000) : '',
+      })
+    )
+  );
 
   // Agent management
   ipcMain.handle('agent:list', handleAgentList);
@@ -1628,6 +1661,7 @@ function startBackgroundServices(): void {
     }
   }
   registerPermissionIpc();
+  registerMemoryIpc();
 
   updateService = new UpdateService({
     currentVersion: app.getVersion(),
@@ -2091,6 +2125,53 @@ const PERMISSION_HISTORY_ACTIONS = [
   'permission_allowlist_updated',
   'permission_profile_updated',
 ];
+
+/** Character vs runtime memory (J-HER-004), scoped per character. */
+function registerMemoryIpc(): void {
+  const memory = new CharacterMemoryService(
+    database.raw,
+    id => database.getCharacter(id)?.memory.facts ?? null
+  );
+  const safe = <T>(fn: () => T) => {
+    try {
+      return { ok: true, result: fn() };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  };
+  const vis = (v: unknown) => (v === 'shared' ? 'shared' : 'private') as 'shared' | 'private';
+  const tags = (v: unknown) => (Array.isArray(v) ? v.map(String) : undefined);
+  ipcMain.removeHandler('memory:view');
+  ipcMain.handle('memory:view', (_e, characterId: unknown) =>
+    safe(() => memory.getView(String(characterId)))
+  );
+  ipcMain.removeHandler('memory:add');
+  ipcMain.handle('memory:add', (_e, characterId: unknown, input: Record<string, unknown>) =>
+    safe(() =>
+      memory.addCharacterMemory(String(characterId), {
+        content: String(input.content ?? ''),
+        tags: tags(input.tags),
+        visibility: vis(input.visibility),
+      })
+    )
+  );
+  ipcMain.removeHandler('memory:update');
+  ipcMain.handle(
+    'memory:update',
+    (_e, characterId: unknown, id: unknown, patch: Record<string, unknown>) =>
+      safe(() =>
+        memory.updateCharacterMemory(String(characterId), String(id), {
+          content: typeof patch.content === 'string' ? patch.content : undefined,
+          tags: tags(patch.tags),
+          visibility: patch.visibility === undefined ? undefined : vis(patch.visibility),
+        })
+      )
+  );
+  ipcMain.removeHandler('memory:delete');
+  ipcMain.handle('memory:delete', (_e, characterId: unknown, id: unknown) =>
+    safe(() => memory.deleteMemory(String(characterId), String(id)))
+  );
+}
 
 function registerPermissionIpc(): void {
   const handle = (channel: string, fn: (...args: unknown[]) => unknown) => {

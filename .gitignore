@@ -126,7 +126,7 @@ godot/assets/**/*.kra
 godot/assets/**/*.kra~
 
 # Packaging output
-release/
+/release/
 build-resources/godot/
 !build-resources/icon.ico
 !build-resources/icon.png

@@ -6,6 +6,7 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { CharacterMemoryPanel } from './CharacterMemoryPanel';
 import type {
   AdapterPublicInfo,
   ConversationAttachmentRef,
@@ -1815,31 +1816,10 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                 </button>
               </div>
 
-              <div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#E2E8F0', marginBottom: 6 }}>
-                  Fatos & Memória ({character.memory.facts.length})
-                </div>
-                {character.memory.facts.length === 0 ? (
-                  <div style={{ fontSize: 11, color: '#7878A0' }}>
-                    Nenhum fato registrado para este personagem ainda.
-                  </div>
-                ) : (
-                  <ul
-                    style={{
-                      margin: 0,
-                      paddingLeft: 16,
-                      fontSize: 11,
-                      color: '#CBD5E1',
-                      display: 'grid',
-                      gap: 4,
-                    }}
-                  >
-                    {character.memory.facts.slice(-8).map((fact, idx) => (
-                      <li key={`${idx}-${fact.slice(0, 16)}`}>{fact}</li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+              <CharacterMemoryPanel
+                characterId={character.id}
+                legacyFacts={character.memory.facts}
+              />
 
               <div>
                 <div style={{ fontSize: 12, fontWeight: 700, color: '#E2E8F0', marginBottom: 6 }}>

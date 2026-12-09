@@ -7,6 +7,7 @@ import React, { useState } from 'react';
 import type { CharacterAccessoryId, CharacterOutfitId, Task } from '@shared/types';
 import { PALETTE_PRESETS } from '../visual/character-visuals';
 import { useMansionStore } from '../store/useMansionStore';
+import { CharacterControlsPanel } from './CharacterControlsPanel';
 
 interface ControlDrawerProps {
   onNotification: (message: string, type: 'info' | 'success' | 'warning' | 'error') => void;
@@ -316,6 +317,8 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                   { id: 'codex', label: 'Abrir Codex' },
                   { id: 'antigravity', label: 'Abrir Antigravity' },
                   { id: 'lmstudio', label: 'Abrir LM Studio' },
+                  { id: 'ollama', label: 'Abrir Ollama' },
+                  { id: 'claude', label: 'Abrir Claude Code' },
                 ] as const
               ).map(appItem => (
                 <button
@@ -344,6 +347,8 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                 </button>
               ))}
             </div>
+
+            <CharacterControlsPanel characters={characters} onNotification={onNotification} />
 
             <div style={{ fontSize: '0.75rem', color: '#A0A0B8', marginTop: '8px' }}>
               Personagens Cadastradas ({characters.length})

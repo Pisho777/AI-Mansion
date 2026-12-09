@@ -61,5 +61,5 @@ nsis:
 publish:
   - provider: github
     owner: Pisho777
-    repo: AI-Mansion-Releases
+    repo: AI-Mansion
     releaseType: release

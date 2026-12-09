@@ -14,6 +14,7 @@ import type {
   ConversationMessageStatus,
   ConversationSession,
   OrchestrationExecution,
+  SessionResumeStatus,
   OrchestrationMessage,
   Task,
   ValidationRunResult,
@@ -614,6 +615,7 @@ export class MansionDatabase {
            s.model_id,
            s.title,
            s.external_session_id,
+           s.resume_status,
            s.status,
            s.created_at,
            s.updated_at,
@@ -630,6 +632,7 @@ export class MansionDatabase {
           model_id: string;
           title: string;
           external_session_id: string | null;
+          resume_status: string | null;
           status: string;
           created_at: number;
           updated_at: number;
@@ -646,6 +649,7 @@ export class MansionDatabase {
         modelId: row.model_id,
         title: row.title,
         externalSessionId: row.external_session_id ?? undefined,
+        resumeStatus: (row.resume_status ?? undefined) as SessionResumeStatus | undefined,
         status: row.status === 'archived' ? 'archived' : 'active',
         messageCount: Number(row.message_count),
         createdAt: row.created_at,
@@ -697,6 +701,66 @@ export class MansionDatabase {
       lastMessageAt: convSummary.last_ts,
       messageCount: Number(convSummary.message_count),
     };
+  }
+
+  /** Individual pause flag of a character (F12-CTL-005); survives restarts. */
+  setCharacterPaused(characterId: string, paused: boolean, reason?: string): void {
+    const now = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO character_controls (character_id, paused, paused_at, reason, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(character_id) DO UPDATE SET
+           paused = excluded.paused, paused_at = excluded.paused_at,
+           reason = excluded.reason, updated_at = excluded.updated_at`
+      )
+      .run(characterId, paused ? 1 : 0, paused ? now : null, paused ? (reason ?? null) : null, now);
+  }
+
+  listPausedCharacters(): Array<{ characterId: string; pausedAt: number; reason: string | null }> {
+    return (
+      this.db
+        .prepare('SELECT character_id, paused_at, reason FROM character_controls WHERE paused = 1')
+        .all() as Array<{ character_id: string; paused_at: number | null; reason: string | null }>
+    ).map(r => ({ characterId: r.character_id, pausedAt: r.paused_at ?? 0, reason: r.reason }));
+  }
+
+  /** Stores provider resume identifiers (JSON) and the resume status of a session. */
+  setSessionResumeState(
+    sessionId: string,
+    status: SessionResumeStatus,
+    providerState?: Record<string, string> | null
+  ): void {
+    if (providerState === undefined) {
+      this.db
+        .prepare('UPDATE sessions SET resume_status = ?, resume_checked_at = ? WHERE id = ?')
+        .run(status, Date.now(), sessionId);
+      return;
+    }
+    this.db
+      .prepare(
+        'UPDATE sessions SET resume_status = ?, resume_checked_at = ?, external_session_id = ? WHERE id = ?'
+      )
+      .run(status, Date.now(), providerState ? JSON.stringify(providerState) : null, sessionId);
+  }
+
+  /** Provider resume identifiers stored for a session, or null. */
+  getSessionProviderState(sessionId: string): Record<string, string> | null {
+    const row = this.db
+      .prepare('SELECT external_session_id FROM sessions WHERE id = ?')
+      .get(sessionId) as { external_session_id: string | null } | undefined;
+    if (!row?.external_session_id) return null;
+    try {
+      const parsed = JSON.parse(row.external_session_id) as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+      const out: Record<string, string> = {};
+      for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+        if (typeof v === 'string') out[k] = v;
+      }
+      return Object.keys(out).length > 0 ? out : null;
+    } catch {
+      return null;
+    }
   }
 
   listSessions(characterId?: string, limit = 50): ConversationSession[] {
@@ -751,6 +815,7 @@ export class MansionDatabase {
                  s.model_id,
                  s.title,
                  s.external_session_id,
+                 s.resume_status,
                  s.status,
                  s.created_at,
                  s.updated_at,
@@ -771,6 +836,7 @@ export class MansionDatabase {
                  s.model_id,
                  s.title,
                  s.external_session_id,
+                 s.resume_status,
                  s.status,
                  s.created_at,
                  s.updated_at,
@@ -788,6 +854,7 @@ export class MansionDatabase {
       model_id: string;
       title: string;
       external_session_id: string | null;
+      resume_status: string | null;
       status: string;
       created_at: number;
       updated_at: number;
@@ -802,6 +869,7 @@ export class MansionDatabase {
       modelId: row.model_id,
       title: row.title,
       externalSessionId: row.external_session_id ?? undefined,
+      resumeStatus: (row.resume_status ?? undefined) as SessionResumeStatus | undefined,
       status: row.status === 'archived' ? 'archived' : 'active',
       messageCount: Number(row.message_count),
       createdAt: row.created_at,
@@ -1250,6 +1318,12 @@ export class MansionDatabase {
       this.db
         .prepare(`UPDATE conversations SET metadata_json = ? WHERE character_id = ? AND id = ?`)
         .run(this.serializeConversationMetadata(patched), row.character_id, row.id);
+      // The cut turn is not re-executed: the session says so instead of pretending to resume.
+      this.db
+        .prepare(
+          "UPDATE sessions SET resume_status = 'interrupted', resume_checked_at = ? WHERE id = ?"
+        )
+        .run(now, row.session_id);
     }
 
     return recovered;

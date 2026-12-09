@@ -302,6 +302,22 @@ describe('Claude Code Headless CLI Adapter', () => {
     expect(spawnedArgs[1]).toContain('11111111-2222-4333-8444-555555555555');
     expect(events2.some(e => e.type === 'message_complete')).toBe(true);
 
+    // The resume id is exposed for persistence and honored by a fresh adapter (app restart).
+    expect(adapter.getResumeState(sessionId)).toEqual({
+      claudeSessionId: '11111111-2222-4333-8444-555555555555',
+    });
+    const restartedSession = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    await adapter.createSession({
+      sessionId: restartedSession,
+      characterId: 'claude',
+      metadata: { claudeSessionId: '11111111-2222-4333-8444-555555555555' },
+    });
+    for await (const _ev of await adapter.sendMessage(restartedSession, 'Depois do reinício')) {
+      /* drain */
+    }
+    expect(spawnedArgs[2]).toContain('--resume');
+    expect(spawnedArgs[2]).toContain('11111111-2222-4333-8444-555555555555');
+
     await adapter.shutdown();
   });
 
