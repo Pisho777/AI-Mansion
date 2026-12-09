@@ -133,3 +133,46 @@ describe('HeartbeatMonitor', () => {
     factoryMonitor.shutdown();
   });
 });
+
+describe('HeartbeatMonitor idle probing', () => {
+  test('probes an idle agent on probeIntervalMs and reports a service that went down', async () => {
+    vi.useFakeTimers();
+    const monitor = new HeartbeatMonitor({
+      defaultIntervalMs: 15_000,
+      timeoutMultiplier: 2,
+      maxConsecutiveFailures: 2,
+      enableAutoRecovery: false,
+    });
+    let up = true;
+    const calls: number[] = [];
+    const failed: string[] = [];
+    monitor.onHeartbeatEvent(e => {
+      if (e.type === 'health_check_failed') failed.push(String(e.payload?.details));
+    });
+    monitor.registerAgent({
+      agentId: 'hermes',
+      intervalMs: 15_000,
+      timeoutMultiplier: 2,
+      maxConsecutiveFailures: 2,
+      enableAutoRecovery: false,
+      probeIntervalMs: 15_000,
+      customHealthCheck: () => {
+        calls.push(Date.now());
+        return Promise.resolve<HealthCheckResult>({
+          healthy: up,
+          details: up ? 'ok' : 'Serviço Hermes desligado',
+          checkedAt: Date.now(),
+        });
+      },
+    });
+    await vi.advanceTimersByTimeAsync(1);
+    const before = calls.length;
+    expect(before).toBeGreaterThanOrEqual(1);
+    up = false;
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(calls.length).toBe(before + 1);
+    expect(failed).toEqual(['Serviço Hermes desligado']);
+    monitor.shutdown();
+    vi.useRealTimers();
+  });
+});

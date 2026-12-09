@@ -44,6 +44,7 @@ export class AdapterRegistry {
   private readonly factories = new Map<AdapterId, AdapterFactory>();
   private readonly adapters = new Map<AdapterId, AgentAdapter>();
   private readonly configs = new Map<AdapterId, AdapterConfig>();
+  private initializedOnce = false;
   private readonly healthCache = new Map<AdapterId, HealthCheckResult>();
   private readonly diagnosticsCache = new Map<AdapterId, AdapterDiagnostics>();
   private readonly initErrors = new Map<AdapterId, string>();
@@ -184,12 +185,38 @@ export class AdapterRegistry {
     };
   }
 
+  /**
+   * Why an adapter is missing from the registry, in words the user can act on.
+   * Distinguishes "never configured", "disabled" and "registry still starting".
+   */
+  describeUnavailable(id: AdapterId): string {
+    const cfg = this.configs.get(id);
+    if (!cfg) {
+      return this.initializedOnce
+        ? `Adaptador "${id}" não registrado: não há provedor habilitado com esse id`
+        : `Adaptador "${id}" ainda inicializando: tente novamente em alguns segundos`;
+    }
+    if (!cfg.enabled) return `Adaptador "${id}" desabilitado nas configurações do provedor`;
+    const initError = this.initErrors.get(id);
+    return initError
+      ? `Adaptador "${id}" não inicializou: ${initError}`
+      : `Adaptador "${id}" não pôde ser carregado no worker`;
+  }
+
   getInitError(id: AdapterId): string | undefined {
     return this.initErrors.get(id);
   }
 
   /** Initialize or reload adapters from config */
   async initialize(configs: AdapterConfig[]): Promise<void> {
+    try {
+      await this.initializeConfigs(configs);
+    } finally {
+      this.initializedOnce = true;
+    }
+  }
+
+  private async initializeConfigs(configs: AdapterConfig[]): Promise<void> {
     await this.discoverAdapters();
 
     for (const config of configs) {

@@ -319,6 +319,9 @@ export class MansionRuntime {
       timeoutMultiplier: 2,
       maxConsecutiveFailures: 2,
       enableAutoRecovery: true,
+      // Hermes is a remote HTTP service: its worker stays alive when the API goes down,
+      // so probe it while idle. Other providers keep their existing behaviour.
+      probeIntervalMs: this.isHttpProbeAgent(id) ? 15_000 : undefined,
       customHealthCheck: async () => {
         const result = await this.registry.checkAdapterHealth(id);
         return (
@@ -330,6 +333,11 @@ export class MansionRuntime {
         );
       },
     });
+  }
+
+  private isHttpProbeAgent(id: AdapterId): boolean {
+    const info = this.registry.listPublicInfo().find(a => a.id === id);
+    return (info?.providerKind ?? id) === 'hermes';
   }
 
   subscribe(listener: BridgeEventListener): () => void {
@@ -2212,6 +2220,8 @@ export class MansionRuntime {
       live.connected = false;
       live.healthy = false;
       live.operationalStatus = 'disconnected';
+      const details = (event.payload as { details?: unknown } | undefined)?.details;
+      if (typeof details === 'string' && details) live.lastError = details;
     }
   }
 

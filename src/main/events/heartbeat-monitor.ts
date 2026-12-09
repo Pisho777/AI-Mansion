@@ -41,6 +41,12 @@ export interface AgentHeartbeatConfig {
   maxConsecutiveFailures: number;
   enableAutoRecovery: boolean;
   customHealthCheck?: () => Promise<HealthCheckResult>;
+  /**
+   * Run customHealthCheck on this cadence even while the agent is idle. For cheap HTTP
+   * providers whose process can stay alive while the remote service goes down (Hermes):
+   * without it an idle agent kept showing "connected" until the next message failed.
+   */
+  probeIntervalMs?: number;
 }
 
 /**
@@ -90,6 +96,8 @@ export class HeartbeatMonitor {
   private readonly configs = new Map<AdapterId, AgentHeartbeatConfig>();
   private readonly statuses = new Map<AdapterId, HeartbeatStatus>();
   private readonly intervals = new Map<AdapterId, NodeJS.Timeout>();
+  private readonly lastProbeAt = new Map<AdapterId, number>();
+  private readonly probing = new Set<AdapterId>();
   private readonly eventListeners = new Map<string, (event: HeartbeatEvent) => void>();
   private readonly options: Required<{
     defaultIntervalMs: number;
@@ -429,6 +437,15 @@ export class HeartbeatMonitor {
       const status = this.statuses.get(agentId);
       if (!status) return;
 
+      if (config.probeIntervalMs && config.customHealthCheck && !this.probing.has(agentId)) {
+        const last = this.lastProbeAt.get(agentId) ?? 0;
+        if (Date.now() - last >= config.probeIntervalMs) {
+          this.lastProbeAt.set(agentId, Date.now());
+          this.probing.add(agentId);
+          void this.performHealthCheck(agentId).finally(() => this.probing.delete(agentId));
+        }
+      }
+
       const timeSinceHeartbeat = Date.now() - status.lastHeartbeat;
 
       if (status.lastHeartbeat > 0 && timeSinceHeartbeat > timeoutMs) {
@@ -459,7 +476,12 @@ export class HeartbeatMonitor {
     };
 
     check();
-    const interval = setInterval(check, config.intervalMs);
+    const interval = setInterval(
+      check,
+      config.probeIntervalMs
+        ? Math.min(config.intervalMs, config.probeIntervalMs)
+        : config.intervalMs
+    );
     this.intervals.set(agentId, interval);
   }
 

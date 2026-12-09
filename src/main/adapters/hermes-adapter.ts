@@ -141,7 +141,7 @@ export default class HermesAdapter implements AgentAdapter {
       if (!response.ok) {
         return {
           healthy: false,
-          details: `Hermes /health returned HTTP ${response.status}`,
+          details: `Serviço Hermes respondeu HTTP ${response.status} em ${this.rootUrl}/health`,
           checkedAt: Date.now(),
         };
       }
@@ -149,6 +149,24 @@ export default class HermesAdapter implements AgentAdapter {
       const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
       const version = typeof body.version === 'string' ? body.version : this.serverVersion;
       this.serverVersion = version;
+
+      // /health is public on Hermes; the API key is only exercised by an authenticated route.
+      // Without this probe a wrong or missing key looked "connected" until the first message.
+      const auth = await this.fetchFn(`${this.rootUrl}/v1/capabilities`, {
+        method: 'GET',
+        headers: this.buildHeaders(false),
+        signal: controller.signal,
+      });
+      if (auth.status === 401 || auth.status === 403) {
+        return {
+          healthy: false,
+          details: this.apiKey
+            ? `Hermes recusou a chave de API (HTTP ${auth.status}): API_SERVER_KEY diferente da cadastrada no AI MANSION`
+            : `Hermes exige chave de API (HTTP ${auth.status}): cadastre a API_SERVER_KEY do Hermes nas configurações do agente`,
+          version,
+          checkedAt: Date.now(),
+        };
+      }
 
       return {
         healthy: true,
@@ -160,7 +178,7 @@ export default class HermesAdapter implements AgentAdapter {
     } catch (error) {
       return {
         healthy: false,
-        details: error instanceof Error ? error.message : 'Failed to reach Hermes gateway',
+        details: describeHermesNetworkError(error, this.rootUrl),
         checkedAt: Date.now(),
       };
     } finally {
@@ -710,4 +728,24 @@ export default class HermesAdapter implements AgentAdapter {
       listener(event);
     }
   }
+}
+
+/**
+ * Turns a fetch failure into a diagnosis the user can act on: "fetch failed" alone does not
+ * say whether Hermes is off, unreachable or slow.
+ */
+export function describeHermesNetworkError(error: unknown, rootUrl: string): string {
+  const err = error as { name?: string; message?: string; cause?: { code?: string } } | null;
+  const code = err?.cause?.code ?? '';
+  if (err?.name === 'AbortError' || code === 'UND_ERR_CONNECT_TIMEOUT' || code === 'ETIMEDOUT') {
+    return `Serviço Hermes inacessível: ${rootUrl} não respondeu em 5 s`;
+  }
+  if (code === 'ECONNREFUSED') {
+    return `Serviço Hermes desligado: nada escutando em ${rootUrl} (inicie o gateway do Hermes com o API server ativo)`;
+  }
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') {
+    return `Serviço Hermes inacessível: endereço ${rootUrl} não encontrado`;
+  }
+  const msg = err?.message ?? 'erro desconhecido';
+  return `Serviço Hermes inacessível em ${rootUrl}: ${code ? `${code} ` : ''}${msg}`;
 }

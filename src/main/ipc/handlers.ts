@@ -386,7 +386,7 @@ export class AgentIPCHandlers {
           success: false,
           traceId,
           runId,
-          error: `Adapter "${adapterId}" is not available`,
+          error: this.registry.describeUnavailable(adapterId),
         };
       }
 

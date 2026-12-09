@@ -2722,4 +2722,22 @@ quem trabalha em cada parte; `progresso.md` registra o que realmente foi conclu�
 
 ---
 
+## 49. Correção e validação do Hermes Agent (`HERMES-FIX-001`)
+
+| Campo                  | Preenchimento |
+| ---------------------- | ------------- |
+| Data                   | 2026-12-09 |
+| Agente                 | Claude Code |
+| ID da tarefa           | `HERMES-FIX-001` |
+| Estado anterior        | App instalado mostrava Hermes desconectado (`Adapter "hermes" is not available` / `fetch failed`); API em `127.0.0.1:8642` não respondia |
+| Causa encontrada       | (1) **Hermes:** o gateway (`F:Hermes`, v0.23.4) rodava, mas o API server nunca subia — ele só é habilitado quando `API_SERVER_KEY` (≥ 16 caracteres) existe no `.env` do Hermes, e não existia. O adaptador e o worker estavam registrados e carregando corretamente. (2) **AI MANSION:** o erro chegava como `fetch failed` ou `Adapter "hermes" is not available` sem dizer o motivo; `/health` é público no Hermes, então chave errada parecia "conectado"; um Hermes ocioso que caía continuava "conectado" até a próxima mensagem (o monitor só checava heartbeats do worker, não o serviço) |
+| Configuração           | `F:Hermes.env` recebeu `API_SERVER_KEY` (aleatória, 48 hex), `API_SERVER_HOST=127.0.0.1`, `API_SERVER_PORT=8642` (backup `.env.backup-ai-mansion-<data>`, nada sobrescrito); gateway reiniciado com `hermes gateway restart`; sobe no login pelo item de inicialização já existente do Hermes. A mesma chave foi gravada no AI MANSION via DPAPI (`%APPDATA%ai-mansionsecretshermes_api_key.enc`, referência `prov_hermes_default`) |
+| Alteração              | `hermes-adapter.ts`: health check testa também uma rota autenticada (`/v1/capabilities`) e classifica falhas (desligado / inacessível / chave recusada / chave ausente). `adapters/index.ts` + `ipc/handlers.ts`: `describeUnavailable()` diferencia adaptador não registrado, desabilitado, ainda inicializando ou com falha no worker. `heartbeat-monitor.ts` + `mansion-runtime.ts`: `probeIntervalMs` (15 s) só para o Hermes, para detectar queda e volta do serviço com o agente ocioso; o erro real aparece em `lastError` |
+| Endpoint de saúde      | `GET http://127.0.0.1:8642/health` → `{"status":"ok","platform":"hermes-agent","version":"0.23.4"}`; `/v1/capabilities` e `/v1/models` → 401 sem chave, 200 com chave; escuta só em `127.0.0.1` |
+| Validação              | Conversa real pela bridge (resposta "AI MANSION conectada." em ~5 s, user + assistant persistidos no SQLite); `test_godot_backend_integration.gd` com `AI_MANSION_LIVE_HERMES=1`: **ALL GODOT LIVE HERMES INTEGRATION TESTS PASSED** (streaming real com 8 `message.delta`, estado ocupado → idle); desconexão real (`hermes gateway stop`): estado vira `disconnected` com "Serviço Hermes desligado…" sem enviar mensagem; reconexão (`gateway start`): volta a `idle`/conectado e nova conversa real responde; perfil real do usuário conecta com a chave do DPAPI; `npm test` 209/209 |
+| Dependências/bloqueios | Nenhum. Observação: as asserções do modo não-live do teste Godot (texto "tudo verificado", gatilho `[approval]`) foram escritas para um Hermes simulado e não se aplicam a um modelo real |
+| Checkbox atualizada    | N/A (registro em seção dedicada) |
+
+---
+
 **Fim do documento — AI MANSION Progress Tracker v1.0.**

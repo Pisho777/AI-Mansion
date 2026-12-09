@@ -6,7 +6,7 @@ import { AdapterHost, type UtilityProcessLike } from '../../adapter-host';
 import { createWorkerMessageHandler, resolveAdapterById } from '../../adapter-worker';
 import { StructuredLogger } from '../../observability/structured-logger';
 import { AdapterRegistry } from '../index';
-import HermesAdapter from '../hermes-adapter';
+import HermesAdapter, { describeHermesNetworkError } from '../hermes-adapter';
 import { parseSSEStream } from '../hermes-sse';
 
 interface RecordedRequest {
@@ -581,5 +581,40 @@ describe('HermesAdapter & SSE Parser (Mock HTTP/SSE Server)', () => {
     );
 
     await registry.shutdownAll();
+  });
+});
+
+describe('HermesAdapter connection diagnostics', () => {
+  it('says the service is off when nothing listens on the port', () => {
+    const err = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
+    expect(describeHermesNetworkError(err, 'http://127.0.0.1:8642')).toMatch(
+      /Serviço Hermes desligado: nada escutando em http:\/\/127\.0\.0\.1:8642/
+    );
+  });
+
+  it('says the service is unreachable on timeout', () => {
+    const err = Object.assign(new Error('aborted'), { name: 'AbortError' });
+    expect(describeHermesNetworkError(err, 'http://127.0.0.1:8642')).toMatch(/inacessível/);
+  });
+
+  it('reports an auth failure instead of "connected" when /health is public but the key is wrong', async () => {
+    const fetchFn = ((url: string) =>
+      Promise.resolve(
+        url.endsWith('/health')
+          ? new Response(JSON.stringify({ status: 'ok', version: '0.23.4' }), { status: 200 })
+          : new Response('{"error":"unauthorized"}', { status: 401 })
+      )) as unknown as typeof fetch;
+    const adapter = new HermesAdapter({ fetchFn });
+    await expect(
+      adapter.initialize({
+        id: 'hermes',
+        name: 'Hermes',
+        enabled: true,
+        hermes: { baseURL: 'http://127.0.0.1:8642', apiKey: 'wrong-key-0000000000' },
+      })
+    ).rejects.toThrow(/recusou a chave de API \(HTTP 401\)/);
+    const health = await adapter.healthCheck();
+    expect(health.healthy).toBe(false);
+    expect(health.version).toBe('0.23.4');
   });
 });
