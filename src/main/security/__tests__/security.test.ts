@@ -294,3 +294,57 @@ describe('Security: ApprovalManager & PermissionManager', () => {
     ).toBe(false);
   });
 });
+
+describe('PermissionManager.updateProfile (visual permissions)', () => {
+  let dir: string;
+
+  beforeEach(() => {
+    // AppData (os.tmpdir on Windows) is a protected root for the path validator.
+    dir = mkdtempSync(join(process.cwd(), '.tmp-perm-ui-'));
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('validates edits through the core rules and persists only valid profiles', () => {
+    const changed: PermissionProfile[] = [];
+    const permissions = new PermissionManager({
+      approvalManager: new ApprovalManager({}),
+      onProfileChanged: p => changed.push(p),
+    });
+
+    const bad = permissions.updateProfile('codex', {
+      allowRead: ['relative/path'],
+      allowCommands: ['rm -rf /', 'format'],
+      allowDomains: ['not a domain'],
+      allowPorts: [70000],
+      approvalRequired: ['bogus' as never],
+    });
+    expect(bad.ok).toBe(false);
+    expect(bad.errors.length).toBeGreaterThanOrEqual(4);
+    expect(changed).toHaveLength(0);
+
+    const good = permissions.updateProfile('codex', {
+      allowRead: [dir],
+      allowWrite: [dir],
+      allowCommands: ['git status'],
+      allowDomains: ['GitHub.com'],
+      denyAllNetwork: false,
+      approvalRequired: ['file_write', 'command_exec'],
+    });
+    expect(good.errors).toEqual([]);
+    expect(good.ok).toBe(true);
+    expect(good.profile?.permissions.allowCommands).toEqual(['git']);
+    expect(good.profile?.permissions.allowDomains).toEqual(['github.com']);
+    expect(changed).toHaveLength(1);
+    writeFileSync(join(dir, 'a.txt'), 'ok');
+    expect(
+      permissions.check('codex', { type: 'file_read', resource: join(dir, 'a.txt') }).allowed
+    ).toBe(true);
+    expect(
+      permissions.check('codex', { type: 'file_read', resource: join(tmpdir(), 'outside.txt') })
+        .allowed
+    ).toBe(false);
+  });
+});

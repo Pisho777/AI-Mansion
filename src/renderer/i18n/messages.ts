@@ -141,6 +141,8 @@ export interface TranslationDictionary {
       tasks: string;
       store: string;
       aiSettings: string;
+      permissions: string;
+      system: string;
     };
     overview: {
       activeAgents: string;
@@ -450,6 +452,8 @@ export const MESSAGES: Record<SupportedLocale, TranslationDictionary> = {
         tasks: 'Tarefas',
         store: 'Loja',
         aiSettings: 'Configurações de IA',
+        permissions: 'Permissões',
+        system: 'Sistema',
       },
       overview: {
         activeAgents: 'Agentes Conectados',
@@ -771,6 +775,8 @@ export const MESSAGES: Record<SupportedLocale, TranslationDictionary> = {
         tasks: 'Tasks',
         store: 'Store',
         aiSettings: 'AI Settings',
+        permissions: 'Permissions',
+        system: 'System',
       },
       overview: {
         activeAgents: 'Connected Agents',

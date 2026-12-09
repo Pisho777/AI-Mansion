@@ -1106,3 +1106,4 @@ export type {
 export * from './bridge';
 export * from './organization';
 export * from './central';
+export * from './desktop';

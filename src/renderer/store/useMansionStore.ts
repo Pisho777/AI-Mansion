@@ -38,7 +38,14 @@ import type {
 export type ActiveDrawerPanel = 'none' | 'agents' | 'organization' | 'tasks' | 'logs' | 'settings';
 
 export type CentralTabId =
-  'overview' | 'agents' | 'organization' | 'tasks' | 'store' | 'ai_settings';
+  | 'overview'
+  | 'agents'
+  | 'organization'
+  | 'tasks'
+  | 'store'
+  | 'ai_settings'
+  | 'permissions'
+  | 'system';
 
 export type AgentDetailSubtabId =
   'conversation' | 'profile' | 'personality' | 'role' | 'model' | 'usage' | 'tasks' | 'history';
@@ -79,6 +86,8 @@ function normalizeCentralTab(raw?: string | null): CentralTabId {
     case 'tasks':
     case 'store':
     case 'ai_settings':
+    case 'permissions':
+    case 'system':
       return raw;
     case 'settings':
       return 'ai_settings';

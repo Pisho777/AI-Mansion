@@ -8,6 +8,8 @@ import { OrganizationPage } from './OrganizationPage';
 import { OverviewPage } from './OverviewPage';
 import { StorePage } from './StorePage';
 import { TasksPage } from './TasksPage';
+import { PermissionsPage } from './PermissionsPage';
+import { SystemPage } from './SystemPage';
 
 interface MasterCommandCenterProps {
   onNotification: (msg: string, type: 'info' | 'success' | 'warning' | 'error') => void;
@@ -47,6 +49,8 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
     { id: 'tasks', label: t.central.tabs.tasks, badge: tasks.length },
     { id: 'store', label: t.central.tabs.store },
     { id: 'ai_settings', label: t.central.tabs.aiSettings },
+    { id: 'permissions', label: t.central.tabs.permissions },
+    { id: 'system', label: t.central.tabs.system },
   ];
 
   const selectedChar = characters.find(c => c.id === centralAgentId);
@@ -206,6 +210,8 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
         {centralTab === 'tasks' && <TasksPage onNotification={onNotification} />}
         {centralTab === 'store' && <StorePage onNotification={onNotification} />}
         {centralTab === 'ai_settings' && <AISettingsPage onNotification={onNotification} />}
+        {centralTab === 'permissions' && <PermissionsPage onNotification={onNotification} />}
+        {centralTab === 'system' && <SystemPage onNotification={onNotification} />}
       </main>
     </div>
   );

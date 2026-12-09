@@ -373,12 +373,65 @@ contextBridge.exposeInMainWorld('aiMansion', {
   // ========================================
   // System
   // ========================================
+  desktop: {
+    diagnostics: () => ipc.invoke('desktop:diagnostics'),
+    openLogsFolder: () => ipc.invoke('desktop:openLogsFolder'),
+    openDataFolder: () => ipc.invoke('desktop:openDataFolder'),
+    openWorkspaceFolder: () => ipc.invoke('desktop:openWorkspaceFolder'),
+    restartGodot: () => ipc.invoke('desktop:restartGodot'),
+    externalApps: () => ipc.invoke('desktop:externalApps'),
+    openExternalApp: (appId: string) => ipc.invoke('desktop:openExternalApp', appId),
+    onGodotStatus: (listener: (status: unknown) => void) =>
+      ipc.on('system:godotStatus', (_e, status) => listener(status)),
+  },
+
+  permissions: {
+    list: () => ipc.invoke('permissions:list'),
+    update: (agentId: string, update: unknown) => ipc.invoke('permissions:update', agentId, update),
+    history: (opts?: { agentId?: string; limit?: number }) =>
+      ipc.invoke('permissions:history', opts ?? {}),
+    pickFolder: () => ipc.invoke('permissions:pickFolder'),
+    pendingApprovals: () => ipc.invoke('permissions:pendingApprovals'),
+  },
+
+  updates: {
+    status: () => ipc.invoke('update:status'),
+    check: () => ipc.invoke('update:check'),
+    download: () => ipc.invoke('update:download'),
+    blockers: () => ipc.invoke('update:blockers'),
+    install: (force = false) => ipc.invoke('update:install', { force }),
+    postpone: (hours: number) => ipc.invoke('update:postpone', hours),
+    skip: (version: string) => ipc.invoke('update:skip', version),
+    setPreferences: (patch: unknown) => ipc.invoke('update:setPreferences', patch),
+    onStatus: (listener: (status: unknown) => void) =>
+      ipc.on('update:status', (_e, status) => listener(status)),
+  },
+
+  backups: {
+    list: () => ipc.invoke('backup:list'),
+    create: (opts: { label?: string; includeCredentials?: boolean }) =>
+      ipc.invoke('backup:create', opts),
+    validate: (id: string) => ipc.invoke('backup:validate', id),
+    remove: (id: string) => ipc.invoke('backup:delete', id),
+    restore: (opts: { id: string; confirm: string; restoreCredentials?: boolean }) =>
+      ipc.invoke('backup:restore', opts),
+    exportCopy: (id: string) => ipc.invoke('backup:export', id),
+    importFolder: () => ipc.invoke('backup:import'),
+    revealFolder: () => ipc.invoke('backup:revealFolder'),
+    pendingRestore: () => ipc.invoke('backup:pendingRestore'),
+    cancelPendingRestore: () => ipc.invoke('backup:cancelPendingRestore'),
+    lastRestoreOutcome: () => ipc.invoke('backup:lastRestoreOutcome'),
+    exportHistory: (opts: { format: 'json' | 'markdown'; characterId?: string }) =>
+      ipc.invoke('history:export', opts),
+  },
+
   system: {
     shutdown: () => ipc.invoke('system:shutdown'),
     restart: () => ipc.invoke('system:restart'),
     shutdownStatus: () => ipc.invoke('system:shutdownStatus'),
-    openExternalApp: (appId: 'hermes' | 'codex' | 'antigravity' | 'lmstudio') =>
-      ipc.invoke('system:openExternalApp', appId),
+    openExternalApp: (
+      appId: 'hermes' | 'codex' | 'antigravity' | 'lmstudio' | 'ollama' | 'claude'
+    ) => ipc.invoke('system:openExternalApp', appId),
   },
 
   // ========================================

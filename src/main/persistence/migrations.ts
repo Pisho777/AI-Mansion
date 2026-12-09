@@ -506,6 +506,38 @@ const MIGRATIONS: MigrationDefinition[] = [
       ALTER TABLE deliverable_versions ADD COLUMN superseded_by_version_id TEXT;
     `,
   },
+  {
+    version: 5,
+    name: 'v5_release_permissions_memory_sessions',
+    sql: `
+      CREATE TABLE IF NOT EXISTS permission_profiles (
+        agent_id TEXT PRIMARY KEY,
+        profile_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS character_memories (
+        id TEXT PRIMARY KEY,
+        character_id TEXT NOT NULL,
+        scope TEXT NOT NULL DEFAULT 'character',
+        source TEXT NOT NULL,
+        source_ref TEXT,
+        content TEXT NOT NULL,
+        tags_json TEXT,
+        visibility TEXT NOT NULL DEFAULT 'private',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_character_memories_char
+        ON character_memories(character_id, scope, updated_at DESC);
+
+      ALTER TABLE sessions ADD COLUMN resume_status TEXT;
+      ALTER TABLE sessions ADD COLUMN resume_checked_at INTEGER;
+
+      CREATE INDEX IF NOT EXISTS idx_audit_logs_action_ts
+        ON audit_logs(action, timestamp DESC);
+    `,
+  },
 ];
 
 /** Highest schema version this build knows how to apply. */

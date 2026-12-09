@@ -3,6 +3,20 @@
 
 import type React from 'react';
 import type {
+  ApprovalType,
+  PermissionProfile,
+  PermissionSet,
+  BackupSummary,
+  BackupValidationResult,
+  DiagnosticsReport,
+  ExternalAppAvailability,
+  HistoryExportResult,
+  PendingRestoreOutcome,
+  RestoreRequestResult,
+  UpdateInstallBlockers,
+  UpdateInstallResult,
+  UpdatePreferences,
+  UpdateStatus,
   AgentAvailability,
   AgentPersonalityInput,
   AgentPersonalityProfile,
@@ -368,8 +382,75 @@ declare global {
         restart: () => Promise<void>;
         shutdownStatus: () => Promise<ShutdownStatus>;
         openExternalApp: (
-          appId: 'hermes' | 'codex' | 'antigravity' | 'lmstudio'
+          appId: 'hermes' | 'codex' | 'antigravity' | 'lmstudio' | 'ollama' | 'claude'
         ) => Promise<{ success: boolean; error?: string }>;
+      };
+      desktop: {
+        diagnostics: () => Promise<DiagnosticsReport>;
+        openLogsFolder: () => Promise<string>;
+        openDataFolder: () => Promise<string>;
+        openWorkspaceFolder: () => Promise<string>;
+        restartGodot: () => Promise<boolean>;
+        externalApps: () => Promise<ExternalAppAvailability[]>;
+        openExternalApp: (appId: string) => Promise<{ success: boolean; error?: string }>;
+        onGodotStatus: (listener: (status: unknown) => void) => () => void;
+      };
+      permissions: {
+        list: () => Promise<{
+          profiles: PermissionProfile[];
+          agents: Array<{ id: string; name: string; providerKind: string }>;
+          workspaceRoot: string;
+        }>;
+        update: (
+          agentId: string,
+          update: Partial<PermissionSet> & { approvalRequired?: ApprovalType[] }
+        ) => Promise<{ ok: boolean; profile?: PermissionProfile; errors: string[] }>;
+        history: (opts?: { agentId?: string; limit?: number }) => Promise<
+          Array<{
+            id: string;
+            component: string;
+            action: string;
+            agentId?: string;
+            payload?: unknown;
+            timestamp: number;
+          }>
+        >;
+        pickFolder: () => Promise<string | null>;
+        pendingApprovals: () => Promise<unknown[]>;
+      };
+      updates: {
+        status: () => Promise<UpdateStatus>;
+        check: () => Promise<UpdateStatus>;
+        download: () => Promise<UpdateStatus>;
+        blockers: () => Promise<UpdateInstallBlockers>;
+        install: (force?: boolean) => Promise<UpdateInstallResult>;
+        postpone: (hours: number) => Promise<UpdatePreferences>;
+        skip: (version: string) => Promise<UpdatePreferences>;
+        setPreferences: (patch: Partial<UpdatePreferences>) => Promise<UpdatePreferences>;
+        onStatus: (listener: (status: UpdateStatus) => void) => () => void;
+      };
+      backups: {
+        list: () => Promise<BackupSummary[]>;
+        create: (opts: { label?: string; includeCredentials?: boolean }) => Promise<BackupSummary>;
+        validate: (id: string) => Promise<BackupValidationResult>;
+        remove: (id: string) => Promise<boolean>;
+        restore: (opts: {
+          id: string;
+          confirm: string;
+          restoreCredentials?: boolean;
+        }) => Promise<RestoreRequestResult>;
+        exportCopy: (
+          id: string
+        ) => Promise<{ ok: boolean; path?: string; error?: string; cancelled?: boolean }>;
+        importFolder: () => Promise<BackupValidationResult & { cancelled?: boolean }>;
+        revealFolder: () => Promise<string>;
+        pendingRestore: () => Promise<boolean>;
+        cancelPendingRestore: () => Promise<boolean>;
+        lastRestoreOutcome: () => Promise<PendingRestoreOutcome | null>;
+        exportHistory: (opts: {
+          format: 'json' | 'markdown';
+          characterId?: string;
+        }) => Promise<HistoryExportResult & { cancelled?: boolean }>;
       };
       utils: {
         sanitizeForLogging: (obj: unknown) => unknown;

@@ -4,10 +4,10 @@
  */
 
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
-import { spawn } from 'node:child_process';
-import { join, dirname } from 'node:path';
+import { join } from 'node:path';
 import { existsSync } from 'node:fs';
 import type {
+  PermissionProfile,
   AgentAvailability,
   AgentPersonalityInput,
   AgentProviderBindingInput,
@@ -47,7 +47,6 @@ import {
 } from '@shared/constants';
 import { sanitizeForLogging } from '@shared/utils';
 import { AdapterRegistry } from './adapters';
-import { resolveCodexExecutable } from './adapters/codex-protocol';
 import LMStudioAdapter from './adapters/lmstudio-adapter';
 import OllamaAdapter from './adapters/ollama-adapter';
 import { ResourceMonitor } from './adapters/local-llm-manager';
@@ -72,12 +71,16 @@ import { PersonalityService } from './orchestration/personality-service';
 import { ScheduleManager } from './orchestration/schedule-manager';
 import { ApprovalManager } from './security/approval-manager';
 import { PathValidator } from './security/path-validator';
-import { PermissionManager } from './security/permission-manager';
+import { PermissionManager, type PermissionProfileUpdate } from './security/permission-manager';
 import { SecretsManager } from './security/secrets-manager';
 import { StoreService } from './store/store-service';
 import { ensureAppDirectories, resolveAppPaths, type AppPaths } from './runtime/app-paths';
 import { GodotProcessManager, resolveGodotRuntime } from './runtime/godot-process-manager';
 import { migrateLegacyGodotUserData } from './runtime/godot-user-data';
+import { BackupService } from './backup/backup-service';
+import { UpdateService, type UpdaterLike } from './update/update-service';
+import { DesktopServices } from './system/desktop-services';
+import { openExternalApp, type ExternalAppsContext } from './system/external-apps';
 
 // ============================================================================
 // Global State
@@ -139,6 +142,13 @@ const appPaths: AppPaths = resolveAppPaths({
 });
 app.setPath('userData', appPaths.userData);
 let godotManager: GodotProcessManager | null = null;
+let backupService: BackupService;
+let updateService: UpdateService;
+let desktopServices: DesktopServices;
+/** Set once services were stopped for an update install; skips the normal quit path. */
+let preparedForUpdate = false;
+
+const UPDATE_FEED_LABEL = 'github: Pisho777/AI-Mansion-Releases';
 
 const gotSingleInstanceLock = process.env.NODE_ENV === 'test' || app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
@@ -1424,58 +1434,24 @@ function handleSystemRestart(): void {
 
 async function handleSystemOpenExternalApp(
   _event: Electron.IpcMainInvokeEvent,
-  appId: 'hermes' | 'codex' | 'antigravity' | 'lmstudio'
+  appId: 'hermes' | 'codex' | 'antigravity' | 'lmstudio' | 'ollama' | 'claude'
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    if (appId === 'antigravity') {
-      const agyExe = join(
-        process.env.LOCALAPPDATA ?? '',
-        'Programs',
-        'antigravity',
-        'Antigravity.exe'
-      );
-      if (!existsSync(agyExe)) {
-        return { success: false, error: 'Antigravity.exe não encontrado em %LOCALAPPDATA%' };
-      }
-      const child = spawn(agyExe, [], { detached: true, stdio: 'ignore', shell: false });
-      child.unref();
-      return { success: true };
-    }
-
-    if (appId === 'codex') {
-      const codexBin = resolveCodexExecutable(config.agents.codex?.codex?.binaryPath);
-      const result = await shell.openPath(dirname(codexBin));
-      return result ? { success: false, error: result } : { success: true };
-    }
-
-    if (appId === 'lmstudio') {
-      const lmsExe = join(process.env.LOCALAPPDATA ?? '', 'Programs', 'LM Studio', 'LM Studio.exe');
-      if (existsSync(lmsExe)) {
-        const child = spawn(lmsExe, [], { detached: true, stdio: 'ignore', shell: false });
-        child.unref();
-        return { success: true };
-      }
-      const fallbackDir = join(process.env.USERPROFILE ?? '', '.lmstudio');
-      if (existsSync(fallbackDir)) {
-        await shell.openPath(fallbackDir);
-        return { success: true };
-      }
-      return { success: false, error: 'LM Studio não localizado neste computador' };
-    }
-
-    // Hermes: open loopback API docs or local install dir
-    const hermesUrl = config.agents.hermes?.hermes?.baseURL ?? 'http://127.0.0.1:8642';
-    if (hermesUrl.startsWith('http://127.0.0.1') || hermesUrl.startsWith('http://localhost')) {
-      await shell.openExternal(`${hermesUrl.replace(/\/$/, '')}/docs`);
-      return { success: true };
-    }
-    return { success: false, error: 'Endpoint Hermes fora de loopback bloqueado' };
+    return await openExternalApp(
+      appId,
+      { openPath: p => shell.openPath(p), openExternal: url => shell.openExternal(url) },
+      externalAppsContext()
+    );
   } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Falha ao abrir aplicação externa',
-    };
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
   }
+}
+
+function externalAppsContext(): ExternalAppsContext {
+  return {
+    hermesBaseUrl: config.agents.hermes?.hermes?.baseURL,
+    codexBinaryPath: config.agents.codex?.codex?.binaryPath,
+  };
 }
 
 function handleVNOpen(_event: Electron.IpcMainEvent, data: unknown): void {
@@ -1515,6 +1491,31 @@ function startBackgroundServices(): void {
   const logsPath = join(appPaths.logsDir, 'ai-mansion.jsonl');
   const dbPath = appPaths.dbPath;
 
+  // 3a. A restore requested in the previous session is applied before the DB opens.
+  const backupPaths = {
+    userData: appPaths.userData,
+    backupsDir: appPaths.backupsDir,
+    dbPath,
+    configDir: appPaths.configDir,
+    godotUserDir: appPaths.godotUserDir,
+    secretsDir: join(appPaths.userData, 'secrets'),
+  };
+  const restoreOutcome = new BackupService({
+    paths: backupPaths,
+    appVersion: app.getVersion(),
+  }).applyPendingRestore();
+  if (restoreOutcome) {
+    console.warn('[AI MANSION] pending restore applied:', restoreOutcome);
+    if (!restoreOutcome.ok) {
+      void dialog.showMessageBox({
+        type: 'error',
+        title: 'AI MANSION — restauração',
+        message: 'A restauração do backup não pôde ser aplicada.',
+        detail: `${restoreOutcome.error ?? ''}\n\nOs dados anteriores foram mantidos.`,
+      });
+    }
+  }
+
   // 3-4. Open the database and apply pending migrations (backed up first).
   try {
     database = new MansionDatabase(dbPath, { preMigrationBackupDir: appPaths.backupsDir });
@@ -1524,6 +1525,12 @@ function startBackgroundServices(): void {
   }
   database.seedDefaultCharacters();
   usageTracker.attachDatabase(database);
+  backupService = new BackupService({
+    paths: backupPaths,
+    appVersion: app.getVersion(),
+    database,
+    log: (action, payload) => logger.info({ action, payload }),
+  });
 
   logger = new StructuredLogger({
     component: 'main',
@@ -1559,7 +1566,7 @@ function startBackgroundServices(): void {
     approvalManager,
     logger: logger.child('permission-manager'),
     defaultProfiles: [
-      ...['hermes', 'codex', 'ollama', 'lmstudio', 'mock'].map(id => ({
+      ...['hermes', 'codex', 'antigravity', 'claude', 'ollama', 'lmstudio', 'mock'].map(id => ({
         id,
         name: id,
         permissions: {
@@ -1602,6 +1609,75 @@ function startBackgroundServices(): void {
         approvalRequired: [],
       },
     ],
+    onProfileChanged: profile => {
+      try {
+        database.savePermissionProfile(profile.id, profile);
+      } catch (err) {
+        logger.warn({
+          action: 'permission_profile_persist_failed',
+          payload: { error: err instanceof Error ? err.message : String(err) },
+        });
+      }
+    },
+  });
+  // Restore profiles edited by the Master in previous sessions.
+  for (const stored of database.listPermissionProfiles()) {
+    const profile = stored.profile as PermissionProfile | null;
+    if (profile && typeof profile === 'object' && profile.id === stored.agentId) {
+      permissionManager.registerProfile(profile);
+    }
+  }
+  registerPermissionIpc();
+
+  updateService = new UpdateService({
+    currentVersion: app.getVersion(),
+    isPackaged: app.isPackaged,
+    configDir: appPaths.configDir,
+    feedLabel: UPDATE_FEED_LABEL,
+    feedOverride:
+      (process.env.AI_MANSION_UPDATE_FEED ?? '').trim() === ''
+        ? undefined
+        : process.env.AI_MANSION_UPDATE_FEED?.trim(),
+    getUpdater: () => {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires, @typescript-eslint/no-require-imports
+      const mod = require('electron-updater') as { autoUpdater: UpdaterLike };
+      return mod.autoUpdater;
+    },
+    getInstallBlockers: () => {
+      const st = mansionRuntime?.getShutdownStatus();
+      const reasons: string[] = [];
+      if (st?.activeTurnsCount) reasons.push(`${st.activeTurnsCount} conversa(s) em andamento`);
+      if (st?.runningTasksCount) reasons.push(`${st.runningTasksCount} tarefa(s) em execução`);
+      if (st?.pendingApprovalsCount)
+        reasons.push(`${st.pendingApprovalsCount} aprovação(ões) pendente(s)`);
+      return {
+        safeToInstall: st ? st.safeToQuit : true,
+        activeTurnsCount: st?.activeTurnsCount ?? 0,
+        runningTasksCount: st?.runningTasksCount ?? 0,
+        pendingApprovalsCount: st?.pendingApprovalsCount ?? 0,
+        reasons,
+      };
+    },
+    createPreUpdateBackup: async () => {
+      const b = await backupService.createBackup('pre-update', {
+        label: `Antes de atualizar de ${app.getVersion()}`,
+        includeCredentials: true,
+      });
+      return b.path;
+    },
+    prepareForInstall: async () => {
+      isQuitting = true;
+      await shutdownBackgroundServices();
+      preparedForUpdate = true;
+      shutdownCompleted = true;
+    },
+    onStatus: status => {
+      broadcastToRenderers('update:status', status);
+      if (status.phase === 'downloaded' && !electronWindowIsPrimary) {
+        void promptInstallDownloadedUpdate();
+      }
+    },
+    log: (action, payload) => logger.info({ action, payload }),
   });
 
   adapterRegistry = new AdapterRegistry({
@@ -1667,6 +1743,51 @@ function startBackgroundServices(): void {
     userDataPath: app.getPath('userData'),
     logger: logger.child('secrets-manager'),
   });
+
+  desktopServices = new DesktopServices({
+    appVersion: app.getVersion(),
+    electronVersion: process.versions.electron,
+    isPackaged: app.isPackaged,
+    clientMode,
+    paths: appPaths,
+    database: () => maybe(database),
+    registry: () => maybe(adapterRegistry),
+    godot: () => godotManager,
+    bridge: () => {
+      const info = bridgeServer?.isRunning() ? bridgeServer.getDiscoveryInfo() : null;
+      return {
+        running: Boolean(info),
+        clients: bridgeServer?.getClientCount() ?? 0,
+        url: info?.httpUrl ?? null,
+      };
+    },
+    backups: backupService,
+    updates: updateService,
+    externalAppsContext,
+    shell,
+    dialog,
+    getWindow: () =>
+      centralWindow && !centralWindow.isDestroyed()
+        ? centralWindow
+        : mainWindow && !mainWindow.isDestroyed()
+          ? mainWindow
+          : null,
+    relaunch: () => {
+      app.relaunch();
+      app.quit();
+    },
+  });
+  desktopServices.registerIpc(ipcMain);
+  updateService.start();
+  // Daily automatic backup (kept: last 10 automatic backups).
+  setTimeout(() => {
+    void backupService.ensureRecentBackup().catch(err =>
+      logger.warn({
+        action: 'automatic_backup_failed',
+        payload: { error: err instanceof Error ? err.message : String(err) },
+      })
+    );
+  }, 30_000).unref();
 
   personalityService = new PersonalityService(database);
   storeService = new StoreService(database, {
@@ -1830,6 +1951,7 @@ function startBackgroundServices(): void {
         if (!isQuitting) app.quit();
       },
       getSystemInfo: () => getSystemInfo(),
+      systemApi: desktopServices,
     });
     // 7. Local bridge (HTTP + WebSocket on loopback, token-authenticated)
     const bridgeInfo = await bridgeServer.start();
@@ -1921,6 +2043,101 @@ function startGodotClient(bridgeDiscoveryFile: string): void {
   godotManager.start();
 }
 
+let updatePromptOpen = false;
+async function promptInstallDownloadedUpdate(): Promise<void> {
+  if (updatePromptOpen) return;
+  const status = updateService.getStatus();
+  if (status.phase !== 'downloaded' || !status.available) return;
+  updatePromptOpen = true;
+  try {
+    const blockers = updateService.getInstallBlockers();
+    const answer = await dialog.showMessageBox({
+      type: 'info',
+      title: 'AI MANSION — atualização pronta',
+      message: `A versão ${status.available.version} foi baixada e verificada.`,
+      detail: `${
+        blockers.safeToInstall
+          ? 'Instalar agora? O aplicativo será fechado, atualizado e aberto novamente.'
+          : `Há trabalho em andamento (${blockers.reasons.join(', ')}).`
+      } Um backup completo é feito antes da instalação.`,
+      buttons: blockers.safeToInstall
+        ? ['Instalar e reiniciar', 'Lembrar em 4 horas', 'Agora não']
+        : ['Instalar mesmo assim', 'Lembrar em 4 horas', 'Agora não'],
+      defaultId: blockers.safeToInstall ? 0 : 1,
+      cancelId: 2,
+    });
+    if (answer.response === 0) {
+      const res = await updateService.install({ force: true });
+      if (!res.ok) {
+        void dialog.showMessageBox({
+          type: 'error',
+          title: 'AI MANSION — atualização',
+          message: 'A atualização não pôde ser instalada.',
+          detail: res.error ?? '',
+        });
+      }
+    } else if (answer.response === 1) {
+      updateService.postpone(4);
+    }
+  } finally {
+    updatePromptOpen = false;
+  }
+}
+
+const PERMISSION_HISTORY_ACTIONS = [
+  'approval_requested',
+  'approval_resolved',
+  'permission_denied',
+  'permission_allowlist_updated',
+  'permission_profile_updated',
+];
+
+function registerPermissionIpc(): void {
+  const handle = (channel: string, fn: (...args: unknown[]) => unknown) => {
+    ipcMain.removeHandler(channel);
+    ipcMain.handle(channel, (_e, ...args: unknown[]) => fn(...args));
+  };
+  handle('permissions:list', () => {
+    const agents = maybe(adapterRegistry)?.listPublicInfo() ?? [];
+    const known = new Set(permissionManager.listProfiles().map(p => p.id));
+    for (const a of agents) if (!known.has(a.id)) permissionManager.loadProfile(a.id);
+    return {
+      profiles: permissionManager.listProfiles(),
+      agents: agents.map(a => ({ id: a.id, name: a.name, providerKind: a.providerKind })),
+      workspaceRoot: appPaths.workspaceRoot,
+    };
+  });
+  handle('permissions:update', (agentId, update) =>
+    permissionManager.updateProfile(String(agentId), (update ?? {}) as PermissionProfileUpdate)
+  );
+  handle('permissions:history', (opts: unknown) => {
+    const o = (opts ?? {}) as { agentId?: string; limit?: number };
+    return database.listAuditLogsByActions(
+      PERMISSION_HISTORY_ACTIONS,
+      typeof o.limit === 'number' ? o.limit : 200,
+      typeof o.agentId === 'string' && o.agentId ? o.agentId : undefined
+    );
+  });
+  handle('permissions:pickFolder', async () => {
+    const win =
+      centralWindow && !centralWindow.isDestroyed()
+        ? centralWindow
+        : mainWindow && !mainWindow.isDestroyed()
+          ? mainWindow
+          : null;
+    const options: Electron.OpenDialogOptions = {
+      title: 'Escolha uma pasta para o agente',
+      properties: ['openDirectory', 'createDirectory'],
+      defaultPath: appPaths.workspaceRoot,
+    };
+    const res = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    return res.canceled ? null : (res.filePaths[0] ?? null);
+  });
+  handle('permissions:pendingApprovals', () => approvalManager.getPending());
+}
+
 function fallbackToElectronWindow(reason: string): void {
   maybe(logger)?.warn({ action: 'electron_ui_fallback', payload: { reason } });
   electronWindowIsPrimary = true;
@@ -1965,6 +2182,8 @@ Seus dados não foram alterados. ` +
 }
 
 async function shutdownBackgroundServices(): Promise<void> {
+  if (preparedForUpdate) return;
+  maybe(updateService)?.stop();
   if (centralWindow && !centralWindow.isDestroyed()) {
     centralWindow.destroy();
     centralWindow = null;

@@ -34,7 +34,42 @@ export interface PermissionManagerOptions {
   approvalManager?: ApprovalManager;
   logger?: StructuredLogger;
   defaultProfiles?: PermissionProfile[];
+  /** Persists a profile whenever it changes (UI edit or "approve always"). */
+  onProfileChanged?: (profile: PermissionProfile) => void;
 }
+
+/** Editable fields of a profile (UI). Every value is validated before it is applied. */
+export interface PermissionProfileUpdate {
+  allowRead?: string[];
+  allowWrite?: string[];
+  denyPaths?: string[];
+  allowCommands?: string[];
+  denyCommands?: string[];
+  allowDomains?: string[];
+  allowPorts?: number[];
+  denyAllNetwork?: boolean;
+  allowTools?: string[];
+  denyTools?: string[];
+  approvalRequired?: ApprovalType[];
+}
+
+export interface PermissionProfileUpdateResult {
+  ok: boolean;
+  profile?: PermissionProfile;
+  errors: string[];
+}
+
+const ALL_APPROVAL_TYPES: ApprovalType[] = [
+  'file_write',
+  'command_exec',
+  'network_request',
+  'spend_credits',
+  'delete',
+  'model_switch',
+];
+const COMMAND_NAME_RE = /^[A-Za-z0-9._+-]{1,64}$/;
+const DOMAIN_RE = /^(\*\.)?([A-Za-z0-9-]{1,63}\.)*[A-Za-z0-9-]{1,63}$/;
+const TOOL_RE = /^[A-Za-z0-9:_.*-]{1,96}$/;
 
 export class PermissionManager {
   private readonly profiles = new Map<AdapterId, PermissionProfile>();
@@ -43,10 +78,13 @@ export class PermissionManager {
   private readonly approvalManager?: ApprovalManager;
   private readonly logger?: StructuredLogger;
 
+  private readonly onProfileChanged?: (profile: PermissionProfile) => void;
+
   constructor(options: PermissionManagerOptions = {}) {
     this.pathValidator = options.pathValidator ?? new PathValidator(options.logger);
     this.approvalManager = options.approvalManager;
     this.logger = options.logger;
+    this.onProfileChanged = options.onProfileChanged;
 
     for (const profile of options.defaultProfiles ?? []) {
       this.profiles.set(profile.id, this.cloneProfile(profile));
@@ -55,6 +93,126 @@ export class PermissionManager {
 
   registerProfile(profile: PermissionProfile): void {
     this.profiles.set(profile.id, this.cloneProfile(profile));
+  }
+
+  /** Snapshot of every known profile (copies; mutating them has no effect). */
+  listProfiles(): PermissionProfile[] {
+    return [...this.profiles.values()].map(p => this.cloneProfile(p));
+  }
+
+  getProfile(agentId: AdapterId): PermissionProfile {
+    return this.cloneProfile(this.loadProfile(agentId));
+  }
+
+  /**
+   * Applies a UI edit. The interface never writes profiles directly: every
+   * entry is validated here (paths through PathValidator, commands, domains,
+   * ports, tools), dangerous commands cannot be allowlisted and invalid input
+   * leaves the profile untouched.
+   */
+  updateProfile(
+    agentId: AdapterId,
+    update: PermissionProfileUpdate
+  ): PermissionProfileUpdateResult {
+    const errors: string[] = [];
+    const current = this.cloneProfile(this.loadProfile(agentId));
+    const perms = current.permissions;
+
+    const cleanList = (list: unknown, field: string, max = 64): string[] | null => {
+      if (list === undefined) return null;
+      if (!Array.isArray(list)) {
+        errors.push(`${field}: lista inválida`);
+        return null;
+      }
+      const out = [...new Set(list.map(v => String(v).trim()).filter(Boolean))];
+      if (out.length > max) errors.push(`${field}: máximo de ${max} itens`);
+      return out.slice(0, max);
+    };
+
+    for (const field of ['allowRead', 'allowWrite', 'denyPaths'] as const) {
+      const list = cleanList(update[field], field);
+      if (!list) continue;
+      for (const p of list) {
+        if (field === 'denyPaths') continue; // deny entries only restrict access
+        const check = this.pathValidator.validatePath(p, {
+          allowedRoots: [p],
+          allowNonExistent: false,
+        });
+        if (!check.safe)
+          errors.push(`${field}: "${p}" recusado (${check.reason ?? 'caminho inválido'})`);
+        else if (!/^[A-Za-z]:[\\/]|^\\\\|^\//.test(p))
+          errors.push(`${field}: "${p}" precisa ser absoluto`);
+      }
+      perms[field] = list;
+    }
+
+    for (const field of ['allowCommands', 'denyCommands'] as const) {
+      const list = cleanList(update[field], field);
+      if (!list) continue;
+      const names = list.map(c => this.extractCommandName(c));
+      for (const n of names) {
+        if (!COMMAND_NAME_RE.test(n))
+          errors.push(`${field}: "${n}" não é um nome de comando válido`);
+        if (field === 'allowCommands' && DANGEROUS_COMMAND_PATTERNS.some(re => re.test(n))) {
+          errors.push(`${field}: "${n}" é perigoso e não pode ser liberado`);
+        }
+      }
+      perms[field] = [...new Set(names)];
+    }
+
+    const domains = cleanList(update.allowDomains, 'allowDomains');
+    if (domains) {
+      for (const d of domains) {
+        if (!DOMAIN_RE.test(d)) errors.push(`allowDomains: "${d}" não é um domínio válido`);
+      }
+      perms.allowDomains = domains.map(d => d.toLowerCase());
+    }
+
+    if (update.allowPorts !== undefined) {
+      if (!Array.isArray(update.allowPorts)) errors.push('allowPorts: lista inválida');
+      else {
+        const ports = [...new Set(update.allowPorts.map(Number))];
+        for (const port of ports) {
+          if (!Number.isInteger(port) || port < 1 || port > 65535)
+            errors.push(`allowPorts: ${port} inválida`);
+        }
+        perms.allowPorts = ports;
+      }
+    }
+
+    if (update.denyAllNetwork !== undefined) perms.denyAllNetwork = Boolean(update.denyAllNetwork);
+
+    for (const field of ['allowTools', 'denyTools'] as const) {
+      const list = cleanList(update[field], field, 128);
+      if (!list) continue;
+      for (const t of list) if (!TOOL_RE.test(t)) errors.push(`${field}: "${t}" inválida`);
+      perms[field] = list;
+    }
+
+    if (update.approvalRequired !== undefined) {
+      if (!Array.isArray(update.approvalRequired)) errors.push('approvalRequired: lista inválida');
+      else {
+        const types = [...new Set(update.approvalRequired)];
+        for (const t of types)
+          if (!ALL_APPROVAL_TYPES.includes(t)) errors.push(`approvalRequired: "${t}" desconhecido`);
+        current.approvalRequired = types.filter(t => ALL_APPROVAL_TYPES.includes(t));
+      }
+    }
+
+    if (errors.length > 0) {
+      return { ok: false, errors };
+    }
+
+    this.profiles.set(agentId, current);
+    // Revoked allowlist entries must not survive through the "approve always" cache.
+    this.approvedAlways.delete(agentId);
+    this.logger?.info({
+      action: 'permission_profile_updated',
+      agentId,
+      payload: { permissions: current.permissions, approvalRequired: current.approvalRequired },
+    });
+    this.onProfileChanged?.(this.cloneProfile(current));
+    return { ok: true, profile: this.cloneProfile(current), errors: [] };
   }
 
   loadProfile(agentId: AdapterId): PermissionProfile {
@@ -214,6 +372,7 @@ export class PermissionManager {
       agentId,
       payload: { operationType, resource: normalizedResource },
     });
+    this.onProfileChanged?.(this.cloneProfile(profile));
   }
 
   private isApprovedAlways(

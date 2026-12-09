@@ -961,6 +961,67 @@ export class MansionDatabase {
     return entry;
   }
 
+  savePermissionProfile(agentId: string, profile: unknown): void {
+    this.db
+      .prepare(
+        `INSERT INTO permission_profiles (agent_id, profile_json, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(agent_id) DO UPDATE SET profile_json = excluded.profile_json, updated_at = excluded.updated_at`
+      )
+      .run(agentId, JSON.stringify(profile), Date.now());
+  }
+
+  listPermissionProfiles(): Array<{ agentId: string; profile: unknown; updatedAt: number }> {
+    const rows = this.db
+      .prepare('SELECT agent_id, profile_json, updated_at FROM permission_profiles')
+      .all() as Array<{ agent_id: string; profile_json: string; updated_at: number }>;
+    const out: Array<{ agentId: string; profile: unknown; updatedAt: number }> = [];
+    for (const r of rows) {
+      try {
+        out.push({
+          agentId: r.agent_id,
+          profile: JSON.parse(r.profile_json),
+          updatedAt: r.updated_at,
+        });
+      } catch {
+        // skip unreadable rows
+      }
+    }
+    return out;
+  }
+
+  /** Audit entries filtered by action names (approval / permission history). */
+  listAuditLogsByActions(actions: string[], limit = 200, agentId?: string): AuditLogRecord[] {
+    if (actions.length === 0) return [];
+    const placeholders = actions.map(() => '?').join(', ');
+    const params: unknown[] = [...actions];
+    let sql = `SELECT id, trace_id, component, action, agent_id, payload_json, timestamp
+               FROM audit_logs WHERE action IN (${placeholders})`;
+    if (agentId) {
+      sql += ' AND agent_id = ?';
+      params.push(agentId);
+    }
+    sql += ' ORDER BY timestamp DESC LIMIT ?';
+    params.push(Math.min(1000, Math.max(1, limit)));
+    const rows = this.db.prepare(sql).all(...params) as Array<{
+      id: string;
+      trace_id: string | null;
+      component: string;
+      action: string;
+      agent_id: string | null;
+      payload_json: string | null;
+      timestamp: number;
+    }>;
+    return rows.map(r => ({
+      id: r.id,
+      traceId: r.trace_id ?? undefined,
+      component: r.component,
+      action: r.action,
+      agentId: r.agent_id ?? undefined,
+      payload: r.payload_json ? (JSON.parse(r.payload_json) as unknown) : undefined,
+      timestamp: r.timestamp,
+    }));
+  }
+
   listAuditLogs(limit = 100): AuditLogRecord[] {
     const rows = this.db
       .prepare(

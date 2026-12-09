@@ -38,6 +38,7 @@ import {
 } from '@shared/utils';
 import type { StructuredLogger } from '../observability/structured-logger';
 import type { MansionRuntime } from '../runtime/mansion-runtime';
+import type { DesktopSystemApi } from '../system/desktop-services';
 import {
   WS_OPCODE,
   WebSocketFrameDecoder,
@@ -72,6 +73,8 @@ export interface LocalBridgeServerOptions {
   onQuitRequested?: () => void;
   /** Extra application/system information exposed on GET /v1/system/info. */
   getSystemInfo?: () => Record<string, unknown>;
+  /** Desktop services (diagnostics, updates, backups) for the Godot client. */
+  systemApi?: DesktopSystemApi;
 }
 
 export class LocalBridgeServer {
@@ -84,6 +87,7 @@ export class LocalBridgeServer {
   private readonly discoveryFilePath?: string;
   private readonly onQuitRequested?: () => void;
   private readonly getSystemInfo?: () => Record<string, unknown>;
+  private readonly systemApi?: DesktopSystemApi;
   private readonly heartbeatIntervalMs: number;
   private readonly maxBodyBytes: number;
 
@@ -107,6 +111,7 @@ export class LocalBridgeServer {
     this.discoveryFilePath = options.discoveryFilePath;
     this.onQuitRequested = options.onQuitRequested;
     this.getSystemInfo = options.getSystemInfo;
+    this.systemApi = options.systemApi;
     this.heartbeatIntervalMs = options.heartbeatIntervalMs ?? 20_000;
     this.maxBodyBytes = options.maxBodyBytes ?? 1_048_576;
 
@@ -129,6 +134,10 @@ export class LocalBridgeServer {
 
   getClientCount(): number {
     return this.wsClients.size;
+  }
+
+  isRunning(): boolean {
+    return this.server !== null && this.actualPort > 0;
   }
 
   async start(): Promise<BridgeDiscoveryInfo> {
@@ -642,6 +651,39 @@ export class LocalBridgeServer {
       if (method === 'GET' && pathname === '/v1/system/info') {
         this.sendJson(res, 200, { ok: true, info: this.getSystemInfo?.() ?? {} });
         return;
+      }
+
+      if (this.systemApi && pathname.startsWith('/v1/system/')) {
+        const api = this.systemApi;
+        const route = `${method} ${pathname}`;
+        switch (route) {
+          case 'GET /v1/system/diagnostics':
+            this.sendJson(res, 200, { ok: true, report: await api.getDiagnostics() });
+            return;
+          case 'GET /v1/system/update':
+            this.sendJson(res, 200, { ok: true, status: api.getUpdateStatus() });
+            return;
+          case 'POST /v1/system/update/check':
+            this.sendJson(res, 200, { ok: true, status: await api.checkUpdates() });
+            return;
+          case 'POST /v1/system/update/download':
+            this.sendJson(res, 202, { ok: true, status: await api.downloadUpdate() });
+            return;
+          case 'GET /v1/system/backups':
+            this.sendJson(res, 200, { ok: true, backups: api.listBackups() });
+            return;
+          case 'POST /v1/system/backups': {
+            const body = (await this.readJsonBody(req)) as { label?: unknown } | null;
+            const label = typeof body?.label === 'string' ? body.label.slice(0, 120) : undefined;
+            this.sendJson(res, 201, { ok: true, backup: await api.createBackup(label) });
+            return;
+          }
+          case 'POST /v1/system/godot/restart':
+            this.sendJson(res, 202, { ok: api.restartGodot() });
+            return;
+          default:
+            break;
+        }
       }
 
       if (method === 'POST' && pathname === '/v1/system/quit') {
