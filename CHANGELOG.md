@@ -7,6 +7,34 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.0.0] - 2026-12-09 — Primeira release desktop
+
+### Adicionado
+- Instalador Windows (NSIS, por usuário) com atalhos; app Electron supervisiona o cliente 3D Godot 4.7.
+- Dados do usuário em `%APPDATA%\ai-mansion` (configurações, banco, credenciais DPAPI, estado 3D, backups, logs); a desinstalação não apaga dados.
+- Atualização automática via GitHub Releases (`electron-updater`): verificação periódica, download sob demanda com SHA-512, instalação bloqueada com trabalho em andamento, backup pré-atualização e journal.
+- Backup, validação e restauração em duas fases com rollback; backups automáticos diários, antes de migrações e de atualizações; exportação de histórico em JSON/Markdown.
+- Central do Master: aba **Permissões** (perfis por agente via `PermissionManager`) e aba **Sistema** (diagnóstico, aplicativos externos, atualizações, backups).
+- Retomada de sessão após reinício com estado honesto (`provider_resumed`, `history_only`, `interrupted`); Claude Code e Codex retomam a sessão do provedor.
+- Pausa individual de personagens e mensagem para várias personagens (HTTP, IPC e UI); indicador "pausada" no Godot.
+- Memória da personagem separada da memória do runtime (`character_memories`), com painel no VN.
+- Pets no mundo 3D com navegação, colisão e persistência.
+- Scripts de validação de release: `smoke-desktop.mjs`, `update-test.mjs`, `load-test.mjs`.
+- ADR-011 e guias de instalação, atualização, backup, agentes, diagnóstico e release; relatório `docs/Release/FINAL-STABILITY-REPORT.md`.
+
+### Corrigido
+- Agente aparecia "conectado" quando o provedor estava fora do ar (heartbeat do worker sobrescrevia o health check).
+- App podia não encerrar após muitas conexões HTTP keep-alive; encerramento agora tem tempo máximo por etapa.
+- Latência crescente com o histórico: novo índice `conversations(session_id, timestamp)` (migração v7).
+- Diagnóstico não encontrava Claude Code e LM Studio instalados fora do PATH.
+- `settings.json` ilegível não é mais sobrescrito: é preservado como `.corrupt-<data>`.
+
+### Conhecido
+- Instalador sem assinatura de código (SmartScreen); integridade das atualizações garantida por SHA-512.
+- Validação ao vivo nesta release limitada ao Antigravity; demais provedores dependem de instalação/login do usuário.
+
+---
+
 ## [Não lançado] - Fase 1 — Fundação do Projeto (Etapas A e B)
 
 ### Adicionado

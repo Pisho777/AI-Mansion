@@ -1,153 +1,94 @@
 # AI MANSION
 
-> Uma aplicação desktop Windows que representa visualmente um ecossistema de agentes de inteligência artificial por meio de uma mansão virtual habitada por personagens femininas (waifus).
+> Uma mansão virtual 3D para Windows onde cada personagem é um **agente de IA real** — Hermes,
+> Codex, Claude Code, Antigravity, Ollama, LM Studio — com identidade, memória, permissões e estado
+> operacional verificável.
 
-[![Fase](https://img.shields.io/badge/Fase-1%20Funda%C3%A7%C3%A3o-yellow)](docs/Planejamento/Phase%2001-Planning.md)
-[![Licença](https://img.shields.io/badge/Licença-Propriedade%20Privada-red)]()
-[![Plataforma](https://img.shields.io/badge/Plataforma-Windows%2010%2F11-lightgrey)]()
-[![Documentação](https://img.shields.io/badge/Docs-docs%2FREADME.md-green)](docs/README.md)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.0.0-blue)](CHANGELOG.md)
+[![Plataforma](https://img.shields.io/badge/plataforma-Windows%2010%2F11-lightgrey)]()
+[![Docs](https://img.shields.io/badge/docs-docs%2FREADME.md-green)](docs/README.md)
 
----
+**Princípio:** cada personagem representa um agente real, e cada atividade mostrada na mansão tem
+correspondência técnica verificável. Agente fora do ar aparece como desconectado — nunca simulado.
 
-## 🎯 Visão Geral
+## Download e instalação
 
-O **AI MANSION** é uma central visual de agentes de IA apresentada como uma mansão 2D/isométrica em pixel art. Cada personagem (waifu) representa um **agente real** — Hermes, Codex, Antigravity, LLMs locais — com identidade, personalidade, modelo, ferramentas, memória e estado operacional próprios.
+Baixe o `AI-MANSION-Setup-<versão>.exe` em
+[Releases](https://github.com/Pisho777/AI-Mansion/releases) e execute. Detalhes, requisitos e aviso
+do SmartScreen (instalador ainda não assinado): [Guia de instalação](docs/Release/GUIA-INSTALACAO.md).
 
-**Princípio fundamental:** *"Cada personagem é uma representação visual de um agente real, e cada atividade operacional deve possuir correspondência técnica verificável."*
+| Guia | Para quê |
+| ---- | -------- |
+| [Instalação](docs/Release/GUIA-INSTALACAO.md) | Requisitos, onde ficam os dados, desinstalação |
+| [Atualização](docs/Release/GUIA-ATUALIZACAO.md) | Como o app se atualiza e protege seus dados |
+| [Backup e restauração](docs/Release/GUIA-BACKUP-RESTAURACAO.md) | Backups, restauração, exportação de histórico |
+| [Agentes](docs/Release/GUIA-AGENTES.md) | Conectar Hermes, Codex, Claude Code, Antigravity, Ollama, LM Studio |
+| [Diagnóstico](docs/Release/GUIA-DIAGNOSTICO.md) | Solução de problemas |
+| [Relatório de estabilidade 1.0.0](docs/Release/FINAL-STABILITY-REPORT.md) | O que foi validado e o que está pendente |
 
-### O que NÃO é
-- ❌ Um chatbot com avatar
-- ❌ Um fork/porte do My Virtual Office
-- ❌ Uma simulação puramente visual sem backend real
+## O que tem na 1.0.0
 
-### O que É
-- ✅ Mansão navegável com personagens animadas (Camada A: Mundo 2D)
-- ✅ Interface Visual Novel por personagem (Camada B: Diálogo individual)
-- ✅ Integração real com Hermes, Codex, Antigravity, Ollama/LM Studio
-- ✅ Orquestração: Hermes (maid-chefe) supervisiona outros agentes
-- ✅ Segurança: permissões por agente, sandbox, aprovação humana
-- ✅ Execução local prioritária, sem APIs pagas obrigatórias
+- **Mundo 3D (Godot 4.7):** mansão navegável, modo construção, personagens com estados reais, pets.
+- **Conversa estilo Visual Novel:** streaming, histórico por sessão, retomada honesta após reinício.
+- **Central do Master (React):** agentes, tarefas, organização, aprovações, permissões, sistema.
+- **Orquestração:** tarefas delegadas entre agentes, aprovações humanas, verificação de entregas.
+- **Controle:** pausar personagens individualmente, mensagem para várias personagens.
+- **Memória:** da personagem (editável) separada da do runtime (somente leitura).
+- **Segurança:** permissões por agente (leitura, escrita, comandos, rede, ferramentas), credenciais
+  criptografadas pelo Windows (DPAPI), bridge local só em loopback com token.
+- **Desktop:** instalador, atualização via GitHub Releases, backups automáticos, diagnóstico.
 
----
-
-## 🏗️ Arquitetura (Planejada — Fase 0)
+## Arquitetura
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                    AI MANSION (Electron/Tauri)              │
-├─────────────────────────────────────────────────────────────┤
-│  Frontend (Renderer)          │  Backend (Main Process)     │
-│  ├─ Phaser/PixiJS (Mundo 2D)  │  ├─ Orquestrador (Node/TS)  │
-│  ├─ HTML/CSS Overlay (VN)     │  ├─ Adaptadores de Agentes  │
-│  └─ UI Panels (Dashboard)     │  │   ├─ Hermes (HTTP+SSE)    │
-│                               │  │   ├─ Codex (JSON-RPC)     │
-│                               │  │   ├─ Antigravity (CLI)    │
-│                               │  │   └─ Local LLM (OpenAI)   │
-│                               │  ├─ Persistência (SQLite)    │
-│                               │  ├─ Segurança (Permissões)   │
-│                               │  └─ Eventos (IPC/WebSocket)  │
-└─────────────────────────────────────────────────────────────┘
+┌──────────────────────── Electron (processo dono) ────────────────────────┐
+│  Runtime da mansão ── Adaptadores de agentes (UtilityProcess isolados)   │
+│        │                Hermes · Codex · Claude Code · Antigravity ·     │
+│        │                Ollama · LM Studio · Mock                        │
+│  SQLite (better-sqlite3) · PermissionManager · Backups · Updater         │
+│  Bridge local HTTP + WebSocket (127.0.0.1, token por execução)           │
+│        │                                         │                       │
+│  Central do Master (React, IPC)          Cliente 3D Godot 4.7 (supervisionado)
+└──────────────────────────────────────────────────────────────────────────┘
 ```
 
-**Stack Base (Fase 1 — ADRs 001, 002, 003 e 009 aprovadas; ADRs 004–008 em `proposed`):**
-- **Desktop:** Electron `45.5.0` (Node `24.22.3`, N-API `10`)
-- **Engine 2D:** Phaser `3.90.0`
-- **Overlay UI / VN:** React `18.3.1` + HTML/CSS + Vite `5.4.21`
-- **Linguagem:** TypeScript `5.7.3` (`main`, `renderer`, `shared`)
-- **Banco local:** `better-sqlite3` `13.2.0`
-- **Testes e Qualidade:** Vitest `1.6.1`, ESLint `8.57.1`, Prettier
+Decisões registradas em [`docs/arquitetura/ADR/`](docs/arquitetura/ADR/) — a distribuição desktop
+está na [ADR-011](docs/arquitetura/ADR/011-desktop-release-packaging-updates.md).
 
----
+## Desenvolvimento
 
-## 📋 Fases do Projeto
+Requisitos: Node 24.x, Windows 10/11, Godot 4.7.2 (para o cliente 3D e o pack do instalador).
 
-| Fase | Objetivo | Status |
-|------|----------|--------|
-| **0** | Planejamento e Organização | ✅ Concluída (ADRs 004–008 pendentes) |
-| **1** | Fundação do Projeto (repo, CI, estrutura) | 🔄 **Em andamento** |
-| 2 | Estrutura da Aplicação Desktop | ⏳ Pendente |
-| 3 | Engine e Mundo Virtual (mansão navegável) | ⏳ Pendente |
-| 4 | Sistema de Personagens | ⏳ Pendente |
-| 5 | Movimentação e Vida Autônoma | ⏳ Pendente |
-| 6 | Visual Novel e Interface de Conversa | ⏳ Pendente |
-| 7 | Infraestrutura de Agentes e Modelos | ⏳ Pendente |
-| 8 | Integrações Externas (Hermes, Codex, Antigravity) | ⏳ Pendente |
-| 9 | Sistema de Orquestração (Hermes supervisora) | ⏳ Pendente |
-| 10 | Eventos e Status em Tempo Real | ⏳ Pendente |
-| 11 | Interações Ambientais e Mecânicas | ⏳ Pendente |
-| 12 | Central de Comando do Master | ⏳ Pendente |
-| 13 | Memória, Histórico e Personalização | ⏳ Pendente |
-| 14 | Segurança e Confiabilidade | ⏳ Pendente |
-| 15 | Desempenho e Otimização | ⏳ Pendente |
-| 16 | Testes, Validação e Experiência Final | ⏳ Pendente |
-| 17 | Lançamento e Evolução | ⏳ Pendente |
-
-> Detalhes completos: [`docs/Planejamento/Phase 01-Planning.md`](docs/Planejamento/Phase%2001-Planning.md)
-
----
-
-## 📚 Documentação
-
-| Documento | Descrição |
-|-----------|-----------|
-| [`docs/README.md`](docs/README.md) | **Índice navegável** de toda a documentação |
-| [`docs/Planejamento/Phase 01-Planning.md`](docs/Planejamento/Phase%2001-Planning.md) | **Documento Mestre** — visão, 17 fases, RF/RNF, regras |
-| [`docs/Planejamento/Phase 00-Detailed-Plan.md`](docs/Planejamento/Phase%2000-Detailed-Plan.md) | Plano detalhado de execução da Fase 0 |
-| [`docs/requisitos/REQUIREMENTS.md`](docs/requisitos/REQUIREMENTS.md) | 20 RF + 12 RNF extraídos e rastreáveis |
-| [`docs/arquitetura/ADR/TEMPLATE.md`](docs/arquitetura/ADR/TEMPLATE.md) | Template para Architecture Decision Records |
-| [`docs/seguranca/AI-MANSION-AGENT-RULES.md`](docs/seguranca/AI-MANSION-AGENT-RULES.md) | Regras operacionais vinculantes para agentes |
-| [`docs/IA-Report/deep-research-report.md`](docs/IA-Report/deep-research-report.md) | Relatório de pesquisa técnica (referência histórica) |
-| [`CHANGELOG.md`](CHANGELOG.md) | Histórico de mudanças (Keep a Changelog) |
-
----
-
-## 🔬 Referência de Estudo
-
-**My Virtual Office** — `D:\Github\AI MANSION\Referencia\my-virtual-office`
-
-> ⚠️ **Exclusivamente referência de estudo.** Não copiamos, não fazemos fork funcional, não portamos código. Analisamos conceitos, arquitetura, limitações para desenvolver solução própria.
-
----
-
-## 🚀 Estrutura e Comandos (Fase 1)
-
-O código-fonte está organizado em:
-- `src/main/` — Processo principal Electron (`index.ts`, `preload.ts`)
-- `src/renderer/` — Frontend Phaser 3 + React (`main.tsx`, `App.tsx`, `components/`, `styles/`)
-- `src/shared/` — Tipos, schemas Zod, constantes, utilitários e testes unitários
-
-Comandos principais:
-```bash
-npm run typecheck     # Verifica TypeScript (shared, main, renderer)
-npm run lint          # Executa ESLint (--max-warnings 0)
-npm run format:check  # Verifica formatação Prettier
-npm test              # Executa testes unitários (Vitest)
-npm run build         # Compila dist/main e dist/renderer
-npm run dev           # Inicia ambiente de desenvolvimento
+```powershell
+npm ci
+npm run build
+npm run dev            # Central + backend em modo desenvolvimento
+npm run start:headless # só o backend (bridge local)
 ```
 
-Ao contribuir:
-1. Siga as [`docs/seguranca/AI-MANSION-AGENT-RULES.md`](docs/seguranca/AI-MANSION-AGENT-RULES.md)
-2. Consulte as ADRs em [`docs/arquitetura/ADR/`](docs/arquitetura/ADR/) para decisões aprovadas e pendentes
+Qualidade (também roda no pre-commit):
 
----
+```powershell
+npm run lint
+npm run typecheck
+npm test
+```
 
-## 📄 Licença
+Instalador: `npm run dist:win:full` (veja o [guia de release](docs/Release/GUIA-RELEASE.md)).
 
-**Proprietário / Uso Pessoal.** Este projeto não é open source neste momento.
+Estrutura: `src/main/` (backend Electron), `src/renderer/` (Central React), `src/shared/` (tipos e
+schemas), `godot/` (cliente 3D), `scripts/` (build e validação), `docs/` (planejamento, arquitetura,
+progresso e release).
 
-O repositório de referência **My Virtual Office** é licenciado sob **AGPL-3.0-or-later**. Nosso uso é exclusivamente para estudo — não copiamos código.
+Ao contribuir, siga [`docs/seguranca/AI-MANSION-AGENT-RULES.md`](docs/seguranca/AI-MANSION-AGENT-RULES.md)
+e registre o andamento em [`docs/Progress/progresso.md`](docs/Progress/progresso.md).
 
----
+## Licença
 
-## 👤 Autor
+**Proprietário.** O código está visível publicamente, mas não é open source: todos os direitos
+reservados ao autor. Material de terceiros usado só como referência de estudo não faz parte deste
+repositório.
 
-**Pisho** — Systems Development Technician, Software Engineering Student
+## Autor
 
-- Projeto: `D:\Github\AI MANSION`
-- Hermes: `F:\Hermes` (profile Home1)
-- Gest-Baby (outro projeto): `D:\Gestbaby\Gest\Gest-Baby`
-
----
-
-**Última atualização:** 2026-11-27 | **Fase atual:** 1 — Fundação do Projeto (Etapas A e B)
+**Pisho** — [@Pisho777](https://github.com/Pisho777)

@@ -963,10 +963,10 @@ operações.
 ### 18.2. Controle geral
 
 - [ ] `F12-CTL-001` Enviar mensagem para uma personagem.
-- [ ] `F12-CTL-002` Enviar mensagem para múltiplas personagens.
+- [x] `F12-CTL-002` Enviar mensagem para múltiplas personagens. — `MansionRuntime.broadcastMessage` (até 24 personagens, resultado por personagem), `POST /v1/messages/broadcast`, IPC `message:broadcast`, painel `CharacterControlsPanel.tsx`. Evidência: `bridge-and-runtime.test.ts` (release v1.0.0).
 - [ ] `F12-CTL-003` Criar tarefa.
 - [ ] `F12-CTL-004` Delegar tarefa.
-- [ ] `F12-CTL-005` Pausar execução.
+- [x] `F12-CTL-005` Pausar execução. — Pausa individual por personagem persistida no SQLite (migração `v6_character_controls`): cancela turnos ativos, recusa novas mensagens com `CHARACTER_PAUSED`, eventos `character.paused`/`character.resumed`, indicador "pausada" no Godot. Evidência: `bridge-and-runtime.test.ts` (release v1.0.0).
 - [ ] `F12-CTL-006` Cancelar execução.
 - [ ] `F12-CTL-007` Aprovar entrega.
 - [ ] `F12-CTL-008` Rejeitar entrega.
@@ -1798,7 +1798,7 @@ permanecem abertos.
       geometria procedural sem camada de iluminação/atmosfera por cômodo. Depende de `I-ANT-001`.
 - [ ] `I-ANT-003` Implementar sons e animações ambientais. — **Não iniciado:** não há áudio no
       projeto; animações existentes são apenas as dos personagens (Bloco E), não ambientais.
-- [ ] `I-ANT-004` Implementar sistema de pets. — **Não iniciado.**
+- [x] `I-ANT-004` Implementar sistema de pets. — `godot/scripts/pets/` (`MansionPet` com `NavigationAgent3D`, camada de colisão própria, humores, persistência atômica em `user://pets.json`). Evidência: `godot/tests/test_pets.gd`, `docs/Release/evidence/godot-pets.png` (release v1.0.0).
 - [ ] `I-ANT-005` Criar dashboard do Master. — **Parcial:** `HUD.tsx` + `ControlDrawer.tsx` (painéis
       Agentes, Tarefas, Logs, Configurações) funcionam como central, mas não existe visão
       consolidada com agentes conectados/offline, contagem de tarefas por estado, erros, uso de
@@ -1947,12 +1947,8 @@ andamento e não foram contabilizados aqui.
       **Parcial:** `Character.memory` (com `facts`) persistido em SQLite e exibido em “Perfil &
       Fatos” no VN; ainda não há integração com memória do runtime (`F08-HER-010` aberto) nem
       consulta de capacidade de memória por adaptador.
-- [ ] `J-HER-004` Separar memória da personagem e memória do agente/runtime. — **Não iniciado:**
-      existe apenas a memória local da personagem; não há modelo nem armazenamento distinto para a
-      memória do runtime.
-- [ ] `J-HER-005` Implementar recuperação de sessões. — **Parcial:** `CodexAdapter` recupera threads
-      com `thread/resume` (`C-010b`) e o histórico por sessão é recarregado do SQLite; falta
-      recuperação geral de sessões após reinício para todos os adaptadores.
+- [x] `J-HER-004` Separar memória da personagem e memória do agente/runtime. — `CharacterMemoryService` + tabela `character_memories` (escopos personagem × runtime, runtime somente leitura, checagem de dono), `CharacterMemoryPanel.tsx`. Evidência: `character-memory-service.test.ts` (release v1.0.0).
+- [x] `J-HER-005` Implementar recuperação de sessões. — `sessions.resume_status` (`provider_resumable`/`provider_resumed`/`history_only`/`interrupted`); Claude Code (`--resume`) e Codex (`thread/resume`) retomam a sessão do provedor; demais adaptadores declaram honestamente `history_only`; streams interrompidos por crash ficam `interrupted`. Evidência: `bridge-and-runtime.test.ts`, `claude-code-adapter.test.ts` (release v1.0.0).
 - [x] `J-HER-006` Implementar gerenciamento de credenciais. — `src/main/security/secrets-manager.ts`
       (DPAPI/`safeStorage`, sem fallback em texto puro, sanitização de logs). Evidência:
       `security.test.ts`, `F14-ISO-006`, validação real Electron `DPAPI_SECRETS_OK: true`
@@ -1973,10 +1969,7 @@ andamento e não foram contabilizados aqui.
       `approve_always`). Evidência: `F14-PER-006`, `security.test.ts`.
 - [x] `J-HER-011` Implementar auditoria das ações. — `StructuredLogger` (JSONL) + `audit_logs` em
       SQLite + IPC `audit:list`. Evidência: `F14-PER-007`, `observability.test.ts`, `705ebb7`.
-- [ ] `J-HER-012` Implementar recuperação de falhas e backups. — **Parcial:** isolamento por
-      `UtilityProcess` com auto-restart limitado (`AdapterHost`: `autoRestart`, `maxRestarts`,
-      backoff) e reconexão (`agent:reconnect`); não há backup/restauração de configurações nem do
-      banco (`F14-REC-007`).
+- [x] `J-HER-012` Implementar recuperação de falhas e backups. — `BackupService` (backup com manifesto SHA-256, validação, restauração em duas fases com rollback, backup automático antes de migração e de atualização, retenção de 10 automáticos). Evidência: `backup-service.test.ts`, `update-service.test.ts`, teste A→B `docs/Release/evidence/update-test-1.0.0-to-1.0.1.json` (release v1.0.0).
 
 > Observação: `J-HER-006…010` foram marcados com base em código e testes validados; a ressalva da
 > seção 40.1 sobre aprovação dos contratos pelo Master (`B-SH-006`) continua valendo e não é
@@ -1992,19 +1985,10 @@ andamento e não foram contabilizados aqui.
       exclusão de personagens em `ControlDrawer.tsx` (agente, modelo, roupa, paleta, acessórios),
       persistidas em SQLite (`E-001`, `E-002`). Faltam personalidade, rotinas e preferências de
       animação (`F13-PER-004`, `F13-PER-008`, `F13-PER-009`).
-- [ ] `J-ANT-003` Implementar visualização e exportação de históricos. — **Parcial:** visualização
-      com busca, filtros por sessão e favoritas no VN (`F-ANT-006`) e painel `logs`; **exportação
-      não implementada**.
-- [ ] `J-ANT-004` Implementar telas de permissões e aprovações. — **Parcial:** tela de aprovações
-      (`ApprovalPanel.tsx` + revisão de tarefas); não existe tela para consultar ou editar
-      permissões por agente.
-- [ ] `J-ANT-005` Integrar funções de recuperação e diagnóstico. — **Parcial:** `Health Check`,
-      `Reconectar` (`HUD.tsx`, `ControlDrawer.tsx`) e painel de logs/auditoria; faltam
-      backup/restauração e diagnóstico consolidado na interface.
-- [ ] `J-ANT-006` Garantir que a interface represente corretamente as restrições impostas pelo
-      núcleo. — **Parcial:** UX honesta para cancelamento (`VNCancelResult`), modo sem streaming
-      (`streamingSupported`), aprovações bloqueantes e estados `waiting_approval`; ainda sem
-      representação das restrições de permissão (diretórios, comandos, rede) por agente.
+- [x] `J-ANT-003` Implementar visualização e exportação de históricos. — Visualização no VN e exportação de histórico (JSON/Markdown) na aba "Sistema". Evidência: `backup-service.test.ts` (release v1.0.0).
+- [x] `J-ANT-004` Implementar telas de permissões e aprovações. — Aba "Permissões" (`PermissionsPage.tsx`) lê e edita perfis por agente através do `PermissionManager` (sem atalho que o contorne), além do `ApprovalPanel.tsx`. Evidência: `security.test.ts` (release v1.0.0).
+- [x] `J-ANT-005` Integrar funções de recuperação e diagnóstico. — Aba "Sistema": diagnóstico consolidado (banco, bridge, Godot, agentes, apps externos), backup/restauração e atualização (release v1.0.0).
+- [x] `J-ANT-006` Garantir que a interface represente corretamente as restrições impostas pelo núcleo. — A aba "Permissões" mostra diretórios, comandos e rede efetivos por agente; o status de agente reflete o health check real (heartbeat do worker não marca mais "conectado" um provedor fora do ar) (release v1.0.0).
 
 **Critério do bloco:** dados persistentes, permissões efetivas e falhas de um agente não comprometem
 aplicação nem demais agentes. _(Parcialmente atendido: permissões e isolamento por processo efetivos
@@ -2720,5 +2704,22 @@ quem trabalha em cada parte; `progresso.md` registra o que realmente foi conclu�
 | Validação              | `npm.cmd run build` + `npm.cmd run typecheck` + `npm.cmd run lint` (`0` erros / `0` avisos); `npm.cmd test` (`25` arquivos, `166/166` testes passando, zero skips); validação ao vivo autenticada com **Google Antigravity CLI `1.5.27`** (`Google AI Pro`: `agy --version`, `agy models`, `agy -p`, `agy acp` streaming + `session/cancel` + pipeline real em `multiagent-production-line.test.ts`) |
 | Dependências/bloqueios | **Claude Code CLI (`2.1.340`)** instalado e sondado ao vivo, reportando corretamente `"loggedIn": false` (`authMethod: "none"`); o usuário deve executar `claude auth login` no terminal ou informar uma `ANTHROPIC_API_KEY` protegida via DPAPI na aba **Configurações de IA -> Credenciais** para habilitar turnos reais com Claude Code |
 | Checkbox atualizada    | Sim (`F08-ANT-001`..`008` e `F08-ADP-002`..`010` + seção dedicada `MA-001`..`012`) |
+
+
+## 47. Release desktop v1.0.0 — Estabilização, instalador, atualização e recursos P2
+
+| Campo                  | Preenchimento |
+| ---------------------- | ------------- |
+| Data                   | 2026-12-09 |
+| Agente                 | Claude Code |
+| ID da tarefa           | `REL-1.0.0`; `F12-CTL-002`; `F12-CTL-005`; `I-ANT-004`; `J-HER-004`; `J-HER-005`; `J-HER-012`; `J-ANT-003`..`006` |
+| Estado anterior        | App só rodava a partir do código; sem instalador, sem atualização, sem backup/restauração, sem retomada honesta de sessão, sem pausa/mensagem em grupo, sem pets, sem separação de memórias |
+| Alteração              | Instalador NSIS por usuário (dados em `%APPDATA%\\ai-mansion`, preservados na desinstalação); cliente Godot supervisionado pelo Electron; `electron-updater` via GitHub Releases com backup pré-atualização e journal; `BackupService`; abas "Permissões" e "Sistema"; migrações v5–v7; retomada de sessão; pausa individual; mensagem em grupo; `CharacterMemoryService`; pets no Godot; diagnóstico de apps externos; status honesto de provedores; encerramento com tempo limitado; índice `conversations(session_id, timestamp)` |
+| Evidência              | `docs/Release/FINAL-STABILITY-REPORT.md`; `docs/Release/evidence/` (atualização A→B, teste de carga, screenshot dos pets); ADR-011 |
+| Validação              | `npm test` (30 arquivos, 205/205); lint/typecheck/prettier verdes; testes Godot (`test_pets`, `test_builder_system`, `test_environment_agent_integration`, `test_graphics_rendering`) verdes; smoke do app instalado; instalação/desinstalação silenciosa; atualização 1.0.0 → 1.0.1 real; carga 50 sessões × 20 turnos sem erros |
+| Dependências/bloqueios | Instalador sem assinatura de código (sem certificado); validação real só do Antigravity neste PC — Hermes (API fora do ar), Codex (não instalado), Claude Code (sem login), Ollama (ausente) e LM Studio (servidor desligado) dependem de ação do usuário; `test_godot_backend_integration` depende do Hermes ativo |
+| Checkbox atualizada    | Sim (IDs acima) |
+
+---
 
 **Fim do documento — AI MANSION Progress Tracker v1.0.**

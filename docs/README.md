@@ -6,6 +6,19 @@
 
 ---
 
+## 📦 Release desktop 1.0.0
+
+| Documento | Conteúdo |
+| --- | --- |
+| [Release/FINAL-STABILITY-REPORT.md](Release/FINAL-STABILITY-REPORT.md) | Validação da 1.0.0, limitações e bloqueios |
+| [Release/GUIA-INSTALACAO.md](Release/GUIA-INSTALACAO.md) | Instalação, dados do usuário, desinstalação |
+| [Release/GUIA-ATUALIZACAO.md](Release/GUIA-ATUALIZACAO.md) | Atualização automática e preservação de dados |
+| [Release/GUIA-BACKUP-RESTAURACAO.md](Release/GUIA-BACKUP-RESTAURACAO.md) | Backup, restauração e exportação |
+| [Release/GUIA-AGENTES.md](Release/GUIA-AGENTES.md) | Configuração dos agentes |
+| [Release/GUIA-DIAGNOSTICO.md](Release/GUIA-DIAGNOSTICO.md) | Solução de problemas |
+| [Release/GUIA-RELEASE.md](Release/GUIA-RELEASE.md) | Processo de release e assinatura |
+| [arquitetura/ADR/011-desktop-release-packaging-updates.md](arquitetura/ADR/011-desktop-release-packaging-updates.md) | ADR-011 |
+
 ## 📋 Índice Navegável da Documentação
 
 ### 🎯 Planejamento e Escopo
