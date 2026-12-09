@@ -3,10 +3,10 @@
  * Electron main process with security-hardened configuration.
  */
 
-import { app, BrowserWindow, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { spawn } from 'node:child_process';
 import { join, dirname } from 'node:path';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import type {
   AgentAvailability,
   AgentPersonalityInput,
@@ -75,6 +75,9 @@ import { PathValidator } from './security/path-validator';
 import { PermissionManager } from './security/permission-manager';
 import { SecretsManager } from './security/secrets-manager';
 import { StoreService } from './store/store-service';
+import { ensureAppDirectories, resolveAppPaths, type AppPaths } from './runtime/app-paths';
+import { GodotProcessManager, resolveGodotRuntime } from './runtime/godot-process-manager';
+import { migrateLegacyGodotUserData } from './runtime/godot-user-data';
 
 // ============================================================================
 // Global State
@@ -110,6 +113,52 @@ const isHeadlessMode =
   process.argv.includes('--backend-only') ||
   process.env.AI_MANSION_HEADLESS === '1';
 
+/**
+ * Client mode:
+ *  - 'godot'    : Electron runs the backend and supervises the Godot 3D client (installed default)
+ *  - 'electron' : Electron window with the React/Phaser mansion (dev default, fallback)
+ *  - 'headless' : backend only; the Godot client is started externally (scripts/launch-mansion.ps1)
+ */
+type ClientMode = 'godot' | 'electron' | 'headless';
+function resolveClientMode(): ClientMode {
+  if (isHeadlessMode) return 'headless';
+  const env = process.env.AI_MANSION_CLIENT?.trim().toLowerCase();
+  if (process.argv.includes('--electron-ui') || env === 'electron') return 'electron';
+  if (process.argv.includes('--godot') || env === 'godot') return 'godot';
+  return app.isPackaged ? 'godot' : 'electron';
+}
+const clientMode: ClientMode = resolveClientMode();
+/** True while the Electron main window is the primary UI (electron mode or Godot fallback). */
+let electronWindowIsPrimary = clientMode === 'electron';
+
+const appPaths: AppPaths = resolveAppPaths({
+  isPackaged: app.isPackaged,
+  appDataDir: app.getPath('appData'),
+  documentsDir: app.getPath('documents'),
+  resourcesPath: process.resourcesPath,
+});
+app.setPath('userData', appPaths.userData);
+let godotManager: GodotProcessManager | null = null;
+
+const gotSingleInstanceLock = process.env.NODE_ENV === 'test' || app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+      return;
+    }
+    if (godotManager && godotManager.getStatus().state === 'stopped') {
+      godotManager.restart();
+      return;
+    }
+    centralUiController.openCentral();
+  });
+}
+
 const allowCompanionWindow =
   !process.argv.includes('--no-ui') &&
   process.env.AI_MANSION_NO_UI !== '1' &&
@@ -117,13 +166,8 @@ const allowCompanionWindow =
 
 let centralState: CentralWindowState = {
   open: false,
-  companionHostAvailable: !isHeadlessMode || allowCompanionWindow,
+  companionHostAvailable: clientMode === 'electron' || allowCompanionWindow,
 };
-
-const customUserData = process.env.AI_MANSION_USER_DATA?.trim();
-if (customUserData) {
-  app.setPath('userData', customUserData);
-}
 
 // ============================================================================
 // Security: Context Isolation & CSP
@@ -137,11 +181,13 @@ app.commandLine.appendSwitch('enable-features', 'WebContentsForceDark');
 // ============================================================================
 
 void app.whenReady().then(async () => {
-  // Initialize config
+  if (!gotSingleInstanceLock) return;
+  // 1-2. Directories and configuration
+  ensureAppDirectories(appPaths);
   await initializeConfig();
 
-  // Create main window (skipped in headless Godot-companion backend mode)
-  if (!isHeadlessMode) {
+  // Create main window only when Electron is the primary UI
+  if (electronWindowIsPrimary) {
     createMainWindow();
   }
 
@@ -161,14 +207,15 @@ void app.whenReady().then(async () => {
   startBackgroundServices();
 
   app.on('activate', () => {
-    if (!isHeadlessMode && BrowserWindow.getAllWindows().length === 0) {
+    if (electronWindowIsPrimary && BrowserWindow.getAllWindows().length === 0) {
       createMainWindow();
     }
   });
 });
 
 app.on('window-all-closed', () => {
-  if (isHeadlessMode) {
+  if (!electronWindowIsPrimary) {
+    // Godot (or an external client) is the primary UI; closing the Central keeps the app alive.
     return;
   }
   if (!isQuitting && process.platform !== 'darwin') {
@@ -201,19 +248,12 @@ for (const sig of ['SIGINT', 'SIGTERM'] as const) {
 // ============================================================================
 
 async function initializeConfig(): Promise<void> {
-  const configDir = join(app.getPath('userData'), 'config');
-  const dataDir = join(app.getPath('userData'), 'data');
-  const logsDir = join(app.getPath('userData'), 'logs');
-
-  [configDir, dataDir, logsDir].forEach(dir => {
-    if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-  });
-
+  const configDir = appPaths.configDir;
   const configPath = join(configDir, 'settings.json');
 
   // Default config
   const defaultConfig: AppConfig = {
-    version: '0.1.0',
+    version: app.getVersion(),
     window: DEFAULT_WINDOW_CONFIG,
     mansion: DEFAULT_MANSION_CONFIG,
     agents: {
@@ -233,7 +273,12 @@ async function initializeConfig(): Promise<void> {
     try {
       const fileConfig = JSON.parse(await readFile(configPath)) as Partial<AppConfig>;
       config = mergeDeep(defaultConfig, fileConfig);
-    } catch {
+      config.version = app.getVersion();
+    } catch (err) {
+      // Keep the unreadable file for diagnosis instead of overwriting the user's settings.
+      const { copyFile } = await import('node:fs/promises');
+      await copyFile(configPath, `${configPath}.corrupt-${Date.now()}`).catch(() => undefined);
+      console.error('Config file unreadable, using defaults:', err);
       config = defaultConfig;
     }
   } else {
@@ -276,10 +321,12 @@ async function readFile(filePath: string): Promise<string> {
 }
 
 async function writeConfig(config: AppConfig): Promise<void> {
-  const { writeFile } = await import('node:fs/promises');
-  const configDir = join(app.getPath('userData'), 'config');
-  const configPath = join(configDir, 'settings.json');
-  await writeFile(configPath, JSON.stringify(config, null, 2), 'utf-8');
+  const { writeFile, rename } = await import('node:fs/promises');
+  const configPath = join(appPaths.configDir, 'settings.json');
+  // Atomic write: a crash mid-write never leaves a truncated settings.json behind.
+  const tmpPath = `${configPath}.tmp`;
+  await writeFile(tmpPath, JSON.stringify(config, null, 2), 'utf-8');
+  await rename(tmpPath, configPath);
 }
 
 // ============================================================================
@@ -297,7 +344,7 @@ function createMainWindow(): void {
     fullscreen,
     resizable,
     title,
-    icon: join(__dirname, '..', 'renderer', 'assets', icon),
+    icon: join(__dirname, '..', 'renderer', icon),
     show: false,
     backgroundColor: '#1a1a2e',
     webPreferences: {
@@ -1132,7 +1179,7 @@ function handleVNReadAttachmentPreview(
 ) {
   return readVNAttachmentPreview({
     requestedPath: payload.path,
-    allowedRoots: [process.cwd()],
+    allowedRoots: [appPaths.workspaceRoot],
     pathValidator: new PathValidator(logger),
     permissionManager,
     database,
@@ -1465,10 +1512,16 @@ function setupProtocolHandlers(): void {
 // ============================================================================
 
 function startBackgroundServices(): void {
-  const logsPath = join(app.getPath('userData'), 'logs', 'ai-mansion.jsonl');
-  const dbPath = join(app.getPath('userData'), 'data', 'ai-mansion.sqlite');
+  const logsPath = join(appPaths.logsDir, 'ai-mansion.jsonl');
+  const dbPath = appPaths.dbPath;
 
-  database = new MansionDatabase(dbPath);
+  // 3-4. Open the database and apply pending migrations (backed up first).
+  try {
+    database = new MansionDatabase(dbPath, { preMigrationBackupDir: appPaths.backupsDir });
+  } catch (err) {
+    handleDatabaseStartupFailure(dbPath, err);
+    return;
+  }
   database.seedDefaultCharacters();
   usageTracker.attachDatabase(database);
 
@@ -1520,7 +1573,7 @@ function startBackgroundServices(): void {
             'world:interact_with_object',
             'world:return_to_workstation',
           ],
-          allowRead: [process.cwd()],
+          allowRead: [appPaths.workspaceRoot],
           allowCommands: ['doc_check', 'config_check'],
         },
         approvalRequired: [
@@ -1535,7 +1588,7 @@ function startBackgroundServices(): void {
         id: 'system',
         name: 'System Read-Only Preview',
         permissions: {
-          allowRead: [process.cwd()],
+          allowRead: [appPaths.workspaceRoot],
           allowWrite: [],
           denyPaths: [],
           allowCommands: [],
@@ -1562,7 +1615,7 @@ function startBackgroundServices(): void {
     registry: adapterRegistry,
     permissionManager,
     logger: logger.child('organization-service'),
-    allowedRoots: [process.cwd()],
+    allowedRoots: [appPaths.workspaceRoot],
   });
   handoffManager = new HandoffManager(database);
 
@@ -1574,8 +1627,8 @@ function startBackgroundServices(): void {
     organizationService,
     handoffManager,
     logger: logger.child('orchestrator'),
-    allowedRoots: [process.cwd()],
-    projectRoot: process.cwd(),
+    allowedRoots: [appPaths.workspaceRoot],
+    projectRoot: appPaths.workspaceRoot,
     onAgentEvent: event => {
       eventBus.emitEvent(event);
       broadcastToRenderers(AGENT_IPC_CHANNELS.AGENT_EVENT, event);
@@ -1616,7 +1669,11 @@ function startBackgroundServices(): void {
   });
 
   personalityService = new PersonalityService(database);
-  storeService = new StoreService(database, process.cwd());
+  storeService = new StoreService(database, {
+    godotResRoot: appPaths.godotResRoot,
+    catalogDir: appPaths.godotCatalogDir,
+    resManifestPath: appPaths.godotResManifest,
+  });
   preferencesService = new PreferencesService(database);
   providerManager = new ProviderManager(database, adapterRegistry, secretsManager, async cfg => {
     const safeCopy: typeof cfg = {
@@ -1687,7 +1744,15 @@ function startBackgroundServices(): void {
         return agentCfg;
       })
     );
-    await adapterRegistry.initialize(configuredAdapters);
+    // 6. Adapters: an offline provider must never prevent the mansion from opening.
+    try {
+      await adapterRegistry.initialize(configuredAdapters);
+    } catch (err) {
+      logger.error({
+        action: 'adapter_registry_partial_init',
+        payload: { error: err instanceof Error ? err.message : String(err) },
+      });
+    }
 
     const dedupManager = new DedupManager({
       maxHistorySize: 5000,
@@ -1751,9 +1816,7 @@ function startBackgroundServices(): void {
       : undefined;
     const bridgePort =
       bridgePortEnv !== undefined && Number.isFinite(bridgePortEnv) ? bridgePortEnv : 19470;
-    const bridgeDiscoveryFile =
-      process.env.AI_MANSION_BRIDGE_FILE?.trim() ??
-      join(app.getPath('userData'), 'bridge-connection.json');
+    const bridgeDiscoveryFile = appPaths.bridgeDiscoveryFile;
 
     bridgeServer = new LocalBridgeServer({
       runtime: mansionRuntime,
@@ -1762,8 +1825,18 @@ function startBackgroundServices(): void {
       port: bridgePort,
       token: process.env.AI_MANSION_BRIDGE_TOKEN,
       discoveryFilePath: bridgeDiscoveryFile,
+      onQuitRequested: () => {
+        logger.info({ action: 'quit_requested_via_bridge' });
+        if (!isQuitting) app.quit();
+      },
+      getSystemInfo: () => getSystemInfo(),
     });
+    // 7. Local bridge (HTTP + WebSocket on loopback, token-authenticated)
     const bridgeInfo = await bridgeServer.start();
+    // 8-9. Godot 3D client, supervised by Electron
+    if (clientMode === 'godot') {
+      startGodotClient(bridgeDiscoveryFile);
+    }
     if (isHeadlessMode) {
       logger.info({
         action: 'headless_backend_ready',
@@ -1776,10 +1849,119 @@ function startBackgroundServices(): void {
     }
   })().catch(err => {
     logger.error({
-      action: 'adapter_registry_init_failed',
+      action: 'backend_startup_failed',
       payload: { error: err instanceof Error ? err.message : 'Unknown error' },
     });
+    if (clientMode === 'godot') {
+      // Without the bridge the 3D client cannot work: show the Electron UI with diagnostics.
+      fallbackToElectronWindow(
+        `O serviço local da mansão não pôde ser iniciado. ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
+    }
   });
+}
+
+/**
+ * Services are assigned during startup and stay unassigned when startup aborts
+ * (e.g. database failure); shutdown and diagnostics must tolerate that.
+ */
+function maybe<T>(value: T): T | undefined {
+  return value as T | undefined;
+}
+
+function getSystemInfo(): Record<string, unknown> {
+  return {
+    appVersion: app.getVersion(),
+    electron: process.versions.electron,
+    node: process.versions.node,
+    isPackaged: app.isPackaged,
+    clientMode,
+    electronWindowIsPrimary,
+    userData: appPaths.userData,
+    workspaceRoot: appPaths.workspaceRoot,
+    godot: godotManager?.getStatus() ?? null,
+    schemaMigrations:
+      maybe(database)
+        ?.getAppliedMigrations()
+        .map(m => m.version) ?? [],
+  };
+}
+
+function startGodotClient(bridgeDiscoveryFile: string): void {
+  // The Godot client keeps user:// in %APPDATA%/ai-mansion/godot (project.godot custom_user_dir).
+  migrateLegacyGodotUserData(app.getPath('appData'), appPaths.godotUserDir);
+  const runtime = resolveGodotRuntime({ isPackaged: app.isPackaged, godotDir: appPaths.godotDir });
+  godotManager = new GodotProcessManager({
+    runtime,
+    logsDir: appPaths.logsDir,
+    env: { AI_MANSION_BRIDGE_FILE: bridgeDiscoveryFile },
+    log: (action, payload) => logger.info({ action, payload }),
+    onCleanExit: () => {
+      // The user closed the mansion window: shut the whole app down cleanly.
+      if (!isQuitting) app.quit();
+    },
+    onGaveUp: status => {
+      fallbackToElectronWindow(
+        `O cliente 3D (Godot) falhou repetidamente (código ${status.lastExitCode ?? '?'}). ` +
+          `Detalhes em ${status.logFile}.`
+      );
+    },
+    onStatus: status => broadcastToRenderers('system:godotStatus', status),
+    requestGracefulExit: () => (bridgeServer?.requestClientShutdown('electron_shutdown') ?? 0) > 0,
+  });
+  if (!godotManager.isAvailable()) {
+    logger.warn({ action: 'godot_runtime_missing', payload: { godotDir: appPaths.godotDir } });
+    fallbackToElectronWindow(
+      'O cliente 3D (Godot) não foi encontrado nesta instalação. Abrindo a mansão 2D.'
+    );
+    return;
+  }
+  godotManager.start();
+}
+
+function fallbackToElectronWindow(reason: string): void {
+  maybe(logger)?.warn({ action: 'electron_ui_fallback', payload: { reason } });
+  electronWindowIsPrimary = true;
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createMainWindow();
+  }
+  void dialog.showMessageBox({
+    type: 'warning',
+    title: 'AI MANSION',
+    message: 'A mansão 3D não está disponível',
+    detail: `${reason}
+
+A interface 2D foi aberta para que você continue usando seus agentes e dados.`,
+  });
+}
+
+function handleDatabaseStartupFailure(dbPath: string, err: unknown): void {
+  const message = err instanceof Error ? err.message : String(err);
+  console.error('[AI MANSION] database open failed:', message);
+  // Never delete or recreate the database automatically: show diagnostics and recovery paths.
+  const choice = dialog.showMessageBoxSync({
+    type: 'error',
+    title: 'AI MANSION — erro no banco de dados',
+    message: 'Não foi possível abrir o banco de dados da mansão.',
+    detail:
+      `${message}
+
+Arquivo: ${dbPath}
+
+Seus dados não foram alterados. ` +
+      `Você pode abrir a pasta de dados para restaurar um backup (pasta "backups") ` +
+      `ou fechar o aplicativo e tentar novamente.`,
+    buttons: ['Abrir pasta de dados', 'Fechar'],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (choice === 0) {
+    void shell.openPath(appPaths.userData);
+  }
+  shutdownCompleted = true;
+  app.exit(1);
 }
 
 async function shutdownBackgroundServices(): Promise<void> {
@@ -1787,16 +1969,22 @@ async function shutdownBackgroundServices(): Promise<void> {
     centralWindow.destroy();
     centralWindow = null;
   }
+  // Stop the Godot client first so it can still talk to the bridge while saving its state.
+  await godotManager?.stop().catch(() => undefined);
   scheduleManager?.stop();
-  orchestratorEngine.shutdown();
-  approvalManager.cancelAll('Application shutting down');
+  maybe(orchestratorEngine)?.shutdown();
+  maybe(approvalManager)?.cancelAll('Application shutting down');
   await Promise.allSettled([
     bridgeServer?.stop(),
     Promise.resolve(mansionRuntime?.stop()),
     Promise.race([
-      adapterRegistry.shutdownAll(),
+      maybe(adapterRegistry)?.shutdownAll() ?? Promise.resolve(),
       new Promise<void>(resolve => setTimeout(resolve, 4000)),
     ]),
   ]);
-  database.close();
+  try {
+    maybe(database)?.close();
+  } catch {
+    // already closed
+  }
 }

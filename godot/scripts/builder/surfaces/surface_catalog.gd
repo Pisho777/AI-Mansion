@@ -27,8 +27,9 @@ func _scan_dir(dir_path: String) -> void:
 			var full := dir_path.path_join(entry)
 			if da.current_is_dir():
 				_scan_dir(full)
-			elif entry.ends_with(".tres"):
-				var res := ResourceLoader.load(full)
+			elif entry.trim_suffix(".remap").ends_with(".tres"):
+				# Exported packs list converted resources as "<name>.tres.remap".
+				var res := ResourceLoader.load(full.trim_suffix(".remap"))
 				if res is SurfaceFamilyConfig:
 					var cfg := res as SurfaceFamilyConfig
 					if cfg.id != "":

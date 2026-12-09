@@ -128,3 +128,6 @@ godot/assets/**/*.kra~
 # Packaging output
 release/
 build-resources/godot/
+!build-resources/icon.ico
+!build-resources/icon.png
+!public/assets/icon.png

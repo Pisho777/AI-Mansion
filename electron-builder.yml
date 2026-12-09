@@ -1,0 +1,65 @@
+# AI MANSION — Windows packaging (electron-builder + NSIS)
+appId: com.pisho.aimansion
+productName: AI MANSION
+copyright: Copyright © 2026 Pisho
+directories:
+  output: release/${version}
+  buildResources: build-resources
+
+# Only the bundled main/preload/worker entry points and the production renderer.
+files:
+  - package.json
+  - dist/main/index.js
+  - dist/main/preload.js
+  - dist/main/adapter-worker.js
+  - dist/renderer/**/*
+  - '!dist/renderer/**/*.map'
+  - '!**/node_modules/**/{CHANGELOG.md,README.md,readme.md,README,*.d.ts,*.map,test,tests,__tests__,example,examples,docs}'
+  - '!**/node_modules/better-sqlite3/{deps,src,docs}/**'
+
+# better-sqlite3 13 ships N-API prebuilds that load in Electron without rebuilding.
+npmRebuild: false
+asarUnpack:
+  - node_modules/better-sqlite3/**
+
+# Godot 4.7 client (runtime + exported pack), staged by `npm run build:godot`.
+extraResources:
+  - from: build-resources/godot
+    to: godot
+    filter:
+      - '**/*'
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build-resources/icon.ico
+  artifactName: AI-MANSION-Setup-${version}.${ext}
+  # Code signing: set CSC_LINK / CSC_KEY_PASSWORD (or WIN_CSC_LINK) in the release
+  # environment once a certificate is available. Unsigned builds still verify
+  # update integrity through the sha512 in latest.yml.
+  verifyUpdateCodeSignature: false
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: AI MANSION
+  menuCategory: false
+  runAfterFinish: true
+  # User data lives in %APPDATA%\ai-mansion and is never removed by the uninstaller.
+  deleteAppDataOnUninstall: false
+  installerIcon: build-resources/icon.ico
+  uninstallerIcon: build-resources/icon.ico
+  include: build-resources/installer.nsh
+  differentialPackage: true
+
+publish:
+  - provider: github
+    owner: Pisho777
+    repo: AI-Mansion-Releases
+    releaseType: release

@@ -605,6 +605,10 @@ func _setup_pause_and_central_ui() -> void:
 	)
 
 	if backend_client != null:
+		# Supervisor (Electron) shutdown or update: save state and exit without prompting.
+		backend_client.shutdown_requested.connect(func(_reason: String) -> void:
+			_perform_safe_quit()
+		)
 		backend_client.shutdown_status_received.connect(func(st: Dictionary) -> void:
 			if pause_menu != null:
 				pause_menu.update_shutdown_status(st)

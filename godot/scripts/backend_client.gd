@@ -28,6 +28,8 @@ signal preferences_loaded(prefs: Dictionary)
 signal shutdown_status_received(status: Dictionary)
 signal central_state_changed(state: Dictionary)
 signal request_error(action: String, code: String, message: String, status_code: int)
+## Emitted when the Electron supervisor asks the client to save and exit (app quit / update).
+signal shutdown_requested(reason: String)
 
 const DEFAULT_RECONNECT_BASE_SEC := 1.0
 const DEFAULT_RECONNECT_MAX_SEC := 10.0
@@ -141,10 +143,13 @@ func _process(delta: float) -> void:
 				_ping_timer = 0.0
 				_set_backend_connected(true, "ws_open")
 
-			while _ws.get_available_packet_count() > 0:
+			while _ws != null and _ws.get_available_packet_count() > 0:
 				var packet: PackedByteArray = _ws.get_packet()
 				var text := packet.get_string_from_utf8()
 				_handle_ws_text(text)
+			if _ws == null:
+				# A handled message (e.g. system.shutdown_requested) closed the connection.
+				return
 
 			_ping_timer += delta
 			if _ping_timer >= WS_PING_INTERVAL_SEC:
@@ -284,6 +289,10 @@ func _dispatch_envelope(env: Dictionary) -> void:
 	var event_type := safe_str(env, "event_type")
 	var payload := safe_dict(env, "payload")
 	event_received.emit(env)
+
+	if event_type == "system.shutdown_requested":
+		shutdown_requested.emit(safe_str(payload, "reason", "supervisor"))
+		return
 
 	if event_type == "approval.requested":
 		approval_requested.emit({

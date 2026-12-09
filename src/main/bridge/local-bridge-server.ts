@@ -68,6 +68,10 @@ export interface LocalBridgeServerOptions {
   discoveryFilePath?: string;
   heartbeatIntervalMs?: number;
   maxBodyBytes?: number;
+  /** Authenticated client asked the whole application to quit (e.g. Godot "Sair"). */
+  onQuitRequested?: () => void;
+  /** Extra application/system information exposed on GET /v1/system/info. */
+  getSystemInfo?: () => Record<string, unknown>;
 }
 
 export class LocalBridgeServer {
@@ -78,6 +82,8 @@ export class LocalBridgeServer {
   private readonly token: string;
   private readonly tokenDigest: Buffer;
   private readonly discoveryFilePath?: string;
+  private readonly onQuitRequested?: () => void;
+  private readonly getSystemInfo?: () => Record<string, unknown>;
   private readonly heartbeatIntervalMs: number;
   private readonly maxBodyBytes: number;
 
@@ -99,6 +105,8 @@ export class LocalBridgeServer {
     this.token = options.token?.trim() ? options.token.trim() : randomBytes(32).toString('hex');
     this.tokenDigest = createHash('sha256').update(this.token, 'utf8').digest();
     this.discoveryFilePath = options.discoveryFilePath;
+    this.onQuitRequested = options.onQuitRequested;
+    this.getSystemInfo = options.getSystemInfo;
     this.heartbeatIntervalMs = options.heartbeatIntervalMs ?? 20_000;
     this.maxBodyBytes = options.maxBodyBytes ?? 1_048_576;
 
@@ -631,6 +639,21 @@ export class LocalBridgeServer {
         return;
       }
 
+      if (method === 'GET' && pathname === '/v1/system/info') {
+        this.sendJson(res, 200, { ok: true, info: this.getSystemInfo?.() ?? {} });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/v1/system/quit') {
+        if (!this.onQuitRequested) {
+          this.sendError(res, 501, 'NOT_SUPPORTED', 'Quit is not available in this host');
+          return;
+        }
+        this.sendJson(res, 202, { ok: true });
+        setImmediate(() => this.onQuitRequested?.());
+        return;
+      }
+
       if (method === 'GET' && pathname === '/v1/system/shutdown-status') {
         this.sendJson(res, 200, { ok: true, status: this.runtime.getShutdownStatus() });
         return;
@@ -950,6 +973,27 @@ export class LocalBridgeServer {
       return false;
     }
     return true;
+  }
+
+  /**
+   * Asks connected clients (the Godot mansion) to save their state and exit.
+   * Used by the Electron supervisor before app shutdown / update installation.
+   * Returns the number of clients notified.
+   */
+  requestClientShutdown(reason: string): number {
+    const message = JSON.stringify({
+      event_type: 'system.shutdown_requested',
+      sequence: 0,
+      timestamp: Date.now(),
+      payload: { reason },
+    });
+    let notified = 0;
+    for (const client of this.wsClients.values()) {
+      if (client.closed) continue;
+      this.writeWsText(client, message);
+      notified += 1;
+    }
+    return notified;
   }
 
   private broadcastEnvelope(envelope: BridgeEventEnvelope): void {

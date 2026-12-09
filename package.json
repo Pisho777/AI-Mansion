@@ -1,7 +1,7 @@
 {
   "name": "ai-mansion",
-  "version": "0.1.0",
-  "description": "AI MANSION — Desktop app for AI agent ecosystem visualization",
+  "version": "1.0.0",
+  "description": "AI MANSION — Mansão desktop para administrar e conversar com agentes de IA",
   "author": "Pisho",
   "license": "UNLICENSED",
   "private": true,
@@ -28,17 +28,16 @@
     "e2e:ui": "playwright test --ui",
     "postinstall": "npm run prepare",
     "prepare": "husky install",
-    "clean": "rimraf dist coverage .turbo"
+    "clean": "rimraf dist coverage .turbo release",
+    "build:godot": "node scripts/build-godot.mjs",
+    "build:icon": "python scripts/release/make-icon.py",
+    "dist:win": "npm run build && electron-builder --win --publish never",
+    "dist:win:full": "npm run build:godot && npm run dist:win",
+    "release:publish": "electron-builder --win --publish always"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",
-    "electron": "45.5.0",
-    "electron-store": "^8.1.0",
-    "phaser": "^3.85.0",
-    "react-dom": "^18.2.0",
-    "uuid": "^9.0.0",
-    "zod": "^3.22.0",
-    "zustand": "^4.5.0"
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.0",
@@ -51,24 +50,33 @@
     "@vitejs/plugin-react": "^4.2.0",
     "@vitest/coverage-v8": "^1.0.0",
     "concurrently": "^8.2.0",
+    "electron": "45.5.0",
     "electron-builder": "^24.13.0",
+    "electron-store": "^8.1.0",
     "eslint": "^8.55.0",
     "eslint-config-prettier": "^9.1.0",
     "eslint-plugin-react": "^7.33.0",
     "eslint-plugin-react-hooks": "^4.6.0",
     "husky": "^8.0.0",
     "lint-staged": "^15.0.0",
+    "phaser": "^3.85.0",
     "playwright": "^1.40.0",
     "prettier": "^3.1.0",
+    "react-dom": "^18.2.0",
     "rimraf": "^5.0.0",
     "typescript": "^5.7.3",
+    "uuid": "^9.0.0",
     "vite": "^5.0.0",
     "vite-plugin-electron": "^0.28.0",
     "vite-plugin-electron-renderer": "^0.14.0",
-    "vitest": "^1.0.0"
+    "vitest": "^1.0.0",
+    "zod": "^3.22.0",
+    "zustand": "^4.5.0"
   },
   "engines": {
     "node": ">=20.0.0"
   },
-  "packageManager": "npm@10.0.0"
+  "packageManager": "npm@10.0.0",
+  "productName": "AI MANSION",
+  "homepage": "https://github.com/Pisho777/AI-Mansion"
 }

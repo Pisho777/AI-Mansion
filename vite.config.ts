@@ -38,7 +38,7 @@ export default defineConfig({
           build: {
             outDir: resolve(__dirname, 'dist/main'),
             rollupOptions: {
-              external: ['electron', 'better-sqlite3'],
+              external: ['electron', 'better-sqlite3', 'electron-updater'],
             },
           },
           resolve: {

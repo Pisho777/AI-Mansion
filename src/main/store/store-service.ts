@@ -154,22 +154,59 @@ function walkJsonFiles(dir: string): string[] {
   return results;
 }
 
+export interface StoreServicePaths {
+  godotResRoot: string;
+  catalogDir: string;
+  resManifestPath?: string;
+}
+
+function loadResManifest(path?: string): Set<string> | null {
+  if (!path || !existsSync(path)) return null;
+  try {
+    const parsed = JSON.parse(readFileSync(path, 'utf8')) as { files?: unknown };
+    if (!Array.isArray(parsed.files)) return null;
+    return new Set(parsed.files.filter((f): f is string => typeof f === 'string'));
+  } catch {
+    return null;
+  }
+}
+
 export class StoreService {
   private readonly godotRoot: string;
   private readonly catalogDir: string;
+  private readonly resManifest: Set<string> | null;
 
+  /**
+   * @param projectOrOptions repository root (dev/tests) or explicit Godot locations.
+   *   In the packaged app the Godot project is exported into a .pck, so model
+   *   existence is checked against the res:// manifest generated at build time.
+   */
   constructor(
     private readonly database: MansionDatabase,
-    projectRoot: string = process.cwd()
+    projectOrOptions: string | StoreServicePaths = process.cwd()
   ) {
-    this.godotRoot = join(projectRoot, 'godot');
-    this.catalogDir = join(this.godotRoot, 'assets', 'build_catalog');
+    if (typeof projectOrOptions === 'string') {
+      this.godotRoot = join(projectOrOptions, 'godot');
+      this.catalogDir = join(this.godotRoot, 'assets', 'build_catalog');
+      this.resManifest = null;
+    } else {
+      this.godotRoot = projectOrOptions.godotResRoot;
+      this.catalogDir = projectOrOptions.catalogDir;
+      this.resManifest = loadResManifest(projectOrOptions.resManifestPath);
+    }
     this.ensureStarterOwnership();
   }
 
   private resolveResPath(resPath: string): string {
     const clean = resPath.replace(/^res:\/\//, '');
     return join(this.godotRoot, clean);
+  }
+
+  private resExists(resPath: string): boolean {
+    if (!resPath) return false;
+    const normalized = resPath.startsWith('res://') ? resPath : `res://${resPath}`;
+    if (this.resManifest && this.resManifest.has(normalized)) return true;
+    return existsSync(this.resolveResPath(resPath));
   }
 
   private loadRawCatalogItems(): StoreCatalogItem[] {
@@ -183,8 +220,7 @@ export class StoreService {
         const assetId = (parsed.id ?? basename(file, '.json')).trim();
         const rawCategory = (parsed.category ?? 'outros').trim();
         const modelPath = (parsed.model_path ?? '').trim();
-        const diskPath = modelPath ? this.resolveResPath(modelPath) : '';
-        const modelValid = Boolean(modelPath) && existsSync(diskPath);
+        const modelValid = Boolean(modelPath) && this.resExists(modelPath);
         const dims = {
           x: Number(parsed.dimensions?.x ?? 1),
           y: Number(parsed.dimensions?.y ?? 1),
@@ -221,7 +257,7 @@ export class StoreService {
     for (const surface of SURFACE_META) {
       const famName = surface.id.replace('surface_', '');
       const matRes = `res://assets/environment/surfaces/${famName}_material.tres`;
-      const modelValid = existsSync(this.resolveResPath(matRes));
+      const modelValid = this.resExists(matRes);
       const inv = inventory.get(surface.id);
       items.push({
         id: surface.id,

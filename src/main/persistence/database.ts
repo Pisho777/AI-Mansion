@@ -4,8 +4,8 @@
  */
 
 import Database from 'better-sqlite3';
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, mkdirSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import type {
   AdapterId,
   Character,
@@ -20,10 +20,32 @@ import type {
 } from '@shared/types';
 import { generateUUID, sanitizeForLogging } from '@shared/utils';
 import {
+  LATEST_SCHEMA_VERSION,
   listAppliedMigrations,
+  listPendingMigrationVersions,
   runDatabaseMigrations,
   type SchemaMigrationRecord,
 } from './migrations';
+
+export interface MansionDatabaseOptions {
+  /**
+   * When set and the database already holds data, a consistent snapshot
+   * (VACUUM INTO) is written here before any pending migration runs.
+   */
+  preMigrationBackupDir?: string;
+  /** Open an existing file without migrating (used to validate backups). */
+  readonly?: boolean;
+}
+
+export class DatabaseIntegrityError extends Error {
+  constructor(
+    message: string,
+    readonly details: string[]
+  ) {
+    super(message);
+    this.name = 'DatabaseIntegrityError';
+  }
+}
 import { CentralRepository } from './central-repository';
 import { OrganizationRepository } from './organization-repository';
 
@@ -47,20 +69,88 @@ export class MansionDatabase {
   readonly org: OrganizationRepository;
   readonly central: CentralRepository;
 
-  constructor(dbPath: string) {
-    if (dbPath !== ':memory:') {
+  readonly path: string;
+  /** Path of the snapshot taken before migrations in this session, if any. */
+  readonly preMigrationBackupPath: string | null = null;
+
+  constructor(dbPath: string, options: MansionDatabaseOptions = {}) {
+    this.path = dbPath;
+    const isFile = dbPath !== ':memory:';
+    const existedWithData = isFile && existsSync(dbPath) && statSync(dbPath).size > 0;
+    if (isFile) {
       mkdirSync(dirname(dbPath), { recursive: true });
     }
-    this.db = new Database(dbPath);
-    this.db.pragma('journal_mode = WAL');
-    this.db.pragma('foreign_keys = ON');
-    this.migrate();
+    this.db = new Database(dbPath, options.readonly ? { readonly: true } : undefined);
+    try {
+      if (!options.readonly) {
+        this.db.pragma('journal_mode = WAL');
+        this.db.pragma('busy_timeout = 5000');
+      }
+      this.db.pragma('foreign_keys = ON');
+      if (existedWithData) {
+        const check = this.db.pragma('quick_check', { simple: false }) as Array<{
+          quick_check: string;
+        }>;
+        const problems = check.map(r => r.quick_check).filter(v => v !== 'ok');
+        if (problems.length > 0) {
+          throw new DatabaseIntegrityError('SQLite integrity check failed', problems.slice(0, 20));
+        }
+      }
+      if (!options.readonly) {
+        const pending = listPendingMigrationVersions(this.db);
+        if (existedWithData && pending.length > 0 && options.preMigrationBackupDir) {
+          this.preMigrationBackupPath = this.snapshotSync(
+            options.preMigrationBackupDir,
+            `pre-migration-v${Math.min(...pending)}-to-v${LATEST_SCHEMA_VERSION}`
+          );
+        }
+        this.migrate();
+      }
+    } catch (err) {
+      this.db.close();
+      throw err;
+    }
     this.org = new OrganizationRepository(this.db);
     this.central = new CentralRepository(this.db);
   }
 
   private migrate(): void {
     runDatabaseMigrations(this.db);
+  }
+
+  /**
+   * Synchronous consistent snapshot using VACUUM INTO (safe while the DB is open
+   * in WAL mode). Returns the snapshot path.
+   */
+  snapshotSync(dir: string, label: string): string {
+    mkdirSync(dir, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const target = join(dir, `ai-mansion-${label}-${stamp}.sqlite`);
+    this.db.prepare('VACUUM INTO ?').run(target);
+    return target;
+  }
+
+  /** Online backup via the SQLite backup API (non-blocking for readers/writers). */
+  async backupTo(targetPath: string): Promise<void> {
+    mkdirSync(dirname(targetPath), { recursive: true });
+    await this.db.backup(targetPath);
+  }
+
+  /** WAL checkpoint so the main file contains every committed transaction. */
+  checkpoint(): void {
+    this.db.pragma('wal_checkpoint(TRUNCATE)');
+  }
+
+  integrityCheck(): string[] {
+    const rows = this.db.pragma('integrity_check', { simple: false }) as Array<{
+      integrity_check: string;
+    }>;
+    return rows.map(r => r.integrity_check);
+  }
+
+  /** Escape hatch for export/diagnostic services living next to the repository. */
+  get raw(): Database.Database {
+    return this.db;
   }
 
   getAppliedMigrations(): SchemaMigrationRecord[] {

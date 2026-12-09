@@ -508,6 +508,25 @@ const MIGRATIONS: MigrationDefinition[] = [
   },
 ];
 
+/** Highest schema version this build knows how to apply. */
+export const LATEST_SCHEMA_VERSION = Math.max(...MIGRATIONS.map(m => m.version));
+
+/** Versions not yet applied to `db` (empty when up to date or when the table does not exist yet). */
+export function listPendingMigrationVersions(db: Database.Database): number[] {
+  const hasTable = db
+    .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'")
+    .get();
+  if (!hasTable) {
+    return MIGRATIONS.map(m => m.version);
+  }
+  const applied = new Set(
+    (db.prepare('SELECT version FROM schema_migrations').all() as Array<{ version: number }>).map(
+      r => r.version
+    )
+  );
+  return MIGRATIONS.filter(m => !applied.has(m.version)).map(m => m.version);
+}
+
 export function runDatabaseMigrations(db: Database.Database): SchemaMigrationRecord[] {
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
