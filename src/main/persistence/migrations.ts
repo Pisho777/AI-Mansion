@@ -551,6 +551,16 @@ const MIGRATIONS: MigrationDefinition[] = [
       );
     `,
   },
+  {
+    version: 7,
+    name: 'v7_conversation_session_index',
+    // Session lookups (message counts, history per session) scanned the whole table;
+    // found by the release load test (latency grew with every 1000 turns).
+    sql: `
+      CREATE INDEX IF NOT EXISTS idx_conversations_session_ts
+        ON conversations(session_id, timestamp);
+    `,
+  },
 ];
 
 /** Highest schema version this build knows how to apply. */

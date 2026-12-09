@@ -1100,6 +1100,13 @@ export class MansionRuntime {
 
     const health = await this.registry.checkAdapterHealth(character.agentId);
     if (!health?.healthy) {
+      // Reflect the failed real check in the snapshot instead of keeping a stale "connected".
+      const live = this.getOrCreateAgentState(character.agentId);
+      live.connected = false;
+      live.healthy = false;
+      live.lastHealthCheckAt = Date.now();
+      live.lastError = health?.details ?? 'Agente indisponível';
+      if (!this.isBusyStatus(live.operationalStatus)) live.operationalStatus = 'disconnected';
       throw new AdapterError(
         health?.details ?? `Agent "${character.agentId}" is disconnected`,
         character.agentId,
@@ -2173,6 +2180,19 @@ export class MansionRuntime {
   private handleHeartbeatEvent(event: HeartbeatEvent): void {
     const live = this.getOrCreateAgentState(event.agentId);
     live.lastHealthCheckAt = event.timestamp;
+
+    // A heartbeat proves the adapter process is alive, not that its provider answers
+    // (e.g. Hermes API down). Keep the last real health result in that case.
+    if (
+      event.type === 'heartbeat_received' &&
+      this.registry.getCachedHealth(event.agentId)?.healthy === false
+    ) {
+      live.connected = false;
+      live.healthy = false;
+      live.lastError = this.registry.getCachedHealth(event.agentId)?.details ?? live.lastError;
+      if (!this.isBusyStatus(live.operationalStatus)) live.operationalStatus = 'disconnected';
+      return;
+    }
 
     if (
       event.type === 'heartbeat_received' ||

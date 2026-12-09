@@ -68,17 +68,32 @@ export function externalAppLocations(
   const firstExisting = (...paths: Array<string | undefined | null>) =>
     paths.find((p): p is string => Boolean(p) && exists(p as string)) ?? null;
 
+  const home = env.USERPROFILE ?? env.HOME ?? '';
+  const roaming = env.APPDATA ?? '';
+  const programFiles = env.ProgramFiles ?? 'C:\\Program Files';
+
   return {
     hermes: null,
     codex:
       firstExisting(ctx.codexBinaryPath) ??
-      findOnPath(['codex.cmd', 'codex.exe', 'codex'], env, exists),
+      findOnPath(['codex.cmd', 'codex.exe', 'codex'], env, exists) ??
+      firstExisting(
+        roaming ? join(roaming, 'npm', 'codex.cmd') : null,
+        local ? join(local, 'Programs', 'codex', 'codex.exe') : null
+      ),
     antigravity:
       firstExisting(
         ctx.antigravityBinaryPath,
         join(local, 'Programs', 'antigravity', 'Antigravity.exe')
       ) ?? findOnPath(['agy.cmd', 'agy.exe'], env, exists),
-    lmstudio: firstExisting(join(local, 'Programs', 'LM Studio', 'LM Studio.exe')),
+    lmstudio: firstExisting(
+      join(local, 'Programs', 'LM Studio', 'LM Studio.exe'),
+      join(local, 'Programs', 'lm-studio', 'LM Studio.exe'),
+      join(programFiles, 'LM Studio', 'LM Studio.exe'),
+      // The `lms` CLI that LM Studio installs: proves the install even when the app
+      // lives elsewhere; the local server state is probed separately.
+      home ? join(home, '.lmstudio', 'bin', 'lms.exe') : null
+    ),
     ollama:
       firstExisting(
         join(local, 'Programs', 'Ollama', 'ollama app.exe'),
@@ -86,7 +101,13 @@ export function externalAppLocations(
       ) ?? findOnPath(['ollama.exe'], env, exists),
     claude:
       firstExisting(ctx.claudeBinaryPath) ??
-      findOnPath(['claude.cmd', 'claude.exe', 'claude'], env, exists),
+      findOnPath(['claude.cmd', 'claude.exe', 'claude'], env, exists) ??
+      // Same extra locations the Claude Code adapter probes (native installer).
+      firstExisting(
+        home ? join(home, '.local', 'bin', 'claude.exe') : null,
+        local ? join(local, 'Programs', 'claude', 'claude.exe') : null,
+        local ? join(local, 'AnthropicClaude', 'claude.exe') : null
+      ),
   };
 }
 
@@ -195,7 +216,8 @@ export async function openExternalApp(
     case 'ollama': {
       const exe = loc[appId];
       if (!exe) return { success: false, error: `${appId} não encontrado neste computador` };
-      if (exe.toLowerCase().endsWith('.exe')) {
+      // CLIs such as lms.exe are not launched blindly: their folder is opened instead.
+      if (exe.toLowerCase().endsWith('.exe') && !/[\\/](lms|ollama)\.exe$/i.test(exe)) {
         launch(exe);
         return { success: true };
       }

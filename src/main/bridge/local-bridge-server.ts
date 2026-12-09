@@ -221,6 +221,12 @@ export class LocalBridgeServer {
     if (srv) {
       await new Promise<void>(resolve => {
         srv.close(() => resolve());
+        // close() waits for every keep-alive socket to end, which a client holding an
+        // idle connection never does (seen as a backend that never exits after a load
+        // test). Idle sockets go now; busy ones get a short grace period.
+        srv.closeIdleConnections();
+        const force = setTimeout(() => srv.closeAllConnections(), 1500);
+        force.unref();
       });
     }
   }

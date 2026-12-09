@@ -1,0 +1,22 @@
+{
+  "startedAt": "2026-12-09T22:28:40.005Z",
+  "sessions": 50,
+  "messages": 20,
+  "memoryBeforeMB": 87,
+  "durationMs": 3629,
+  "turns": 1000,
+  "latencyMs": {
+    "p50": 168,
+    "p95": 223,
+    "max": 252
+  },
+  "errors": [],
+  "allPersisted": true,
+  "ws": {
+    "cycles": 100,
+    "ok": 100,
+    "clientsAfter": 0
+  },
+  "memoryAfterMB": 150,
+  "ok": true
+}

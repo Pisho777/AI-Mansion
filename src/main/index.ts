@@ -2269,19 +2269,32 @@ async function shutdownBackgroundServices(): Promise<void> {
     centralWindow.destroy();
     centralWindow = null;
   }
+  // Every step is bounded: a stuck socket or worker must never keep the app alive
+  // after the user (or the updater) asked it to quit.
+  const bounded = (name: string, p: Promise<unknown> | undefined, ms: number) =>
+    new Promise<void>(resolve => {
+      const timer = setTimeout(() => {
+        logger.warn({ action: 'shutdown_step_timeout', payload: { step: name, ms } });
+        resolve();
+      }, ms);
+      void Promise.resolve(p)
+        .catch(() => undefined)
+        .finally(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+    });
   // Stop the Godot client first so it can still talk to the bridge while saving its state.
-  await godotManager?.stop().catch(() => undefined);
+  await bounded('godot', godotManager?.stop(), 8000);
   scheduleManager?.stop();
   maybe(orchestratorEngine)?.shutdown();
   maybe(approvalManager)?.cancelAll('Application shutting down');
   await Promise.allSettled([
-    bridgeServer?.stop(),
-    Promise.resolve(mansionRuntime?.stop()),
-    Promise.race([
-      maybe(adapterRegistry)?.shutdownAll() ?? Promise.resolve(),
-      new Promise<void>(resolve => setTimeout(resolve, 4000)),
-    ]),
+    bounded('bridge', bridgeServer?.stop(), 3000),
+    bounded('runtime', Promise.resolve(mansionRuntime?.stop()), 3000),
+    bounded('adapters', maybe(adapterRegistry)?.shutdownAll(), 4000),
   ]);
+  logger.info({ action: 'shutdown_services_stopped' });
   try {
     maybe(database)?.close();
   } catch {
