@@ -36,6 +36,12 @@ export interface PermissionManagerOptions {
   defaultProfiles?: PermissionProfile[];
   /** Persists a profile whenever it changes (UI edit or "approve always"). */
   onProfileChanged?: (profile: PermissionProfile) => void;
+  /**
+   * Template for runtime ids created at runtime (one per provider account, ADR-012).
+   * Called only when no profile exists; returning undefined keeps the default-deny
+   * profile, so unknown ids are never granted anything.
+   */
+  resolveFallbackProfile?: (agentId: AdapterId) => PermissionProfile | undefined;
 }
 
 /** Editable fields of a profile (UI). Every value is validated before it is applied. */
@@ -79,12 +85,14 @@ export class PermissionManager {
   private readonly logger?: StructuredLogger;
 
   private readonly onProfileChanged?: (profile: PermissionProfile) => void;
+  private readonly resolveFallbackProfile?: (agentId: AdapterId) => PermissionProfile | undefined;
 
   constructor(options: PermissionManagerOptions = {}) {
     this.pathValidator = options.pathValidator ?? new PathValidator(options.logger);
     this.approvalManager = options.approvalManager;
     this.logger = options.logger;
     this.onProfileChanged = options.onProfileChanged;
+    this.resolveFallbackProfile = options.resolveFallbackProfile;
 
     for (const profile of options.defaultProfiles ?? []) {
       this.profiles.set(profile.id, this.cloneProfile(profile));
@@ -219,6 +227,13 @@ export class PermissionManager {
     const existing = this.profiles.get(agentId);
     if (existing) {
       return existing;
+    }
+
+    const templated = this.resolveFallbackProfile?.(agentId);
+    if (templated) {
+      const profile = this.cloneProfile({ ...templated, id: agentId });
+      this.profiles.set(agentId, profile);
+      return profile;
     }
 
     // Default-deny minimal profile

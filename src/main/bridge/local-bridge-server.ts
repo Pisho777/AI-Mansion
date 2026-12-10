@@ -19,6 +19,7 @@ import {
   appPreferencesPatchSchema,
   bridgeWsClientMessageSchema,
   createSessionRequestSchema,
+  setSessionAgentRequestSchema,
   environmentReportRequestSchema,
   orchestrationGoalBridgeRequestSchema,
   resolveApprovalBridgeRequestSchema,
@@ -484,6 +485,27 @@ export class LocalBridgeServer {
         }
         const session = await this.runtime.createSession(parsed.data);
         this.sendJson(res, 201, { ok: true, session });
+        return;
+      }
+
+      // ADR-012: operational agents (who answers) and per-conversation agent selection
+      if (method === 'GET' && pathname === '/v1/agents/operational') {
+        this.sendJson(res, 200, { ok: true, agents: this.runtime.listOperationalAgents() });
+        return;
+      }
+
+      const sessionAgentMatch = /^\/v1\/sessions\/([^/]+)\/agent$/.exec(pathname);
+      if (method === 'POST' && sessionAgentMatch?.[1]) {
+        const body = await this.readJsonBody(req);
+        const parsed = setSessionAgentRequestSchema.safeParse(body);
+        if (!parsed.success) {
+          throw new ValidationError(parsed.error.issues[0]?.message ?? 'Invalid agent selection');
+        }
+        const session = this.runtime.setSessionAgent(
+          decodeURIComponent(sessionAgentMatch[1]),
+          parsed.data.agentProfileId
+        );
+        this.sendJson(res, 200, { ok: true, session });
         return;
       }
 

@@ -281,6 +281,7 @@ describe('Organizational & Autonomous Workflows System (ORG-001..ORG-009)', () =
       'v6_character_controls',
       'v7_conversation_session_index',
       'v8_provider_accounts_models_quota',
+      'v9_conversation_agent_binding',
     ]);
 
     const dept = orgService.saveDepartment({

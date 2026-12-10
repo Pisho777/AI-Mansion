@@ -45,6 +45,7 @@ export type ActiveDrawerPanel = 'none' | 'agents' | 'organization' | 'tasks' | '
 export type CentralTabId =
   | 'overview'
   | 'agents'
+  | 'conversations'
   | 'organization'
   | 'tasks'
   | 'store'
@@ -88,6 +89,7 @@ export interface AgentEventMeta {
 function normalizeCentralTab(raw?: string | null): CentralTabId {
   switch (raw) {
     case 'agents':
+    case 'conversations':
     case 'organization':
     case 'tasks':
     case 'store':

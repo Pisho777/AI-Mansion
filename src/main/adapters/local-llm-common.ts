@@ -247,6 +247,19 @@ export async function* streamOpenAICompatChat(
       }
     }
 
+    // parseSSEStream ends quietly when its signal aborts: never report that as a completed answer.
+    if (req.signal.aborted) {
+      throw new Error('aborted');
+    }
+    if (timeoutController.signal.aborted) {
+      throw new AdapterError(
+        `Local LLM request timed out after ${req.timeoutMs} ms`,
+        req.adapterId,
+        'TIMEOUT',
+        true
+      );
+    }
+
     for (const tc of seenToolCalls.values()) {
       yield {
         event: emit({
@@ -394,9 +407,18 @@ export abstract class BaseLocalLLMAdapter implements AgentAdapter {
     }
 
     const model = config.model ?? this.defaultModel;
-    const history: LocalChatMessage[] = config.instructions
-      ? [{ role: 'system', content: config.instructions }]
+    const prior = Array.isArray(config.metadata?.priorHistory)
+      ? (config.metadata.priorHistory as Array<{ role?: unknown; content?: unknown }>)
+          .filter(
+            m => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string'
+          )
+          .slice(-40)
+          .map(m => ({ role: m.role as 'user' | 'assistant', content: m.content as string }))
       : [];
+    const history: LocalChatMessage[] = [
+      ...(config.instructions ? [{ role: 'system' as const, content: config.instructions }] : []),
+      ...prior,
+    ];
 
     this.sessions.set(config.sessionId, { config, model, history });
     return config.sessionId;

@@ -97,6 +97,13 @@ export interface OrganizationalAgentProfile {
   roleId?: string;
   /** Underlying connected provider adapter ID (e.g. 'hermes', 'codex', 'lmstudio', 'ollama', 'mock') */
   providerAdapterId: AdapterId;
+  /**
+   * Account (provider_configs.id) this agent runs on (ADR-012). When set it is the source of
+   * truth and `providerAdapterId` is derived from the account's runtime instance.
+   */
+  providerConfigId?: string;
+  /** Working directory the agent is allowed to operate in (validated by PermissionManager) */
+  workingDirectory?: string;
   /** External provider agent/profile identifier when distinct */
   externalAgentId?: string;
   modelId?: string;
@@ -544,6 +551,9 @@ export interface OrganizationalAgentInput {
   departmentId?: string;
   roleId?: string;
   providerAdapterId: AdapterId;
+  /** Account this agent runs on (ADR-012); the adapter is derived from it when set. */
+  providerConfigId?: string;
+  workingDirectory?: string;
   externalAgentId?: string;
   modelId?: string;
   systemPrompt?: string;

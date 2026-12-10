@@ -13,6 +13,9 @@ import type {
 } from '@shared/types';
 import AntigravityAdapter from './adapters/antigravity-adapter';
 import ClaudeCodeAdapter from './adapters/claude-code-adapter';
+import AnthropicMessagesAdapter from './adapters/anthropic-adapter';
+import GeminiAdapter from './adapters/gemini-adapter';
+import OpenAIChatAdapter, { NvidiaNimAdapter } from './adapters/openai-chat-adapter';
 import CodexAdapter from './adapters/codex-adapter';
 import HermesAdapter from './adapters/hermes-adapter';
 import LMStudioAdapter from './adapters/lmstudio-adapter';
@@ -60,6 +63,10 @@ const WORKER_ADAPTER_FACTORIES = new Map<string, WorkerAdapterFactory>([
   ['codex', () => new CodexAdapter()],
   ['antigravity', () => new AntigravityAdapter()],
   ['claude', () => new ClaudeCodeAdapter()],
+  ['openai', () => new OpenAIChatAdapter()],
+  ['nvidia', () => new NvidiaNimAdapter()],
+  ['anthropic', () => new AnthropicMessagesAdapter()],
+  ['google', () => new GeminiAdapter()],
 ]);
 
 export function registerWorkerAdapterFactory(id: string, factory: WorkerAdapterFactory): void {

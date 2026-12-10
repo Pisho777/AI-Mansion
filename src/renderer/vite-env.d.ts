@@ -77,6 +77,9 @@ import type {
   WorkflowDefinition,
   WorkflowInput,
   WorkflowVersion,
+  OperationalAgentSummary,
+  ConversationSession,
+  SendConversationMessageResult,
 } from '@shared/types';
 
 declare module '*.css' {
@@ -394,6 +397,31 @@ declare global {
         refreshAll: () => Promise<ProviderConfigRecord[]>;
         authFlow: (id: string) => Promise<ProviderAuthActionResult>;
         bindAgent: (input: AgentProviderBindingInput) => Promise<{ ok: boolean }>;
+      };
+      agentChat: {
+        agents: () => Promise<OperationalAgentSummary[]>;
+        sessions: (characterId?: string) => Promise<ConversationSession[]>;
+        createSession: (input: {
+          characterId: string;
+          title?: string;
+          agentProfileId?: string;
+        }) => Promise<ConversationSession>;
+        setAgent: (
+          sessionId: string,
+          agentProfileId: string | null
+        ) => Promise<ConversationSession>;
+        send: (sessionId: string, content: string) => Promise<SendConversationMessageResult>;
+        cancel: (sessionId: string) => Promise<{ status: string; message?: string }>;
+        messages: (sessionId: string) => Promise<
+          Array<{
+            id: string;
+            role: string;
+            content: string;
+            status?: string;
+            timestamp: number;
+            metadata?: Record<string, unknown>;
+          }>
+        >;
       };
       store: {
         snapshot: () => Promise<StoreSnapshot>;

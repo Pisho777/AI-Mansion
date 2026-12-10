@@ -107,6 +107,8 @@ export const organizationalAgentInputSchema = z.object({
   departmentId: z.string().trim().min(1).max(128).optional(),
   roleId: z.string().trim().min(1).max(128).optional(),
   providerAdapterId: nonEmptyTrimmed.max(64),
+  providerConfigId: z.string().trim().min(1).max(128).optional(),
+  workingDirectory: z.string().trim().min(1).max(1024).optional(),
   externalAgentId: z.string().trim().min(1).max(128).optional(),
   modelId: z.string().trim().min(1).max(200).optional(),
   systemPrompt: z.string().max(32_000).default(''),

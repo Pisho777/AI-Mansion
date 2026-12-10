@@ -348,3 +348,48 @@ describe('PermissionManager.updateProfile (visual permissions)', () => {
     ).toBe(false);
   });
 });
+
+describe('Security: per-account runtime profiles (ADR-012)', () => {
+  const template = (id: string): PermissionProfile => ({
+    id,
+    name: id,
+    permissions: {
+      allowRead: [],
+      allowWrite: [],
+      denyPaths: [],
+      allowCommands: [],
+      denyCommands: [],
+      allowDomains: [],
+      allowPorts: [],
+      denyAllNetwork: false,
+      allowTools: ['agent:chat'],
+      denyTools: [],
+    },
+    approvalRequired: ['file_write', 'command_exec'],
+  });
+
+  it('gives the chat template only to ids that belong to a registered account', () => {
+    const accounts = new Set(['prov_openai_work']);
+    const pm = new PermissionManager({
+      resolveFallbackProfile: id => (accounts.has(id) ? template(id) : undefined),
+    });
+    expect(pm.check('prov_openai_work', { type: 'tool_use', resource: 'agent:chat' }).allowed).toBe(
+      true
+    );
+    // Template grants chat only, never writes or commands
+    expect(
+      pm.check('prov_openai_work', { type: 'command_exec', resource: 'powershell' }).allowed
+    ).toBe(false);
+    // Unknown ids stay default-deny
+    expect(pm.check('intruder', { type: 'tool_use', resource: 'agent:chat' }).allowed).toBe(false);
+  });
+
+  it('never replaces a profile that already exists (Master edits win)', () => {
+    const pm = new PermissionManager({ resolveFallbackProfile: id => template(id) });
+    pm.registerProfile({
+      ...template('acct'),
+      permissions: { ...template('acct').permissions, allowTools: [] },
+    });
+    expect(pm.check('acct', { type: 'tool_use', resource: 'agent:chat' }).allowed).toBe(false);
+  });
+});

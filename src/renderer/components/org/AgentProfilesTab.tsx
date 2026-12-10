@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type {
   AdapterId,
   AdapterPublicInfo,
@@ -7,6 +7,8 @@ import type {
   OrganizationMonitoringSnapshot,
   OrganizationalAgentInput,
   OrganizationalAgentProfile,
+  ProviderConfigRecord,
+  ProviderModelDescriptor,
 } from '@shared/types';
 import { badgeStyle, orgPanelStyles, splitCommaList, splitLineList } from './OrgSharedStyles';
 
@@ -33,6 +35,10 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
   const [departmentId, setDepartmentId] = useState('');
   const [roleId, setRoleId] = useState('');
   const [providerAdapterId, setProviderAdapterId] = useState<AdapterId>('hermes');
+  // ADR-012: an agent runs on an account (provider + credentials); the adapter is derived from it.
+  const [providerConfigId, setProviderConfigId] = useState('');
+  const [accounts, setAccounts] = useState<ProviderConfigRecord[]>([]);
+  const [accountModels, setAccountModels] = useState<ProviderModelDescriptor[]>([]);
   const [externalAgentId, setExternalAgentId] = useState('');
   const [modelId, setModelId] = useState('');
   const [supervisorProfileId, setSupervisorProfileId] = useState('');
@@ -52,6 +58,34 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
 
   const adapterChoices = Array.from(new Set([...KNOWN_ADAPTERS, ...adapters.map(a => a.id)]));
 
+  useEffect(() => {
+    const guard = { cancelled: false };
+    void (async () => {
+      try {
+        const [list, models] = await Promise.all([
+          window.aiMansion.providers.list(),
+          window.aiMansion.providers.listModels(),
+        ]);
+        if (!guard.cancelled) {
+          setAccounts(list);
+          setAccountModels(models);
+        }
+      } catch {
+        // Accounts are optional for legacy adapter-based agents; the form still works.
+      }
+    })();
+    return () => {
+      guard.cancelled = true;
+    };
+  }, [snapshot]);
+
+  const selectedAccount = accounts.find(a => a.id === providerConfigId);
+  const modelsForAccount = accountModels.filter(m => m.providerConfigId === providerConfigId);
+  const accountLabel = (a: ProviderConfigRecord) =>
+    `${a.name}${a.accountLabel ? ` · ${a.accountLabel}` : ''} — ${a.providerKind}${
+      a.enabled ? '' : ' (desativada)'
+    }`;
+
   const resetForm = () => {
     setEditingId(undefined);
     setName('');
@@ -59,6 +93,7 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
     setDepartmentId('');
     setRoleId('');
     setProviderAdapterId('hermes');
+    setProviderConfigId('');
     setExternalAgentId('');
     setModelId('');
     setSupervisorProfileId('');
@@ -83,6 +118,7 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
     setDepartmentId(profile.departmentId ?? '');
     setRoleId(profile.roleId ?? '');
     setProviderAdapterId(profile.providerAdapterId);
+    setProviderConfigId(profile.providerConfigId ?? '');
     setExternalAgentId(profile.externalAgentId ?? '');
     setModelId(profile.modelId ?? '');
     setSupervisorProfileId(profile.supervisorProfileId ?? '');
@@ -115,7 +151,8 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
         description: description.trim(),
         departmentId: departmentId || undefined,
         roleId: roleId || undefined,
-        providerAdapterId,
+        providerAdapterId: selectedAccount ? selectedAccount.adapterId : providerAdapterId,
+        providerConfigId: selectedAccount ? selectedAccount.id : undefined,
         externalAgentId: externalAgentId.trim() || undefined,
         modelId: modelId.trim() || undefined,
         supervisorProfileId: supervisorProfileId || undefined,
@@ -186,10 +223,10 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
           color: '#bfdbfe',
         }}
       >
-        Cada <strong>Agente Organizacional</strong> é distinto do adaptador de provedor (ex.:
-        Hermes, Codex, LM Studio) e do personagem visual 2D/3D: múltiplos perfis com sessões
-        isoladas, cargos e prompts diferentes podem reutilizar o mesmo provedor real com total
-        isolamento de contexto.
+        Cada <strong>Agente</strong> roda em uma <strong>conta</strong> de provedor (cadastrada em
+        Provedores de IA) com o modelo, o prompt e as permissões dele. O personagem visual é
+        opcional: vários agentes podem usar a mesma conta com modelos e papéis diferentes, cada um
+        com sessão isolada.
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.25fr', gap: 12 }}>
@@ -217,21 +254,38 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
                 />
               </div>
               <div>
-                <label style={orgPanelStyles.label}>Provedor / Adaptador *</label>
+                <label style={orgPanelStyles.label}>Conta do provedor *</label>
                 <select
                   style={orgPanelStyles.input}
-                  value={providerAdapterId}
-                  onChange={e => setProviderAdapterId(e.target.value)}
+                  value={providerConfigId}
+                  onChange={e => {
+                    setProviderConfigId(e.target.value);
+                    setModelId('');
+                  }}
                 >
-                  {adapterChoices.map(id => {
-                    const info = adapters.find(a => a.id === id);
-                    return (
-                      <option key={id} value={id}>
-                        {id} {info ? `(${info.healthy ? 'online' : info.status})` : ''}
-                      </option>
-                    );
-                  })}
+                  <option value="">(Sem conta: adaptador direto, legado)</option>
+                  {accounts.map(a => (
+                    <option key={a.id} value={a.id}>
+                      {accountLabel(a)}
+                    </option>
+                  ))}
                 </select>
+                {!providerConfigId && (
+                  <select
+                    style={{ ...orgPanelStyles.input, marginTop: 4 }}
+                    value={providerAdapterId}
+                    onChange={e => setProviderAdapterId(e.target.value)}
+                  >
+                    {adapterChoices.map(id => {
+                      const info = adapters.find(a => a.id === id);
+                      return (
+                        <option key={id} value={id}>
+                          {id} {info ? `(${info.healthy ? 'online' : info.status})` : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                )}
               </div>
             </div>
 
@@ -292,8 +346,20 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
                   style={orgPanelStyles.input}
                   value={modelId}
                   onChange={e => setModelId(e.target.value)}
-                  placeholder="Padrão do provedor"
+                  list="agent-account-models"
+                  placeholder={
+                    selectedAccount?.defaultModel
+                      ? `Padrão da conta: ${selectedAccount.defaultModel}`
+                      : 'Padrão do provedor'
+                  }
                 />
+                <datalist id="agent-account-models">
+                  {modelsForAccount.map(m => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </datalist>
               </div>
             </div>
 
@@ -495,8 +561,12 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
                       <strong style={{ color: '#f8fafc', fontSize: 13 }}>{p.name}</strong>
                       <span style={badgeStyle(tone)}>{state.effectiveAvailability}</span>
                       <span style={badgeStyle('neutral')}>
-                        {p.providerAdapterId} (
-                        {state.providerHealthy ? 'saudável' : state.providerStatus})
+                        {(() => {
+                          const acct = accounts.find(a => a.id === p.providerConfigId);
+                          return acct ? `${acct.name} · ${acct.providerKind}` : p.providerAdapterId;
+                        })()}{' '}
+                        ({state.providerHealthy ? 'saudável' : state.providerStatus})
+                        {p.modelId ? ` · ${p.modelId}` : ''}
                       </span>
                     </div>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -518,6 +588,19 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
                         style={orgPanelStyles.secondaryButton}
                       >
                         Editar
+                      </button>
+                      <button
+                        type="button"
+                        title="Novo agente com a mesma conta e configuração"
+                        onClick={() => {
+                          loadForEdit(p);
+                          setEditingId(undefined);
+                          setName(`${p.name} (cópia)`);
+                          setCharacterId('');
+                        }}
+                        style={orgPanelStyles.secondaryButton}
+                      >
+                        Duplicar
                       </button>
                       <button
                         type="button"

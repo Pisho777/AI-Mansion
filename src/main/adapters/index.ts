@@ -24,6 +24,9 @@ import type { StructuredLogger } from '../observability/structured-logger';
 import type { EventBus } from '../events/event-bus';
 import AntigravityAdapter from './antigravity-adapter';
 import ClaudeCodeAdapter from './claude-code-adapter';
+import AnthropicMessagesAdapter from './anthropic-adapter';
+import GeminiAdapter from './gemini-adapter';
+import OpenAIChatAdapter, { NvidiaNimAdapter } from './openai-chat-adapter';
 import CodexAdapter from './codex-adapter';
 import HermesAdapter from './hermes-adapter';
 import LMStudioAdapter from './lmstudio-adapter';
@@ -91,6 +94,23 @@ export class AdapterRegistry {
     this.registerFactory(
       'claude',
       () => new ClaudeCodeAdapter({ logger: this.logger?.child('claude') })
+    );
+    // Cloud API runtimes (ADR-012): one adapter per wire protocol, one instance per account.
+    this.registerFactory(
+      'openai',
+      () => new OpenAIChatAdapter({ logger: this.logger?.child('openai') })
+    );
+    this.registerFactory(
+      'nvidia',
+      () => new NvidiaNimAdapter({ logger: this.logger?.child('nvidia') })
+    );
+    this.registerFactory(
+      'anthropic',
+      () => new AnthropicMessagesAdapter({ logger: this.logger?.child('anthropic') })
+    );
+    this.registerFactory(
+      'google',
+      () => new GeminiAdapter({ logger: this.logger?.child('google') })
     );
   }
 

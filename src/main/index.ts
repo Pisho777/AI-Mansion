@@ -33,6 +33,9 @@ import type {
 } from '@shared/types';
 import {
   appConfigSchema,
+  createSessionRequestSchema,
+  sendConversationMessageRequestSchema,
+  setSessionAgentRequestSchema,
   providerPricingInputSchema,
   storeInstallSyncSchema,
   storePurchaseInputSchema,
@@ -674,6 +677,44 @@ function registerIPCHandlers(): void {
   ipcMain.handle('provider:authFlow', (_e, id: string) => providerManager.launchProviderAuth(id));
   ipcMain.handle('provider:bindAgent', (_e, input: AgentProviderBindingInput) =>
     providerManager.bindAgentToProvider(input)
+  );
+
+  // ADR-012 — conversations through the runtime (same path as the Godot bridge), so the
+  // Central can pick the operational agent, chat, cancel and read the persisted history.
+  const requireRuntime = (): MansionRuntime => {
+    if (!mansionRuntime) throw new Error('Runtime ainda não iniciado');
+    return mansionRuntime;
+  };
+  const sessionIdArg = (raw: unknown): string => {
+    if (typeof raw !== 'string' || raw.trim().length === 0 || raw.length > 128) {
+      throw new Error('sessionId inválido');
+    }
+    return raw.trim();
+  };
+  ipcMain.handle('conversation:agents', () => mansionRuntime?.listOperationalAgents() ?? []);
+  ipcMain.handle('conversation:sessions', (_e, characterId?: unknown) =>
+    requireRuntime().listSessions(typeof characterId === 'string' ? characterId : undefined, 50)
+  );
+  ipcMain.handle('conversation:createSession', (_e, raw: unknown) =>
+    requireRuntime().createSession(createSessionRequestSchema.parse(raw))
+  );
+  ipcMain.handle('conversation:setAgent', (_e, sessionId: unknown, raw: unknown) =>
+    requireRuntime().setSessionAgent(
+      sessionIdArg(sessionId),
+      setSessionAgentRequestSchema.parse(raw).agentProfileId
+    )
+  );
+  ipcMain.handle('conversation:send', (_e, sessionId: unknown, raw: unknown) =>
+    requireRuntime().sendConversationMessage(
+      sessionIdArg(sessionId),
+      sendConversationMessageRequestSchema.parse(raw)
+    )
+  );
+  ipcMain.handle('conversation:cancel', (_e, sessionId: unknown) =>
+    requireRuntime().cancelSessionTurn(sessionIdArg(sessionId))
+  );
+  ipcMain.handle('conversation:messages', (_e, sessionId: unknown) =>
+    requireRuntime().getSessionMessages(sessionIdArg(sessionId), 200)
   );
 
   // Store & Shared Catalog
@@ -1610,35 +1651,58 @@ function startBackgroundServices(): void {
     },
   });
 
+  // Same minimal chat profile for every runtime instance: talk, delegate and act in the world;
+  // writes, commands, network and spending still require the Master's approval.
+  const chatRuntimeProfile = (id: string): PermissionProfile => ({
+    id,
+    name: id,
+    permissions: {
+      allowRead: [appPaths.workspaceRoot],
+      allowWrite: [],
+      denyPaths: [],
+      allowCommands: ['doc_check', 'config_check'],
+      denyCommands: [],
+      allowDomains: [],
+      allowPorts: [],
+      denyAllNetwork: false,
+      allowTools: [
+        'orchestration:delegate',
+        'agent:chat',
+        'world:move_to_room',
+        'world:use_workstation',
+        'world:sit_on_object',
+        'world:go_to_floor',
+        'world:interact_with_object',
+        'world:return_to_workstation',
+      ],
+      denyTools: [],
+    },
+    approvalRequired: ['file_write', 'command_exec', 'network_request', 'delete', 'spend_credits'],
+  });
+
   permissionManager = new PermissionManager({
     approvalManager,
+    // Extra accounts of a provider get their own runtime id (ADR-012). Only ids that belong
+    // to a registered account receive the chat template; anything else stays default-deny.
+    resolveFallbackProfile: agentId =>
+      database.central.listProviderConfigs().some(row => row.adapterId === agentId)
+        ? chatRuntimeProfile(agentId)
+        : undefined,
     logger: logger.child('permission-manager'),
     defaultProfiles: [
-      ...['hermes', 'codex', 'antigravity', 'claude', 'ollama', 'lmstudio', 'mock'].map(id => ({
-        id,
-        name: id,
-        permissions: {
-          allowTools: [
-            'orchestration:delegate',
-            'agent:chat',
-            'world:move_to_room',
-            'world:use_workstation',
-            'world:sit_on_object',
-            'world:go_to_floor',
-            'world:interact_with_object',
-            'world:return_to_workstation',
-          ],
-          allowRead: [appPaths.workspaceRoot],
-          allowCommands: ['doc_check', 'config_check'],
-        },
-        approvalRequired: [
-          'file_write' as const,
-          'command_exec' as const,
-          'network_request' as const,
-          'delete' as const,
-          'spend_credits' as const,
-        ],
-      })),
+      ...[
+        'hermes',
+        'codex',
+        'antigravity',
+        'claude',
+        'ollama',
+        'lmstudio',
+        'mock',
+        'openai',
+        'anthropic',
+        'google',
+        'nvidia',
+      ].map(id => chatRuntimeProfile(id)),
       {
         id: 'system',
         name: 'System Read-Only Preview',

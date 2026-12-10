@@ -616,6 +616,8 @@ export class MansionDatabase {
            s.title,
            s.external_session_id,
            s.resume_status,
+           s.agent_profile_id,
+           s.provider_config_id,
            s.status,
            s.created_at,
            s.updated_at,
@@ -633,6 +635,8 @@ export class MansionDatabase {
           title: string;
           external_session_id: string | null;
           resume_status: string | null;
+          agent_profile_id: string | null;
+          provider_config_id: string | null;
           status: string;
           created_at: number;
           updated_at: number;
@@ -650,6 +654,8 @@ export class MansionDatabase {
         title: row.title,
         externalSessionId: row.external_session_id ?? undefined,
         resumeStatus: (row.resume_status ?? undefined) as SessionResumeStatus | undefined,
+        agentProfileId: row.agent_profile_id ?? undefined,
+        providerConfigId: row.provider_config_id ?? undefined,
         status: row.status === 'archived' ? 'archived' : 'active',
         messageCount: Number(row.message_count),
         createdAt: row.created_at,
@@ -816,6 +822,8 @@ export class MansionDatabase {
                  s.title,
                  s.external_session_id,
                  s.resume_status,
+                 s.agent_profile_id,
+                 s.provider_config_id,
                  s.status,
                  s.created_at,
                  s.updated_at,
@@ -837,6 +845,8 @@ export class MansionDatabase {
                  s.title,
                  s.external_session_id,
                  s.resume_status,
+                 s.agent_profile_id,
+                 s.provider_config_id,
                  s.status,
                  s.created_at,
                  s.updated_at,
@@ -855,6 +865,8 @@ export class MansionDatabase {
       title: string;
       external_session_id: string | null;
       resume_status: string | null;
+      agent_profile_id: string | null;
+      provider_config_id: string | null;
       status: string;
       created_at: number;
       updated_at: number;
@@ -870,12 +882,43 @@ export class MansionDatabase {
       title: row.title,
       externalSessionId: row.external_session_id ?? undefined,
       resumeStatus: (row.resume_status ?? undefined) as SessionResumeStatus | undefined,
+      agentProfileId: row.agent_profile_id ?? undefined,
+      providerConfigId: row.provider_config_id ?? undefined,
       status: row.status === 'archived' ? 'archived' : 'active',
       messageCount: Number(row.message_count),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       lastMessageAt: row.last_message_at,
     }));
+  }
+
+  /**
+   * Records which operational agent / account / runtime / model a conversation uses now
+   * (ADR-012). Only the session row changes: earlier messages keep their own metadata.
+   */
+  setSessionBinding(
+    sessionId: string,
+    binding: {
+      agentId: string;
+      modelId?: string;
+      agentProfileId?: string | null;
+      providerConfigId?: string | null;
+    }
+  ): void {
+    this.db
+      .prepare(
+        `UPDATE sessions
+         SET agent_id = ?, model_id = ?, agent_profile_id = ?, provider_config_id = ?, updated_at = ?
+         WHERE id = ?`
+      )
+      .run(
+        binding.agentId,
+        binding.modelId ?? '',
+        binding.agentProfileId ?? null,
+        binding.providerConfigId ?? null,
+        Date.now(),
+        sessionId
+      );
   }
 
   touchSessionRecord(

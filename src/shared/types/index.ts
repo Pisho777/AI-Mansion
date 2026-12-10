@@ -352,8 +352,31 @@ export interface AdapterConfig {
   name: string;
   enabled: boolean;
   /** Explicit provider runtime kind when adapter id differs from kind (multi-instance support) */
-  providerKind?: 'hermes' | 'codex' | 'antigravity' | 'claude' | 'ollama' | 'lmstudio' | 'mock';
+  providerKind?:
+    | 'hermes'
+    | 'codex'
+    | 'antigravity'
+    | 'claude'
+    | 'ollama'
+    | 'lmstudio'
+    | 'openai'
+    | 'anthropic'
+    | 'google'
+    | 'nvidia'
+    | 'mock';
   hermes?: { baseURL: string; apiKey: string };
+  /**
+   * Cloud API account runtime (ADR-012). Used by the protocol-specific cloud adapters
+   * (OpenAI Chat Completions / NVIDIA NIM, Anthropic Messages, Google Gemini).
+   * The key travels only Main → adapter worker; it is never sent to the Renderer.
+   */
+  cloud?: {
+    baseURL?: string;
+    apiKey: string;
+    defaultModel?: string;
+    requestTimeoutMs?: number;
+    maxOutputTokens?: number;
+  };
   codex?: {
     codexHome?: string;
     binaryPath?: string;

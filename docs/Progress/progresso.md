@@ -2781,3 +2781,46 @@ quem trabalha em cada parte; `progresso.md` registra o que realmente foi conclu�
 | Alteração              | Adicionada rota `POST /v1/providers/bind-agent` em [local-bridge-server.ts](file:///D:/Github/AI%20MANSION/src/main/bridge/local-bridge-server.ts) + `bindAgentProvider` em [mansion-runtime.ts](file:///D:/Github/AI%20MANSION/src/main/runtime/mansion-runtime.ts); atualizado [backend_client.gd](file:///D:/Github/AI%20MANSION/godot/scripts/backend_client.gd) (`fetch_providers`, `bind_character_model`, `toggle_central_window` com `initial_tab`/`initial_agent_id`); atualizado [command_center_overlay.gd](file:///D:/Github/AI%20MANSION/godot/scripts/command_center_overlay.gd) e [main.gd](file:///D:/Github/AI%20MANSION/godot/scripts/main.gd) para abrir a Central diretamente em `ai_settings`; adicionados botão `Gerenciar IAs` e seletor rápido de modelo conectado (preservando sessão/histórico) em [conversation_panel.gd](file:///D:/Github/AI%20MANSION/godot/scripts/conversation_panel.gd); versão elevada para `1.0.1` em [package.json](file:///D:/Github/AI%20MANSION/package.json) e [CHANGELOG.md](file:///D:/Github/AI%20MANSION/CHANGELOG.md) |
 | Validação              | `npm.cmd run build` + `npm.cmd run typecheck` + `npm.cmd run lint` (`0` erros / `0` avisos); `npm.cmd test` (`30/30` arquivos, `210/210` testes passando, incluindo `bridge-and-runtime.test.ts`); `test_ui_experience_flows.gd` (`41/41`); capturas Vulkan reais (`vn-01-1270x655.png`..`vn-05-900x540-compact.png`); build NSIS `npm.cmd run dist:win:full` e validação da release `1.0.1` |
 | Dependências/bloqueios | Verificação final de instalação/publicação registrada abaixo conforme saída real dos scripts de release |
+
+## 51. Unificação e gerenciamento real de provedores e agentes de IA (`UNI-*`)
+
+| Campo                  | Preenchimento |
+| ---------------------- | ------------- |
+| Data                   | 2026-12-10 |
+| Agente                 | Claude Code |
+| Branch                 | `claude/project-thread-a946jw` (a partir de `release/v1.0.0` @ `0c1f8d1`) |
+| Documentos             | [Plano técnico](../Planejamento/Fase-Unificacao-IA-Plano-Tecnico.md), [ADR-012](../arquitetura/ADR/012-provider-account-agent-domain.md) (proposta, aguarda aprovação do Master) |
+
+| ID | Bloco | Resultado | Estado | Arquivos principais | Testes |
+|---|---|---|---|---|---|
+| UNI-A1 | A | ADR-012: Provider / Account / Model / Runtime / Agent / Character separados; um adaptador por protocolo | Implementado (ADR proposta) | `docs/arquitetura/ADR/012-…` | — |
+| UNI-A2 | A | `providerConfigId` e `workingDirectory` no agente; `cloud` no `AdapterConfig`; `openai/anthropic/google/nvidia` como `providerKind`; migração v9 (`sessions.agent_profile_id`, `sessions.provider_config_id`) | Testado em ambiente real | `shared/types`, `shared/schemas`, `persistence/migrations.ts`, `persistence/database.ts` | `organizational-workflows.test.ts`, live E2E |
+| UNI-A3 | A | Resolvedor do vínculo efetivo (sessão → agente → conta → adaptador/modelo/prompt) e composição prompt operacional + personalidade | Testado em ambiente real | `runtime/agent-binding.ts`, `runtime/mansion-runtime.ts` | `agent-unification.live.test.ts` |
+| UNI-B1 | B | Cada conta extra ganha `adapterId` próprio; contas cloud registradas no `AdapterRegistry`; remoção desliga a instância | Testado em ambiente real | `adapters/provider-manager.ts` | live E2E (2 contas `openai` simultâneas) |
+| UNI-B2 | B | Contas, modelos, agentes, sessão e agente escolhido sobrevivem ao reinício | Testado em ambiente real | idem | live E2E (reabertura do banco) |
+| UNI-B3 | B | Perfil mínimo de chat para runtimes de conta, só para ids de contas cadastradas (resto default-deny; edição do Master prevalece) | Testado com mocks + real | `security/permission-manager.ts`, `main/index.ts` | `security.test.ts` (2 novos), live E2E |
+| UNI-C1 | C | Adaptador OpenAI Chat Completions (OpenAI e NVIDIA NIM), streaming SSE, uso, cancelamento | Testado em ambiente real (protocolo, via LM Studio) | `adapters/openai-chat-adapter.ts`, `adapters/cloud-api-common.ts` | `cloud-adapters.test.ts` |
+| UNI-C2 | C | Adaptador Anthropic Messages com SDK oficial `@anthropic-ai/sdk` | Testado em ambiente real (protocolo, via LM Studio) | `adapters/anthropic-adapter.ts` | `cloud-adapters.test.ts` |
+| UNI-C3 | C | Adaptador Google Gemini `streamGenerateContent` | Testado com mocks (SSE gravado) | `adapters/gemini-adapter.ts` | `cloud-adapters.test.ts` |
+| UNI-C4 | C | Correção: cancelamento e timeout no Ollama/LM Studio eram relatados como "concluído" | Testado em ambiente real | `adapters/local-llm-common.ts` | live cancel |
+| UNI-C5 | C | Revalidação de runtimes de terceiros | Parcial | — | Hermes `/health` OK (0.23.4); LM Studio OK; Claude Code, Codex e contas cloud bloqueados (ver abaixo) |
+| UNI-D1 | D | Aba de agentes: escolher conta e modelo da conta (lista descoberta), criar agente sem personagem, botão Duplicar | Implementado (typecheck/lint/build) | `renderer/components/org/AgentProfilesTab.tsx` | backend coberto pelo live E2E |
+| UNI-E1 | E | Seleção de agente na conversa (IPC `conversation:*`, bridge `GET /v1/agents/operational`, `POST /v1/sessions/:id/agent`), metadados por execução, histórico entregue ao trocar de runtime | Testado em ambiente real | `mansion-runtime.ts`, `local-bridge-server.ts`, `main/index.ts`, `preload.ts` | live E2E |
+| UNI-E1b | E | Nova aba **Conversas** na Central: escolher agente, enviar, acompanhar streaming, cancelar, trocar agente mantendo histórico | Implementado (typecheck/lint/build; sem teste visual) | `renderer/components/central/AgentChatPage.tsx`, `MasterCommandCenter.tsx`, `i18n/messages.ts`, `store/useMansionStore.ts` | — |
+| UNI-E2 | E | Foco da Central com o Godot aberto | Não iniciado | — | — |
+| UNI-F1 | F | Fluxo real com dois agentes diferentes: Redatora (conta LM Studio) → handoff → Revisora (conta OpenAI) → decisão de revisão | Testado em ambiente real | `orchestration/__tests__/multiagent-unification.live.test.ts` | live: projeto `completed`, revisão `approved`, handoff `accepted` (em outra execução o revisor não devolveu JSON e a etapa foi corretamente escalada ao Master) |
+
+**Validação geral:** `npm run typecheck` ✔, `npm run lint` (0 erros, 0 avisos) ✔, `npm run build` ✔, `npm test` 31 arquivos / 217 testes ✔ (2 arquivos live pulados sem a variável). Live (`AI_MANSION_LIVE_LMSTUDIO=1`, LM Studio em `127.0.0.1:1234`): `cloud-adapters`, `agent-unification`, `multiagent-unification` ✔ quando rodados um arquivo por vez.
+
+**Limitações:**
+- Contas cloud reais (OpenAI, Anthropic, Google, NVIDIA) não foram executadas: não há chave cadastrada. O protocolo OpenAI e o SDK Anthropic foram validados contra o LM Studio, que serve os mesmos formatos; o Gemini só com resposta gravada.
+- Rodar os três arquivos live em paralelo faz o LM Studio trocar modelos na VRAM e falhar o carregamento (`Engine protocol startup was aborted`). Rodar com `--no-file-parallelism` ou um arquivo por vez.
+- A conversa ainda exige uma personagem que a apresente (ADR-012, alternativa 2).
+- A aba Conversas consulta o histórico a cada 350 ms enquanto há resposta em andamento (o runtime grava o texto parcial a cada 250 ms); não usa o barramento de eventos do renderer.
+
+**Bloqueios externos:**
+- Claude Code: instalado (2.1.340), mas sem login (`claude auth login` precisa ser feito pelo Master).
+- Codex CLI: não instalado nesta máquina.
+- OpenAI / Anthropic / Google / NVIDIA: precisam de chave cadastrada em Configurações de IA → Contas.
+
+**Commit:** ver histórico da branch `claude/project-thread-a946jw`.

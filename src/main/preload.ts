@@ -372,6 +372,19 @@ contextBridge.exposeInMainWorld('aiMansion', {
     bindAgent: (input: AgentProviderBindingInput) => ipc.invoke('provider:bindAgent', input),
   },
 
+  agentChat: {
+    agents: () => ipc.invoke('conversation:agents'),
+    sessions: (characterId?: string) => ipc.invoke('conversation:sessions', characterId),
+    createSession: (input: { characterId: string; title?: string; agentProfileId?: string }) =>
+      ipc.invoke('conversation:createSession', input),
+    setAgent: (sessionId: string, agentProfileId: string | null) =>
+      ipc.invoke('conversation:setAgent', sessionId, { agentProfileId }),
+    send: (sessionId: string, content: string) =>
+      ipc.invoke('conversation:send', sessionId, { content }),
+    cancel: (sessionId: string) => ipc.invoke('conversation:cancel', sessionId),
+    messages: (sessionId: string) => ipc.invoke('conversation:messages', sessionId),
+  },
+
   store: {
     snapshot: () => ipc.invoke('store:snapshot'),
     purchase: (itemId: string, quantity = 1) => ipc.invoke('store:purchase', { itemId, quantity }),

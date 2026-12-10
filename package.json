@@ -36,6 +36,7 @@
     "release:publish": "electron-builder --win --publish always"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
     "better-sqlite3": "^13.2.0",
     "electron-updater": "^6.8.11"
   },

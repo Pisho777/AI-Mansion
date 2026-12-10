@@ -320,6 +320,10 @@ export interface ConversationSession {
   characterId: string;
   agentId: string;
   modelId: string;
+  /** Operational agent selected for this conversation (ADR-012); absent = character's default */
+  agentProfileId?: string;
+  /** Account (provider_configs.id) used by the latest execution of this conversation */
+  providerConfigId?: string;
   title: string;
   externalSessionId?: string;
   /**
@@ -444,6 +448,34 @@ export interface CreateSessionRequest {
   characterId: string;
   title?: string;
   systemPrompt?: string;
+  /** Operational agent that answers in this conversation (ADR-012); default = character's agent */
+  agentProfileId?: string;
+}
+
+/**
+ * An operational agent as the conversation selector sees it (ADR-012): who answers, on which
+ * account / runtime / model, and whether it can run right now. Never carries secrets.
+ */
+export interface OperationalAgentSummary {
+  id: string;
+  name: string;
+  description: string;
+  roleId?: string;
+  characterId?: string;
+  characterName?: string;
+  providerConfigId?: string;
+  providerKind?: string;
+  providerName?: string;
+  accountLabel?: string;
+  adapterId: string;
+  modelId?: string;
+  active: boolean;
+  /** Runtime instance registered and healthy */
+  connected: boolean;
+  operationalStatus: string;
+  /** True when a turn can be sent now */
+  executable: boolean;
+  unavailableReason?: string;
 }
 
 export interface SendConversationMessageRequest {

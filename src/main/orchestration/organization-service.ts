@@ -196,25 +196,37 @@ export class OrganizationService {
       throw new ValidationError(parsed.error.issues[0]?.message ?? 'Perfil de agente inválido');
     }
 
-    const adapter = this.registry.getAdapter(parsed.data.providerAdapterId);
-    const knownAdapterIds = new Set(['hermes', 'codex', 'ollama', 'lmstudio', 'mock']);
-    if (!adapter && !knownAdapterIds.has(parsed.data.providerAdapterId)) {
-      throw new ValidationError(
-        `Provedor/adaptador "${parsed.data.providerAdapterId}" não é reconhecido pelo AdapterRegistry.`
-      );
+    // ADR-012: an agent runs on an account. When one is given it is the source of truth and the
+    // runtime instance id is derived from it (the account may not be connected yet: that is a
+    // state shown to the user, not a reason to refuse the agent).
+    const input = { ...parsed.data };
+    if (input.providerConfigId) {
+      const account = this.database.central.getProviderConfig(input.providerConfigId);
+      if (!account) {
+        throw new ValidationError(`Conta "${input.providerConfigId}" não existe.`);
+      }
+      input.providerAdapterId = account.adapterId;
+    } else {
+      const adapter = this.registry.getAdapter(input.providerAdapterId);
+      const knownAccountAdapter = this.database.central
+        .listProviderConfigs()
+        .some(c => c.adapterId === input.providerAdapterId);
+      const knownAdapterIds = new Set(['hermes', 'codex', 'ollama', 'lmstudio', 'mock']);
+      if (!adapter && !knownAccountAdapter && !knownAdapterIds.has(input.providerAdapterId)) {
+        throw new ValidationError(
+          `Provedor/adaptador "${input.providerAdapterId}" não é reconhecido pelo AdapterRegistry.`
+        );
+      }
     }
 
-    const saved = this.database.org.saveAgentProfile(parsed.data);
+    const saved = this.database.org.saveAgentProfile(input);
 
     const latest = this.prompts.getLatestVersion('agent', saved.id);
-    if (
-      parsed.data.systemPrompt.trim().length > 0 &&
-      latest?.content !== parsed.data.systemPrompt
-    ) {
+    if (input.systemPrompt.trim().length > 0 && latest?.content !== input.systemPrompt) {
       this.prompts.saveVersion({
         scope: 'agent',
         targetId: saved.id,
-        content: parsed.data.systemPrompt,
+        content: input.systemPrompt,
         changeSummary: latest ? 'Atualização do perfil de agente' : 'Prompt inicial do agente',
         author: 'master',
       });

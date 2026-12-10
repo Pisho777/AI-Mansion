@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useMansionStore, type CentralTabId } from '../../store/useMansionStore';
 import { Badge, Breadcrumbs, Button, TabsBar } from '../ui';
+import { AgentChatPage } from './AgentChatPage';
 import { AgentsPage } from './AgentsPage';
 import { AISettingsPage } from './AISettingsPage';
 import { OrganizationPage } from './OrganizationPage';
@@ -45,6 +46,7 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
   const tabs: Array<{ id: CentralTabId; label: string; badge?: number }> = [
     { id: 'overview', label: t.central.tabs.overview },
     { id: 'agents', label: t.central.tabs.agents, badge: characters.length },
+    { id: 'conversations', label: t.central.tabs.conversations },
     { id: 'organization', label: t.central.tabs.organization },
     { id: 'tasks', label: t.central.tabs.tasks, badge: tasks.length },
     { id: 'store', label: t.central.tabs.store },
@@ -206,6 +208,7 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
       <main className="mansion-central-scroll">
         {centralTab === 'overview' && <OverviewPage onNotification={onNotification} />}
         {centralTab === 'agents' && <AgentsPage onNotification={onNotification} />}
+        {centralTab === 'conversations' && <AgentChatPage onNotification={onNotification} />}
         {centralTab === 'organization' && <OrganizationPage onNotification={onNotification} />}
         {centralTab === 'tasks' && <TasksPage onNotification={onNotification} />}
         {centralTab === 'store' && <StorePage onNotification={onNotification} />}

@@ -248,6 +248,12 @@ export const createSessionRequestSchema = z.object({
   characterId: z.string().trim().min(1).max(128),
   title: z.string().trim().min(1).max(200).optional(),
   systemPrompt: z.string().max(32000).optional(),
+  agentProfileId: z.string().trim().min(1).max(128).optional(),
+});
+
+/** ADR-012: pick the operational agent of a conversation; null returns to the character's agent */
+export const setSessionAgentRequestSchema = z.object({
+  agentProfileId: z.string().trim().min(1).max(128).nullable(),
 });
 
 export const sendConversationMessageRequestSchema = z.object({

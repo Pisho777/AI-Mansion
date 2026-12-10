@@ -32,6 +32,7 @@ import type { AdapterRegistry } from './index';
 import type { StoredProviderConfigRow } from '../persistence/central-repository';
 import type { MansionDatabase } from '../persistence/database';
 import type { SecretsManager } from '../security/secrets-manager';
+import { nonEmpty } from './cloud-api-common';
 
 export function maskSecretValue(raw: string | null | undefined): string | null {
   if (!raw || raw.trim().length === 0) return null;
@@ -148,12 +149,12 @@ export function buildExtendedCapabilities(
     },
     openai: {
       streaming: true,
-      tools: true,
+      tools: false,
       approvals: false,
       fileOperations: false,
       webSearch: false,
       subagents: false,
-      reasoning: true,
+      reasoning: false,
       sessionPersistence: false,
       cancellation: true,
       modelSelection: true,
@@ -165,12 +166,12 @@ export function buildExtendedCapabilities(
     },
     anthropic: {
       streaming: true,
-      tools: true,
+      tools: false,
       approvals: false,
       fileOperations: false,
       webSearch: false,
       subagents: false,
-      reasoning: true,
+      reasoning: false,
       sessionPersistence: false,
       cancellation: true,
       modelSelection: true,
@@ -182,12 +183,12 @@ export function buildExtendedCapabilities(
     },
     google: {
       streaming: true,
-      tools: true,
+      tools: false,
       approvals: false,
       fileOperations: false,
       webSearch: false,
       subagents: false,
-      reasoning: true,
+      reasoning: false,
       sessionPersistence: false,
       cancellation: true,
       modelSelection: true,
@@ -199,12 +200,12 @@ export function buildExtendedCapabilities(
     },
     nvidia: {
       streaming: true,
-      tools: true,
+      tools: false,
       approvals: false,
       fileOperations: false,
       webSearch: false,
       subagents: false,
-      reasoning: true,
+      reasoning: false,
       sessionPersistence: false,
       cancellation: true,
       modelSelection: true,
@@ -238,7 +239,8 @@ export function buildExtendedCapabilities(
     supportsApiKey: baseDefaults[kind].supportsApiKey,
     supportsEndpointUrl: baseDefaults[kind].supportsEndpointUrl,
   };
-  if (kind === 'ollama' || kind === 'lmstudio') {
+  if (kind === 'ollama' || kind === 'lmstudio' || CLOUD_API_KINDS.has(kind)) {
+    // ADR-012: AI MANSION does not run the tool round-trip for these runtimes yet.
     merged.tools = false;
     merged.reasoning = false;
     merged.approvals = false;
@@ -275,7 +277,7 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     integrationType: 'cli',
     description: 'Agente oficial Anthropic Claude Code via modo headless bidirecional.',
     supportedAuthMethods: ['cli', 'api_key'],
-    defaultModel: 'claude-sonnet-4-6',
+    defaultModel: 'claude-opus-5-5',
     supportsEndpointUrl: false,
     supportsBinaryPath: true,
     supportsModelDiscovery: true,
@@ -672,7 +674,6 @@ export class ProviderManager {
     const rows = this.database.central.listProviderConfigs();
     const configs: AdapterConfig[] = [];
     for (const row of rows) {
-      if (CLOUD_API_KINDS.has(row.providerKind)) continue;
       configs.push(await this.buildAdapterConfig(row));
     }
     return configs;
@@ -686,6 +687,16 @@ export class ProviderManager {
       return 'claude_api_key';
     }
     return `provider_${id}_api_key`;
+  }
+
+  /**
+   * Runtime instance id for a new account (ADR-012). The first account of a kind keeps the
+   * historical id (= kind) so existing character bindings stay valid; every further account
+   * gets its own id, so two accounts of the same provider never share an adapter instance.
+   */
+  private allocateAdapterId(accountId: string, kind: ProviderKind): string {
+    const taken = this.database.central.listProviderConfigs().some(c => c.adapterId === kind);
+    return taken ? accountId.replace(/[^a-z0-9_-]/gi, '_').toLowerCase() : kind;
   }
 
   async listProviders(): Promise<ProviderConfigRecord[]> {
@@ -720,9 +731,11 @@ export class ProviderManager {
         quotaSnapshot,
         hasSecret
       );
-      const healthy = CLOUD_API_KINDS.has(row.providerKind)
-        ? row.enabled && hasSecret && row.lastTestOk === true
-        : (runtimeInfo?.healthy ?? false);
+      const healthy = runtimeInfo
+        ? runtimeInfo.healthy
+        : CLOUD_API_KINDS.has(row.providerKind)
+          ? row.enabled && hasSecret && row.lastTestOk === true
+          : false;
 
       result.push({
         id: row.id,
@@ -778,7 +791,7 @@ export class ProviderManager {
     const adapterId =
       trimmedAdapter && trimmedAdapter.length > 0
         ? trimmedAdapter
-        : (existing?.adapterId ?? input.providerKind);
+        : (existing?.adapterId ?? this.allocateAdapterId(id, input.providerKind));
     const secretRef =
       existing?.secretKeyRef ?? this.getSecretKeyName(id, input.providerKind, adapterId);
 
@@ -826,9 +839,11 @@ export class ProviderManager {
 
     this.database.central.saveProviderConfig(row);
 
-    if (!CLOUD_API_KINDS.has(row.providerKind)) {
+    {
+      // Every account gets its own runtime instance (ADR-012), cloud APIs included.
       const adapterCfg = await this.buildAdapterConfig(row);
-      if (this.syncAppConfigAgent) {
+      if (this.syncAppConfigAgent && !CLOUD_API_KINDS.has(row.providerKind)) {
+        // app config never stores cloud keys; cloud accounts live only in SQLite + DPAPI
         await this.syncAppConfigAgent(adapterCfg);
       }
       try {
@@ -883,23 +898,24 @@ export class ProviderManager {
     const otherSharingAdapter = allConfigs.some(
       c => c.id !== id && c.adapterId === existing.adapterId
     );
-    if (otherSharingAdapter) {
-      return {
-        providerConfigId: id,
-        characterCount: 0,
-        agentProfileCount: 0,
-        affectedCharacters: [],
-        affectedAgentProfiles: [],
-      };
-    }
 
-    const affectedCharacters = this.database
-      .listCharacters()
-      .filter(c => c.agentId === existing.adapterId)
-      .map(c => ({ id: c.id, name: c.name }));
+    // Agents bound to this exact account always depend on it (ADR-012); runtime-id matches
+    // only count when no other account serves the same runtime instance.
+    const affectedCharacters = otherSharingAdapter
+      ? []
+      : this.database
+          .listCharacters()
+          .filter(c => c.agentId === existing.adapterId)
+          .map(c => ({ id: c.id, name: c.name }));
     const affectedAgentProfiles = this.database.org
-      .listAgentProfiles()
-      .filter(p => p.providerAdapterId === existing.adapterId)
+      .listAgentProfiles({ includeInactive: true })
+      .filter(
+        p =>
+          p.providerConfigId === id ||
+          (!otherSharingAdapter &&
+            !p.providerConfigId &&
+            p.providerAdapterId === existing.adapterId)
+      )
       .map(p => ({ id: p.id, name: p.name }));
 
     return {
@@ -929,7 +945,16 @@ export class ProviderManager {
     if (existing.secretKeyRef) {
       await this.secretsManager.delete(existing.secretKeyRef).catch(() => undefined);
     }
-    return this.database.central.deleteProviderConfig(id);
+    const shared = this.database.central
+      .listProviderConfigs()
+      .some(c => c.id !== id && c.adapterId === existing.adapterId);
+    const removed = this.database.central.deleteProviderConfig(id);
+    if (removed && !shared) {
+      // Stop this account's runtime instance (child process / open connections).
+      const cfg = await this.buildAdapterConfig({ ...existing, enabled: false });
+      await this.registry.initialize([cfg]).catch(() => undefined);
+    }
+    return removed;
   }
 
   async testProvider(id: string): Promise<ProviderTestResult> {
@@ -939,9 +964,6 @@ export class ProviderManager {
     }
 
     const now = Date.now();
-    if (CLOUD_API_KINDS.has(row.providerKind)) {
-      return this.testCloudApiProvider(row, now);
-    }
 
     const adapterCfg = await this.buildAdapterConfig({ ...row, enabled: true });
     try {
@@ -976,9 +998,11 @@ export class ProviderManager {
           models,
           row.providerKind === 'ollama' || row.providerKind === 'lmstudio'
             ? 'local_telemetry'
-            : listed.length > 0
-              ? 'official_cli'
-              : 'official_api',
+            : CLOUD_API_KINDS.has(row.providerKind)
+              ? 'official_api'
+              : listed.length > 0
+                ? 'official_cli'
+                : 'official_api',
           now
         );
       }
@@ -1063,159 +1087,6 @@ export class ProviderManager {
       discoveredAt: now,
     }));
     this.database.central.replaceProviderModels(row.id, descriptors);
-  }
-
-  private async testCloudApiProvider(
-    row: StoredProviderConfigRow,
-    now: number
-  ): Promise<ProviderTestResult> {
-    const key = row.secretKeyRef
-      ? ((await this.secretsManager.retrieve(row.secretKeyRef).catch(() => null)) ?? '').trim()
-      : '';
-    if (!key) {
-      const msg = 'API Key não cadastrada no cofre DPAPI (SecretsManager).';
-      this.database.central.saveProviderConfig({
-        ...row,
-        lastTestedAt: now,
-        lastTestOk: false,
-        lastError: msg,
-        authStatus: 'unauthenticated',
-        updatedAt: now,
-      });
-      return {
-        providerId: row.id,
-        adapterId: row.adapterId,
-        ok: false,
-        status: 'error',
-        details: msg,
-        authStatus: 'unauthenticated',
-        testedAt: now,
-      };
-    }
-
-    const catalog = PROVIDER_CATALOG.find(c => c.kind === row.providerKind);
-    const trimmedBase = row.baseURL?.trim();
-    const rawBase =
-      (trimmedBase && trimmedBase.length > 0 ? trimmedBase : catalog?.defaultBaseURL) ?? '';
-    const base = rawBase.replace(/\/$/, '');
-
-    try {
-      let models: NonNullable<ProviderTestResult['models']> = [];
-      let res: Response;
-
-      if (row.providerKind === 'anthropic') {
-        res = await fetch(`${base}/v1/models`, {
-          headers: {
-            'x-api-key': key,
-            'anthropic-version': '2023-06-01',
-          },
-          signal: AbortSignal.timeout(6000),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as {
-            data?: Array<{ id?: string; display_name?: string }>;
-          };
-          models = (data.data ?? [])
-            .filter(m => Boolean(m.id))
-            .map(m => ({ id: m.id!, name: m.display_name ?? m.id! }));
-        }
-      } else if (row.providerKind === 'google') {
-        res = await fetch(`${base}/v1beta/models`, {
-          headers: {
-            'x-goog-api-key': key,
-          },
-          signal: AbortSignal.timeout(6000),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as {
-            models?: Array<{ name?: string; displayName?: string }>;
-          };
-          models = (data.models ?? [])
-            .filter(m => Boolean(m.name))
-            .map(m => ({
-              id: m.name!.replace(/^models\//, ''),
-              name: m.displayName ?? m.name!.replace(/^models\//, ''),
-            }));
-        }
-      } else {
-        // OpenAI and NVIDIA NIM use OpenAI-compatible /models
-        res = await fetch(`${base}/models`, {
-          headers: { Authorization: `Bearer ${key}` },
-          signal: AbortSignal.timeout(6000),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as { data?: Array<{ id?: string }> };
-          models = (data.data ?? [])
-            .filter(m => Boolean(m.id))
-            .map(m => ({ id: m.id!, name: m.id! }));
-        }
-      }
-
-      if (!res.ok) {
-        const isAuth = res.status === 401 || res.status === 403;
-        const msg = isAuth
-          ? `Credencial rejeitada pelo provedor (HTTP ${res.status}).`
-          : `Erro HTTP ${res.status} ao consultar ${row.name}.`;
-        this.database.central.saveProviderConfig({
-          ...row,
-          lastTestedAt: now,
-          lastTestOk: false,
-          lastError: msg,
-          authStatus: isAuth ? 'auth_error' : 'authenticated',
-          updatedAt: now,
-        });
-        return {
-          providerId: row.id,
-          adapterId: row.adapterId,
-          ok: false,
-          status: 'error',
-          details: msg,
-          authStatus: isAuth ? 'auth_error' : 'authenticated',
-          testedAt: now,
-        };
-      }
-
-      if (models.length > 0) {
-        this.persistDiscoveredModels(row, models, 'official_api', now);
-      }
-
-      const detailMsg = `Conexão validada (${models.length} modelos descobertos).`;
-      this.database.central.saveProviderConfig({
-        ...row,
-        lastTestedAt: now,
-        lastTestOk: true,
-        lastError: null,
-        authStatus: 'authenticated',
-        updatedAt: now,
-      });
-      return {
-        providerId: row.id,
-        adapterId: row.adapterId,
-        ok: true,
-        status: 'idle',
-        details: detailMsg,
-        authStatus: 'authenticated',
-        models,
-        testedAt: now,
-      };
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Falha de rede ao consultar provedor.';
-      this.database.central.saveProviderConfig({
-        ...row,
-        lastTestedAt: now,
-        lastTestOk: false,
-        lastError: msg,
-        updatedAt: now,
-      });
-      return {
-        providerId: row.id,
-        adapterId: row.adapterId,
-        ok: false,
-        status: 'disconnected',
-        details: msg,
-        testedAt: now,
-      };
-    }
   }
 
   async refreshProviderModels(id: string): Promise<ProviderModelDescriptor[]> {
@@ -1425,6 +1296,7 @@ export class ProviderManager {
       this.database.org.saveAgentProfile({
         ...profile,
         providerAdapterId: provider.adapterId,
+        providerConfigId: provider.id,
         modelId: input.modelId,
       });
       if (profile.characterId) {
@@ -1576,6 +1448,24 @@ export class ProviderManager {
           baseURL: row.baseURL ?? 'http://127.0.0.1:1234/v1',
           defaultModel: row.defaultModel,
           allowRemoteHost: Boolean(row.settings.allowRemoteHost),
+        },
+      };
+    }
+
+    if (CLOUD_API_KINDS.has(row.providerKind)) {
+      const catalog = PROVIDER_CATALOG.find(c => c.kind === row.providerKind);
+      const base = nonEmpty(row.baseURL) ?? catalog?.defaultBaseURL;
+      const maxOut = row.settings.maxOutputTokens;
+      return {
+        id: row.adapterId,
+        name: row.name,
+        enabled: row.enabled,
+        providerKind: row.providerKind as 'openai' | 'anthropic' | 'google' | 'nvidia',
+        cloud: {
+          baseURL: base,
+          apiKey: secret.trim(),
+          defaultModel: row.defaultModel.trim() || catalog?.defaultModel,
+          maxOutputTokens: typeof maxOut === 'number' && maxOut > 0 ? maxOut : undefined,
         },
       };
     }

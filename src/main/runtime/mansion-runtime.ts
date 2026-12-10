@@ -6,6 +6,11 @@
  */
 
 import {
+  adapterIdForProfile,
+  composeTurnInstructions,
+  resolveEffectiveBinding,
+} from './agent-binding';
+import {
   BRIDGE_PROTOCOL_VERSION,
   type AdapterId,
   type AgentCapabilities,
@@ -28,6 +33,7 @@ import {
   type ConversationMessageStatus,
   type ConversationSession,
   type CreateSessionRequest,
+  type OperationalAgentSummary,
   type EnvironmentContextSnapshot,
   type EnvironmentReportRequest,
   type EventReliability,
@@ -79,6 +85,7 @@ import type { MansionDatabase, StoredConversationMessage } from '../persistence/
 import type { ApprovalManager } from '../security/approval-manager';
 import type { PermissionManager } from '../security/permission-manager';
 import type { StoreService } from '../store/store-service';
+import { nonEmpty } from '../adapters/cloud-api-common';
 
 const DEFAULT_CAPABILITIES: AgentCapabilities = {
   streaming: false,
@@ -985,28 +992,46 @@ export class MansionRuntime {
       throw new NotFoundError('Character', input.characterId);
     }
 
+    if (input.agentProfileId) {
+      const chosen = this.database.org.getAgentProfile(input.agentProfileId);
+      if (!chosen?.active) {
+        throw new ValidationError('Agente operacional inexistente ou desativado', {
+          agentProfileId: input.agentProfileId,
+        });
+      }
+    }
     const sessionId = generateUUID();
-    const record = this.database.createSessionRecord({
+    const initialBinding = resolveEffectiveBinding(this.database, character, {
+      agentProfileId: input.agentProfileId,
+    });
+    const created = this.database.createSessionRecord({
       id: sessionId,
       characterId: character.id,
-      agentId: character.agentId,
-      modelId: character.modelId ?? '',
+      agentId: initialBinding.adapterId,
+      modelId: initialBinding.modelId ?? '',
       title: input.title?.trim() ?? `Conversa com ${character.name}`,
     });
+    this.database.setSessionBinding(created.id, {
+      agentId: initialBinding.adapterId,
+      modelId: initialBinding.modelId,
+      agentProfileId: input.agentProfileId ?? null,
+      providerConfigId: initialBinding.providerConfigId ?? null,
+    });
+    const record = this.database.getSessionRecord(created.id) ?? created;
 
-    const adapter = this.registry.getAdapter(character.agentId);
+    const adapter = this.registry.getAdapter(initialBinding.adapterId);
     if (adapter) {
       try {
-        await this.handlers.ensureSession(character.agentId, {
+        await this.handlers.ensureSession(initialBinding.adapterId, {
           sessionId: record.id,
           characterId: character.id,
-          model: character.modelId,
+          model: initialBinding.modelId,
           instructions: input.systemPrompt,
         });
       } catch (error) {
         this.logger.warn({
           action: 'session_adapter_bind_deferred',
-          agentId: character.agentId,
+          agentId: initialBinding.adapterId,
           sessionId: record.id,
           payload: { error: error instanceof Error ? error.message : 'Unknown error' },
         });
@@ -1015,8 +1040,8 @@ export class MansionRuntime {
 
     this.stateRecovery?.registerSession({
       sessionId: record.id,
-      adapterId: character.agentId,
-      status: this.getOrCreateAgentState(character.agentId).operationalStatus,
+      adapterId: initialBinding.adapterId,
+      status: this.getOrCreateAgentState(initialBinding.adapterId).operationalStatus,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
       metadata: {
@@ -1028,7 +1053,7 @@ export class MansionRuntime {
     this.publishEnvelope({
       eventType: 'session.created',
       sourceEventType: 'session:created',
-      agentId: character.agentId,
+      agentId: initialBinding.adapterId,
       characterId: character.id,
       sessionId: record.id,
       reliability: 'confirmed',
@@ -1070,14 +1095,17 @@ export class MansionRuntime {
       throw new NotFoundError('Character', session.characterId);
     }
 
-    const perm = this.permissionManager.check(character.agentId, {
+    const binding = resolveEffectiveBinding(this.database, character, session);
+    const agentId = binding.adapterId;
+
+    const perm = this.permissionManager.check(agentId, {
       type: 'tool_use',
       resource: req.orchestrate ? 'orchestration:delegate' : 'agent:chat',
       metadata: { sessionId: session.id, characterId: character.id },
     });
     if (!perm.allowed) {
-      throw new PermissionError(perm.reason ?? `Permission denied for ${character.agentId}`, {
-        agentId: character.agentId,
+      throw new PermissionError(perm.reason ?? `Permission denied for ${agentId}`, {
+        agentId,
         characterId: character.id,
       });
     }
@@ -1097,28 +1125,28 @@ export class MansionRuntime {
       });
     }
 
-    const adapter = this.registry.getAdapter(character.agentId);
+    const adapter = this.registry.getAdapter(agentId);
     if (!adapter) {
       throw new AdapterError(
-        `Agent "${character.agentId}" is not registered or enabled`,
-        character.agentId,
+        `Agent "${agentId}" is not registered or enabled`,
+        agentId,
         'AGENT_UNAVAILABLE',
         true
       );
     }
 
-    const health = await this.registry.checkAdapterHealth(character.agentId);
+    const health = await this.registry.checkAdapterHealth(agentId);
     if (!health?.healthy) {
       // Reflect the failed real check in the snapshot instead of keeping a stale "connected".
-      const live = this.getOrCreateAgentState(character.agentId);
+      const live = this.getOrCreateAgentState(agentId);
       live.connected = false;
       live.healthy = false;
       live.lastHealthCheckAt = Date.now();
       live.lastError = health?.details ?? 'Agente indisponível';
       if (!this.isBusyStatus(live.operationalStatus)) live.operationalStatus = 'disconnected';
       throw new AdapterError(
-        health?.details ?? `Agent "${character.agentId}" is disconnected`,
-        character.agentId,
+        health?.details ?? `Agent "${agentId}" is disconnected`,
+        agentId,
         'AGENT_DISCONNECTED',
         true
       );
@@ -1126,9 +1154,9 @@ export class MansionRuntime {
 
     if (!req.orchestrate && this.usageTracker) {
       const limitCheck = this.usageTracker.evaluateLimitsForExecution({
-        adapterId: character.agentId,
-        agentProfileId: character.organizationalAgentId,
-        modelId: req.model ?? character.modelId,
+        adapterId: agentId,
+        agentProfileId: binding.agentProfileId ?? character.organizationalAgentId,
+        modelId: req.model ?? binding.modelId,
       });
       if (!limitCheck.allowed) {
         throw new AppError(
@@ -1167,7 +1195,7 @@ export class MansionRuntime {
     this.publishEnvelope({
       eventType: 'message.sent',
       sourceEventType: 'message:sent',
-      agentId: character.agentId,
+      agentId,
       characterId: character.id,
       sessionId: session.id,
       messageId: userMessage.id,
@@ -1185,7 +1213,7 @@ export class MansionRuntime {
     const socialPersonality = this.personalityService
       ? this.personalityService.getForAgent({
           characterId: character.id,
-          agentProfileId: character.organizationalAgentId,
+          agentProfileId: binding.agentProfileId ?? character.organizationalAgentId,
         })
       : null;
     const socialSystemPrompt =
@@ -1195,14 +1223,47 @@ export class MansionRuntime {
 
     // After a restart the adapter no longer knows this conversation: hand back the provider
     // identifiers stored for it (when the adapter supports resuming) instead of faking it.
+    // ADR-012: when the conversation's agent / account / model changed, the old runtime binding
+    // is closed and the new runtime starts from the history stored by AI MANSION.
+    const effectiveModel = req.model ?? binding.modelId;
+    const mapping = this.handlers.getSessionMapping(session.id);
+    const runtimeSwitched =
+      session.agentId !== agentId ||
+      (session.agentProfileId ?? undefined) !== binding.agentProfileId ||
+      (Boolean(effectiveModel) && (session.modelId || '') !== effectiveModel);
+    if (mapping && (mapping.adapterId !== agentId || runtimeSwitched)) {
+      this.handlers.closeSession(session.id);
+    }
+    if (runtimeSwitched) {
+      this.database.setSessionBinding(session.id, {
+        agentId,
+        modelId: effectiveModel,
+        agentProfileId: binding.agentProfileId ?? null,
+        providerConfigId: binding.providerConfigId ?? null,
+      });
+    }
     const needsRebind = this.handlers.getSessionMapping(session.id) === null;
-    const providerState = needsRebind ? this.database.getSessionProviderState(session.id) : null;
-    await this.handlers.ensureSession(character.agentId, {
+    const providerState =
+      needsRebind && !runtimeSwitched ? this.database.getSessionProviderState(session.id) : null;
+    const priorHistory = needsRebind
+      ? this.database
+          .getConversationHistory(character.id, 40, session.id)
+          .filter(
+            m => m.id !== userMessage.id && m.status === 'completed' && m.content.trim().length > 0
+          )
+          .slice(-20)
+          .map(m => ({ role: m.role, content: m.content }))
+      : [];
+    await this.handlers.ensureSession(agentId, {
       sessionId: session.id,
       characterId: character.id,
-      model: req.model ?? character.modelId,
-      instructions: socialSystemPrompt,
-      metadata: providerState ?? undefined,
+      model: effectiveModel,
+      instructions: composeTurnInstructions(binding, socialSystemPrompt),
+      metadata: {
+        ...(providerState ?? {}),
+        ...(priorHistory.length > 0 ? { priorHistory } : {}),
+        ...(binding.agentProfileId ? { agentProfileId: binding.agentProfileId } : {}),
+      },
     });
     if (needsRebind && session.messageCount > 0) {
       const resumable = providerState !== null && typeof adapter.getResumeState === 'function';
@@ -1212,7 +1273,7 @@ export class MansionRuntime {
       );
       this.logger.info({
         action: resumable ? 'session_provider_resumed' : 'session_history_only',
-        agentId: character.agentId,
+        agentId,
         sessionId: session.id,
       });
     }
@@ -1227,8 +1288,13 @@ export class MansionRuntime {
       status: 'streaming',
       timestamp: now + 1,
       metadata: {
-        agentId: character.agentId,
-        model: req.model ?? character.modelId,
+        agentId,
+        model: effectiveModel,
+        agentProfileId: binding.agentProfileId,
+        agentName: binding.agentName,
+        providerConfigId: binding.providerConfigId,
+        providerKind: binding.providerKind,
+        bindingSource: binding.source,
       },
     };
     this.database.appendConversationMessage(placeholder);
@@ -1236,7 +1302,7 @@ export class MansionRuntime {
     const turnState: ActiveTurnState = {
       sessionId: session.id,
       characterId: character.id,
-      agentId: character.agentId,
+      agentId,
       assistantMessageId,
       runId: generateUUID(),
       buffer: '',
@@ -1253,7 +1319,7 @@ export class MansionRuntime {
       ok: true,
       sessionId: session.id,
       characterId: character.id,
-      agentId: character.agentId,
+      agentId,
       userMessage,
       assistantMessageId,
       streamingSupported: adapter.capabilities.streaming,
@@ -2612,6 +2678,106 @@ export class MansionRuntime {
 
   getUsageMonitoringSummary(filters: UsageFilterParams = {}): UsageMonitoringSummary | null {
     return this.usageTracker ? this.usageTracker.getMonitoringSummary(filters) : null;
+  }
+
+  // ==========================================================================
+  // ADR-012 — operational agents in conversations
+  // ==========================================================================
+
+  /** Operational agents the conversation selector can offer, with their real runtime state. */
+  listOperationalAgents(): OperationalAgentSummary[] {
+    const publicInfos = new Map(this.registry.listPublicInfo().map(i => [i.id, i]));
+    const characters = new Map(this.database.listCharacters().map(c => [c.id, c]));
+    return this.database.org.listAgentProfiles({ includeInactive: true }).map(profile => {
+      const adapterId = adapterIdForProfile(this.database, profile);
+      const account = profile.providerConfigId
+        ? this.database.central.getProviderConfig(profile.providerConfigId)
+        : null;
+      const info = publicInfos.get(adapterId);
+      const registered = Boolean(this.registry.getAdapter(adapterId));
+      const connected = registered && Boolean(info?.healthy ?? info?.enabled);
+      let unavailableReason: string | undefined;
+      if (!profile.active) unavailableReason = 'Agente desativado';
+      else if (profile.providerConfigId && !account) unavailableReason = 'Conta removida';
+      else if (account && !account.enabled) unavailableReason = 'Conta desativada pelo usuário';
+      else if (!registered) unavailableReason = this.registry.describeUnavailable(adapterId);
+      else if (!connected)
+        unavailableReason =
+          info?.lastError ?? this.registry.getInitError(adapterId) ?? 'Desconectado';
+      const live = this.agentStates.get(adapterId);
+      return {
+        id: profile.id,
+        name: profile.name,
+        description: profile.description,
+        roleId: profile.roleId,
+        characterId: profile.characterId,
+        characterName: profile.characterId ? characters.get(profile.characterId)?.name : undefined,
+        providerConfigId: account?.id,
+        providerKind: account?.providerKind,
+        providerName: account?.name,
+        accountLabel: account?.accountLabel,
+        adapterId,
+        modelId: nonEmpty(profile.modelId) ?? nonEmpty(account?.defaultModel),
+        active: profile.active,
+        connected,
+        operationalStatus: live?.operationalStatus ?? (connected ? 'idle' : 'disconnected'),
+        executable: !unavailableReason,
+        unavailableReason,
+      };
+    });
+  }
+
+  /**
+   * Choose which operational agent answers in a conversation. History is kept; the next turn
+   * re-binds the runtime (and hands the stored history to stateless runtimes).
+   */
+  setSessionAgent(sessionId: string, agentProfileId: string | null): ConversationSession {
+    const session = this.database.getSessionRecord(sessionId);
+    if (!session) throw new NotFoundError('Session', sessionId);
+    if (this.handlers.isTurnActive(sessionId) || this.activeTurnsBySession.has(sessionId)) {
+      throw new AppError(
+        'Aguarde ou cancele a execução atual antes de trocar o agente',
+        'TURN_IN_PROGRESS',
+        true,
+        { sessionId }
+      );
+    }
+    const character = this.database.getCharacter(session.characterId);
+    if (!character) throw new NotFoundError('Character', session.characterId);
+    if (agentProfileId) {
+      const profile = this.database.org.getAgentProfile(agentProfileId);
+      if (!profile?.active) {
+        throw new ValidationError('Agente operacional inexistente ou desativado', {
+          agentProfileId,
+        });
+      }
+    }
+    const binding = resolveEffectiveBinding(this.database, character, {
+      agentProfileId: agentProfileId ?? undefined,
+    });
+    if (this.handlers.getSessionMapping(sessionId)) this.handlers.closeSession(sessionId);
+    this.database.setSessionBinding(sessionId, {
+      agentId: binding.adapterId,
+      modelId: binding.modelId,
+      agentProfileId,
+      providerConfigId: binding.providerConfigId ?? null,
+    });
+    this.database.appendAuditLog({
+      component: 'mansion-runtime',
+      action: 'session_agent_changed',
+      agentId: binding.adapterId,
+      payload: {
+        sessionId,
+        characterId: character.id,
+        fromAgentProfileId: session.agentProfileId ?? null,
+        toAgentProfileId: agentProfileId,
+        providerConfigId: binding.providerConfigId ?? null,
+        modelId: binding.modelId ?? null,
+      },
+    });
+    const updated = this.database.getSessionRecord(sessionId);
+    if (!updated) throw new NotFoundError('Session', sessionId);
+    return updated;
   }
 
   async listSafeProviders(): Promise<ProviderConfigRecord[]> {

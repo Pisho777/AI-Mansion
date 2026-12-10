@@ -420,9 +420,30 @@ export const adapterConfigSchema = z.object({
   name: z.string(),
   enabled: z.boolean(),
   providerKind: z
-    .enum(['hermes', 'codex', 'antigravity', 'claude', 'ollama', 'lmstudio', 'mock'])
+    .enum([
+      'hermes',
+      'codex',
+      'antigravity',
+      'claude',
+      'ollama',
+      'lmstudio',
+      'openai',
+      'anthropic',
+      'google',
+      'nvidia',
+      'mock',
+    ])
     .optional(),
   hermes: z.object({ baseURL: z.string().url(), apiKey: z.string() }).optional(),
+  cloud: z
+    .object({
+      baseURL: z.string().url().optional(),
+      apiKey: z.string(),
+      defaultModel: z.string().optional(),
+      requestTimeoutMs: z.number().int().positive().optional(),
+      maxOutputTokens: z.number().int().positive().optional(),
+    })
+    .optional(),
   codex: z
     .object({
       codexHome: z.string().optional(),

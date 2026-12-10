@@ -592,6 +592,17 @@ const MIGRATIONS: MigrationDefinition[] = [
       );
     `,
   },
+  {
+    version: 9,
+    name: 'v9_conversation_agent_binding',
+    // ADR-012: a conversation records the operational agent and the account it runs on.
+    sql: `
+      ALTER TABLE sessions ADD COLUMN agent_profile_id TEXT;
+      ALTER TABLE sessions ADD COLUMN provider_config_id TEXT;
+      CREATE INDEX IF NOT EXISTS idx_sessions_agent_profile
+        ON sessions(agent_profile_id, updated_at DESC);
+    `,
+  },
 ];
 
 /** Highest schema version this build knows how to apply. */
