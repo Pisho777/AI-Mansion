@@ -2914,3 +2914,36 @@ Branch `claude/integracao-lotes-niveis`: `claude/project-thread-mmqwn5` (B, `1d1
 - Ajuste de integração 2: `test_estate_lots.gd` procurava `Floor_GrandHall`, que deixou de existir na reconstrução; passou a usar `Finish_GrandHall`.
 - Testes no código mesclado: `test_estate_lots` (53) ✔, `test_estate_lots_restart` (write e read) ✔, `test_world_levels` (45) ✔, `test_godot_mvp`, `test_builder_system`, `test_surface_system`, `test_terrain_mvp`, `test_pets`, `test_graphics_rendering`, `test_ui_experience_flows` ✔; `npm test` no hook de commit.
 - Tours gráficos `--screenshot-levels` e `--screenshot-lots` rodados no código mesclado; capturas locais em `docs/Progress/capturas/integracao-A-B/` (PNG ignorado pelo git). Resultado igual ao de cada branch isolada: casa fechada com telhados do jardim, corte localizado nos andares, adega visível, lotes desbloqueados ao redor da casa.
+
+---
+
+## 54. Polimento visual do mapa 3D, do HUD e da Central, inspirado no visual de RPGs de fantasia (`VIS-AFK`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-10 |
+| Agente | Claude Code (trabalho autônomo pedido pelo Master) |
+| Branch | `claude/visual-afk-polish` (a partir de `claude/integracao-lotes-niveis` @ `c6e9b3c`) |
+| Referência | AFK Journey como **inspiração** de clima (luz quente contra sombra fria, cores suaves e saturadas, UI de fantasia com molduras douradas, feedback de interação). Nenhum nome, arte ou asset do jogo foi copiado; tudo foi feito com `StyleBoxFlat`, shaders e materiais próprios. |
+
+**Avaliação do estado anterior (capturas reais):** os telhados da mansão estavam invisíveis (as faces do `_hip_roof` eram geradas em sentido anti-horário e o Godot as descartava; só a cornija bege aparecia, dando o "teto chapado"); grama verde-neon (`grass.png` ≈ RGB 0,33 / 0,68 / 0,24); luz em três estados fixos (dia, entardecer, noite) com saltos; HUD de rótulos simples; troca de nível sem fade; a etiqueta "Clara [Simulação]" aparecia sobre o telhado com a Clara dentro da casa.
+
+| ID | Resultado | Estado | Arquivos principais |
+|---|---|---|---|
+| VIS-AFK-01 | Telhados visíveis (winding corrigido) e azul de ardósia; grama recolorida (`grass_warm.png`, derivada de `grass.png`); grade de luz por hora do dia com keyframes interpolados (sol quente, ambiente lavanda frio, céu, tonemap filmic, saturação/contraste leves, bloom suave, SSAO mais macio, sombras com desfoque) | Validado em execução gráfica + teste | `world/stylized_atmosphere.gd`, `main.gd`, `mansion/mansion_architecture.gd`, `mansion/mansion_materials.gd`, `estate/estate_lot_world.gd` |
+| VIS-AFK-02 | Fade de 0,32 s ao mostrar/ocultar níveis (`GeometryInstance3D.transparency`); o estado lógico (`is_shown()`) muda na hora, só a imagem anima; desligado em headless | Validado em execução gráfica + teste | `world/building_level.gd`, `smart_wall_system.gd` |
+| VIS-AFK-03 | Etiquetas de nome só para agentes que a câmera vê (`SmartWallSystem.is_actor_seen`): nada de nome sobre o telhado | Validado em execução gráfica + teste | `smart_wall_system.gd`, `main.gd` |
+| VIS-AFK-04 | HUD em estilo livro de histórias: placa de pergaminho para o local, botão dourado com relevo, plaquinhas de nome com sublinhado da cor do personagem, prompt `[E]` em pílula dourada, faixa de controles, vinheta suave | Validado em execução gráfica + teste | `ui/mansion_ui_style.gd`, `main.gd`, `builder/builder_ui.gd` |
+| VIS-AFK-05 | Central (React): moldura com filete dourado, fundo com brilho índigo/dourado, cartões com luz interna e hover com brilho, botões com relevo e afundamento ao clicar, foco com halo; respeita `prefers-reduced-motion` | Validado em navegador (página de prévia com as classes reais) | `src/renderer/styles/tokens.css` |
+| VIS-AFK-06 | Anel dourado pulsante sob o que está ao alcance do `[E]` (some no Builder e com o controle bloqueado) | Validado em execução gráfica | `world/interaction_ring.gd`, `master_player.gd`, `main.gd` |
+
+**Testes:** nova suíte `godot/tests/test_visual_polish.gd` 18/18 ✔ (grade sem saltos e noite escura, todas as faces do telhado para fora, HUD aplicado, estado de nível imediato, Clara oculta dentro da casa e visível no jardim). Regressão no código final: `test_world_levels` 45, `test_estate_lots` 53, `test_godot_mvp` 37, `test_builder_system` 43, `test_surface_system` 30, `test_terrain_mvp` 28, `test_pets` 17, `test_graphics_rendering` 86, `test_ui_experience_flows` 41 ✔. Tours gráficos (Vulkan) `--screenshot-levels`, `--screenshot-atmosphere` e `--screenshot-vn` rodados no código final: log `fade level=floor_1 roof_shown=false roof_fading=true roof_node_visible=true` no meio e `roof_fading=false roof_node_visible=false` no fim; `clara_tag=false` com a Clara dentro da casa; painel VN sem regressão.
+
+**Capturas** (`docs/Progress/evidence/visual-afk/`): antes/depois do jardim e do salão, quatro horários, fade no meio da transição, Central antes/depois. Tour novo: `--screenshot-atmosphere=<pasta>`.
+
+**Limitações:**
+- O fade torna a geometria transparente por 0,32 s (passa pelo pipeline transparente nesse intervalo); em máquinas fracas pode custar alguns quadros.
+- Agentes em outro cômodo atrás de paredes também perdem a etiqueta (é a mesma regra de "a câmera não vê").
+- O anel de interação usa a origem do objeto; móveis com origem fora do chão podem mostrar o anel um pouco deslocado.
+- A Central foi validada numa página de prévia com as classes reais, não dentro do Electron.
+- `grass_warm.png` segue a convenção do projeto (texturas locais, `*.png` fora do git): é gerada por `scripts/art/make_grass_warm.py`; sem ela o gramado volta a usar `grass.png`.
