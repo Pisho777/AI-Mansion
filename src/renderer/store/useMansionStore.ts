@@ -46,6 +46,7 @@ export type CentralTabId =
   | 'overview'
   | 'agents'
   | 'conversations'
+  | 'team'
   | 'organization'
   | 'tasks'
   | 'store'
@@ -90,6 +91,7 @@ function normalizeCentralTab(raw?: string | null): CentralTabId {
   switch (raw) {
     case 'agents':
     case 'conversations':
+    case 'team':
     case 'organization':
     case 'tasks':
     case 'store':

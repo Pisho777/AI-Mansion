@@ -11,6 +11,7 @@ import { StorePage } from './StorePage';
 import { TasksPage } from './TasksPage';
 import { PermissionsPage } from './PermissionsPage';
 import { SystemPage } from './SystemPage';
+import { TeamWorkflowsPage } from './TeamWorkflowsPage';
 
 interface MasterCommandCenterProps {
   onNotification: (msg: string, type: 'info' | 'success' | 'warning' | 'error') => void;
@@ -47,6 +48,7 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
     { id: 'overview', label: t.central.tabs.overview },
     { id: 'agents', label: t.central.tabs.agents, badge: characters.length },
     { id: 'conversations', label: t.central.tabs.conversations },
+    { id: 'team', label: t.central.tabs.team },
     { id: 'organization', label: t.central.tabs.organization },
     { id: 'tasks', label: t.central.tabs.tasks, badge: tasks.length },
     { id: 'store', label: t.central.tabs.store },
@@ -120,6 +122,11 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
             <Badge tone={connectedCount > 0 ? 'success' : 'neutral'}>
               IA: {connectedCount}/{agents.length}
             </Badge>
+            {centralTab !== 'conversations' && (
+              <Button size="sm" variant="indigo" onClick={() => setCentralTab('conversations')}>
+                Conversar com uma IA
+              </Button>
+            )}
             <Button
               size="sm"
               variant={totalAlerts > 0 ? 'primary' : 'default'}
@@ -209,6 +216,7 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
         {centralTab === 'overview' && <OverviewPage onNotification={onNotification} />}
         {centralTab === 'agents' && <AgentsPage onNotification={onNotification} />}
         {centralTab === 'conversations' && <AgentChatPage onNotification={onNotification} />}
+        {centralTab === 'team' && <TeamWorkflowsPage onNotification={onNotification} />}
         {centralTab === 'organization' && <OrganizationPage onNotification={onNotification} />}
         {centralTab === 'tasks' && <TasksPage onNotification={onNotification} />}
         {centralTab === 'store' && <StorePage onNotification={onNotification} />}

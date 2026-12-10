@@ -4,7 +4,7 @@
  */
 
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { existsSync } from 'node:fs';
 import type {
   PermissionProfile,
@@ -137,6 +137,16 @@ function resolveClientMode(): ClientMode {
 const clientMode: ClientMode = resolveClientMode();
 /** True while the Electron main window is the primary UI (electron mode or Godot fallback). */
 let electronWindowIsPrimary = clientMode === 'electron';
+
+/**
+ * Folder of the main bundle (dist/main), where preload.js lives next to ../renderer. Since the
+ * main bundle is code-split (a7ce7b8), this file runs from dist/main/chunks/, so a bare
+ * `__dirname` pointed the windows at dist/main/chunks/preload.js and dist/main/renderer/ — both
+ * missing: the Central opened as a blank error page with no `window.aiMansion`.
+ */
+const MAIN_DIST_DIR = basename(__dirname) === 'chunks' ? dirname(__dirname) : __dirname;
+const RENDERER_DIR = join(MAIN_DIST_DIR, '..', 'renderer');
+const PRELOAD_PATH = join(MAIN_DIST_DIR, 'preload.js');
 
 const appPaths: AppPaths = resolveAppPaths({
   isPackaged: app.isPackaged,
@@ -358,11 +368,11 @@ function createMainWindow(): void {
     fullscreen,
     resizable,
     title,
-    icon: join(__dirname, '..', 'renderer', icon),
+    icon: join(RENDERER_DIR, icon),
     show: false,
     backgroundColor: '#1a1a2e',
     webPreferences: {
-      preload: join(__dirname, 'preload.js'),
+      preload: PRELOAD_PATH,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -378,7 +388,7 @@ function createMainWindow(): void {
     void mainWindow.loadURL('http://localhost:5173');
     mainWindow.webContents.openDevTools({ mode: 'detach' });
   } else {
-    void mainWindow.loadFile(join(__dirname, '..', 'renderer', 'index.html'));
+    void mainWindow.loadFile(join(RENDERER_DIR, 'index.html'));
   }
 
   mainWindow.once('ready-to-show', () => {
@@ -420,7 +430,7 @@ function ensureCompanionCentralWindow(): BrowserWindow | null {
     show: false,
     backgroundColor: '#0b0e14',
     webPreferences: {
-      preload: join(__dirname, 'preload.js'),
+      preload: PRELOAD_PATH,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -434,7 +444,7 @@ function ensureCompanionCentralWindow(): BrowserWindow | null {
   if (process.env.NODE_ENV === 'development') {
     void centralWindow.loadURL('http://localhost:5173/?mode=central');
   } else {
-    void centralWindow.loadFile(join(__dirname, '..', 'renderer', 'index.html'), {
+    void centralWindow.loadFile(join(RENDERER_DIR, 'index.html'), {
       query: { mode: 'central' },
     });
   }

@@ -1,7 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ConversationSession, OperationalAgentSummary } from '@shared/types';
-import { useMansionStore } from '../../store/useMansionStore';
-import { Badge, Button, EmptyState, FormField, PanelCard } from '../ui';
+import { Badge, Button, EmptyState, PanelCard } from '../ui';
+import { ConversationsSidePanel, useLiveConversations } from './ConversationsSidePanel';
+import {
+  agentBlockReason,
+  sessionStatusLabel,
+  sessionStatusTone,
+} from './conversation-panel-model';
 
 interface AgentChatPageProps {
   onNotification: (msg: string, type: 'info' | 'success' | 'warning' | 'error') => void;
@@ -24,35 +29,28 @@ const POLL_ACTIVE_MS = 350;
  * main-process runtime, the same path Godot uses, so history, cancel and permissions match.
  */
 export const AgentChatPage: React.FC<AgentChatPageProps> = ({ onNotification }) => {
-  const characters = useMansionStore(s => s.characters);
-  const [agents, setAgents] = useState<OperationalAgentSummary[]>([]);
+  const live = useLiveConversations(onNotification);
+  const agents = live.agents;
   const [characterId, setCharacterId] = useState('');
   const [sessions, setSessions] = useState<ConversationSession[]>([]);
   const [sessionId, setSessionId] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
-  const [newAgentId, setNewAgentId] = useState('');
   const listRef = useRef<HTMLDivElement | null>(null);
 
   const api = window.aiMansion.agentChat;
   const session = sessions.find(s => s.id === sessionId);
+  const view = live.sessions.find(s => s.sessionId === sessionId);
   const sessionAgent = agents.find(a => a.id === session?.agentProfileId);
-  const streaming = messages.some(m => m.status === 'streaming' || m.status === 'pending');
-
-  const refreshAgents = useCallback(async () => {
-    try {
-      setAgents(await api.agents());
-    } catch (error) {
-      onNotification(error instanceof Error ? error.message : 'Falha ao listar agentes', 'error');
-    }
-  }, [api, onNotification]);
+  const streaming =
+    Boolean(view?.running) ||
+    messages.some(m => m.status === 'streaming' || m.status === 'pending');
 
   const refreshSessions = useCallback(
     async (charId: string) => {
       if (!charId) return;
-      const list = await api.sessions(charId);
-      setSessions(list);
+      setSessions(await api.sessions(charId));
     },
     [api]
   );
@@ -66,20 +64,11 @@ export const AgentChatPage: React.FC<AgentChatPageProps> = ({ onNotification }) 
   );
 
   useEffect(() => {
-    void refreshAgents();
-  }, [refreshAgents]);
-
-  useEffect(() => {
-    if (!characterId && characters.length > 0) setCharacterId(characters[0]!.id);
-  }, [characters, characterId]);
-
-  useEffect(() => {
-    setSessionId('');
-    setMessages([]);
     void refreshSessions(characterId);
   }, [characterId, refreshSessions]);
 
   useEffect(() => {
+    setMessages([]);
     void refreshMessages(sessionId);
   }, [sessionId, refreshMessages]);
 
@@ -90,34 +79,28 @@ export const AgentChatPage: React.FC<AgentChatPageProps> = ({ onNotification }) 
     return () => clearInterval(timer);
   }, [sessionId, streaming, refreshMessages]);
 
+  // A pushed state change of the open bot (turn ended, error…) also refreshes its messages.
+  const viewStamp = view?.updatedAt ?? 0;
+  useEffect(() => {
+    if (sessionId && viewStamp) void refreshMessages(sessionId);
+  }, [sessionId, viewStamp, refreshMessages]);
+
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [messages]);
 
   const executableAgents = useMemo(() => agents.filter(a => a.active), [agents]);
 
-  const handleNewConversation = async () => {
-    if (!characterId) return;
-    setBusy(true);
-    try {
-      const created = await api.createSession({
-        characterId,
-        agentProfileId: newAgentId || undefined,
-      });
-      await refreshSessions(characterId);
-      setSessionId(created.id);
-    } catch (error) {
-      onNotification(error instanceof Error ? error.message : 'Falha ao criar conversa', 'error');
-    } finally {
-      setBusy(false);
-    }
+  const openSession = (id: string, charId: string) => {
+    setCharacterId(charId);
+    setSessionId(id);
   };
 
   const handleSwitchAgent = async (agentProfileId: string) => {
     if (!sessionId) return;
     try {
       await api.setAgent(sessionId, agentProfileId || null);
-      await refreshSessions(characterId);
+      await Promise.all([refreshSessions(characterId), live.refresh()]);
       onNotification('Agente da conversa alterado; o histórico foi mantido.', 'success');
     } catch (error) {
       onNotification(error instanceof Error ? error.message : 'Falha ao trocar agente', 'error');
@@ -129,10 +112,10 @@ export const AgentChatPage: React.FC<AgentChatPageProps> = ({ onNotification }) 
     if (!sessionId || !content) return;
     setBusy(true);
     try {
-      await api.send(sessionId, content);
+      const result = await api.send(sessionId, content);
       setDraft('');
+      if (!result.ok) onNotification('O provedor recusou a mensagem.', 'warning');
       await refreshMessages(sessionId);
-      await refreshAgents();
     } catch (error) {
       onNotification(error instanceof Error ? error.message : 'Falha ao enviar', 'error');
     } finally {
@@ -159,75 +142,54 @@ export const AgentChatPage: React.FC<AgentChatPageProps> = ({ onNotification }) 
       a.executable ? '' : ` (indisponível: ${a.unavailableReason ?? 'desconectado'})`
     }`;
 
+  const sendBlocked = sessionAgent ? agentBlockReason(sessionAgent) : null;
+
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '280px 1fr', gap: 12, minHeight: 0 }}>
-      <PanelCard title="Conversas" subtitle="Escolha quem apresenta e qual agente responde">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <FormField label="Personagem (apresentação)">
-            <select
-              className="mansion-input"
-              value={characterId}
-              onChange={e => setCharacterId(e.target.value)}
-            >
-              {characters.map(c => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </FormField>
-          <FormField label="Agente da nova conversa">
-            <select
-              className="mansion-input"
-              value={newAgentId}
-              onChange={e => setNewAgentId(e.target.value)}
-            >
-              <option value="">(Agente padrão do personagem)</option>
-              {executableAgents.map(a => (
-                <option key={a.id} value={a.id} disabled={!a.executable}>
-                  {agentOption(a)}
-                </option>
-              ))}
-            </select>
-          </FormField>
-          <Button
-            variant="primary"
-            disabled={busy || !characterId}
-            onClick={() => void handleNewConversation()}
-          >
-            Nova conversa
-          </Button>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 6 }}>
-            {sessions.length === 0 && (
-              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                Nenhuma conversa com este personagem.
-              </span>
-            )}
-            {sessions.map(s => (
-              <Button
-                key={s.id}
-                size="sm"
-                variant={s.id === sessionId ? 'indigo' : 'ghost'}
-                onClick={() => setSessionId(s.id)}
-                style={{ justifyContent: 'flex-start', textAlign: 'left' }}
-              >
-                {s.title}
-              </Button>
-            ))}
-          </div>
-        </div>
-      </PanelCard>
+    <div className="mansion-chat-layout">
+      <ConversationsSidePanel
+        live={live}
+        selectedSessionId={sessionId}
+        onOpen={openSession}
+        onNotification={onNotification}
+      />
 
       <PanelCard
-        title={session ? session.title : 'Conversa'}
+        style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}
+        title={
+          (view ?? session) ? (
+            <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              {view && (
+                <span
+                  className={`mansion-status-dot mansion-status-dot--${sessionStatusTone(
+                    view.operationalStatus,
+                    view.connected
+                  )}`}
+                  style={{ marginTop: 0 }}
+                />
+              )}
+              {view?.title ?? session?.title}
+            </span>
+          ) : (
+            'Conversa'
+          )
+        }
         subtitle={
-          session
-            ? sessionAgent
-              ? `${sessionAgent.name} · ${sessionAgent.providerName ?? sessionAgent.adapterId}${
-                  sessionAgent.modelId ? ` · ${sessionAgent.modelId}` : ''
-                }`
-              : `Agente padrão do personagem (${session.agentId})`
-            : 'Selecione ou crie uma conversa'
+          (session ?? view)
+            ? [
+                sessionAgent
+                  ? `${sessionAgent.name} · ${sessionAgent.providerName ?? sessionAgent.adapterId}`
+                  : `Agente padrão do personagem (${view?.agentId ?? session?.agentId ?? '—'})`,
+                view?.modelId ? view.modelId : sessionAgent?.modelId,
+                view ? `apresentado por ${view.characterName}` : undefined,
+                view
+                  ? `${sessionStatusLabel(view.operationalStatus)}${
+                      view.running && view.activeTool ? ` · ${view.activeTool}` : ''
+                    }`
+                  : undefined,
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            : 'Escolha uma conversa no painel ao lado ou clique em "+ Nova conversa" num agente'
         }
         right={
           session && (
@@ -237,6 +199,7 @@ export const AgentChatPage: React.FC<AgentChatPageProps> = ({ onNotification }) 
               disabled={streaming}
               onChange={e => void handleSwitchAgent(e.target.value)}
               title="Trocar o agente desta conversa (o histórico é mantido)"
+              style={{ maxWidth: 320 }}
             >
               <option value="">(Agente padrão do personagem)</option>
               {executableAgents.map(a => (
@@ -249,16 +212,32 @@ export const AgentChatPage: React.FC<AgentChatPageProps> = ({ onNotification }) 
         }
       >
         {!session ? (
-          <EmptyState title="Nenhuma conversa aberta" subtitle="Crie uma conversa ao lado." />
+          <EmptyState
+            title="Nenhuma conversa aberta"
+            subtitle="No painel ao lado, abra o provedor (Claude, Codex, Antigravity…) e clique em + Nova conversa."
+          />
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minHeight: 0, flex: 1 }}>
+            {sendBlocked && (
+              <div className="mansion-agent-row__blocked">
+                Este agente não pode responder agora: {sendBlocked}. Configure o login em
+                Configurações de IA ou troque o agente acima.
+              </div>
+            )}
+            {view?.lastError && (
+              <div className="mansion-agent-row__blocked" style={{ color: 'var(--status-danger)' }}>
+                Último erro: {view.lastError}
+              </div>
+            )}
             <div
               ref={listRef}
               style={{
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 6,
-                maxHeight: 420,
+                flex: 1,
+                minHeight: 160,
+                maxHeight: 520,
                 overflowY: 'auto',
               }}
             >
@@ -319,7 +298,7 @@ export const AgentChatPage: React.FC<AgentChatPageProps> = ({ onNotification }) 
               )}
               <Button
                 variant="primary"
-                disabled={busy || streaming || !draft.trim()}
+                disabled={busy || streaming || !draft.trim() || Boolean(sendBlocked)}
                 onClick={() => void handleSend()}
               >
                 Enviar

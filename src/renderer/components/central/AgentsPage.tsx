@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import type { ProviderConfigRecord } from '@shared/types';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useMansionStore } from '../../store/useMansionStore';
 import { Badge, Button, EmptyState, FormField, PanelCard } from '../ui';
@@ -24,9 +25,32 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({ onNotification }) => {
 
   const [newName, setNewName] = useState('');
   const [newFunction, setNewFunction] = useState('Especialista de IA');
-  const [newAdapterId, setNewAdapterId] = useState('hermes');
+  const [newProviderId, setNewProviderId] = useState('');
   const [newModelId, setNewModelId] = useState('');
   const [creating, setCreating] = useState(false);
+  // Every account in the ProviderManager (CLIs, local runtimes and cloud APIs), even the ones
+  // that never ran a turn and so have no live adapter in `agents` yet.
+  const [accounts, setAccounts] = useState<ProviderConfigRecord[]>([]);
+
+  useEffect(() => {
+    if (!showCreateForm) return;
+    const guard = { cancelled: false };
+    void window.aiMansion.providers
+      .list()
+      .then(list => {
+        if (guard.cancelled) return;
+        setAccounts(list);
+        setNewProviderId(prev =>
+          prev && list.some(a => a.id === prev) ? prev : (list[0]?.id ?? '')
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      guard.cancelled = true;
+    };
+  }, [showCreateForm]);
+
+  const selectedAccount = accounts.find(a => a.id === newProviderId);
 
   const filteredCharacters = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -73,8 +97,12 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({ onNotification }) => {
       await createCharacter({
         name: newName.trim(),
         function: newFunction.trim() || 'Especialista',
-        agentId: newAdapterId,
-        modelId: newModelId.trim() || undefined,
+        agentId: selectedAccount?.adapterId ?? 'hermes',
+        modelId: newModelId.trim()
+          ? newModelId.trim()
+          : selectedAccount?.defaultModel
+            ? selectedAccount.defaultModel
+            : undefined,
       });
       setNewName('');
       setShowCreateForm(false);
@@ -135,23 +163,46 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({ onNotification }) => {
             <FormField label={t.central.agents.linkedProvider}>
               <select
                 className="mansion-select"
-                value={newAdapterId}
-                onChange={e => setNewAdapterId(e.target.value)}
+                value={newProviderId}
+                onChange={e => {
+                  setNewProviderId(e.target.value);
+                  setNewModelId('');
+                }}
               >
-                {(agents.length > 0 ? agents : [{ id: 'hermes', name: 'Hermes' }]).map(a => (
+                {accounts.length === 0 && <option value="">(Hermes padrão)</option>}
+                {accounts.map(a => (
                   <option key={a.id} value={a.id}>
-                    {a.name} ({a.id})
+                    {a.name}
+                    {a.accountLabel ? ` · ${a.accountLabel}` : ''} — {a.providerKind}
+                    {a.enabled ? (a.healthy ? '' : ' (sem login/desconectado)') : ' (desativada)'}
                   </option>
                 ))}
               </select>
+              {selectedAccount && !selectedAccount.healthy && (
+                <span style={{ fontSize: 11, color: 'var(--status-warning)' }}>
+                  Pode criar agora; para conversar, faça login em Configurações de IA.
+                </span>
+              )}
             </FormField>
             <FormField label={t.central.agents.linkedModel}>
               <input
                 className="mansion-input"
                 value={newModelId}
                 onChange={e => setNewModelId(e.target.value)}
-                placeholder="opcional"
+                placeholder={
+                  selectedAccount?.defaultModel
+                    ? `padrão: ${selectedAccount.defaultModel}`
+                    : 'opcional'
+                }
+                list="new-agent-models"
               />
+              <datalist id="new-agent-models">
+                {(selectedAccount?.models ?? []).map(m => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </datalist>
             </FormField>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
               <Button size="sm" onClick={() => setShowCreateForm(false)}>
