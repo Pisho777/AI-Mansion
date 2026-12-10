@@ -232,6 +232,33 @@ describe('Central Backend Services (Usage, Personalities, Providers, Store, Pref
     db.close();
   });
 
+  it('seeds default Hermes, Codex, Antigravity and Claude accounts, also on an upgraded database', async () => {
+    const { dir, db } = makeTempEnv();
+    const secrets = new SecretsManager({ userDataPath: dir, safeStorage: createFakeSafeStorage() });
+    const pm = new ProviderManager(db, new AdapterRegistry(), secrets);
+
+    // Upgraded install: only Hermes was configured before
+    await pm.saveProvider({
+      providerKind: 'hermes',
+      adapterId: 'hermes',
+      name: 'Hermes Local',
+      baseURL: 'http://127.0.0.1:8642',
+      defaultModel: 'hermes-agent',
+    });
+    await pm.seedFromRuntimeConfig({ agents: {} } as unknown as Parameters<
+      ProviderManager['seedFromRuntimeConfig']
+    >[0]);
+    await pm.seedFromRuntimeConfig({ agents: {} } as unknown as Parameters<
+      ProviderManager['seedFromRuntimeConfig']
+    >[0]);
+
+    const kinds = db.central.listProviderConfigs().map(p => p.providerKind);
+    for (const kind of ['hermes', 'codex', 'antigravity', 'claude'] as const) {
+      expect(kinds.filter(k => k === kind)).toHaveLength(1);
+    }
+    db.close();
+  });
+
   it('encrypts provider API keys only in SecretsManager and never exposes plaintext in SQLite or DTOs', async () => {
     const { dir, dbPath, db } = makeTempEnv();
     const secrets = new SecretsManager({

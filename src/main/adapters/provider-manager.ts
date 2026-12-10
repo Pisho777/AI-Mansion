@@ -617,7 +617,23 @@ export class ProviderManager {
       }
     }
 
-    // Ensure Antigravity and Claude Code defaults exist once on upgraded DBs too
+    // Ensure Codex, Antigravity and Claude Code defaults exist once on upgraded DBs too
+    if (
+      !existing.some(p => p.providerKind === 'codex') &&
+      !candidates.some(c => c.kind === 'codex')
+    ) {
+      candidates.push({
+        id: 'prov_codex_default',
+        adapterId: 'codex',
+        kind: 'codex',
+        name: 'OpenAI Codex CLI',
+        enabled: true,
+        binaryPath: '',
+        defaultModel: 'gpt-5-codex',
+        settings: { approvalPolicy: 'on-request', sandbox: 'workspace-write', codexHome: '' },
+        secretRef: null,
+      });
+    }
     if (
       !existing.some(p => p.providerKind === 'antigravity') &&
       !candidates.some(c => c.kind === 'antigravity')

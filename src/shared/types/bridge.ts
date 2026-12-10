@@ -47,6 +47,7 @@ export type BridgeEventType =
   | 'agent.status_changed'
   | 'session.created'
   | 'session.completed'
+  | 'session.state_changed'
   | 'message.sent'
   | 'message.received'
   | 'message.delta'
@@ -409,6 +410,32 @@ export interface BridgeAgentSnapshot {
   lastError: string | null;
 }
 
+/** Most sessions listed as live bots (running ones always included). */
+export const ACTIVE_SESSIONS_LIMIT = 24;
+
+/**
+ * One conversation seen as a bot in the mansion and in the Central side panel
+ * (docs/arquitetura/contrato-sessoes-workflows.md). State is isolated per session. Never carries secrets.
+ */
+export interface ActiveSessionView {
+  sessionId: string;
+  characterId: string;
+  characterName: string;
+  agentId: string;
+  agentProfileId: string | null;
+  providerId: string | null;
+  providerKind: string | null;
+  modelId: string;
+  title: string;
+  operationalStatus: AgentStatus;
+  activeTool: string | null;
+  connected: boolean;
+  running: boolean;
+  lastError: string | null;
+  lastMessageAt: number;
+  updatedAt: number;
+}
+
 export interface BridgeSnapshot {
   protocolVersion: typeof BRIDGE_PROTOCOL_VERSION;
   serverTime: number;
@@ -416,6 +443,8 @@ export interface BridgeSnapshot {
   characters: BridgeCharacterSnapshot[];
   agents: BridgeAgentSnapshot[];
   sessions: ConversationSession[];
+  /** Live conversations (bots): active, running first, capped at ACTIVE_SESSIONS_LIMIT */
+  activeSessions?: ActiveSessionView[];
   pendingApprovals: ApprovalRequest[];
   tasks: Task[];
   orchestration: OrchestrationStatusSnapshot | null;

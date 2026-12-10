@@ -78,6 +78,7 @@ import type {
   WorkflowInput,
   WorkflowVersion,
   OperationalAgentSummary,
+  ActiveSessionView,
   ConversationSession,
   SendConversationMessageResult,
 } from '@shared/types';
@@ -422,6 +423,8 @@ declare global {
             metadata?: Record<string, unknown>;
           }>
         >;
+        activeSessions: () => Promise<ActiveSessionView[]>;
+        onSessionState: (listener: (event: { session: ActiveSessionView }) => void) => () => void;
       };
       store: {
         snapshot: () => Promise<StoreSnapshot>;

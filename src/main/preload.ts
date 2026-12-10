@@ -383,6 +383,9 @@ contextBridge.exposeInMainWorld('aiMansion', {
       ipc.invoke('conversation:send', sessionId, { content }),
     cancel: (sessionId: string) => ipc.invoke('conversation:cancel', sessionId),
     messages: (sessionId: string) => ipc.invoke('conversation:messages', sessionId),
+    activeSessions: () => ipc.invoke('conversation:activeSessions'),
+    onSessionState: (listener: (event: { session: unknown }) => void) =>
+      ipc.on('conversation:sessionState', (_e, data) => listener(data as { session: unknown })),
   },
 
   store: {

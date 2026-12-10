@@ -718,6 +718,7 @@ function registerIPCHandlers(): void {
   ipcMain.handle('conversation:sessions', (_e, characterId?: unknown) =>
     requireRuntime().listSessions(typeof characterId === 'string' ? characterId : undefined, 50)
   );
+  ipcMain.handle('conversation:activeSessions', () => mansionRuntime?.listActiveSessions() ?? []);
   ipcMain.handle('conversation:createSession', (_e, raw: unknown) =>
     requireRuntime().createSession(createSessionRequestSchema.parse(raw))
   );
@@ -2045,6 +2046,12 @@ function startBackgroundServices(): void {
       logger: logger.child('runtime'),
     });
     mansionRuntime.start();
+    // Each conversation is a bot: push its live state to the Central (contract §1.3)
+    mansionRuntime.subscribe(envelope => {
+      if (envelope.event_type === 'session.state_changed') {
+        broadcastToRenderers('conversation:sessionState', envelope.payload);
+      }
+    });
     scheduleManager.start();
     void orchestratorEngine.processQueue();
 

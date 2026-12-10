@@ -11,7 +11,9 @@ import {
   resolveEffectiveBinding,
 } from './agent-binding';
 import {
+  ACTIVE_SESSIONS_LIMIT,
   BRIDGE_PROTOCOL_VERSION,
+  type ActiveSessionView,
   type AdapterId,
   type AgentCapabilities,
   type AgentProviderBindingInput,
@@ -121,6 +123,21 @@ interface ActiveTurnState {
   settled: boolean;
 }
 
+/** Provider account fields needed to label a live session (never the secret). */
+type SessionProviderRow = Pick<
+  ProviderConfigRecord,
+  'id' | 'adapterId' | 'providerKind' | 'defaultModel'
+>;
+
+/** Operational state of one conversation, isolated from other sessions of the same runtime. */
+interface SessionLiveState {
+  operationalStatus: AgentStatus;
+  activeTool: string | null;
+  lastError: string | null;
+  updatedAt: number;
+  lastEmittedKey: string | null;
+}
+
 interface AgentLiveState {
   connected: boolean;
   healthy: boolean;
@@ -190,6 +207,7 @@ export class MansionRuntime {
   private readonly listeners = new Set<BridgeEventListener>();
   private readonly agentStates = new Map<AdapterId, AgentLiveState>();
   private readonly activeTurnsBySession = new Map<string, ActiveTurnState>();
+  private readonly sessionStates = new Map<string, SessionLiveState>();
   private readonly orchestrationSessionLinks = new Map<
     string,
     { characterId: string; sessionId?: string }
@@ -594,6 +612,7 @@ export class MansionRuntime {
       characters: this.listCharacters(),
       agents: this.listAgents(),
       sessions: this.listSessions(undefined, 100),
+      activeSessions: this.listActiveSessions(),
       pendingApprovals: this.approvalManager.getPending(),
       tasks: this.database.listTasks().slice(0, 100),
       orchestration: this.orchestrator.getStatusSnapshot(),
@@ -1061,8 +1080,199 @@ export class MansionRuntime {
         session: record,
       },
     });
+    this.refreshSessionState(record.id);
 
     return record;
+  }
+
+  // ============================================================================
+  // Active sessions as bots (docs/arquitetura/contrato-sessoes-workflows.md)
+  // ============================================================================
+
+  /** Live conversations: only active ones, running first, then most recent, capped. */
+  listActiveSessions(limit = ACTIVE_SESSIONS_LIMIT): ActiveSessionView[] {
+    const max = Math.max(1, Math.min(limit, 200));
+    const sessions = this.database
+      .listSessions(undefined, Math.max(100, max * 2))
+      .filter(s => s.status === 'active');
+    const running = sessions.filter(s => this.activeTurnsBySession.has(s.id));
+    const recent = sessions
+      .filter(s => !this.activeTurnsBySession.has(s.id))
+      .sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+    const providers = this.sessionProviderRows();
+    const names = new Map<string, string>();
+    return [...running, ...recent.slice(0, Math.max(0, max - running.length))].map(s =>
+      this.buildActiveSessionView(s, providers, names)
+    );
+  }
+
+  private sessionProviderRows(): SessionProviderRow[] {
+    try {
+      return this.database.central.listProviderConfigs();
+    } catch {
+      return [];
+    }
+  }
+
+  private buildActiveSessionView(
+    session: ConversationSession,
+    providers: SessionProviderRow[],
+    characterNames: Map<string, string>
+  ): ActiveSessionView {
+    const turn = this.activeTurnsBySession.get(session.id);
+    const running = Boolean(turn && !turn.settled);
+    const live = this.agentStates.get(session.agentId);
+    const connected = Boolean(live?.connected && live.healthy);
+    const state = this.sessionStates.get(session.id);
+    let status: AgentStatus;
+    if (running) {
+      status =
+        state && this.isBusyStatus(state.operationalStatus) ? state.operationalStatus : 'thinking';
+    } else if (state?.operationalStatus === 'error') {
+      status = 'error';
+    } else if (live && !live.connected && live.lastHealthCheckAt !== null) {
+      status = 'disconnected';
+    } else {
+      status = 'idle';
+    }
+    const provider =
+      (session.providerConfigId
+        ? providers.find(p => p.id === session.providerConfigId)
+        : undefined) ?? providers.find(p => p.adapterId === session.agentId);
+    let characterName = characterNames.get(session.characterId);
+    if (characterName === undefined) {
+      characterName = this.database.getCharacter(session.characterId)?.name ?? session.characterId;
+      characterNames.set(session.characterId, characterName);
+    }
+    return {
+      sessionId: session.id,
+      characterId: session.characterId,
+      characterName,
+      agentId: session.agentId,
+      agentProfileId: session.agentProfileId ?? null,
+      providerId: provider?.id ?? session.providerConfigId ?? null,
+      providerKind: provider?.providerKind ?? null,
+      modelId: session.modelId.length > 0 ? session.modelId : (provider?.defaultModel ?? ''),
+      title: session.title,
+      operationalStatus: status,
+      activeTool: running ? (turn?.activeTool ?? state?.activeTool ?? null) : null,
+      connected,
+      running,
+      lastError: status === 'error' ? (state?.lastError ?? null) : null,
+      lastMessageAt: session.lastMessageAt,
+      updatedAt: state?.updatedAt ?? session.updatedAt,
+    };
+  }
+
+  /** Update one session's isolated state and emit `session.state_changed` when it changed. */
+  private refreshSessionState(
+    sessionId: string,
+    patch?: Partial<Pick<SessionLiveState, 'operationalStatus' | 'activeTool' | 'lastError'>>
+  ): void {
+    const now = Date.now();
+    const state: SessionLiveState = this.sessionStates.get(sessionId) ?? {
+      operationalStatus: 'idle',
+      activeTool: null,
+      lastError: null,
+      updatedAt: now,
+      lastEmittedKey: null,
+    };
+    if (patch?.operationalStatus !== undefined) state.operationalStatus = patch.operationalStatus;
+    if (patch?.activeTool !== undefined) state.activeTool = patch.activeTool;
+    if (patch?.lastError !== undefined) state.lastError = patch.lastError;
+    this.sessionStates.set(sessionId, state);
+
+    let session: ConversationSession | null;
+    try {
+      session = this.database.getSessionRecord(sessionId);
+    } catch {
+      // Database closed during shutdown: nothing left to publish
+      return;
+    }
+    if (!session || session.status !== 'active') {
+      this.sessionStates.delete(sessionId);
+      return;
+    }
+    const view = this.buildActiveSessionView(session, this.sessionProviderRows(), new Map());
+    const key = JSON.stringify({ ...view, updatedAt: 0, lastMessageAt: 0 });
+    if (key === state.lastEmittedKey) return;
+    state.lastEmittedKey = key;
+    state.updatedAt = now;
+    view.updatedAt = now;
+    this.publishEnvelope({
+      eventType: 'session.state_changed',
+      sourceEventType: 'session:state_changed',
+      agentId: session.agentId,
+      characterId: session.characterId,
+      sessionId: session.id,
+      reliability: 'confirmed',
+      payload: { session: view },
+    });
+  }
+
+  /** Re-evaluate the listed sessions of one runtime after it connects or disconnects. */
+  private refreshSessionsForAgent(agentId: string): void {
+    for (const session of this.listActiveSessions()) {
+      if (session.agentId === agentId) this.refreshSessionState(session.sessionId);
+    }
+  }
+
+  /** Mirror an adapter event onto the isolated per-session state (contract §1.2). */
+  private trackSessionEvent(
+    event: TypedAgentEvent,
+    live: AgentLiveState,
+    sessionId: string | null
+  ): void {
+    if (event.type === 'agent:connected' || event.type === 'agent:disconnected') {
+      this.refreshSessionsForAgent(event.source);
+      return;
+    }
+    if (!sessionId) return;
+    switch (event.type) {
+      case 'status_change':
+      case 'execution:started':
+        this.refreshSessionState(sessionId, { operationalStatus: live.operationalStatus });
+        break;
+      case 'tool_start':
+        this.refreshSessionState(sessionId, {
+          operationalStatus: live.operationalStatus,
+          activeTool: event.payload.tool,
+        });
+        break;
+      case 'tool_complete':
+      case 'tool_error':
+        this.refreshSessionState(sessionId, {
+          activeTool: null,
+          operationalStatus: this.activeTurnsBySession.has(sessionId) ? 'thinking' : 'idle',
+        });
+        break;
+      case 'approval_request':
+        this.refreshSessionState(sessionId, { operationalStatus: 'waiting_approval' });
+        break;
+      case 'approval_resolved':
+        this.refreshSessionState(sessionId, { operationalStatus: 'working' });
+        break;
+      case 'turn_complete':
+        this.refreshSessionState(sessionId, {
+          operationalStatus: event.payload.status === 'failed' ? 'error' : 'idle',
+          activeTool: null,
+          lastError: event.payload.status === 'failed' ? live.lastError : null,
+        });
+        break;
+      case 'execution:completed':
+        this.refreshSessionState(sessionId, { operationalStatus: 'idle', activeTool: null });
+        break;
+      case 'execution:failed':
+      case 'error':
+        this.refreshSessionState(sessionId, {
+          operationalStatus: 'error',
+          activeTool: null,
+          lastError: live.lastError,
+        });
+        break;
+      default:
+        break;
+    }
   }
 
   getSessionMessages(sessionId: string, limit = 200): StoredConversationMessage[] {
@@ -1312,6 +1522,11 @@ export class MansionRuntime {
       settled: false,
     };
     this.activeTurnsBySession.set(session.id, turnState);
+    this.refreshSessionState(session.id, {
+      operationalStatus: 'thinking',
+      activeTool: null,
+      lastError: null,
+    });
 
     void this.executeManagedTurn(turnState, req.content, req.model);
 
@@ -1702,6 +1917,7 @@ export class MansionRuntime {
       }
     } finally {
       this.activeTurnsBySession.delete(turn.sessionId);
+      this.refreshSessionState(turn.sessionId, { activeTool: null });
     }
   }
 
@@ -1873,6 +2089,7 @@ export class MansionRuntime {
       runId,
       reliability,
     });
+    this.trackSessionEvent(event, live, sessionId ?? null);
   }
 
   private processEventEffects(

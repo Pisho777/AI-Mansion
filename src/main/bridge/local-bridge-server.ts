@@ -475,6 +475,11 @@ export class LocalBridgeServer {
         return;
       }
 
+      if (method === 'GET' && pathname === '/v1/sessions/active') {
+        this.sendJson(res, 200, { sessions: this.runtime.listActiveSessions() });
+        return;
+      }
+
       if (method === 'POST' && pathname === '/v1/sessions') {
         const body = await this.readJsonBody(req);
         const parsed = createSessionRequestSchema.safeParse(body);

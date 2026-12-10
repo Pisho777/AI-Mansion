@@ -16,6 +16,7 @@ import type {
   AgentCapabilities,
   BridgeEventEnvelope,
   BridgeRecoveryResponse,
+  ActiveSessionView,
   BridgeSnapshot,
   EnvironmentContextSnapshot,
   HealthCheckResult,
@@ -641,6 +642,81 @@ describe('WS Codec + LocalBridgeServer + MansionRuntime', () => {
     expect(histJson.messages).toHaveLength(2);
     expect(histJson.messages[1]?.status).toBe('completed');
     expect(histJson.messages[1]?.content).toBe('Olá Master, tudo verificado.');
+  });
+
+  it('exposes each live conversation as a bot with isolated state (snapshot, WS and HTTP)', async () => {
+    await wsClient.connect(wsUrl, token);
+    await wsClient.waitForEnvelope(e => e.event_type === 'system.welcome');
+    const auth = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+
+    const created: string[] = [];
+    for (const title of ['Bot A', 'Bot B']) {
+      const res = await fetch(`${baseUrl}/v1/sessions`, {
+        method: 'POST',
+        headers: auth,
+        body: JSON.stringify({ characterId: 'hermes', title }),
+      });
+      created.push(((await res.json()) as { session: { id: string } }).session.id);
+    }
+    const [busyId, idleId] = created as [string, string];
+
+    const firstState = await wsClient.waitForEnvelope(
+      e => e.event_type === 'session.state_changed' && e.session_id === idleId
+    );
+    const view = firstState.payload.session as ActiveSessionView;
+    expect(view).toMatchObject({
+      sessionId: idleId,
+      characterId: 'hermes',
+      agentId: 'hermes',
+      title: 'Bot B',
+      operationalStatus: 'idle',
+      running: false,
+    });
+    expect(JSON.stringify(view)).not.toMatch(/api[_-]?key|secret|token/i);
+
+    await fetch(`${baseUrl}/v1/sessions/${busyId}/messages`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ characterId: 'hermes', content: 'Trabalhe' }),
+    });
+    const working = await wsClient.waitForEnvelope(
+      e =>
+        e.event_type === 'session.state_changed' &&
+        e.session_id === busyId &&
+        (e.payload.session as ActiveSessionView).running
+    );
+    expect(['thinking', 'working', 'researching']).toContain(
+      (working.payload.session as ActiveSessionView).operationalStatus
+    );
+    // The other conversation of the same runtime is not dragged into the busy state
+    expect(
+      wsClient.envelopes.some(
+        e =>
+          e.event_type === 'session.state_changed' &&
+          e.session_id === idleId &&
+          (e.payload.session as ActiveSessionView).running
+      )
+    ).toBe(false);
+
+    await wsClient.waitForEnvelope(
+      e => e.event_type === 'message.completed' && e.session_id === busyId
+    );
+    await wsClient.waitForEnvelope(
+      e =>
+        e.event_type === 'session.state_changed' &&
+        e.session_id === busyId &&
+        e.sequence > working.sequence &&
+        !(e.payload.session as ActiveSessionView).running
+    );
+
+    const listRes = await fetch(`${baseUrl}/v1/sessions/active`, { headers: auth });
+    const { sessions } = (await listRes.json()) as { sessions: ActiveSessionView[] };
+    expect(sessions.map(s => s.sessionId)).toEqual(expect.arrayContaining(created));
+    expect(sessions.find(s => s.sessionId === busyId)?.operationalStatus).toBe('idle');
+
+    const snapRes = await fetch(`${baseUrl}/v1/snapshot`, { headers: auth });
+    const snap = (await snapRes.json()) as BridgeSnapshot;
+    expect(snap.activeSessions?.map(s => s.sessionId)).toEqual(expect.arrayContaining(created));
   });
 
   it('supports mid-turn cancellation, approval decisions, and never overwrites busy state during health check', async () => {
