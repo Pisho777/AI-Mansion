@@ -204,6 +204,12 @@ func _wall_run(level: BuildingLevel, wall_name: String, axis: String, fixed: flo
 			outward = Vector3(1, 0, 0)
 	if not bool(info.get("exterior", false)):
 		outer_mat = null
+	# Every piece of this run shares the run id and line, so the visibility system
+	# can lower the whole wall at once instead of leaving piers and windows standing.
+	info = info.duplicate()
+	info["run"] = "%s/%s" % [level.level_id, wall_name]
+	info["axis"] = axis
+	info["fixed"] = fixed
 
 	var sorted := openings.duplicate()
 	sorted.sort_custom(func(p, q): return float(p["from"]) < float(q["from"]))

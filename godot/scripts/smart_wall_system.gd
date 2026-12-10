@@ -110,6 +110,9 @@ func register_wall_piece(pivot: Node3D, level: BuildingLevel, info: Dictionary) 
 		"base": float(info.get("base", 0.0)),
 		"height": float(info.get("height", 3.7)),
 		"size": info.get("size", Vector3.ONE),
+		"run": str(info.get("run", "")),
+		"axis": str(info.get("axis", "")),
+		"fixed": float(info.get("fixed", 0.0)),
 		"cut": false,
 		"target_scale_y": 1.0,
 		"target_visible": true,
@@ -430,13 +433,62 @@ func _apply_wall_cuts(focus: Vector3, room_id: String, ortho_size: float, cam_ba
 				var own_room: bool = (p["rooms"] as Array).has(room_id)
 				_set_cut(p, not (back_ext or (own_room and behind)))
 		_:
-			var radius := clampf(ortho_size * 0.38, 2.0, 5.5)
-			var near := _walls_hiding(_visible_samples(focus, active, radius, cam_back), active, cam_back)
-			var keep_cut := _walls_hiding(_visible_samples(focus, active, radius + 1.0, cam_back), active, cam_back)
-			for i in range(active_pieces.size()):
-				var p := active_pieces[i]
-				var cut: bool = near.has(i) or (bool(p["cut"]) and keep_cut.has(i))
-				_set_cut(p, cut)
+			_apply_front_wall_cuts(focus, active_pieces, active, back_xz, maxf(6.0, ortho_size * 0.9))
+
+
+## SMART mode (VIS-LVL-02): Sims-style "walls down" decided per wall run, not per
+## piece. A run on the active storey that stands between the camera and the focus
+## line (south/east of the focus for the default view) is lowered as a whole, piers,
+## sills, glass and lintels together, so no lone window or pier is left standing.
+## Runs behind the focus (the back walls of the room) stay up. A run that is already
+## down stays down until the focus is clearly past it (hysteresis), so walking along a
+## wall line never flickers. Pieces without a run fall back to the same test on their
+## own center line.
+const RUN_CUT_MARGIN: float = 0.25
+const RUN_RELEASE_MARGIN: float = 0.9
+
+func _apply_front_wall_cuts(focus: Vector3, active_pieces: Array[Dictionary], active: Array[Dictionary], back_xz: Vector3, view_radius: float) -> void:
+	var runs := {}
+	for i in range(active_pieces.size()):
+		var p := active_pieces[i]
+		var key: String = p["run"]
+		if key == "":
+			key = "piece_%d" % i
+		if not runs.has(key):
+			runs[key] = []
+		(runs[key] as Array).append(i)
+	for key in runs.keys():
+		var idxs: Array = runs[key]
+		var first := active_pieces[int(idxs[0])]
+		var axis: String = first["axis"]
+		var line: float = first["fixed"]
+		if axis == "":
+			var c := (active[int(idxs[0])]["aabb"] as AABB).get_center()
+			var ow: Vector3 = first["outward"]
+			axis = "x" if absf(ow.z) >= absf(ow.x) else "z"
+			line = c.z if axis == "x" else c.x
+		var ahead: float
+		if axis == "x":
+			ahead = (line - focus.z) * signf(back_xz.z if absf(back_xz.z) > 0.01 else 1.0)
+		else:
+			ahead = (line - focus.x) * signf(back_xz.x if absf(back_xz.x) > 0.01 else 1.0)
+		var was_cut := false
+		for i in idxs:
+			if bool(active_pieces[int(i)]["cut"]):
+				was_cut = true
+				break
+		# Only runs that reach the area on screen around the focus; far walls stay up
+		# (they are off screen, and the house keeps its shape around the player).
+		var near_dist := INF
+		for i in idxs:
+			var bb := active[int(i)]["aabb"] as AABB
+			var dx := maxf(0.0, maxf(bb.position.x - focus.x, focus.x - bb.end.x))
+			var dz := maxf(0.0, maxf(bb.position.z - focus.z, focus.z - bb.end.z))
+			near_dist = minf(near_dist, sqrt(dx * dx + dz * dz))
+		var in_view := near_dist <= view_radius or (was_cut and near_dist <= view_radius + 1.5)
+		var cut := in_view and (ahead > -RUN_CUT_MARGIN or (was_cut and ahead > -RUN_RELEASE_MARGIN))
+		for i in idxs:
+			_set_cut(active_pieces[int(i)], cut)
 
 
 func _set_cut(p: Dictionary, cut: bool) -> void:

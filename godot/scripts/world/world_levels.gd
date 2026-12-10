@@ -88,9 +88,26 @@ static func storey_from_level_id(level_id: String) -> int:
 	return -1000
 
 
+## A body (or camera focus) inside a footprint only counts as being in the basement
+## once it is this far below the first-floor surface. Between the Solo and the
+## foundation (doorways, porch edges, a free-camera pivot left at garden height) the
+## storey is the first floor, never the basement (fix VIS-LVL-01).
+const BASEMENT_ENTRY_DEPTH: float = 1.2
+
+
 ## Raw storey for a height inside a building, without hysteresis.
 static func storey_for_height(y: float) -> int:
-	return int(floor((y - storey_elevation(0) + LEVEL_PROBE_CLEARANCE) / STOREY_HEIGHT))
+	var s := int(floor((y - storey_elevation(0) + LEVEL_PROBE_CLEARANCE) / STOREY_HEIGHT))
+	if s == -1 and y >= storey_elevation(0) - BASEMENT_ENTRY_DEPTH:
+		return 0
+	return s
+
+
+## Height that separates `upper` from the storey below it.
+static func storey_boundary(upper: int) -> float:
+	if upper == 0:
+		return storey_elevation(0) - BASEMENT_ENTRY_DEPTH
+	return storey_elevation(upper) - LEVEL_PROBE_CLEARANCE
 
 
 ## Storey for a height with hysteresis: keeps `previous` while the body is within
@@ -99,7 +116,9 @@ static func storey_for_height_stable(y: float, previous: int) -> int:
 	var candidate := storey_for_height(y)
 	if candidate == previous:
 		return candidate
-	var boundary := storey_elevation(maxi(candidate, previous)) - LEVEL_PROBE_CLEARANCE
+	if absi(candidate - previous) > 1:
+		return candidate
+	var boundary := storey_boundary(maxi(candidate, previous))
 	if absf(y - boundary) < LEVEL_HYSTERESIS:
 		return previous
 	return candidate

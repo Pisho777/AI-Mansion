@@ -357,9 +357,21 @@ func _update_smart_walls(force: bool) -> void:
 	var room_id := MansionEnvironmentBuilder.get_room_id_for_position(focus_pos)
 	var floor_idx := MansionEnvironmentBuilder.get_floor_index_for_position(focus_pos)
 	if cam_rig.mode == IsometricCameraRig.Mode.FREE:
-		# Free camera: the pivot sits 0.7 m above the followed floor.
-		focus_pos.y -= 0.7
+		focus_pos = _free_camera_focus(focus_pos)
 	smart_walls.update_visibility(focus_pos, room_id, floor_idx, cam_rig.ortho_size, force)
+
+## Free camera (fix VIS-LVL-01): the pivot only moves in XZ and keeps whatever height
+## it had when the mode was switched, so using its Y picked the basement as soon as
+## a pivot left at garden height entered the house. The storey now comes from the
+## Master (the floor the player is on); when the Master is outside and the pivot is
+## over the house, the first floor is shown.
+func _free_camera_focus(pivot: Vector3) -> Vector3:
+	if not WorldLevels.is_inside_building(pivot):
+		return Vector3(pivot.x, WorldLevels.GROUND_ELEVATION, pivot.z)
+	var master_storey := WorldLevels.storey_for_position(master.global_position)
+	if master_storey == WorldLevels.GROUND_STOREY:
+		master_storey = 0
+	return Vector3(pivot.x, WorldLevels.storey_elevation(master_storey) + 0.05, pivot.z)
 
 func _apply_day_night_lighting() -> void:
 	var h := time_of_day_hours
@@ -1656,6 +1668,13 @@ func _run_atmosphere_screenshot_tour(out_dir: String) -> void:
 		await get_tree().create_timer(0.8).timeout
 		_capture_png(out_dir.path_join("atm-%02dh.png" % int(hour)))
 		print("ATM_TOUR hour=%.1f sun_energy=%.2f clara_tag=%s" % [hour, sun_light.light_energy, str(_clara_label.visible)])
+	# Performance sample with the garden, lots and vegetation in view.
+	await get_tree().create_timer(2.0).timeout
+	print("ATM_TOUR perf fps=%d draw_calls=%d objects=%d primitives=%d" % [
+		Engine.get_frames_per_second(),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 	# Level fade: walk from the garden onto the first floor and capture mid-fade.
 	time_of_day_hours = 15.0
 	_apply_day_night_lighting()

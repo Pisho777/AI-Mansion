@@ -93,7 +93,27 @@ func _run_tests() -> void:
 	_assert(_walls.is_level_visible("foundation") and _walls.is_level_visible("ground"), "On floor 1 the foundation and Solo stay visible")
 	var cut_f1 := _walls.get_cut_wall_names()
 	var total_f1 := _walls.get_wall_pieces_on_level("floor_1").size()
-	_assert(cut_f1.size() > 0 and cut_f1.size() < total_f1 / 3, "Wall cut is localized around the character (%d of %d pieces)" % [cut_f1.size(), total_f1])
+	_assert(cut_f1.size() > 0 and cut_f1.size() < total_f1 * 2 / 3, "Wall cut stays around the character's view (%d of %d pieces)" % [cut_f1.size(), total_f1])
+	# VIS-LVL-02: a wall run is lowered as a whole (no lone pier/window left standing),
+	# and the back (north/west) walls of the character's room stay up.
+	var mixed_runs: Array[String] = []
+	var run_state := {}
+	for pc in _walls.get_wall_pieces_on_level("floor_1"):
+		var run := str(pc.get("run", ""))
+		if run == "":
+			continue
+		var c := bool(pc["cut"])
+		if run_state.has(run) and bool(run_state[run]) != c and not mixed_runs.has(run):
+			mixed_runs.append(run)
+		run_state[run] = c
+	_assert(mixed_runs.is_empty(), "Every wall run is either fully up or fully down %s" % str(mixed_runs))
+	var back_up := true
+	for pc in _walls.get_wall_pieces_on_level("floor_1"):
+		var bb := SmartWallSystem.piece_world_aabb(pc)
+		var cz := bb.get_center().z
+		if str(pc.get("axis", "")) == "x" and cz < -1.5 and cz > -6.0 and bb.position.x < -9.0 and bb.end.x > -9.0 and bool(pc["cut"]):
+			back_up = false
+	_assert(back_up, "The wall behind the character (north of the living room) stays up")
 
 	# B5-3: second floor, lower floor is shown closed (no cut on floor_1).
 	await _place(Vector3(-9.5, 4.5, -0.5))
@@ -144,6 +164,29 @@ func _run_tests() -> void:
 	_assert(_walls.get_active_level_id() == "basement_1", "Transition test starts in the basement")
 	await _place(Vector3(-13.05, 0.5, -4.8))
 	_assert(_walls.get_active_level_id() == "floor_1", "Arriving at the top of the cellar stair switches to floor 1")
+
+	# VIS-LVL-01 regression: near the main door the level never drops to the basement.
+	_assert(WorldLevels.storey_for_position(Vector3(0.0, 0.0, 3.6)) == 0 and WorldLevels.storey_for_position(Vector3(0.0, 0.2, 3.9), 0) == 0, "Doorway at Solo height inside the footprint is the first floor, not the basement")
+	_assert(WorldLevels.storey_for_position(Vector3(-8.0, -2.0, -8.0)) == -1 and WorldLevels.storey_for_position(Vector3(-8.0, -3.5, -9.8), 0) == -1, "Deep in the cellar is still the basement")
+	_assert(WorldLevels.storey_for_height_stable(-0.6, -1) == -1 and WorldLevels.storey_for_height_stable(-0.2, -1) == 0, "Cellar stair keeps hysteresis around the new boundary")
+	# Free camera: pivot left at garden height, panned over the hall, Master inside.
+	var rig := _main.get("cam_rig") as IsometricCameraRig
+	await _place(Vector3(0.0, 0.5, 2.0))
+	rig.set_mode_by_name("free", false)
+	rig.global_position = Vector3(0.0, 0.7, 2.5)
+	_main.call("_update_smart_walls", true)
+	_assert(_walls.get_active_level_id() == "floor_1", "Free camera at garden height over the front door shows the first floor (was stuck in the basement)")
+	rig.global_position = Vector3(-3.0, 0.7, -2.0)
+	_main.call("_update_smart_walls", true)
+	_assert(_walls.get_active_level_id() == "floor_1", "Free camera panned into the hall follows the Master's floor")
+	await _place(Vector3(-9.5, 4.5, -0.5))
+	rig.global_position = Vector3(-6.0, 0.7, -3.0)
+	_main.call("_update_smart_walls", true)
+	_assert(_walls.get_active_level_id() == "floor_2", "Free camera over the house with the Master upstairs shows the Master's floor")
+	rig.global_position = Vector3(0.0, 0.7, 12.0)
+	_main.call("_update_smart_walls", true)
+	_assert(_walls.get_active_level_id() == "ground", "Free camera over the garden shows Solo")
+	rig.set_mode_by_name("follow", false)
 
 	if _failures.size() > 0:
 		print("WORLD LEVEL TESTS FAILED: ", _failures.size())
