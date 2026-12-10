@@ -45,14 +45,42 @@ func get_target() -> Node3D:
 	return _target
 
 
+## Floor point under `target`. Characters stand on their pivot; furniture and
+## props may have an elevated pivot (seat height, table top, wall mount), so the
+## ring drops to the walkable floor of the level the pivot is on instead of
+## floating at the pivot. A target can override this with
+## `get_interaction_ground_position() -> Vector3`.
+static func ground_point_for(target: Node3D) -> Vector3:
+	if target == null:
+		return Vector3.ZERO
+	if target.has_method("get_interaction_ground_position"):
+		return target.call("get_interaction_ground_position")
+	var p := target.global_position
+	if target is CharacterBody3D:
+		return p
+	var floor_y := floor_height_below(p)
+	return Vector3(p.x, minf(p.y, floor_y), p.z)
+
+
+## Walkable floor height at or below `p`: the storey floor inside a building,
+## the terrain/ground outside it (physics ray when available).
+static func floor_height_below(p: Vector3) -> float:
+	if WorldLevels.is_inside_building(p):
+		var storey := WorldLevels.storey_for_height(p.y)
+		var fy := WorldLevels.storey_elevation(storey)
+		if fy <= p.y + 0.01:
+			return fy
+		return p.y
+	return WorldLevels.GROUND_ELEVATION if p.y >= WorldLevels.GROUND_ELEVATION else p.y
+
+
 func _process(delta: float) -> void:
 	if _target == null or not is_instance_valid(_target) or not _target.is_visible_in_tree():
 		visible = false
 		return
 	visible = true
 	_t += delta
-	var p := _target.global_position
-	global_position = Vector3(p.x, p.y + 0.04, p.z)
+	global_position = ground_point_for(_target) + Vector3(0.0, 0.04, 0.0)
 	var pulse := 1.0 + 0.08 * sin(_t * TAU * PULSE_HZ)
 	# Pop in: start a little larger and settle (springy feedback).
 	var pop := 1.0 + 0.35 * exp(-_t * 9.0)

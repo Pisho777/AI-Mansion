@@ -48,7 +48,12 @@ func bind_systems(client: BackendClientScript, i18n: LocalizationScript) -> void
 	_refresh_copy()
 
 func toggle_central() -> void:
-	if visible:
+	# TAB pressed inside Godot means the world has focus. When the Electron Central is already
+	# open behind it, bring it back to the front instead of closing it (it closes from its own
+	# window or from "Voltar ao mundo").
+	if visible and _companion_open:
+		open_overlay()
+	elif visible:
 		close_overlay(true)
 	else:
 		open_overlay()

@@ -547,6 +547,26 @@ func open_for_character(character_id: String = "hermes") -> void:
 	_render_messages()
 	message_input.grab_focus()
 
+## Opens the panel focused on one exact conversation (a world bot = one session).
+## Layout is the same Visual Novel stage; only the selected character/session change.
+func open_for_session(session_id: String, character_id: String = "", title: String = "") -> void:
+	if session_id == "":
+		open_for_character(character_id)
+		return
+	if character_id != "":
+		current_character_id = character_id
+		var known := false
+		for s in sessions_by_character.get(character_id, []):
+			if s is Dictionary and BackendClientScript.safe_str(s, "id") == session_id:
+				known = true
+				break
+		if not known:
+			_upsert_session({"id": session_id, "characterId": character_id, "title": title if title != "" else "Sessão"})
+	current_session_id = session_id
+	open_for_character(current_character_id)
+	if _client != null and _client.is_backend_connected:
+		_client.fetch_session_messages(session_id)
+
 func close_panel() -> void:
 	if message_input != null and message_input.has_focus():
 		message_input.release_focus()

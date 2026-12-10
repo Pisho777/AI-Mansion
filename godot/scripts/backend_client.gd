@@ -32,6 +32,11 @@ signal agent_model_bound(result: Dictionary)
 signal request_error(action: String, code: String, message: String, status_code: int)
 ## Emitted when the Electron supervisor asks the client to save and exit (app quit / update).
 signal shutdown_requested(reason: String)
+## Active conversations as bots (docs/arquitetura/contrato-sessoes-workflows.md):
+## full list from GET /v1/sessions/active, and one full ActiveSessionView per
+## WebSocket `session.state_changed` (replace, not delta).
+signal active_sessions_received(sessions: Array)
+signal session_state_changed(session: Dictionary)
 
 const DEFAULT_RECONNECT_BASE_SEC := 1.0
 const DEFAULT_RECONNECT_MAX_SEC := 10.0
@@ -315,6 +320,10 @@ func _dispatch_envelope(env: Dictionary) -> void:
 			"decision": safe_str(payload, "decision"),
 			"reason": safe_str(payload, "reason"),
 		})
+	elif event_type == "session.state_changed":
+		var active_session := safe_dict(payload, "session")
+		if not active_session.is_empty():
+			session_state_changed.emit(active_session)
 	elif event_type.begins_with("task.") or event_type == "orchestration.updated":
 		task_updated.emit(env)
 	elif event_type.begins_with("environment."):
@@ -355,6 +364,14 @@ func reconnect_character(character_id: String) -> void:
 		var ch := safe_dict(data, "character")
 		if not ch.is_empty():
 			character_state_updated.emit(ch)
+	)
+
+func fetch_active_sessions() -> void:
+	_http_request("fetch_active_sessions", HTTPClient.METHOD_GET, "/v1/sessions/active", {}, func(ok: bool, status: int, data: Dictionary) -> void:
+		if not ok:
+			_emit_http_error("fetch_active_sessions", status, data)
+			return
+		active_sessions_received.emit(safe_array(data, "sessions"))
 	)
 
 func fetch_sessions(character_id: String = "") -> void:

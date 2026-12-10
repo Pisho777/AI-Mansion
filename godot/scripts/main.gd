@@ -29,6 +29,9 @@ const PetManagerScript := preload("res://scripts/pets/pet_manager.gd")
 @onready var hermes: AIAgentNPC = $SubViewportContainer/SubViewport/World3D/HermesAgent
 @onready var clara_sim: AmbientSimNPC = $SubViewportContainer/SubViewport/World3D/ClaraSimAgent
 var pet_manager: PetManager = null
+## One world bot per active backend conversation (contrato-sessoes-workflows.md).
+## Hermes keeps its fixed AIAgentNPC node and is adopted as the bot of its first session.
+var bot_manager: BotNPCManager = null
 @onready var sun_light: DirectionalLight3D = $SubViewportContainer/SubViewport/World3D/DirectionalLight3D
 
 @onready var world_labels_layer: Control = $HUD/WorldLabels
@@ -443,7 +446,11 @@ func _on_object_inspected(title: String, detail: String) -> void:
 func _on_hermes_interacted(agent: AIAgentNPC) -> void:
 	inspector_panel.visible = false
 	if conversation_panel != null:
-		conversation_panel.open_for_character(agent.character_id)
+		var bound_sid := bot_manager.session_for_fixed(agent.character_id) if bot_manager != null else ""
+		if bound_sid != "":
+			conversation_panel.open_for_session(bound_sid, agent.character_id)
+		else:
+			conversation_panel.open_for_character(agent.character_id)
 		return
 	inspector_title.text = "Agente IA: %s" % agent.display_name
 	var demo_note := "\nModo: Demonstração visual (não é execução real)" if agent.is_demo_mode else ""
@@ -778,6 +785,7 @@ func _setup_backend_and_chat_ui() -> void:
 		if command_center_overlay != null:
 			command_center_overlay.open_overlay("ai_settings", cid)
 	)
+	_setup_session_bots()
 
 	var bottom_bar := $HUD/BottomBar
 	if bottom_bar != null:
@@ -790,6 +798,35 @@ func _setup_backend_and_chat_ui() -> void:
 		var hint := bottom_bar.get_node_or_null("ControlsHint")
 		if hint != null:
 			bottom_bar.move_child(hint, bottom_bar.get_child_count() - 1)
+
+func _setup_session_bots() -> void:
+	bot_manager = BotNPCManager.new()
+	bot_manager.name = "BotNPCManager"
+	add_child(bot_manager)
+	bot_manager.setup(hermes.get_parent() as Node3D, _collect_workstations_for_bots)
+	bot_manager.adopt_fixed_npc(hermes.character_id, hermes)
+	bot_manager.bind_conversation_panel(conversation_panel)
+	bot_manager.bot_spawned.connect(func(bot: SessionBotNPC) -> void:
+		if smart_walls != null:
+			smart_walls.register_actor(bot)
+	)
+	bot_manager.bot_removed.connect(func(_sid: String, bot: SessionBotNPC) -> void:
+		if smart_walls != null:
+			smart_walls.unregister_actor(bot)
+	)
+	bot_manager.bot_interacted.connect(func(_sid: String, _cid: String) -> void:
+		inspector_panel.visible = false
+		_sync_master_input_state()
+	)
+	bot_manager.bind_backend_client(backend_client)
+
+## Workstations the environment exposes (estate anchors + builder desks).
+func _collect_workstations_for_bots() -> Array:
+	if environment_context == null or not environment_context.has_method("build_snapshot"):
+		return []
+	var snap: Dictionary = environment_context.call("build_snapshot")
+	var list: Variant = snap.get("workstations", [])
+	return list if list is Array else []
 
 func _on_open_chat_pressed() -> void:
 	if conversation_panel == null:

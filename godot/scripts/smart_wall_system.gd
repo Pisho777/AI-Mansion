@@ -163,6 +163,10 @@ func register_actor(actor: Node3D) -> void:
 		_actors.append(actor)
 
 
+func unregister_actor(actor: Node3D) -> void:
+	_actors.erase(actor)
+
+
 func clear() -> void:
 	for entry in _pieces:
 		var tw: Variant = entry.get("tween")
