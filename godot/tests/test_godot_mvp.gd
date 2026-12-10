@@ -98,23 +98,23 @@ func _run_tests() -> void:
 	_assert(cycled_mode == "room", "SmartWallSystem cycles modes cleanly")
 	smart_walls.set_mode_by_name("smart")
 
-	# Test Master climbing Imperial Staircase from Ground (Y=0.0) to Mid-Landing (Y=1.8) to Upper Floor (Y=3.6)
-	master.position = Vector3(0.0, 0.05, -6.1)
+	# Test Master climbing Imperial Staircase from First Floor (Y=0.5) to Mid-Landing (Y=2.5) to Second Floor (Y=4.5)
+	master.position = Vector3(0.0, 0.55, -6.1)
 	for _i in range(70):
 		master.velocity = Vector3(0.0, -4.0, -4.2)
 		master.move_and_slide()
 		await physics_frame
-	_assert(master.position.y >= 1.55, "Master climbs lower staircase flight to Mid-Landing (y=%.2f)" % master.position.y)
+	_assert(master.position.y >= 2.25, "Master climbs lower staircase flight to Mid-Landing (y=%.2f)" % master.position.y)
 
-	master.position = Vector3(1.8, 1.88, -12.3)
+	master.position = Vector3(1.8, 2.58, -12.3)
 	for _i in range(60):
 		master.velocity = Vector3(3.8, -4.0, 0.0)
 		master.move_and_slide()
 		await physics_frame
-	_assert(master.position.y >= 3.35, "Master climbs East upper flight to Upper Floor (y=%.2f)" % master.position.y)
+	_assert(master.position.y >= 4.25, "Master climbs East upper flight to Upper Floor (y=%.2f)" % master.position.y)
 
 	# Test seamless Ground Hall -> Garden walk without unloading scene
-	master.position = Vector3(0.0, 0.05, 3.2)
+	master.position = Vector3(0.0, 0.55, 3.2)
 	for _i in range(35):
 		master.velocity = Vector3(0.0, -4.0, 4.0)
 		master.move_and_slide()
@@ -122,8 +122,8 @@ func _run_tests() -> void:
 	_assert(master.position.z > 4.2 and hermes.visible and clara.visible, "Master walks seamlessly from Grand Hall to Garden in continuous world")
 
 	# Test furniture anchor usage (Master Suite canopy bed)
-	master.position = Vector3(-11.0, 3.6, -0.4)
-	master.enter_furniture_anchor(Vector3(-12.0, 3.96, -0.4), "east", "sleeping")
+	master.position = Vector3(-11.0, 4.5, -0.4)
+	master.enter_furniture_anchor(Vector3(-12.0, 4.86, -0.4), "east", "sleeping")
 	_assert(master.is_using_anchor and master.current_anim_id == "sleeping", "Master uses Master Suite bed anchor cleanly")
 	master.exit_furniture_anchor()
 	_assert(not master.is_using_anchor, "Master exits furniture anchor cleanly")
@@ -136,7 +136,7 @@ func _run_tests() -> void:
 	_assert(cam_rig.get_mode_name() == "follow", "Camera toggles back to follow mode")
 
 	# Test Master collision against North Exterior Wall (Z = -14.0)
-	master.position = Vector3(0.0, 3.65, -13.1)
+	master.position = Vector3(0.0, 4.55, -13.1)
 	for _i in range(30):
 		master.velocity = Vector3(0.0, -4.0, -5.0)
 		master.move_and_slide()

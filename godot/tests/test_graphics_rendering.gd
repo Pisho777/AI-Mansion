@@ -126,18 +126,19 @@ func _run_tests() -> void:
 		var bottom_bar := main.get_node("HUD/BottomBar") as Control
 		_assert(bottom_bar.position.y + bottom_bar.size.y <= vis_rect.y + 2.0, "BottomBar fits inside height at %s" % str(res_case[0]))
 
-		# Raycast center accuracy in BuilderController
+		# Raycast center accuracy in BuilderController (focus inside the house: storey 0
+		# rests on the foundation at Y=0.5, see Contrato-Espacial-Niveis)
 		cam_rig.set_mode_by_name("free", false)
-		cam_rig.focus_world_point(Vector3(2.0, 0.0, 3.0), 8.0)
+		cam_rig.focus_world_point(Vector3(2.0, 0.5, 3.0), 8.0)
 		await process_frame
 		var screen_center := sub_vc.position + sub_vc.size * 0.5
 		var vp_center := builder_ctrl._screen_to_subviewport(screen_center)
 		var hit := SnapAndValidator.raycast_floor_plane(cam_rig.camera, vp_center, 0)
 		var hit_pt: Vector3 = hit.get("point", Vector3(999, 999, 999))
-		_assert(hit.get("hit", false) and hit_pt.distance_to(Vector3(2.0, 0.0, 3.0)) < 0.08, "Center raycast exact at native %s (dist=%.4f)" % [str(res_case[0]), hit_pt.distance_to(Vector3(2.0, 0.0, 3.0))])
+		_assert(hit.get("hit", false) and hit_pt.distance_to(Vector3(2.0, 0.5, 3.0)) < 0.08, "Center raycast exact at native %s (dist=%.4f)" % [str(res_case[0]), hit_pt.distance_to(Vector3(2.0, 0.5, 3.0))])
 
 		# Floating label HUD projection stays centered on camera focus
-		var hud_proj: Vector2 = main._project_to_hud(Vector3(2.0, 0.0, 3.0))
+		var hud_proj: Vector2 = main._project_to_hud(Vector3(2.0, 0.5, 3.0))
 		_assert(hud_proj.distance_to(screen_center) < 2.0, "HUD projection matches screen center at native %s" % str(res_case[0]))
 
 	# 5. Optional Pixelated Mode Behavior & Accuracy (2x, 3x, 4x)
@@ -158,7 +159,7 @@ func _run_tests() -> void:
 		var vp_center_px := builder_ctrl._screen_to_subviewport(screen_center_px)
 		var hit_px := SnapAndValidator.raycast_floor_plane(cam_rig.camera, vp_center_px, 0)
 		var pt_px: Vector3 = hit_px.get("point", Vector3(999, 999, 999))
-		_assert(hit_px.get("hit", false) and pt_px.distance_to(Vector3(2.0, 0.0, 3.0)) < 0.20, "Center raycast accurate in Pixelated %dx (dist=%.4f)" % [p_scale, pt_px.distance_to(Vector3(2.0, 0.0, 3.0))])
+		_assert(hit_px.get("hit", false) and pt_px.distance_to(Vector3(2.0, 0.5, 3.0)) < 0.20, "Center raycast accurate in Pixelated %dx (dist=%.4f)" % [p_scale, pt_px.distance_to(Vector3(2.0, 0.5, 3.0))])
 
 	# 6. Display modes (Windowed, Borderless, Fullscreen) & UI Panel apply + persistence
 	gfx_panel.open_panel()

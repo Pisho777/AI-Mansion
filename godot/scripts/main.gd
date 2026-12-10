@@ -93,6 +93,13 @@ func _ready() -> void:
 	smart_walls = SmartWallSystem.new()
 	smart_walls.name = "SmartWallSystem"
 	add_child(smart_walls)
+	smart_walls.bind_camera(cam_rig)
+	smart_walls.bind_focus_actor(master)
+	smart_walls.register_actor(hermes)
+	smart_walls.register_actor(clara_sim)
+	smart_walls.active_level_changed.connect(func(_id: String, _s: int) -> void:
+		_update_room_indicator()
+	)
 	smart_walls.visibility_mode_changed.connect(func(_m: String) -> void:
 		_refresh_hud()
 		_update_smart_walls(true)
@@ -150,6 +157,9 @@ func _ready() -> void:
 			break
 		elif arg.begins_with("--screenshot-ui="):
 			_run_ui_screenshot_tour(arg.trim_prefix("--screenshot-ui="))
+			break
+		elif arg.begins_with("--screenshot-levels="):
+			_run_levels_screenshot_tour(arg.trim_prefix("--screenshot-levels="))
 			break
 		elif arg.begins_with("--screenshot-vn="):
 			_run_vn_screenshot_tour(arg.trim_prefix("--screenshot-vn="))
@@ -268,10 +278,10 @@ func load_environment(env_id: String, spawn_pos: Vector3, save_after: bool = tru
 
 	hermes.visible = true
 	hermes.process_mode = Node.PROCESS_MODE_INHERIT
-	hermes.position = Vector3(8.1, 3.6, -9.2)
+	hermes.position = Vector3(8.1, WorldLevels.storey_elevation(1), -9.2)
 	clara_sim.visible = true
 	clara_sim.process_mode = Node.PROCESS_MODE_INHERIT
-	clara_sim.position = Vector3(-7.0, 0.0, 0.5)
+	clara_sim.position = Vector3(-7.0, WorldLevels.storey_elevation(0), 0.5)
 
 	env_root.add_child(_active_env_node)
 	_attach_builder_world_to_estate()
@@ -289,7 +299,7 @@ func load_environment(env_id: String, spawn_pos: Vector3, save_after: bool = tru
 			},
 			active_env_id
 		)
-	master.position = spawn_pos
+	master.position = WorldLevels.repair_legacy_height(spawn_pos)
 	master.velocity = Vector3.ZERO
 	cam_rig.snap_to_target()
 	_apply_day_night_lighting()
@@ -305,6 +315,8 @@ func _setup_pets() -> void:
 	pet_manager.name = "PetManager"
 	add_child(pet_manager)
 	pet_manager.setup(hermes.get_parent() as Node3D, master)
+	for pet in pet_manager.pets:
+		smart_walls.register_actor(pet)
 
 func _connect_world_interactables(node: Node) -> void:
 	for child in node.get_children():
@@ -328,6 +340,9 @@ func _update_smart_walls(force: bool) -> void:
 	var focus_pos: Vector3 = master.global_position if cam_rig.mode == IsometricCameraRig.Mode.FOLLOW else cam_rig.global_position
 	var room_id := MansionEnvironmentBuilder.get_room_id_for_position(focus_pos)
 	var floor_idx := MansionEnvironmentBuilder.get_floor_index_for_position(focus_pos)
+	if cam_rig.mode == IsometricCameraRig.Mode.FREE:
+		# Free camera: the pivot sits 0.7 m above the followed floor.
+		focus_pos.y -= 0.7
 	smart_walls.update_visibility(focus_pos, room_id, floor_idx, cam_rig.ortho_size, force)
 
 func _apply_day_night_lighting() -> void:
@@ -821,6 +836,11 @@ func _attach_builder_world_to_estate() -> void:
 func _on_builder_mode_changed(active: bool) -> void:
 	_sync_master_input_state()
 	_refresh_hud()
+	if floor_manager != null:
+		if active:
+			floor_manager.set_floor_view_mode(floor_manager.view_mode)
+		else:
+			floor_manager.release_view()
 	if active:
 		clara_sim.process_mode = Node.PROCESS_MODE_DISABLED
 		if pet_manager != null:
@@ -1007,10 +1027,10 @@ func _update_crisp_world_labels() -> void:
 		var demo_tag := " [Demo]" if hermes.is_demo_mode else ""
 		var hermes_state := "pausada" if hermes.is_paused else hermes.operational_status
 		_hermes_label.text = "Hermes (%s%s)" % [hermes_state, demo_tag]
-		_place_floating_label(_hermes_label, hermes.global_position + Vector3(0.0, 1.65, 0.0), hermes.visible)
+		_place_floating_label(_hermes_label, hermes.global_position + Vector3(0.0, 1.65, 0.0), hermes.visible and hermes.is_level_visible)
 
 	if _clara_label != null:
-		_place_floating_label(_clara_label, clara_sim.global_position + Vector3(0.0, 1.65, 0.0), clara_sim.visible)
+		_place_floating_label(_clara_label, clara_sim.global_position + Vector3(0.0, 1.65, 0.0), clara_sim.visible and clara_sim.is_level_visible)
 
 	var active_markers := get_tree().get_nodes_in_group("portal_markers")
 	for key in _portal_labels.keys():
@@ -1423,6 +1443,51 @@ func _run_vn_screenshot_tour(out_dir: String) -> void:
 		await RenderingServer.frame_post_draw
 		_capture_png(out_dir.path_join(fname))
 
+	get_tree().quit(0)
+
+## Trabalho B: the five mandatory camera/level scenarios (B5) in a real graphical run.
+func _run_levels_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	day_night_cycle_enabled = false
+	time_of_day_hours = 15.0
+	load_environment("continuous_estate", Vector3(0.0, 0.0, 11.0), false)
+	_apply_day_night_lighting()
+	smart_walls.set_mode_by_name("smart")
+	cam_rig.set_mode_by_name("follow", false)
+	var shots := [
+		["b5-1-jardim-solo.png", Vector3(4.0, 0.0, 9.5), 13.0],
+		["b5-1b-jardim-atras-da-casa.png", Vector3(-6.0, 0.0, -15.6), 10.0],
+		["b5-2-primeiro-andar.png", Vector3(-9.0, WorldLevels.storey_elevation(0), -1.0), 9.0],
+		["b5-2b-primeiro-andar-salao.png", Vector3(0.0, WorldLevels.storey_elevation(0), -1.5), 10.0],
+		["b5-3-segundo-andar.png", Vector3(-9.5, WorldLevels.storey_elevation(1), -0.5), 9.0],
+		["b5-3b-segundo-andar-escritorio.png", Vector3(9.0, WorldLevels.storey_elevation(1), -7.5), 9.0],
+		["b5-4-terceiro-andar-mirante.png", Vector3(-9.0, WorldLevels.storey_elevation(2), -8.6), 9.0],
+		["b5-5-subterraneo.png", Vector3(-8.0, WorldLevels.storey_elevation(-1), -9.8), 9.0],
+	]
+	for shot in shots:
+		master.position = shot[1]
+		master.velocity = Vector3.ZERO
+		cam_rig.set_ortho_size(shot[2])
+		cam_rig.snap_to_target()
+		await get_tree().physics_frame
+		_update_smart_walls(true)
+		await get_tree().create_timer(0.9).timeout
+		_update_smart_walls(true)
+		await get_tree().create_timer(0.3).timeout
+		_capture_png(out_dir.path_join(shot[0]))
+		print("LEVEL_TOUR %s level=%s cut=%d occluded=%s" % [shot[0], smart_walls.get_active_level_id(), smart_walls.get_cut_wall_names().size(), str(smart_walls.is_focus_occluded())])
+	# Exterior overview (house closed, roofs on).
+	# Follow mode keeps the Master (in the garden, level Solo) as the visibility
+	# reference; a wide zoom frames the whole mansion.
+	master.position = Vector3(-2.0, 0.0, 9.0)
+	master.velocity = Vector3.ZERO
+	cam_rig.set_ortho_size(26.0)
+	cam_rig.snap_to_target()
+	await get_tree().physics_frame
+	_update_smart_walls(true)
+	await get_tree().create_timer(1.0).timeout
+	print("LEVEL_TOUR b5-0-visao-geral-externa.png level=%s cut=%d" % [smart_walls.get_active_level_id(), smart_walls.get_cut_wall_names().size()])
+	_capture_png(out_dir.path_join("b5-0-visao-geral-externa.png"))
 	get_tree().quit(0)
 
 func _capture_png(path: String) -> void:

@@ -183,11 +183,10 @@ func _rebuild_tile_node(tile_id: String) -> void:
 	var cell := td["cell"] as Vector2i
 	var span := td["span"] as Vector2i
 	var variant := str(td["variant"])
-	var elev := BuilderConstants.get_floor_elevation(floor_idx) + SURFACE_Y_OFFSET + float(cfg.layer_index) * 0.002
-
 	var holder := Node3D.new()
 	holder.name = tile_id
-	holder.position = SurfaceAutotiler.grid_to_world(cell, span, elev)
+	holder.position = SurfaceAutotiler.grid_to_world(cell, span, 0.0)
+	holder.position.y = BuilderConstants.get_floor_elevation_at(floor_idx, holder.position) + SURFACE_Y_OFFSET + float(cfg.layer_index) * 0.002
 	holder.rotation_degrees.y = float(td["auto_rotation_deg"])
 
 	var parent_grp := _floor_1_group if floor_idx == 1 else _floor_0_group

@@ -276,7 +276,8 @@ func _try_place_surface_cell(floor_idx: int, cell: Vector2i) -> void:
 	if not _has_available_store_stock("surface_%s" % selected_surface_family):
 		_ui.set_status("Sem unidades livres de '%s' — adquira na Loja [TAB]" % selected_surface_family, Color(1.0, 0.72, 0.32))
 		return
-	var wpos := SurfaceAutotiler.grid_to_world(cell, Vector2i.ONE, BuilderConstants.get_floor_elevation(floor_idx))
+	var wpos := SurfaceAutotiler.grid_to_world(cell, Vector2i.ONE, 0.0)
+	wpos.y = BuilderConstants.get_floor_elevation_at(floor_idx, wpos)
 	var chk := _world.surface_layer.can_place_at(selected_surface_family, floor_idx, wpos)
 	if not chk.get("ok", false):
 		return
@@ -477,8 +478,8 @@ func _update_preview_at(world_pos: Vector3) -> void:
 			var chk := _world.surface_layer.can_place_at(selected_surface_family, floor_idx, world_pos)
 			var cell := chk["cell"] as Vector2i
 			var span := chk["span"] as Vector2i
-			var elev := BuilderConstants.get_floor_elevation(floor_idx) + 0.03
-			var pos := SurfaceAutotiler.grid_to_world(cell, span, elev)
+			var pos := SurfaceAutotiler.grid_to_world(cell, span, 0.0)
+			pos.y = BuilderConstants.get_floor_elevation_at(floor_idx, pos) + 0.03
 			var ok := bool(chk.get("ok", false))
 			_show_box_preview(pos, Vector3(cfg.tile_size_meters.x, 0.03, cfg.tile_size_meters.y), current_rotation_deg, _mat_valid if ok else _mat_invalid)
 			_ui.set_status("%s: %s" % [cfg.display_name, str(chk.get("reason", ""))], Color(0.45, 0.95, 0.55) if ok else Color(1.0, 0.4, 0.4))

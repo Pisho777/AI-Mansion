@@ -30,6 +30,12 @@ export const environmentEventTypeSchema = z.enum([
   'environment.action.rejected',
 ]);
 
+/**
+ * Building storey index (see docs/Planejamento/Contrato-Espacial-Niveis.md):
+ * negative values are basements (-1 = Subterrâneo), 0 = ground floor.
+ */
+export const floorIndexSchema = z.number().int().min(-5).max(10);
+
 export const environmentPoint3DSchema = z.object({
   x: z.number().finite(),
   y: z.number().finite(),
@@ -40,12 +46,12 @@ export const environmentContextSnapshotSchema = z.object({
   revision: z.number().int().nonnegative(),
   timestamp: z.number().finite(),
   environment_id: z.string().trim().min(1).max(128),
-  active_floor: z.number().int().min(0).max(10),
+  active_floor: floorIndexSchema,
   view_mode: z.string().trim().min(1).max(64),
   floors: z
     .array(
       z.object({
-        index: z.number().int().min(0).max(10),
+        index: floorIndexSchema,
         id: z.string().trim().min(1).max(128),
         name: z.string().trim().min(1).max(128),
         elevation_m: z.number().finite(),
@@ -69,7 +75,7 @@ export const environmentContextSnapshotSchema = z.object({
       z.object({
         id: z.string().trim().min(1).max(128),
         name: z.string().trim().min(1).max(128),
-        floor: z.number().int().min(0).max(10),
+        floor: floorIndexSchema,
         category: z.string().trim().min(1).max(64),
         source: z.enum(['estate', 'builder']),
         bounds: z.object({
@@ -91,7 +97,7 @@ export const environmentContextSnapshotSchema = z.object({
         id: z.string().trim().min(1).max(128),
         wall_id: z.string().max(128).optional(),
         kind: z.enum(['door', 'archway', 'portal', 'window']),
-        floor: z.number().int().min(0).max(10),
+        floor: floorIndexSchema,
         position: environmentPoint3DSchema,
         width_m: z.number().finite().nonnegative(),
         height_m: z.number().finite().nonnegative(),
@@ -106,8 +112,8 @@ export const environmentContextSnapshotSchema = z.object({
       z.object({
         id: z.string().trim().min(1).max(128),
         name: z.string().max(128).optional(),
-        from_floor: z.number().int().min(0).max(10),
-        to_floor: z.number().int().min(0).max(10),
+        from_floor: floorIndexSchema,
+        to_floor: floorIndexSchema,
         start: environmentPoint3DSchema,
         end: environmentPoint3DSchema,
         width_m: z.number().finite().positive(),
@@ -124,7 +130,7 @@ export const environmentContextSnapshotSchema = z.object({
         asset_id: z.string().trim().min(1).max(128),
         name: z.string().trim().min(1).max(128),
         category: z.string().trim().min(1).max(64),
-        floor: z.number().int().min(0).max(10),
+        floor: floorIndexSchema,
         room_id: z.string().trim().min(1).max(128),
         position: environmentPoint3DSchema,
         rotation_deg: z.number().finite(),
@@ -142,7 +148,7 @@ export const environmentContextSnapshotSchema = z.object({
         object_id: z.string().trim().min(1).max(128),
         label: z.string().trim().min(1).max(160),
         room_id: z.string().trim().min(1).max(128),
-        floor: z.number().int().min(0).max(10),
+        floor: floorIndexSchema,
         position: environmentPoint3DSchema,
         interaction_kind: z.string().trim().min(1).max(64),
         occupied_by: z.string().max(128).nullable(),
@@ -152,7 +158,7 @@ export const environmentContextSnapshotSchema = z.object({
     )
     .max(128),
   accessible_areas: z.object({
-    floors: z.array(z.number().int().min(0).max(10)).max(16),
+    floors: z.array(floorIndexSchema).max(16),
     rooms_by_floor: z.record(z.array(z.string().max(128)).max(128)),
     navigation_ready: z.boolean(),
   }),
@@ -160,7 +166,7 @@ export const environmentContextSnapshotSchema = z.object({
     map_ready: z.boolean(),
     region_count: z.number().int().nonnegative(),
     last_baked_at: z.number().finite(),
-    active_floor: z.number().int().min(0).max(10),
+    active_floor: floorIndexSchema,
     view_mode: z.string().trim().min(1).max(64),
     custom_wall_count: z.number().int().nonnegative(),
     custom_door_count: z.number().int().nonnegative(),
@@ -172,7 +178,7 @@ export const environmentContextSnapshotSchema = z.object({
       z.object({
         entity_id: z.string().trim().min(1).max(128),
         kind: z.enum(['master', 'agent', 'ambient']),
-        floor: z.number().int().min(0).max(10),
+        floor: floorIndexSchema,
         room_id: z.string().trim().min(1).max(128),
         position: environmentPoint3DSchema,
         operational_status: z.string().max(64).optional(),
@@ -212,7 +218,7 @@ export const worldActionRequestSchema = z
     characterId: z.string().trim().min(1).max(128),
     actionType: worldActionTypeSchema,
     targetId: z.string().trim().min(1).max(128).optional(),
-    targetFloor: z.number().int().min(0).max(10).optional(),
+    targetFloor: floorIndexSchema.optional(),
     reason: z.string().max(500).optional(),
     requestedBy: z.enum(['agent', 'master', 'orchestrator']).optional(),
     sessionId: z.string().trim().min(1).max(256).optional(),
@@ -239,7 +245,7 @@ export const worldActionResultSchema = z.object({
   reason: z.string().max(500).optional(),
   finalPosition: environmentPoint3DSchema.optional(),
   finalRoomId: z.string().trim().max(128).optional(),
-  finalFloor: z.number().int().min(0).max(10).optional(),
+  finalFloor: floorIndexSchema.optional(),
   occupiedObjectId: z.string().trim().max(128).nullable().optional(),
   snapshot: environmentContextSnapshotSchema.optional(),
 });

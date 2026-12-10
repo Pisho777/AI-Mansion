@@ -27,8 +27,9 @@ static func build_continuous_estate(wall_system: SmartWallSystem = null) -> Node
 	nav_region.navigation_mesh = nav_mesh
 	root.add_child(nav_region)
 
-	arch.build_all(nav_region)
-	rooms.populate_all(nav_region)
+	var levels := arch.build_all(nav_region)
+	rooms.populate_all(levels)
+	root.set_meta("levels", levels)
 
 	# Bake navigation mesh only after entering the SceneTree to avoid root-not-in-tree errors
 	nav_region.tree_entered.connect(func() -> void:
@@ -37,31 +38,16 @@ static func build_continuous_estate(wall_system: SmartWallSystem = null) -> Node
 
 	return root
 
-static func get_room_label_for_position(pos: Vector3) -> String:
-	if pos.z > 4.2:
-		if pos.x > 6.5 and pos.z > 9.5 and pos.z < 15.5:
-			return "Jardim — Gazebo Floral"
-		if absf(pos.x) < 3.6 and pos.z > 9.5 and pos.z < 15.5:
-			return "Jardim — Praça da Fonte"
-		return "Jardim & Pátio Externo"
-
-	if pos.y >= 2.4:
-		if pos.x < -5.0:
-			return "2º Pavimento — Biblioteca" if pos.z < -4.5 else "2º Pavimento — Suíte Master"
-		if pos.x > 5.0:
-			return "2º Pavimento — Escritório Tecnológico"
-		return "2º Pavimento — Galeria Superior"
-
-	if pos.x < -5.0:
-		return "Térreo — Sala de Jantar" if pos.z < -5.0 else "Térreo — Sala de Estar"
-	if pos.x > 5.0:
-		return "Térreo — Cozinha & Copa" if pos.z < -4.0 else "Térreo — Conservatório"
-	return "Térreo — Salão Principal"
-
+## Room id for a position, aware of every level (ground/basement/storeys).
 static func get_room_id_for_position(pos: Vector3) -> String:
-	if pos.z > 4.2:
+	if not WorldLevels.is_inside_building(pos):
 		return "garden"
-	if pos.y >= 2.4:
+	var storey := WorldLevels.storey_for_height(pos.y)
+	if storey < 0:
+		return "cellar"
+	if storey >= 2:
+		return "belvedere" if (pos.x < -5.0 and pos.z < -4.5) else "roof"
+	if storey == 1:
 		if pos.x < -5.0:
 			return "library" if pos.z < -4.5 else "master_suite"
 		if pos.x > 5.0:
@@ -73,5 +59,36 @@ static func get_room_id_for_position(pos: Vector3) -> String:
 		return "kitchen" if pos.z < -4.0 else "conservatory"
 	return "grand_hall"
 
+const _ROOM_LABELS := {
+	"cellar": "Adega",
+	"belvedere": "Mirante",
+	"roof": "Telhado",
+	"library": "Biblioteca",
+	"master_suite": "Suíte Master",
+	"tech_study": "Escritório Tecnológico",
+	"grand_hall": "Salão Principal",
+	"dining_room": "Sala de Jantar",
+	"living_room": "Sala de Estar",
+	"kitchen": "Cozinha & Copa",
+	"conservatory": "Conservatório",
+}
+
+static func get_room_label_for_position(pos: Vector3) -> String:
+	var room := get_room_id_for_position(pos)
+	if room == "garden":
+		if pos.x > 6.5 and pos.z > 9.5 and pos.z < 15.5:
+			return "Solo — Jardim, Gazebo Floral"
+		if absf(pos.x) < 3.6 and pos.z > 9.5 and pos.z < 15.5:
+			return "Solo — Jardim, Praça da Fonte"
+		return "Solo — Jardim & Pátio Externo"
+	var storey := WorldLevels.storey_for_height(pos.y)
+	var label := str(_ROOM_LABELS.get(room, room))
+	if room == "grand_hall" and storey == 1:
+		label = "Galeria Superior"
+	return "%s — %s" % [WorldLevels.storey_display_name(storey), label]
+
+## Storey index (builder floor index) for a position: 0 outside or on the first floor.
 static func get_floor_index_for_position(pos: Vector3) -> int:
-	return 1 if pos.y >= 2.4 else 0
+	if not WorldLevels.is_inside_building(pos):
+		return 0
+	return WorldLevels.storey_for_height(pos.y)

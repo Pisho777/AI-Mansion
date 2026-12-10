@@ -265,4 +265,7 @@ static func from_dict(d: Dictionary) -> MansionPet:
 		float(d.get("home_z", pet.position.z))
 	)
 	pet.mood = "sleeping" if str(d.get("mood", "idle")) == "sleeping" else "idle"
+	# Saves from before the foundation existed had the first floor at Y = 0.0.
+	pet.position = WorldLevels.repair_legacy_height(pet.position)
+	pet.home_position = WorldLevels.repair_legacy_height(pet.home_position)
 	return pet

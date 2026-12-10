@@ -2824,3 +2824,46 @@ quem trabalha em cada parte; `progresso.md` registra o que realmente foi conclu�
 - OpenAI / Anthropic / Google / NVIDIA: precisam de chave cadastrada em Configurações de IA → Contas.
 
 **Commit:** ver histórico da branch `claude/project-thread-a946jw`.
+
+## 52. Reconstrução da arquitetura da mansão e hierarquia de níveis (`GODOT-LEVELS-B`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-10 |
+| Agente | Claude Code (Trabalho B; o Trabalho A, lotes, foi feito em paralelo na branch `claude/project-thread-xzloyp`) |
+| Branch | `claude/project-thread-mmqwn5` (a partir de `claude/project-thread-a946jw` @ `3b7e44f`) |
+| Documentos | [Contrato espacial de níveis](../Planejamento/Contrato-Espacial-Niveis.md), [Níveis e visibilidade](../arte/GODOT-LEVELS-AND-VISIBILITY.md) |
+
+**Auditoria (B1), estado anterior:** a mansão não tinha telhado, fundação nem subterrâneo; as paredes externas norte e oeste eram peças únicas de 7 m que atravessavam os dois andares e estavam registradas no térreo; o andar superior estava a 3,6 m enquanto o construtor usava 4,5 m; o nível era detectado por `y ≥ 2,4`; as galerias superiores não tinham acesso; o lado leste do salão superior era aberto; o sistema antigo baixava as paredes da frente mesmo com o Master no jardim (a casa aparecia aberta de fora) e escondia o andar superior pelo zoom; janelas eram caixas soltas; a Clara não tinha gravidade. Capturas do estado anterior: `docs/Progress/capturas/niveis-B/antes/` (local, PNG ignorado pelo git).
+
+| ID | Resultado | Estado | Arquivos principais |
+|---|---|---|---|
+| LVL-B1 | Contrato de coordenadas, grade e alturas publicado cedo para o Trabalho A | Validado | `docs/Planejamento/Contrato-Espacial-Niveis.md` |
+| LVL-B2 | Níveis oficiais Subterrâneo, Solo, Fundação, 1º, 2º e 3º andar e Telhado; fórmula genérica para andares adicionais | Testado em ambiente real | `godot/scripts/world/world_levels.gd`, `building_level.gd` |
+| LVL-B3 | Mansão reconstruída por nível: fundação a 0,5 m com varandas e rampas, paredes por andar com portas e janelas reais, adega com escada, galerias com portas, mirante com escada, telhados por bloco | Testado em ambiente real | `godot/scripts/mansion/mansion_architecture.gd`, `mansion_rooms.gd`, `mansion_environment_builder.gd` |
+| LVL-B4 | Novo sistema de visibilidade por regras: nível ativo pela posição (com histerese), andares acima e telhado ocultos, corte localizado de paredes por linha de visão, silhueta quando oculto, terra rebaixada no subterrâneo | Testado em ambiente real | `godot/scripts/smart_wall_system.gd`, `character_2d_in_3d.gd`, `main.gd` |
+| LVL-B5 | Construtor e contexto de ambiente na mesma escala (andar 0 na fundação dentro da casa, no solo fora; escadas do construtor pelas elevações do contrato) | Testado (suítes Godot) | `godot/scripts/builder/*` |
+| LVL-B6 | Saves antigos (Master, pets) dentro da casa são elevados para a fundação | Testado | `world_levels.gd`, `pets/mansion_pet.gd` |
+| LVL-B7 | Contrato do bridge aceita andar negativo (subterrâneo) em `floor`/`active_floor` | Testado | `src/shared/schemas/bridge.ts` |
+
+**Cenários B5 (execução gráfica real, `--screenshot-levels=<pasta>`, capturas locais em `docs/Progress/capturas/niveis-B/depois/`):**
+
+| Cenário | Nível ativo | Paredes cortadas | Resultado |
+|---|---|---|---|
+| Jardim (`b5-1`, `b5-0`) | Solo | 0 | Casa fechada, telhados visíveis |
+| Atrás da casa (`b5-1b`) | Solo | 0 | Casa fechada, Master em silhueta |
+| 1º andar (`b5-2`, `b5-2b`) | `floor_1` | 6 / 4 | Andares de cima e telhado ocultos, corte só perto do Master |
+| 2º andar (`b5-3`, `b5-3b`) | `floor_2` | 6 / 5 | 1º andar visível e fechado embaixo |
+| 3º andar / mirante (`b5-4`) | `floor_3` | 3 | Andares adicionais pela mesma regra |
+| Subterrâneo (`b5-5`) | `basement_1` | 2 | Adega visível, terra rebaixada, casa acima oculta |
+
+**Testes:** nova suíte `godot/tests/test_world_levels.gd` (45 verificações: contrato, transições e histerese, ocultação de andares e telhado, corte localizado, exterior fechado, subterrâneo, colisões entre andares, escadas da adega, imperial e do mirante, andares adicionais) ✔. `test_godot_mvp`, `test_builder_system`, `test_surface_system`, `test_terrain_mvp`, `test_pets`, `test_graphics_rendering`, `test_ui_experience_flows` ✔ (testes ajustados para as novas alturas: pets e raycast na fundação a 0,5 m; o teste de UI atualiza a visibilidade antes de interagir na biblioteca do 2º andar). `npm test` 31 arquivos / 217 testes ✔, incluindo as integrações Godot com o bridge.
+
+**Limitações:**
+- A troca de nível é imediata, sem fade.
+- Uma única região de navegação para todos os níveis.
+- O construtor oferece apenas os andares −1 a 2.
+- Etiquetas de nome de agentes que estão dentro da casa aparecem sobre o telhado quando vistas do jardim.
+- As estantes da adega usam o mesmo modelo de estante de livros (falta um asset de adega).
+
+**Integração com o Trabalho A:** ver o plano de merge abaixo e na conversa do projeto.

@@ -30,7 +30,8 @@ func _run_tests() -> void:
 	})
 	_assert(pet.species == "dog", "species parsed")
 	_assert(pet.mood == "sleeping", "sleeping mood restored")
-	_assert(pet.position.is_equal_approx(Vector3(1.0, 0.0, -2.0)), "position restored")
+	# Inside the house a legacy Y=0 save is lifted onto the foundation (Y=0.52).
+	_assert(pet.position.is_equal_approx(Vector3(1.0, 0.52, -2.0)), "position restored (legacy height repaired)")
 	var world := Node3D.new()
 	root.add_child(world)
 	world.add_child(pet)

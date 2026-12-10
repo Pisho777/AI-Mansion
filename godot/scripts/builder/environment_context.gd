@@ -10,6 +10,12 @@ const BuilderConstantsScript := preload("res://scripts/builder/builder_constants
 const EstateBuilderScript := preload("res://scripts/mansion_environment_builder.gd")
 const InteractableScript := preload("res://scripts/world_interactable.gd")
 
+## Estate elevations from the WorldLevels contract (Contrato-Espacial-Niveis.md):
+## first floor on the foundation, imperial-stair mid landing, second floor.
+const ESTATE_F1_Y := 0.5
+const ESTATE_MID_Y := 2.5
+const ESTATE_F2_Y := 4.5
+
 signal context_updated(snapshot: Dictionary)
 signal environment_event_emitted(event_type: String, payload: Dictionary)
 signal navigation_rebaked(revision: int, map_ready: bool)
@@ -268,7 +274,7 @@ func build_snapshot() -> Dictionary:
 			"index": 0,
 			"id": "floor_0",
 			"name": "Térreo",
-			"elevation_m": BuilderConstantsScript.FLOOR_0_ELEVATION,
+			"elevation_m": ESTATE_F1_Y,
 			"ceiling_height_m": BuilderConstantsScript.FLOOR_0_CEILING_HEIGHT,
 			"active": active_floor == 0,
 			"void_zones": [],
@@ -277,7 +283,7 @@ func build_snapshot() -> Dictionary:
 			"index": 1,
 			"id": "floor_1",
 			"name": "2º Pavimento",
-			"elevation_m": 3.6,
+			"elevation_m": ESTATE_F2_Y,
 			"builder_elevation_m": BuilderConstantsScript.FLOOR_1_ELEVATION,
 			"ceiling_height_m": BuilderConstantsScript.FLOOR_1_CEILING_HEIGHT,
 			"active": active_floor == 1,
@@ -389,7 +395,7 @@ func resolve_action_target(action_type: String, target_id: String, target_floor:
 						"found": true,
 						"floor": target_floor,
 						"room_id": "library" if float(ep.get("x", 0.0)) < 0.0 else ("tech_study" if target_floor == 1 else "grand_hall"),
-						"position": Vector3(float(ep.get("x", 0.0)), float(ep.get("y", 3.6)), float(ep.get("z", -12.3))),
+						"position": Vector3(float(ep.get("x", 0.0)), float(ep.get("y", ESTATE_F2_Y)), float(ep.get("z", -12.3))),
 						"object_id": "",
 						"interaction_kinds": [],
 						"occupied_by": "",
@@ -475,9 +481,9 @@ func check_reachability(from_pos: Vector3, to_pos: Vector3, from_floor: int = -1
 		# Floor 1 Estate West & East wings connect across the Imperial Staircase MidLanding:
 		# always route through the centered landings so balustrades are never clipped diagonally.
 		if f0 == 1 and ((from_pos.x < -3.0 and to_pos.x > 3.0) or (from_pos.x > 3.0 and to_pos.x < -3.0)):
-			var w_land := Vector3(-5.8, 3.6, -12.3)
-			var e_land := Vector3(5.8, 3.6, -12.3)
-			var mid_land := Vector3(0.0, 1.8, -12.2)
+			var w_land := Vector3(-5.8, ESTATE_F2_Y, -12.3)
+			var e_land := Vector3(5.8, ESTATE_F2_Y, -12.3)
+			var mid_land := Vector3(0.0, ESTATE_MID_Y, -12.2)
 			var enter_wing := w_land if from_pos.x < 0.0 else e_land
 			var exit_wing := e_land if from_pos.x < 0.0 else w_land
 			var leg_a := _verify_nav_segment(nav_map, from_pos, enter_wing)
@@ -530,13 +536,13 @@ func check_reachability(from_pos: Vector3, to_pos: Vector3, from_floor: int = -1
 		var sp_d: Dictionary = st.get("start", {})
 		var ep_d: Dictionary = st.get("end", {})
 		var wp_start := Vector3(float(sp_d.get("x", 0.0)), float(sp_d.get("y", 0.0)), float(sp_d.get("z", -6.0)))
-		var wp_end := Vector3(float(ep_d.get("x", 0.0)), float(ep_d.get("y", 3.6)), float(ep_d.get("z", -12.3)))
+		var wp_end := Vector3(float(ep_d.get("x", 0.0)), float(ep_d.get("y", ESTATE_F2_Y)), float(ep_d.get("z", -12.3)))
 		var enter_pt := wp_start if s_from == f0 else wp_end
 		var exit_pt := wp_end if s_from == f0 else wp_start
 
 		# For Estate Imperial Staircase, include intermediate landing (0, 1.8, -12.2)
 		var is_estate := str(st.get("source", "")) == "estate"
-		var mid_pt := Vector3(0.0, 1.8, -12.2)
+		var mid_pt := Vector3(0.0, ESTATE_MID_Y, -12.2)
 		var leg1 := _verify_nav_segment(nav_map, from_pos, enter_pt)
 		var leg2 := _verify_nav_segment(nav_map, exit_pt, to_pos)
 		if leg1["ok"] and leg2["ok"]:
@@ -597,14 +603,14 @@ func _build_fallback_waypoints(from_pos: Vector3, to_pos: Vector3, f0: int, f1: 
 		var sp_d: Dictionary = st.get("start", {})
 		var ep_d: Dictionary = st.get("end", {})
 		var s_pt := Vector3(float(sp_d.get("x", 0.0)), float(sp_d.get("y", 0.0)), float(sp_d.get("z", -6.0)))
-		var e_pt := Vector3(float(ep_d.get("x", 0.0)), float(ep_d.get("y", 3.6)), float(ep_d.get("z", -12.3)))
+		var e_pt := Vector3(float(ep_d.get("x", 0.0)), float(ep_d.get("y", ESTATE_F2_Y)), float(ep_d.get("z", -12.3)))
 		if f0 == 0 and f1 == 1:
 			if str(st.get("source", "")) == "estate":
-				return [s_pt, Vector3(0.0, 1.8, -12.2), e_pt, to_pos]
+				return [s_pt, Vector3(0.0, ESTATE_MID_Y, -12.2), e_pt, to_pos]
 			return [s_pt, e_pt, to_pos]
 		elif f0 == 1 and f1 == 0:
 			if str(st.get("source", "")) == "estate":
-				return [e_pt, Vector3(0.0, 1.8, -12.2), s_pt, to_pos]
+				return [e_pt, Vector3(0.0, ESTATE_MID_Y, -12.2), s_pt, to_pos]
 			return [e_pt, s_pt, to_pos]
 	return []
 
@@ -614,15 +620,15 @@ func _build_fallback_waypoints(from_pos: Vector3, to_pos: Vector3, f0: int, f1: 
 
 func _collect_rooms() -> Array:
 	var base_specs: Array[Dictionary] = [
-		_make_estate_room("grand_hall", "Salão Principal", 0, "hall", -5.0, 5.0, -14.0, 4.0, Vector3(0.0, 0.0, -0.5)),
-		_make_estate_room("dining_room", "Sala de Jantar", 0, "dining", -14.0, -5.0, -14.0, -5.0, Vector3(-9.5, 0.0, -9.5)),
-		_make_estate_room("living_room", "Sala de Estar", 0, "lounge", -14.0, -5.0, -5.0, 4.0, Vector3(-9.5, 0.0, -0.5)),
-		_make_estate_room("kitchen", "Cozinha & Copa", 0, "kitchen", 5.0, 14.0, -14.0, -4.0, Vector3(9.5, 0.0, -9.0)),
-		_make_estate_room("conservatory", "Conservatório", 0, "sunroom", 5.0, 14.0, -4.0, 4.0, Vector3(9.5, 0.0, 0.0)),
+		_make_estate_room("grand_hall", "Salão Principal", 0, "hall", -5.0, 5.0, -14.0, 4.0, Vector3(0.0, ESTATE_F1_Y, -0.5)),
+		_make_estate_room("dining_room", "Sala de Jantar", 0, "dining", -14.0, -5.0, -14.0, -5.0, Vector3(-9.5, ESTATE_F1_Y, -9.5)),
+		_make_estate_room("living_room", "Sala de Estar", 0, "lounge", -14.0, -5.0, -5.0, 4.0, Vector3(-9.5, ESTATE_F1_Y, -0.5)),
+		_make_estate_room("kitchen", "Cozinha & Copa", 0, "kitchen", 5.0, 14.0, -14.0, -4.0, Vector3(9.5, ESTATE_F1_Y, -9.0)),
+		_make_estate_room("conservatory", "Conservatório", 0, "sunroom", 5.0, 14.0, -4.0, 4.0, Vector3(9.5, ESTATE_F1_Y, 0.0)),
 		_make_estate_room("garden", "Jardim & Pátio Externo", 0, "outdoor", -16.0, 16.0, 4.2, 22.0, Vector3(0.0, 0.0, 11.0)),
-		_make_estate_room("library", "Biblioteca", 1, "study", -14.0, -5.0, -14.0, -4.5, Vector3(-8.5, 3.6, -11.5)),
-		_make_estate_room("master_suite", "Suíte Master", 1, "bedroom", -14.0, -5.0, -4.5, 4.0, Vector3(-8.5, 3.6, 0.5)),
-		_make_estate_room("tech_study", "Escritório Tecnológico", 1, "office", 5.0, 14.0, -14.0, -4.0, Vector3(8.5, 3.6, -7.2)),
+		_make_estate_room("library", "Biblioteca", 1, "study", -14.0, -5.0, -14.0, -4.5, Vector3(-8.5, ESTATE_F2_Y, -11.5)),
+		_make_estate_room("master_suite", "Suíte Master", 1, "bedroom", -14.0, -5.0, -4.5, 4.0, Vector3(-8.5, ESTATE_F2_Y, 0.5)),
+		_make_estate_room("tech_study", "Escritório Tecnológico", 1, "office", 5.0, 14.0, -14.0, -4.0, Vector3(8.5, ESTATE_F2_Y, -7.2)),
 	]
 
 	var nav_map := _get_navigation_map()
@@ -635,9 +641,9 @@ func _collect_rooms() -> Array:
 			var c: Dictionary = b["center"]
 			var center_v := Vector3(float(c["x"]), float(c["y"]), float(c["z"]))
 			var rf := int(r["floor"])
-			var hub := Vector3(0.0, 0.0, -0.5) if rf == 0 else (Vector3(-5.8, 3.6, -12.3) if center_v.x < 0.0 else Vector3(5.8, 3.6, -12.3))
+			var hub := Vector3(0.0, ESTATE_F1_Y, -0.5) if rf == 0 else (Vector3(-5.8, ESTATE_F2_Y, -12.3) if center_v.x < 0.0 else Vector3(5.8, ESTATE_F2_Y, -12.3))
 			if str(r["id"]) == "library" or str(r["id"]) == "master_suite" or str(r["id"]) == "tech_study":
-				var seg := _verify_nav_segment(nav_map, Vector3(0.0, 1.8, -12.2), center_v)
+				var seg := _verify_nav_segment(nav_map, Vector3(0.0, ESTATE_MID_Y, -12.2), center_v)
 				r["accessible"] = bool(seg["ok"])
 			elif str(r["id"]) != "grand_hall":
 				var seg0 := _verify_nav_segment(nav_map, hub, center_v)
@@ -653,7 +659,7 @@ func _collect_rooms() -> Array:
 				var c: Dictionary = b.get("center", {})
 				var center_v := Vector3(float(c.get("x", 0.0)), float(c.get("y", 0.0)), float(c.get("z", 0.0)))
 				var rf := int(d.get("floor", 0))
-				var hub := Vector3(0.0, 0.0, -0.5) if rf == 0 else Vector3(5.0, 3.6, -12.3)
+				var hub := Vector3(0.0, ESTATE_F1_Y, -0.5) if rf == 0 else Vector3(5.0, ESTATE_F2_Y, -12.3)
 				var seg_c := _verify_nav_segment(nav_map, hub, center_v)
 				d["accessible"] = bool(d.get("accessible", true)) and bool(seg_c["ok"])
 			out.append(d)
@@ -681,15 +687,15 @@ func _make_estate_room(id: String, rname: String, floor_idx: int, category: Stri
 
 func _collect_doors_and_passages() -> Array:
 	var out: Array = [
-		_make_estate_door("door_living_garden", "portal", 0, Vector3(0.0, 0.0, 4.0), 3.6, 3.0, ["grand_hall", "garden"]),
-		_make_estate_door("door_dining_living", "door", 0, Vector3(-9.5, 0.0, -5.0), 2.0, 2.6, ["dining_room", "living_room"]),
-		_make_estate_door("door_dining_hall", "door", 0, Vector3(-5.0, 0.0, -9.5), 2.0, 2.6, ["dining_room", "grand_hall"]),
-		_make_estate_door("door_living_hall", "door", 0, Vector3(-5.0, 0.0, -0.35), 2.3, 2.6, ["living_room", "grand_hall"]),
-		_make_estate_door("door_kitchen_hall", "door", 0, Vector3(5.0, 0.0, -8.9), 2.2, 2.6, ["kitchen", "grand_hall"]),
-		_make_estate_door("door_kitchen_conservatory", "archway", 0, Vector3(9.5, 0.0, -4.0), 3.0, 2.8, ["kitchen", "conservatory"]),
-		_make_estate_door("door_library_master", "door", 1, Vector3(-9.5, 3.6, -4.5), 2.0, 2.6, ["library", "master_suite"]),
-		_make_estate_door("door_library_hall", "door", 1, Vector3(-5.0, 3.6, -12.3), 2.2, 2.6, ["library", "grand_hall"]),
-		_make_estate_door("door_tech_hall", "door", 1, Vector3(5.0, 3.6, -12.3), 2.2, 2.6, ["tech_study", "grand_hall"]),
+		_make_estate_door("door_living_garden", "portal", 0, Vector3(0.0, ESTATE_F1_Y, 4.0), 3.6, 3.0, ["grand_hall", "garden"]),
+		_make_estate_door("door_dining_living", "door", 0, Vector3(-9.5, ESTATE_F1_Y, -5.0), 2.0, 2.6, ["dining_room", "living_room"]),
+		_make_estate_door("door_dining_hall", "door", 0, Vector3(-5.0, ESTATE_F1_Y, -9.5), 2.0, 2.6, ["dining_room", "grand_hall"]),
+		_make_estate_door("door_living_hall", "door", 0, Vector3(-5.0, ESTATE_F1_Y, -0.35), 2.3, 2.6, ["living_room", "grand_hall"]),
+		_make_estate_door("door_kitchen_hall", "door", 0, Vector3(5.0, ESTATE_F1_Y, -8.9), 2.2, 2.6, ["kitchen", "grand_hall"]),
+		_make_estate_door("door_kitchen_conservatory", "archway", 0, Vector3(9.5, ESTATE_F1_Y, -4.0), 3.0, 2.8, ["kitchen", "conservatory"]),
+		_make_estate_door("door_library_master", "door", 1, Vector3(-9.5, ESTATE_F2_Y, -4.5), 2.0, 2.6, ["library", "master_suite"]),
+		_make_estate_door("door_library_hall", "door", 1, Vector3(-5.0, ESTATE_F2_Y, -12.3), 2.2, 2.6, ["library", "grand_hall"]),
+		_make_estate_door("door_tech_hall", "door", 1, Vector3(5.0, ESTATE_F2_Y, -12.3), 2.2, 2.6, ["tech_study", "grand_hall"]),
 	]
 
 	for wd in _get_builder_walls():
@@ -744,8 +750,8 @@ func _collect_stairs_and_connections() -> Array:
 			"name": "Escadaria Imperial (Ala Oeste)",
 			"from_floor": 0,
 			"to_floor": 1,
-			"start": {"x": 0.0, "y": 0.0, "z": -5.8},
-			"end": {"x": -5.8, "y": 3.6, "z": -12.3},
+			"start": {"x": 0.0, "y": ESTATE_F1_Y, "z": -5.8},
+			"end": {"x": -5.8, "y": ESTATE_F2_Y, "z": -12.3},
 			"width_m": 2.4,
 			"clear_landing": true,
 			"accessible": true,
@@ -756,8 +762,8 @@ func _collect_stairs_and_connections() -> Array:
 			"name": "Escadaria Imperial (Ala Leste)",
 			"from_floor": 0,
 			"to_floor": 1,
-			"start": {"x": 0.0, "y": 0.0, "z": -5.8},
-			"end": {"x": 5.8, "y": 3.6, "z": -12.3},
+			"start": {"x": 0.0, "y": ESTATE_F1_Y, "z": -5.8},
+			"end": {"x": 5.8, "y": ESTATE_F2_Y, "z": -12.3},
 			"width_m": 2.4,
 			"clear_landing": true,
 			"accessible": true,
@@ -769,7 +775,7 @@ func _collect_stairs_and_connections() -> Array:
 		var sa: Array = sd.get("start", [0.0, 0.0, 0.0])
 		var da: Array = sd.get("direction", [0.0, 0.0, -1.0])
 		var length := float(sd.get("length", 6.0))
-		var s := Vector3(float(sa[0]), BuilderConstantsScript.FLOOR_0_ELEVATION, float(sa[2]))
+		var s := Vector3(float(sa[0]), BuilderConstantsScript.get_floor_elevation_at(int(sd.get("from_floor", 0)), Vector3(float(sa[0]), 0.0, float(sa[2]))), float(sa[2]))
 		var dir := Vector3(float(da[0]), 0.0, float(da[2])).normalized()
 		if dir.length_squared() < 0.05:
 			dir = Vector3.FORWARD

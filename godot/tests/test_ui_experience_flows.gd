@@ -111,8 +111,12 @@ func _run_tests() -> void:
 	_assert(library_info != null, "Library archive storage interactable spawned")
 	if library_info != null:
 		master.global_position = library_info.global_position + Vector3(0.3, 0.0, 0.0)
+		# The library is on the second floor: refresh level visibility for the Master's
+		# new level, since props on hidden levels are not interactable.
+		main.cam_rig.set_mode_by_name("follow", false)
+		main._update_smart_walls(true)
 		master.call("_update_proximity")
-		_assert(master._last_prompt == "[E] Consultar acervo da biblioteca", "Storage prop formats clean '[E] Consultar ...' prompt")
+		_assert(master._last_prompt == "[E] Consultar acervo da biblioteca", "Storage prop formats clean '[E] Consultar ...' prompt (got '%s')" % master._last_prompt)
 
 	# 3. ConversationPanel focus lock (no Master movement leak when TextEdit loses focus)
 	var conv: ConversationPanel = main.conversation_panel

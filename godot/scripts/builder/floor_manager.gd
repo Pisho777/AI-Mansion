@@ -1,8 +1,9 @@
 class_name FloorManager
 extends Node
 
-## Manages fixed metric floor levels (Floor 0: Y=0.0m, Floor 1: Y=4.50m),
-## double-height void zones, and Sims-style floor visibility transitions
+## Builder floor selection over the WorldLevels storeys (floor_index == storey:
+## 0 = first floor at Y 0.50 on the foundation, 1 = second floor at Y 4.50, ...),
+## double-height void zones, and floor visibility through SmartWallSystem overrides
 ## without reloading scenes or losing character positions.
 
 signal active_floor_changed(floor_index: int)
@@ -37,10 +38,10 @@ func clear_registered_nodes() -> void:
 	_floor_1_nodes.clear()
 
 func set_active_floor(floor_index: int, sync_view: bool = true) -> void:
-	var clamped := BuilderConstants.FLOOR_1_INDEX if floor_index >= 1 else BuilderConstants.FLOOR_0_INDEX
+	var clamped := clampi(floor_index, BuilderConstants.MIN_STOREY, BuilderConstants.MAX_STOREY)
 	active_floor = clamped
 	if sync_view:
-		view_mode = BuilderConstants.FloorViewMode.FLOOR_1_ONLY if clamped == 1 else BuilderConstants.FloorViewMode.FLOOR_0_ONLY
+		view_mode = BuilderConstants.FloorViewMode.FLOOR_1_ONLY if clamped >= 1 else BuilderConstants.FloorViewMode.FLOOR_0_ONLY
 		floor_view_mode_changed.emit(view_mode)
 	_apply_floor_visibility()
 	_focus_camera_on_floor(clamped)
@@ -65,10 +66,8 @@ func cycle_floor_view_mode() -> int:
 
 func get_view_mode_label() -> String:
 	match view_mode:
-		BuilderConstants.FloorViewMode.FLOOR_0_ONLY:
-			return "Térreo (0.0m)"
-		BuilderConstants.FloorViewMode.FLOOR_1_ONLY:
-			return "2º Andar (4.5m)"
+		BuilderConstants.FloorViewMode.FLOOR_0_ONLY, BuilderConstants.FloorViewMode.FLOOR_1_ONLY:
+			return "%s (%.2fm)" % [WorldLevels.storey_display_name(active_floor), WorldLevels.storey_elevation(active_floor)]
 		_:
 			return "Visão Geral"
 
@@ -86,20 +85,15 @@ func _apply_floor_visibility() -> void:
 	if _builder_world != null and _builder_world.has_method("apply_floor_visibility"):
 		_builder_world.call("apply_floor_visibility", view_mode)
 
-	if _smart_walls != null and _camera_rig != null:
-		var focus_pos := _camera_rig.global_position
-		focus_pos.y = BuilderConstants.get_floor_elevation(active_floor)
-		if view_mode == BuilderConstants.FloorViewMode.OVERVIEW:
-			_smart_walls.set_mode_by_name("full")
-		else:
-			_smart_walls.set_mode_by_name("smart")
-		_smart_walls.update_visibility(
-			focus_pos,
-			MansionEnvironmentBuilder.get_room_id_for_position(focus_pos),
-			active_floor,
-			_camera_rig.ortho_size,
-			true
-		)
+	# Levels and walls follow the WorldLevels contract: the builder storey becomes the
+	# visibility focus (overview shows every storey without roofs).
+	if _smart_walls != null:
+		_smart_walls.set_view_override(active_floor, view_mode == BuilderConstants.FloorViewMode.OVERVIEW)
+
+## Builder closed: visibility follows the Master again.
+func release_view() -> void:
+	if _smart_walls != null:
+		_smart_walls.clear_view_override()
 
 func _focus_camera_on_floor(floor_index: int) -> void:
 	if _camera_rig == null:

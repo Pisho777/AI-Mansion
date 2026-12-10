@@ -234,11 +234,11 @@ func _run_tests() -> void:
 	_assert(int(bad_sit_res["status"]) == 400, "Backend rejects sit_on_object on non-seat Anchor_Piano (HTTP 400)")
 
 	# 6. Physical blocking validation: seal Library door at X=-5.0 with solid wall -> rebake -> reject!
-	# Seal directly at Estate Floor 1 slab height (Y=3.6) so navigation and physics match Estate upper floor
-	bworld.create_wall_data("seal_library_wall", 1, Vector3(-5.0, 3.6, -14.0), Vector3(-5.0, 3.6, -10.5))
+	# Seal directly at Estate Floor 1 slab height (Y=4.5, see Contrato-Espacial-Niveis) so navigation and physics match Estate upper floor
+	bworld.create_wall_data("seal_library_wall", 1, Vector3(-5.0, 4.5, -14.0), Vector3(-5.0, 4.5, -10.5))
 	var wnode := bworld._wall_nodes.get("seal_library_wall", null) as Node3D
 	if wnode != null:
-		wnode.position.y = 3.6
+		wnode.position.y = 4.5
 	await physics_frame
 	await physics_frame
 	env_ctx.call("force_refresh_and_rebake", true)

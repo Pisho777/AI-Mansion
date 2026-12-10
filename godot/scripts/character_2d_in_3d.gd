@@ -86,6 +86,32 @@ func _setup_visuals() -> void:
 		shadow.position = Vector3(0.0, 0.012, 0.0)
 		add_child(shadow)
 
+## Level visibility (SmartWallSystem): hides only the visuals, never the body,
+## so simulation, navigation and collisions keep running on hidden levels.
+var is_level_visible: bool = true
+var is_xray: bool = false
+
+func set_level_visible(show: bool) -> void:
+	if show == is_level_visible:
+		return
+	is_level_visible = show
+	if anim_sprite != null:
+		anim_sprite.visible = show
+	var sd := get_node_or_null("ShadowDisc") as Node3D
+	if sd != null:
+		sd.visible = show
+
+## X-ray silhouette when architecture hides the character from the camera: the sprite
+## is drawn on top with a cool tint instead of opening walls or roofs.
+func set_xray(enabled: bool) -> void:
+	if enabled == is_xray or anim_sprite == null:
+		return
+	is_xray = enabled
+	anim_sprite.no_depth_test = enabled
+	anim_sprite.render_priority = 10 if enabled else 0
+	anim_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED if enabled else SpriteBase3D.ALPHA_CUT_DISCARD
+	anim_sprite.modulate = Color(0.62, 0.78, 1.0, 0.72) if enabled else Color.WHITE
+
 func _load_from_metadata(json_path: String) -> void:
 	if not FileAccess.file_exists(json_path):
 		push_error("Character metadata not found: %s" % json_path)

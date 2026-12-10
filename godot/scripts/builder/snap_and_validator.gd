@@ -27,6 +27,13 @@ static func raycast_floor_plane(camera: Camera3D, screen_pos: Vector2, floor_ind
 	var plane := Plane(Vector3.UP, BuilderConstants.get_floor_elevation(floor_index))
 	var intersection: Variant = plane.intersects_ray(ray_origin, ray_dir)
 	if intersection is Vector3:
+		# Storey 0 rests on the foundation inside buildings (WorldLevels contract):
+		# re-intersect at that elevation when the first hit lands on a footprint.
+		var elev_at := BuilderConstants.get_floor_elevation_at(floor_index, intersection)
+		if not is_equal_approx(elev_at, plane.d):
+			var second: Variant = Plane(Vector3.UP, elev_at).intersects_ray(ray_origin, ray_dir)
+			if second is Vector3 and is_equal_approx(BuilderConstants.get_floor_elevation_at(floor_index, second), elev_at):
+				return {"hit": true, "point": second}
 		return {"hit": true, "point": intersection}
 
 	return {"hit": false, "point": Vector3.ZERO}
@@ -83,7 +90,7 @@ static func evaluate_object_placement(
 
 	# 2) Ceiling support snaps Y to floor_elevation + floor_ceiling_height
 	if support_type == "ceiling":
-		candidate_pos.y = BuilderConstants.get_floor_elevation(floor_index) + BuilderConstants.get_floor_ceiling_height(floor_index)
+		candidate_pos.y = BuilderConstants.get_floor_elevation_at(floor_index, candidate_pos) + BuilderConstants.get_floor_ceiling_height(floor_index)
 		result["position"] = candidate_pos
 
 	# 3) Floor 1 double-height void check
@@ -109,7 +116,7 @@ static func evaluate_object_placement(
 			return result
 
 		var wall_point: Vector3 = _to_vec3(wall_hit.get("point", candidate_pos), candidate_pos)
-		if asset_meta.has("mount_height") and is_equal_approx(wall_point.y, BuilderConstants.get_floor_elevation(floor_index)):
+		if asset_meta.has("mount_height") and is_equal_approx(wall_point.y, BuilderConstants.get_floor_elevation_at(floor_index, wall_point)):
 			wall_point.y += float(asset_meta.get("mount_height", 0.0))
 
 		candidate_pos = wall_point
@@ -158,7 +165,7 @@ static func evaluate_object_placement(
 		)
 		if bool(lateral_match.get("found", false)):
 			candidate_pos = lateral_match["position"]
-			candidate_pos.y = BuilderConstants.get_floor_elevation(floor_index)
+			candidate_pos.y = BuilderConstants.get_floor_elevation_at(floor_index, candidate_pos)
 			candidate_rot = wrapf(float(lateral_match["rotation_deg"]), 0.0, 360.0)
 
 			# Re-check void after snapping to a neighbor

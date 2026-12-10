@@ -168,7 +168,7 @@ func create_wall_data(id: String, floor_idx: int, start_pt: Vector3, end_pt: Vec
 	_ensure_roots()
 	_init_materials()
 	var wall_id := id if id != "" else _gen_id("wall")
-	var elev := BuilderConstants.get_floor_elevation(floor_idx)
+	var elev := BuilderConstants.get_floor_elevation_at(floor_idx, (start_pt + end_pt) * 0.5)
 	var s := Vector3(start_pt.x, elev, start_pt.z)
 	var e := Vector3(end_pt.x, elev, end_pt.z)
 	var data := {
@@ -521,11 +521,15 @@ func _rebuild_stair_node(stair_id: String) -> void:
 		dir = Vector3(0.0, 0.0, -1.0)
 	var length := float(sd.get("length", 6.0))
 	var width := float(sd.get("width", 1.8))
-	var rise := BuilderConstants.FLOOR_1_ELEVATION - BuilderConstants.FLOOR_0_ELEVATION # 4.50m
+	var from_floor := int(sd.get("from_floor", 0))
+	var to_floor := int(sd.get("to_floor", from_floor + 1))
+	# WorldLevels contract: base on the Solo or on the foundation, top at the target storey.
+	var base_y := BuilderConstants.get_floor_elevation_at(from_floor, start_pt)
+	var rise := WorldLevels.storey_elevation(to_floor) - base_y
 
 	var holder := Node3D.new()
 	holder.name = stair_id
-	holder.position = Vector3(start_pt.x, BuilderConstants.FLOOR_0_ELEVATION, start_pt.z)
+	holder.position = Vector3(start_pt.x, base_y, start_pt.z)
 	holder.rotation.y = atan2(-dir.x, -dir.z) # local -Z goes forward along dir
 	_stairs_root.add_child(holder)
 	_stair_nodes[stair_id] = holder
@@ -909,7 +913,7 @@ func get_custom_and_detected_rooms() -> Array[Dictionary]:
 
 func register_room_zone(room_id: String, floor_idx: int, rect_xz: Rect2, label: String = "", category: String = "custom") -> String:
 	var rid := room_id if room_id != "" else _gen_id("room")
-	var elev := BuilderConstants.get_floor_elevation(floor_idx)
+	var elev := BuilderConstants.get_floor_elevation_at(floor_idx, Vector3(rect_xz.get_center().x, 0.0, rect_xz.get_center().y))
 	var min_x := minf(rect_xz.position.x, rect_xz.position.x + rect_xz.size.x)
 	var max_x := maxf(rect_xz.position.x, rect_xz.position.x + rect_xz.size.x)
 	var min_z := minf(rect_xz.position.y, rect_xz.position.y + rect_xz.size.y)

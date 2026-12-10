@@ -9,10 +9,11 @@ extends Character2DIn3D
 
 var nav_agent: NavigationAgent3D
 var waypoints: Array[Dictionary] = [
-	{"pos": Vector3(-7.0, 0.0, 0.5), "anim": "sitting_south", "dir": "south"},
-	{"pos": Vector3(0.0, 0.0, 0.5), "anim": "idle_south", "dir": "south"},
-	{"pos": Vector3(7.5, 0.0, -7.5), "anim": "drinking", "dir": "south"},
-	{"pos": Vector3(7.5, 0.0, 1.5), "anim": "reading", "dir": "south"},
+	# Interior waypoints stand on the first floor (foundation top, WorldLevels Y = 0.5).
+	{"pos": Vector3(-7.0, 0.5, 0.5), "anim": "sitting_south", "dir": "south"},
+	{"pos": Vector3(0.0, 0.5, 0.5), "anim": "idle_south", "dir": "south"},
+	{"pos": Vector3(7.5, 0.5, -7.5), "anim": "drinking", "dir": "south"},
+	{"pos": Vector3(7.5, 0.5, 1.5), "anim": "reading", "dir": "south"},
 	{"pos": Vector3(0.0, 0.0, 8.2), "anim": "idle_south", "dir": "south"},
 ]
 var _wp_index: int = 0
@@ -43,8 +44,16 @@ func _start_next_waypoint() -> void:
 func _physics_process(delta: float) -> void:
 	if not visible or process_mode == PROCESS_MODE_DISABLED:
 		return
+	# Gravity: the first floor sits 0.5 m above the garden on the foundation.
+	if not is_on_floor():
+		velocity.y -= 18.0 * delta
+	else:
+		velocity.y = 0.0
 
 	if not _moving:
+		velocity.x = 0.0
+		velocity.z = 0.0
+		move_and_slide()
 		_dwell_timer -= delta
 		if _dwell_timer <= 0.0:
 			_wp_index = (_wp_index + 1) % waypoints.size()
@@ -69,7 +78,8 @@ func _physics_process(delta: float) -> void:
 		facing = _dir_to_8way(Vector2(dir.x, dir.z))
 		play_directional_animation(true)
 	else:
-		velocity = Vector3.ZERO
+		velocity.x = 0.0
+		velocity.z = 0.0
 	move_and_slide()
 
 func _dir_to_8way(v: Vector2) -> String:

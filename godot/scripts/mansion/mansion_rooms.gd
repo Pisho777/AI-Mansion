@@ -3,27 +3,30 @@ extends RefCounted
 
 ## Modular room & garden decorator for AI MANSION (Godot 4.7).
 ## Instantiates independent .glb furniture, decor, lighting, and WorldInteractable
-## anchors across Ground Floor (Y=0.0), Upper Floor (Y=3.6), and Integrated Garden.
+## anchors inside the Objects node of each BuildingLevel (floor-relative coordinates:
+## y = 0 is the walking surface of that level), plus the garden on the Solo level.
 
 const MODEL_DIR := "res://assets/models/"
-const UPPER_Y := 3.6
+const UPPER_Y := 0.0 # floor-relative: upper rooms now live inside Level_floor_2
 
 var _model_cache: Dictionary = {}
 
-func populate_all(root: Node3D) -> void:
-	var rooms_root := Node3D.new()
-	rooms_root.name = "RoomsAndGarden"
-	root.add_child(rooms_root)
-
-	_populate_grand_hall(rooms_root)
-	_populate_dining_room(rooms_root)
-	_populate_living_room(rooms_root)
-	_populate_kitchen(rooms_root)
-	_populate_conservatory(rooms_root)
-	_populate_library(rooms_root)
-	_populate_master_suite(rooms_root)
-	_populate_tech_study(rooms_root)
-	_populate_garden(rooms_root)
+func populate_all(levels: Dictionary) -> void:
+	var f1: Node3D = levels["floor_1"].objects
+	var f2: Node3D = levels["floor_2"].objects
+	_populate_grand_hall(f1)
+	_populate_dining_room(f1)
+	_populate_living_room(f1)
+	_populate_kitchen(f1)
+	_populate_conservatory(f1)
+	_populate_library(f2)
+	_populate_master_suite(f2)
+	_populate_tech_study(f2)
+	_populate_garden(levels[WorldLevels.LEVEL_GROUND].objects)
+	if levels.has("basement_1"):
+		_populate_cellar(levels["basement_1"].objects)
+	if levels.has("floor_3"):
+		_populate_belvedere(levels["floor_3"].objects)
 
 func _load_glb(filename: String) -> PackedScene:
 	if _model_cache.has(filename):
@@ -108,8 +111,8 @@ func _populate_grand_hall(parent: Node3D) -> void:
 	parent.add_child(g)
 
 	# Monumental crystal chandelier hanging over double-height hall (top mount at Y=6.8)
-	_spawn_glb(g, "GrandChandelier", "decor_chandelier_grand.glb", Vector3(0.0, 6.8, -2.5), 0.0, Vector3(1.25, 1.25, 1.25))
-	_spawn_light(g, "GrandHallLight", Vector3(0.0, 5.2, -2.5), Color(1.0, 0.88, 0.66), 2.4, 14.0)
+	_spawn_glb(g, "GrandChandelier", "decor_chandelier_grand.glb", Vector3(0.0, 6.0, -2.5), 0.0, Vector3(1.25, 1.25, 1.25))
+	_spawn_light(g, "GrandHallLight", Vector3(0.0, 3.4, -2.5), Color(1.0, 0.88, 0.66), 2.4, 14.0)
 
 	# Centerpiece floral/emblem pedestal on the mosaic medallion
 	_spawn_glb(g, "CenterpiecePedestal", "emblem_pedestal.glb", Vector3(0.0, 0.0, -2.5), 0.0, Vector3(1.15, 1.15, 1.15), Vector3(1.1, 1.3, 1.1))
@@ -203,10 +206,10 @@ func _populate_library(parent: Node3D) -> void:
 	# Floor-to-ceiling mahogany bookshelves along North & West walls (book spines facing in)
 	_spawn_glb(g, "LibShelf_N1", "furniture_bookshelf_tall.glb", Vector3(-11.4, UPPER_Y, -13.55), 0.0, Vector3.ONE, Vector3(2.0, 2.8, 0.5))
 	_spawn_glb(g, "LibShelf_N2", "furniture_bookshelf_tall.glb", Vector3(-7.6, UPPER_Y, -13.55), 0.0, Vector3.ONE, Vector3(2.0, 2.8, 0.5))
-	_spawn_glb(g, "LibShelf_W1", "furniture_bookshelf_tall.glb", Vector3(-13.55, UPPER_Y, -11.0), 90.0, Vector3.ONE, Vector3(0.5, 2.8, 2.0))
+	_spawn_glb(g, "LibShelf_E1", "furniture_bookshelf_tall.glb", Vector3(-5.45, UPPER_Y, -6.2), -90.0, Vector3.ONE, Vector3(0.5, 2.8, 2.0))
 	_spawn_glb(g, "LibLadder", "furniture_library_ladder.glb", Vector3(-11.2, UPPER_Y, -13.0), 180.0)
 
-	_spawn_glb(g, "LibFireplace", "decor_fireplace_marble.glb", Vector3(-13.45, UPPER_Y, -7.2), -90.0, Vector3(0.9, 0.9, 0.9), Vector3(0.75, 1.5, 1.7))
+	_spawn_glb(g, "LibFireplace", "decor_fireplace_marble.glb", Vector3(-9.5, UPPER_Y, -4.95), 180.0, Vector3(0.9, 0.9, 0.9), Vector3(1.7, 1.5, 0.75))
 	_spawn_glb(g, "LibArmchair_1", "furniture_armchair_velvet.glb", Vector3(-10.5, UPPER_Y, -7.8), -45.0, Vector3.ONE, Vector3(0.9, 1.0, 0.9))
 	_spawn_glb(g, "LibArmchair_2", "furniture_armchair_velvet.glb", Vector3(-7.8, UPPER_Y, -9.4), 135.0, Vector3.ONE, Vector3(0.9, 1.0, 0.9))
 	_spawn_glb(g, "LibReadingTable", "table_round.glb", Vector3(-9.2, UPPER_Y, -8.6), 0.0, Vector3.ONE, Vector3(1.0, 0.78, 1.0))
@@ -291,3 +294,35 @@ func _populate_garden(parent: Node3D) -> void:
 		for lz in [7.2, 17.6]:
 			_spawn_glb(g, "Streetlamp_%d_%d" % [int(lx), int(lz)], "streetlamp.glb", Vector3(lx, 0.0, lz), 0.0, Vector3.ONE, Vector3(0.4, 2.4, 0.4))
 			_spawn_light(g, "StreetlampGlow_%d_%d" % [int(lx), int(lz)], Vector3(lx, 2.2, lz), Color(1.0, 0.78, 0.42), 1.4, 7.5)
+
+func _populate_cellar(parent: Node3D) -> void:
+	var g := Node3D.new()
+	g.name = "Room_Cellar"
+	parent.add_child(g)
+	_spawn_light(g, "CellarLight", Vector3(-9.0, 2.6, -9.5), Color(1.0, 0.72, 0.42), 1.6, 9.0)
+	for i in range(3):
+		var x := -11.2 + float(i) * 2.4
+		_spawn_glb(g, "WineRack_%d" % i, "furniture_bookshelf_tall.glb", Vector3(x, 0.0, -13.55), 0.0, Vector3.ONE, Vector3(2.0, 2.8, 0.5))
+	_spawn_glb(g, "WineRack_E", "furniture_bookshelf_tall.glb", Vector3(-5.45, 0.0, -10.0), -90.0, Vector3.ONE, Vector3(0.5, 2.8, 2.0))
+	_spawn_glb(g, "TastingTable", "table_round.glb", Vector3(-8.8, 0.0, -8.6), 0.0, Vector3.ONE, Vector3(1.0, 0.78, 1.0))
+	_spawn_glb(g, "TastingChair", "furniture_dining_chair.glb", Vector3(-8.8, 0.0, -7.6), 0.0, Vector3.ONE, Vector3(0.5, 1.0, 0.5))
+	_spawn_anchor(g, "Anchor_Cellar", "[E] Sentar na Adega", Vector3(-8.8, 0.0, -7.6), Vector3(0.0, 0.16, 0.0), "north", "sitting")
+	_spawn_glb(g, "CellarLamp", "lamp_floor.glb", Vector3(-6.0, 0.0, -6.0), 0.0, Vector3.ONE, Vector3(0.45, 1.8, 0.45))
+	var info := WorldInteractable.new()
+	info.name = "Info_Cellar"
+	info.interact_kind = "storage"
+	info.title = "adega subterrânea"
+	info.detail_text = "Subterrâneo da mansão: adega e depósito, abaixo da Sala de Jantar."
+	info.position = Vector3(-8.0, 0.0, -12.6)
+	g.add_child(info)
+
+func _populate_belvedere(parent: Node3D) -> void:
+	var g := Node3D.new()
+	g.name = "Room_Belvedere"
+	parent.add_child(g)
+	_spawn_light(g, "BelvedereLight", Vector3(-9.0, 2.6, -9.0), Color(0.85, 0.9, 1.0), 1.5, 9.0)
+	_spawn_glb(g, "BelvedereGlobe", "decor_globe_stand.glb", Vector3(-7.0, 0.0, -12.6), 0.0, Vector3.ONE, Vector3(0.6, 1.1, 0.6))
+	_spawn_glb(g, "BelvedereArmchair", "furniture_armchair_velvet.glb", Vector3(-9.5, 0.0, -8.0), 180.0, Vector3.ONE, Vector3(0.9, 1.0, 0.9))
+	_spawn_glb(g, "BelvedereTable", "table_round.glb", Vector3(-9.5, 0.0, -9.4), 0.0, Vector3.ONE, Vector3(1.0, 0.78, 1.0))
+	_spawn_anchor(g, "Anchor_Belvedere", "[E] Contemplar do Mirante", Vector3(-9.5, 0.0, -8.0), Vector3(0.0, 0.16, 0.0), "north", "sitting")
+	_spawn_glb(g, "BelvedereLamp", "lamp_floor.glb", Vector3(-6.0, 0.0, -6.0), 0.0, Vector3.ONE, Vector3(0.45, 1.8, 0.45))
