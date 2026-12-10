@@ -7,6 +7,26 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.1.0] - 2026-12-10 — Mansão em andares, lotes, visual renovado e agentes unificados
+
+### Adicionado
+- **Provedores, contas e agentes unificados (ADR-012):** cada agente operacional aponta para uma conta de provedor; editor de agentes na Central.
+- **Lotes desbloqueáveis (`GODOT-LOTS-A`):** mapa principal em lotes de 12×12 m com expansão progressiva e estado salvo em `user://estate_lots.json`.
+- **Mansão em andares independentes (`GODOT-LEVELS-B`):** solo, fundação, andares e porão com regras de visibilidade por nível.
+- **Visual renovado (`VIS-AFK`):** iluminação pintada por hora do dia, telhados visíveis, transição suave entre andares, HUD de fantasia e Central com moldura dourada.
+- **Vegetação (`VIS-NAT-01`):** árvores e plantas do conjunto de modelos "nature" substituem as árvores em blocos.
+
+### Corrigido
+- Central vem para frente do Godot e não fecha quando oculta.
+- Câmera livre não prende mais a vista no porão; paredes são rebaixadas em trechos inteiros.
+- Laço de recarga de contas no editor de agentes.
+
+### Conhecido
+- Origem e licença dos modelos "nature" ainda não documentadas no repositório.
+- Instalador continua sem assinatura de código (SmartScreen).
+
+---
+
 ## [1.0.1] - 2026-12-09 — Visual Novel, Central de Provedores e Acesso Direto pelo Chat
 
 ### Adicionado
