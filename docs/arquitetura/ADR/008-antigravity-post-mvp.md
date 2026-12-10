@@ -1,7 +1,7 @@
 ---
 title: 'Google Antigravity Integration — Reavaliação e POC'
 adr-number: 008
-status: proposed
+status: accepted
 date: 2026-11-24
 decided-date: '2026-11-27'
 authors: ['Coordenadora Fase 0']
@@ -11,7 +11,7 @@ related-adrs: ['001', '005', '006', '009']
 
 # ADR-008 — Google Antigravity: Reavaliação e POC de Integração (MVP)
 
-**Status da decisão:** Proposta — aguarda resultado da POC para recomendação (A/B/C) ao Master.
+**Status da decisão:** Aceita pelo Master em 10/12/2026 (manter Antigravity no escopo e seguir a POC). A escolha entre as recomendações A/B/C continua dependendo do resultado da POC.
 **Data da decisão do Master:** 27/11/2026 — Manter Antigravity no escopo; investigar integração
 viável.
 
@@ -354,7 +354,7 @@ separado. Documentar como pré-requisito.
 **Registro formal:**
 
 - **Decisão do Master (27/11/2026):** Antigravity permanece no escopo; investigar integração viável
-- **Status ADR-008:** `proposed` — aguarda POC para recomendação definitiva
+- **Status ADR-008:** `accepted` em 10/12/2026 pelo Master; a recomendação A/B/C segue dependendo da POC
 - **Bloqueio:** CLI `agy` não instalado localmente; POC não executável sem instalação adicional
 
 ---

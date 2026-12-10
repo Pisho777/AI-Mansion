@@ -1,7 +1,8 @@
 ---
 title: "Implementação Paralela Godot 4.7 (3D Isométrico Pixel Art) e Coexistência com Electron/Phaser"
 adr-number: 010
-status: proposed
+status: accepted
+decided-date: "2026-12-10"
 date: 2026-11-28
 authors:
   - "Antigravity"
@@ -19,6 +20,8 @@ related-adrs:
 ---
 
 # ADR-010: Implementação Paralela Godot 4.7 (3D Isométrico Pixel Art)
+
+**Status:** Aceita pelo Master em 10/12/2026.
 
 ## 1. Contexto e Problema
 
