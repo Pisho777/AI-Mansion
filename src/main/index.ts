@@ -458,6 +458,34 @@ function ensureCompanionCentralWindow(): BrowserWindow | null {
   return centralWindow;
 }
 
+/**
+ * Brings a window in front of the Godot client. Godot is another process and holds the
+ * foreground, so Windows' focus-steal lock lets a plain show()/focus() only flash the taskbar
+ * (UNI-E2). A brief always-on-top raise is the supported way past it; it is released at once.
+ */
+function bringWindowToFront(win: BrowserWindow): void {
+  if (win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.moveTop();
+  win.focus();
+  win.webContents.focus();
+  setTimeout(() => {
+    if (!win.isDestroyed()) win.setAlwaysOnTop(false);
+  }, 150);
+}
+
+function isCentralInFront(): boolean {
+  const win =
+    centralWindow && !centralWindow.isDestroyed()
+      ? centralWindow
+      : mainWindow && !mainWindow.isDestroyed()
+        ? mainWindow
+        : null;
+  return Boolean(win?.isVisible() && !win.isMinimized() && win.isFocused());
+}
+
 const centralUiController = {
   openCentral(initialTab?: string, initialAgentId?: string): CentralWindowState {
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -467,9 +495,7 @@ const centralUiController = {
         initialAgentId,
         companionHostAvailable: true,
       };
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.show();
-      mainWindow.focus();
+      bringWindowToFront(mainWindow);
       mainWindow.webContents.send('ui:centralState', centralState);
       return centralState;
     }
@@ -506,15 +532,11 @@ const centralUiController = {
     if (win.webContents.isLoading()) {
       win.webContents.once('did-finish-load', () => {
         dispatchState();
-        if (!win.isDestroyed()) {
-          win.show();
-          win.focus();
-        }
+        bringWindowToFront(win);
       });
     } else {
       dispatchState();
-      win.show();
-      win.focus();
+      bringWindowToFront(win);
     }
 
     return centralState;
@@ -535,7 +557,8 @@ const centralUiController = {
   },
 
   toggleCentral(initialTab?: string, initialAgentId?: string): CentralWindowState {
-    if (centralState.open) {
+    // Open but hidden behind Godot (or minimized): the click means "show it", not "close it".
+    if (centralState.open && isCentralInFront()) {
       return this.closeCentral();
     }
     return this.openCentral(initialTab, initialAgentId);
