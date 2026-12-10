@@ -123,6 +123,29 @@ func _run_tests() -> void:
 	var tag := _main.get("_clara_label") as Label
 	_assert(tag != null and tag.visible, "Clara's tag shows when she is in the open")
 
+	# VIS-NAT-01: vegetation from assets/models/nature replaces the blocky trees.
+	var props: Array[Node3D] = []
+	var stack: Array[Node] = [_main]
+	var old_blocky := 0
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is Node3D and n.has_meta("nature_prop"):
+			props.append(n as Node3D)
+		if n.name.begins_with("Tree_Oak") or n.name.begins_with("Tree_Blossom"):
+			old_blocky += 1
+		stack.append_array(n.get_children())
+	_assert(props.size() >= 12, "Nature models placed on the map (%d)" % props.size())
+	_assert(old_blocky == 0, "No blocky tree_garden / tree_blossom trees left in the main map")
+	var inside := 0
+	var trees_without_trunk := 0
+	for pr in props:
+		if WorldLevels.is_inside_building(pr.global_position, 0.5):
+			inside += 1
+		if str(pr.get_meta("nature_prop")).begins_with("trees/") and pr.name.begins_with("Tree_") and pr.get_node_or_null("TrunkCol") == null:
+			trees_without_trunk += 1
+	_assert(inside == 0, "No vegetation inside the mansion footprint (%d)" % inside)
+	_assert(trees_without_trunk == 0, "Garden trees have trunk colliders")
+
 	if _failures.is_empty():
 		print("ALL VISUAL POLISH TESTS PASSED!")
 		quit(0)

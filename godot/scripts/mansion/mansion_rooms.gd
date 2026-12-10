@@ -283,11 +283,16 @@ func _populate_garden(parent: Node3D) -> void:
 	for fx in [-8.5, -4.5, 4.5]:
 		_spawn_glb(g, "Flowerbed_S_%d" % int(fx), "flowerbed.glb", Vector3(fx, 0.0, 17.4), 0.0)
 
-	# Oak & Cherry Blossom Trees framing the property
-	_spawn_glb(g, "Tree_Oak_SW", "tree_garden.glb", Vector3(-13.2, 0.0, 18.8), 0.0, Vector3(1.2, 1.2, 1.2), Vector3(0.9, 2.6, 0.9))
-	_spawn_glb(g, "Tree_Blossom_NW", "tree_blossom.glb", Vector3(-13.2, 0.0, 8.2), 20.0, Vector3(1.15, 1.15, 1.15), Vector3(0.9, 2.6, 0.9))
-	_spawn_glb(g, "Tree_Blossom_SE", "tree_blossom.glb", Vector3(13.4, 0.0, 18.6), -15.0, Vector3(1.15, 1.15, 1.15), Vector3(0.9, 2.6, 0.9))
-	_spawn_glb(g, "Tree_Oak_E", "tree_garden.glb", Vector3(14.6, 0.0, 7.0), 30.0, Vector3(1.1, 1.1, 1.1), Vector3(0.9, 2.6, 0.9))
+	# Trees framing the property, from the nature model set (VIS-NAT-01).
+	var nrng := RandomNumberGenerator.new()
+	nrng.seed = 7341
+	for t in [[Vector3(-13.2, 0.0, 18.8), "Tree_SW"], [Vector3(-13.2, 0.0, 8.2), "Tree_NW"], [Vector3(13.4, 0.0, 18.6), "Tree_SE"], [Vector3(16.2, 0.0, 7.4), "Tree_E"], [Vector3(-15.6, 0.0, 13.6), "Tree_W"], [Vector3(15.8, 0.0, 14.2), "Tree_E2"]]:
+		NatureProps.tree(g, t[0], nrng, false, t[1])
+	# Flowering bushes and flower clumps along the lawn edges (off the paths).
+	for b in [Vector3(-10.6, 0.0, 6.6), Vector3(-7.4, 0.0, 19.6), Vector3(7.4, 0.0, 19.8), Vector3(12.0, 0.0, 9.4), Vector3(-11.6, 0.0, 15.8), Vector3(15.4, 0.0, 10.6)]:
+		NatureProps.spawn(g, NatureProps.pick(NatureProps.BUSHES, nrng), b, nrng.randf_range(0.0, 360.0), nrng.randf_range(0.55, 0.75))
+	for f in [Vector3(-9.6, 0.0, 9.6), Vector3(-12.4, 0.0, 11.2), Vector3(11.8, 0.0, 16.2), Vector3(-8.6, 0.0, 15.2), Vector3(6.6, 0.0, 15.6), Vector3(13.6, 0.0, 12.4)]:
+		NatureProps.spawn(g, NatureProps.pick(NatureProps.FLOWERS, nrng), f, nrng.randf_range(0.0, 360.0), nrng.randf_range(0.45, 0.6))
 
 	# Classical Streetlamps with warm night glow
 	for lx in [-3.4, 3.4]:

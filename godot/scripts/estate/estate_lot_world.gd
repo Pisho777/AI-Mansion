@@ -17,7 +17,6 @@ extends Node3D
 signal unlocked_area_changed(bounds: Rect2)
 signal lot_unlock_finished(lot_id: String, ok: bool, message: String)
 
-const MODELS_DIR := "res://assets/models/"
 const BORDER_HEIGHT := 1.6
 const BORDER_THICKNESS := 0.35
 
@@ -30,7 +29,6 @@ var _mats := MansionMaterials.new()
 var _ground_root: Node3D  # walkable ground, child of nav_region
 var _border_root: Node3D  # border colliders, child of nav_region
 var _preview_root: Node3D  # non-walkable visuals, child of this node
-var _glb_cache: Dictionary = {}
 var _mat_cache: Dictionary = {}
 var _bake_queued: bool = false
 
@@ -264,16 +262,27 @@ func _build_wild_lot(lot: EstateLot, available: bool) -> void:
 	var tree_count := 2 if available else 4
 	if lot.surface == "north_grove":
 		tree_count += 2
-	var models := ["tree_garden.glb", "stylized_oak_tree.glb", "tree_blossom.glb"]
+	# Nature models (VIS-NAT-01): trees (pines in the north grove), plus bushes,
+	# flowers and a rock for a lived-in wild edge. Wild lots are not walkable, so no
+	# colliders are needed here.
+	var grove := lot.surface == "north_grove"
 	for t in range(tree_count):
 		var p := Vector3(
 			r.position.x + rng.randf_range(2.6, r.size.x - 2.6),
 			lot.ground_height - 0.08,
 			r.position.y + rng.randf_range(2.6, r.size.y - 2.6)
 		)
-		var model: String = models[rng.randi_range(0, models.size() - 1)]
-		var s := rng.randf_range(0.9, 1.3) * (0.55 if model == "stylized_oak_tree.glb" else 1.0)
-		_spawn_glb(root, model, p, rng.randf_range(0.0, 360.0), s)
+		var rel := NatureProps.pick(NatureProps.TREES_GROVE if grove else NatureProps.TREES_GARDEN, rng)
+		NatureProps.spawn(root, rel, p, rng.randf_range(0.0, 360.0), rng.randf_range(0.5, 0.7))
+	var extras := [[NatureProps.BUSHES, 3, 0.55, 0.8], [NatureProps.FLOWERS, 3, 0.45, 0.6], [NatureProps.ROCKS, 1, 0.3, 0.45]]
+	for e in extras:
+		for _i in range(int(e[1])):
+			var q := Vector3(
+				r.position.x + rng.randf_range(1.2, r.size.x - 1.2),
+				lot.ground_height - 0.08,
+				r.position.y + rng.randf_range(1.2, r.size.y - 1.2)
+			)
+			NatureProps.spawn(root, NatureProps.pick(e[0], rng), q, rng.randf_range(0.0, 360.0), rng.randf_range(float(e[2]), float(e[3])))
 
 	if available:
 		for corner in [r.position, Vector2(r.end.x, r.position.y), Vector2(r.position.x, r.end.y), r.end]:
@@ -295,25 +304,6 @@ func _add_stake(parent: Node3D, pos: Vector3) -> void:
 	flag.position = pos + Vector3(0.22, 0.98, 0.0)
 	flag.material_override = _plain_mat("stake_flag", Color(0.95, 0.72, 0.22), 0.6)
 	parent.add_child(flag)
-
-
-func _spawn_glb(parent: Node3D, file: String, pos: Vector3, yaw: float, s: float) -> void:
-	var path := MODELS_DIR + file
-	var scene: PackedScene = _glb_cache.get(path, null)
-	if scene == null:
-		if not ResourceLoader.exists(path):
-			return
-		scene = load(path) as PackedScene
-		_glb_cache[path] = scene
-	if scene == null:
-		return
-	var inst := scene.instantiate() as Node3D
-	if inst == null:
-		return
-	inst.position = pos
-	inst.rotation_degrees.y = yaw
-	inst.scale = Vector3.ONE * s
-	parent.add_child(inst)
 
 
 # ------------------------------------------------------------------------------
