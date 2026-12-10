@@ -78,6 +78,8 @@ var builder_world: BuilderWorld
 var builder_ui: BuilderUI
 var builder_controller: BuilderController
 var environment_context: Node
+var lot_map: EstateLotMap
+var lot_world: EstateLotWorld
 
 func _ready() -> void:
 	cam_rig.target_node = master
@@ -108,6 +110,7 @@ func _ready() -> void:
 	_sync_master_input_state()
 
 	_load_state()
+	_setup_lot_map()
 	load_environment(active_env_id, master.position, false)
 	_setup_pets()
 	if FileAccess.file_exists(BuilderPersistence.DEFAULT_SAVE_PATH):
@@ -153,6 +156,9 @@ func _ready() -> void:
 			break
 		elif arg.begins_with("--screenshot-vn="):
 			_run_vn_screenshot_tour(arg.trim_prefix("--screenshot-vn="))
+			break
+		elif arg.begins_with("--screenshot-lots="):
+			_run_lots_screenshot_tour(arg.trim_prefix("--screenshot-lots="))
 			break
 
 func _process(delta: float) -> void:
@@ -275,6 +281,7 @@ func load_environment(env_id: String, spawn_pos: Vector3, save_after: bool = tru
 
 	env_root.add_child(_active_env_node)
 	_attach_builder_world_to_estate()
+	_attach_lot_world()
 	_connect_world_interactables(_active_env_node)
 	if environment_context != null:
 		environment_context.bind_systems(
@@ -817,6 +824,35 @@ func _attach_builder_world_to_estate() -> void:
 		var uf := _active_env_node.get_node_or_null("NavigationRegion3D/Architecture/UpperFloorSlabs") as Node3D
 		if uf != null:
 			floor_manager.register_floor_node(uf, 1)
+
+## Unlockable lots of the main map (GODOT-LOTS-A). The map state lives here so it
+## survives environment reloads; EstateLotWorld is rebuilt with the estate.
+func _setup_lot_map() -> void:
+	lot_map = EstateLotMap.new()
+	lot_map.setup_default()
+	var res := lot_map.load_from(EstateLotMap.DEFAULT_SAVE_PATH)
+	if not bool(res.get("ok", false)) and str(res.get("error", "")) != "missing":
+		push_warning("[Lots] %s" % str(res.get("error", "")))
+
+func _attach_lot_world() -> void:
+	if lot_map == null or _active_env_node == null:
+		return
+	lot_world = EstateLotWorld.new()
+	lot_world.unlocked_area_changed.connect(_on_unlocked_area_changed)
+	lot_world.lot_unlock_finished.connect(_on_lot_unlock_finished)
+	_active_env_node.add_child(lot_world)
+	lot_world.setup(lot_map, _active_env_node, _active_env_node.get_node_or_null("NavigationRegion3D") as NavigationRegion3D)
+
+func _on_unlocked_area_changed(bounds: Rect2) -> void:
+	# Camera limits follow the usable property, never smaller than the original estate.
+	var area := bounds.grow(2.0).merge(Rect2(-20.0, -18.0, 40.0, 42.0))
+	cam_rig.bounds_min = area.position
+	cam_rig.bounds_max = area.end
+
+func _on_lot_unlock_finished(_lot_id: String, ok: bool, message: String) -> void:
+	if ok:
+		_play_sfx("res://assets/audio/sfx/click.wav")
+	print("[Lots] ", message)
 
 func _on_builder_mode_changed(active: bool) -> void:
 	_sync_master_input_state()
@@ -1423,6 +1459,88 @@ func _run_vn_screenshot_tour(out_dir: String) -> void:
 		await RenderingServer.frame_post_draw
 		_capture_png(out_dir.path_join(fname))
 
+	get_tree().quit(0)
+
+## GODOT-LOTS-A visual evidence: overview before/after unlocking lots in three
+## directions, unlock feedback, the player walking into a new lot and a Builder
+## object placed on it. Uses a throw-away lot state; the real save is untouched.
+func _run_lots_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	day_night_cycle_enabled = false
+	time_of_day_hours = 15.0
+	lot_map.setup_default()
+	load_environment("continuous_estate", Vector3(0.0, 0.0, 14.0), false)
+	lot_world.persist_enabled = false
+	_apply_day_night_lighting()
+	cam_rig.max_ortho_size = 60.0
+	cam_rig.set_mode_by_name("free", false)
+	smart_walls.set_mode_by_name("full")
+	_update_smart_walls(true)
+
+	cam_rig.focus_world_point(Vector3(6.0, 0.0, 6.0), 52.0)
+	await get_tree().create_timer(1.2).timeout
+	_capture_png(out_dir.path_join("lots-01-overview-before.png"))
+
+	# Sign of the east lot, seen from inside the property.
+	cam_rig.focus_world_point(Vector3(16.0, 0.0, 12.0), 12.0)
+	await get_tree().create_timer(0.8).timeout
+	_capture_png(out_dir.path_join("lots-02-available-sign.png"))
+
+	lot_world.request_unlock(EstateLot.make_id(Vector2i(3, 2)))
+	await get_tree().create_timer(0.35).timeout
+	cam_rig.focus_world_point(Vector3(24.0, 0.0, 12.0), 18.0)
+	await get_tree().create_timer(0.25).timeout
+	_capture_png(out_dir.path_join("lots-03-unlock-feedback.png"))
+
+	for c in [Vector2i(3, 3), Vector2i(1, 4), Vector2i(1, 5), Vector2i(-1, 1), Vector2i(1, -1)]:
+		lot_world.request_unlock(EstateLot.make_id(c))
+	await get_tree().create_timer(3.0).timeout
+	cam_rig.focus_world_point(Vector3(6.0, 0.0, 8.0), 58.0)
+	await get_tree().create_timer(0.8).timeout
+	_capture_png(out_dir.path_join("lots-04-overview-after.png"))
+
+	# The player walks (real input + physics) from the garden through the opened
+	# border into the new east lot, and stops at the next border (collision).
+	cam_rig.set_mode_by_name("follow", false)
+	cam_rig.set_ortho_size(11.0)
+	master.position = Vector3(14.0, 0.0, 13.0)
+	master.velocity = Vector3.ZERO
+	cam_rig.snap_to_target()
+	await get_tree().create_timer(0.3).timeout
+	var cam_x := cam_rig.camera.global_transform.basis.x
+	var cam_z := cam_rig.camera.global_transform.basis.z
+	var press: Array[String] = []
+	press.append("move_right" if cam_x.x >= 0.0 else "move_left")
+	press.append("move_down" if cam_z.x >= 0.0 else "move_up")
+	for a in press:
+		Input.action_press(a)
+	await get_tree().create_timer(5.0).timeout
+	for a in press:
+		Input.action_release(a)
+	await get_tree().create_timer(0.3).timeout
+	print("[Lots] walk east: start x=14.0 -> end x=", master.global_position.x, " (old border x=18, next border x=30)")
+	var nav_map := (_active_env_node.get_node("NavigationRegion3D") as NavigationRegion3D).get_navigation_map()
+	var path := NavigationServer3D.map_get_path(nav_map, Vector3(8.0, 0.0, 17.0), Vector3(26.0, 0.0, 14.0), true)
+	print("[Lots] master at ", master.global_position, " lot=", lot_map.get_lot_at(master.global_position.x, master.global_position.z).id, " nav_path_points=", path.size(), " path_end=", path[path.size() - 1] if path.size() > 0 else Vector3.INF)
+	_capture_png(out_dir.path_join("lots-05-player-in-new-lot.png"))
+
+	# Builder on the new lot vs. a still-locked lot.
+	var meta: Dictionary = builder_world.catalog.call("get_item", "statue_pedestal") if builder_world.catalog != null else {}
+	var ok_ev := SnapAndValidator.evaluate_object_placement(meta, Vector3(27.0, 0.0, 16.0), 0.0, 0, builder_world)
+	var bad_ev := SnapAndValidator.evaluate_object_placement(meta, Vector3(27.0, 0.0, -4.0), 0.0, 0, builder_world)
+	print("[Lots] builder new lot valid=", ok_ev.get("valid"), " | locked lot valid=", bad_ev.get("valid"), " reason=", bad_ev.get("reason"))
+	if bool(ok_ev.get("valid", false)):
+		builder_world.place_object_data({
+			"id": "lots_tour_statue",
+			"asset_id": "statue_pedestal",
+			"floor": 0,
+			"position": [ok_ev["position"].x, ok_ev["position"].y, ok_ev["position"].z],
+			"rotation_deg": 0.0,
+		})
+	cam_rig.set_mode_by_name("free", false)
+	cam_rig.focus_world_point(Vector3(26.0, 0.0, 14.0), 10.0)
+	await get_tree().create_timer(0.8).timeout
+	_capture_png(out_dir.path_join("lots-06-builder-on-new-lot.png"))
 	get_tree().quit(0)
 
 func _capture_png(path: String) -> void:
