@@ -7,6 +7,28 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.2.0] - 2026-12-10 — Cada conversa é um bot, painel de IAs e workflows
+
+### Adicionado
+- **Cada conversa vira um bot:** o backend publica as conversas ativas (`activeSessions` no snapshot, evento `session.state_changed`, `GET /v1/sessions/active`) com estado isolado por sessão. Contrato em `docs/arquitetura/contrato-sessoes-workflows.md`.
+- **Bots na mansão (`BotNPCManager`):** um bot por conversa ativa, numa estação livre, com placa de título, modelo e estado; `[E]` abre a conversa exata.
+- **Painel lateral de conversas na Central:** IAs agrupadas por provedor (LM Studio, Ollama, Claude, Codex, Hermes, Antigravity, Cloud), com o nome de cada conversa, estado ao vivo e "+ Nova conversa"; mostra o motivo quando falta login.
+- **Aba "IAs & Workflows":** Cargo, Função, Personalidade, ferramentas e diretórios liberados por agente; editor de workflow em cadeia (IA X entrega para IA Y até a IA final que aceita ou recusa).
+- "Provedor vinculado" em Agentes > Adicionar lista todas as contas do gerenciador de provedores.
+- Conta padrão do Codex criada também em bancos já existentes.
+
+### Corrigido
+- **Central abria em branco** no app instalado 1.1.0 (preload e página procurados na pasta errada após a divisão do build).
+- `TAB` com a Central já aberta traz a janela para a frente em vez de fechá-la.
+- Anel `[E]` fica no chão sob móveis com pivô elevado.
+
+### Conhecido
+- Origem dos modelos "nature": provavelmente Stylized Nature MegaKit (Quaternius, CC0); falta confirmação do Master (`godot/assets/models/nature/ORIGEM-LICENCA.md`).
+- Conversas reais com Claude Code, Codex, Antigravity, Hermes e APIs Cloud dependem de login/chave do Master.
+- Instalador continua sem assinatura de código (SmartScreen).
+
+---
+
 ## [1.1.0] - 2026-12-10 — Mansão em andares, lotes, visual renovado e agentes unificados
 
 ### Adicionado

@@ -2978,3 +2978,33 @@ Branch `claude/integracao-lotes-niveis`: `claude/project-thread-mmqwn5` (B, `1d1
 **Limitações:**
 - A licença dos modelos de `assets/models/nature` não está documentada no repositório (os nomes indicam um pacote de natureza estilizada; os `.glb` ficam fora do git como os demais assets). Vale registrar a origem e a licença.
 - Com o personagem perto de uma parede longa, a parede inteira abaixa, mesmo a parte fora da tela.
+
+## 56. Consolidação, cada conversa vira um bot, painel de IAs e workflows, release 1.2.0
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-10 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-rbj7po` |
+| Pedido | Master: executar o `MASTER-CHECKLIST-LANCAMENTO.md` (consolidação Git, sessões como bots, painel lateral de IAs por provedor, gestão de IAs e workflows na Central, bots dinâmicos no Godot, release) |
+
+**Consolidação:** `master`, `release/v1.0.0` e `main` local estavam todos em `0c1f8d1`, ancestral de `claude/visual-afk-polish` (v1.1.0); a branch de integração `claude/project-thread-rbj7po` parte de `a7ce7b8` sem merge real e sem descartar nada. O `main` do GitHub tem apenas um "Initial commit" sem relação e não foi tocado.
+
+| ID | Resultado | Estado | Arquivos |
+|---|---|---|---|
+| CHK-03 | Origem provável dos modelos nature: Stylized Nature MegaKit (Quaternius, CC0); pendente confirmação do Master | Documentado | `godot/assets/models/nature/ORIGEM-LICENCA.md` |
+| CHK-09 | Conta padrão do Codex semeada também em bancos existentes | Testado | `adapters/provider-manager.ts`, `central-services.test.ts` |
+| CHK-10 | Sessões ativas com estado isolado por sessão: `activeSessions` no snapshot, WS `session.state_changed`, `GET /v1/sessions/active`, IPC `agentChat.activeSessions/onSessionState` | Testado | `runtime/mansion-runtime.ts`, `bridge/local-bridge-server.ts`, `shared/types/bridge.ts`, `index.ts`, `preload.ts`, `docs/arquitetura/contrato-sessoes-workflows.md` |
+| CHK-08 | "Provedor vinculado" lista todas as contas do `ProviderManager` | Testado no app | `central/AgentsPage.tsx` |
+| CENTRAL-BLANK | **Central abria em branco no 1.1.0:** após o build dividido em `dist/main/chunks/`, preload e `index.html` eram procurados em `chunks/`. Caminhos agora partem da pasta principal do dist | Testado no app | `src/main/index.ts` |
+| CENTRAL-PANEL | Painel lateral de conversas agrupadas por provedor, estado ao vivo, "+ Nova conversa", motivo quando falta login | Testado no app | `central/ConversationsSidePanel.tsx`, `conversation-panel-model.ts`, `AgentChatPage.tsx` |
+| CENTRAL-TEAM | Aba "IAs & Workflows": Cargo, Função, Personalidade, ferramentas, diretórios; workflow linear terminando em revisor que aceita ou recusa | Testado no app (Mock) | `central/TeamWorkflowsPage.tsx`, `AgentWorkProfileEditor.tsx`, `LinearWorkflowEditor.tsx`, `team-workflow-model.ts` |
+| CHK-18/19 | `BotNPCManager`: um bot por conversa ativa, estação livre, placa (título, personagem, modelo, estado), paleta por sessão, `[E]` abre a sessão exata | Testado | `godot/scripts/bots/*`, `main.gd`, `backend_client.gd`, `conversation_panel.gd` (layout VN intacto) |
+| CHK-20 | Anel `[E]` no chão sob pivôs elevados | Testado | `world/interaction_ring.gd` |
+| TAB-FRONT | `TAB` com a Central aberta traz a janela para a frente em vez de fechar | Implementado | `command_center_overlay.gd` |
+
+**Testes:** `npm run lint`, `format:check`, `typecheck` verdes; `npm test` 33 arquivos, 234 ✔ (5 pulados, live). Godot: `test_session_bots` 52/52, `test_ui_experience_flows` 41/41, `test_godot_mvp`, `test_world_levels`, `test_estate_lots`, `test_visual_polish`, `test_pets`, `test_builder_system`, `test_surface_system`, `test_graphics_rendering` ✔. `test_environment_agent_integration` com backend headless (dados descartáveis): conexão e sincronização de ambiente ✔, 10 falhas porque o Hermes não está rodando nesta máquina (ações de mundo recusadas com `CHARACTER_UNAVAILABLE`).
+
+**Depende do Master:** login/chave reais de Claude Code, Codex, Antigravity, Hermes e APIs Cloud para conversas e workflows reais; confirmar a origem do pacote nature.
+
+**Release 1.2.0:** `npm run dist:win:full` gerou `AI-MANSION-Setup-1.2.0.exe`, `.blockmap` e `latest.yml`. `smoke-desktop.mjs` no app empacotado: 9/9 PASS (backend, health, cliente Godot conectado, sessão e resposta persistidas, saída limpa, sem processos órfãos). `update-test.mjs` 1.1.0 → 1.2.0: 15/15 PASS (download verificado, relançamento na 1.2.0, dados e backup pré-atualização preservados, desinstalação mantém dados). No app empacotado, `POST /v1/ui/central/open {tab:'ai_settings'}` (o mesmo pedido do `TAB`/`Gerenciar IAs`) abriu a Central com foco direto em Configurações de IA (`docs/Progress/evidence/release-1.2.0/`).
