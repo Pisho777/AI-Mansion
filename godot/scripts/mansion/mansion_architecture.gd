@@ -36,8 +36,8 @@ func _init(p_mats: MansionMaterials, p_wall_system: SmartWallSystem) -> void:
 	mats = p_mats
 	wall_system = p_wall_system
 	_soil_mat = mats.get_pbr_mat("arch_soil", Color(0.24, 0.18, 0.13), 0.95)
-	_roof_mat = mats.get_pbr_mat("arch_roof_slate", Color(0.29, 0.31, 0.40), 0.8)
-	_roof_glass_mat = mats.get_pbr_mat("arch_roof_glass", Color(0.42, 0.55, 0.58), 0.35, 0.1)
+	_roof_mat = mats.get_pbr_mat("arch_roof_slate", Color(0.30, 0.42, 0.62), 0.72)
+	_roof_glass_mat = mats.get_pbr_mat("arch_roof_glass", Color(0.52, 0.74, 0.78), 0.22, 0.15)
 	_plinth_mat = mats.get_pbr_mat("arch_plinth_stone", Color(0.55, 0.52, 0.48), 0.9)
 	_cons_glass_mat = StandardMaterial3D.new()
 	_cons_glass_mat.albedo_color = Color(0.70, 0.88, 0.92, 0.32)
@@ -396,9 +396,12 @@ func _hip_roof(parent: Node3D, node_name: String, x0: float, x1: float, z0: floa
 		tris = [[c01, c11, r1], [c01, r1, r0], [c10, c00, r0], [c10, r0, r1], [c00, c01, r0], [c11, c10, r1]]
 	else:
 		tris = [[c00, c01, r1], [c00, r1, r0], [c11, c10, r0], [c11, r0, r1], [c10, c00, r0], [c01, c11, r1]]
+	# Godot treats clockwise triangles as front faces; the lists above are
+	# counter-clockwise seen from outside, so emit them reversed. Before this the
+	# slopes were back-face culled and only the flat cornice showed (VIS-AFK-01).
 	for t in tris:
-		for v in t:
-			st.add_vertex(v)
+		for i in range(t.size() - 1, -1, -1):
+			st.add_vertex(t[i])
 	st.generate_normals()
 	var mi := MeshInstance3D.new()
 	mi.name = node_name

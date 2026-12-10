@@ -168,7 +168,7 @@ func _grass_mat(tint: Color) -> StandardMaterial3D:
 	if _mat_cache.has(key):
 		return _mat_cache[key]
 	var mat := (_mats.grass(Vector2(6.0, 6.0)) as StandardMaterial3D).duplicate() as StandardMaterial3D
-	mat.albedo_color = tint
+	mat.albedo_color = tint * MansionMaterials.GRASS_TINT
 	_mat_cache[key] = mat
 	return mat
 

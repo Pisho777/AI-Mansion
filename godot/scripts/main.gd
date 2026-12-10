@@ -80,6 +80,7 @@ var builder_controller: BuilderController
 var environment_context: Node
 var lot_map: EstateLotMap
 var lot_world: EstateLotWorld
+var interaction_ring: InteractionRing
 
 func _ready() -> void:
 	cam_rig.target_node = master
@@ -114,6 +115,7 @@ func _ready() -> void:
 	_setup_pause_and_central_ui()
 	_setup_wall_button()
 	_setup_builder_system()
+	_apply_fantasy_hud_style()
 	_sync_master_input_state()
 
 	_load_state()
@@ -170,6 +172,9 @@ func _ready() -> void:
 		elif arg.begins_with("--screenshot-lots="):
 			_run_lots_screenshot_tour(arg.trim_prefix("--screenshot-lots="))
 			break
+		elif arg.begins_with("--screenshot-atmosphere="):
+			_run_atmosphere_screenshot_tour(arg.trim_prefix("--screenshot-atmosphere="))
+			break
 
 func _process(delta: float) -> void:
 	_persist_timer += delta
@@ -186,6 +191,10 @@ func _process(delta: float) -> void:
 	_update_room_indicator()
 	_update_smart_walls(false)
 	_update_crisp_world_labels()
+	if interaction_ring != null:
+		var t := master.get_nearby_target() as Node3D
+		var builder_on := builder_controller != null and builder_controller.is_active
+		interaction_ring.set_target(null if (builder_on or not master.input_enabled) else t)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
@@ -354,24 +363,21 @@ func _update_smart_walls(force: bool) -> void:
 
 func _apply_day_night_lighting() -> void:
 	var h := time_of_day_hours
-	var is_night := (h >= 19.0 or h < 6.0)
-	var is_dusk := (h >= 17.0 and h < 19.0) or (h >= 6.0 and h < 8.0)
+	var is_night := StylizedAtmosphere.is_night(h)
+	var is_dusk := StylizedAtmosphere.is_dusk(h)
 
-	if is_night:
-		sun_light.light_energy = 0.28
-		sun_light.light_color = Color(0.42, 0.48, 0.85)
-		if world_env.environment != null:
-			world_env.environment.ambient_light_energy = 0.30
-	elif is_dusk:
-		sun_light.light_energy = 0.78
-		sun_light.light_color = Color(1.0, 0.68, 0.48)
-		if world_env.environment != null:
-			world_env.environment.ambient_light_energy = 0.45
-	else:
-		sun_light.light_energy = 1.15 if active_env_id == "garden_courtyard" else 0.85
-		sun_light.light_color = Color(1.0, 0.96, 0.90)
-		if world_env.environment != null:
-			world_env.environment.ambient_light_energy = 0.58
+	# Quality toggles first (GraphicsSettings owns on/off), then the painterly grade
+	# tunes the active effects (VIS-AFK-01).
+	if graphics_settings != null and world_env != null and world_env.environment != null:
+		var fx_on := false
+		if graphics_settings.quality_preset == GraphicsSettingsScript.QUALITY_HIGH or graphics_settings.quality_preset == GraphicsSettingsScript.QUALITY_ULTRA:
+			fx_on = true
+		elif graphics_settings.quality_preset == GraphicsSettingsScript.QUALITY_CUSTOM:
+			fx_on = graphics_settings.visual_effects_enabled
+		world_env.environment.ssao_enabled = fx_on
+		world_env.environment.glow_enabled = fx_on
+	var interior_bias := 0.0 if active_env_id == "garden_courtyard" else 0.4
+	StylizedAtmosphere.apply(world_env.environment if world_env != null else null, sun_light, h, interior_bias)
 
 	for light in get_tree().get_nodes_in_group("dynamic_lights"):
 		if light is OmniLight3D:
@@ -382,16 +388,6 @@ func _apply_day_night_lighting() -> void:
 				ol.light_energy = base_e if (is_night or is_dusk) else base_e * 0.25
 			else:
 				ol.light_energy = base_e * (1.25 if is_night else 0.9)
-
-	# Apply base day/night light settings BEFORE graphics quality/environment tuning runs again
-	if graphics_settings != null and world_env != null and world_env.environment != null:
-		var fx_on := false
-		if graphics_settings.quality_preset == GraphicsSettingsScript.QUALITY_HIGH or graphics_settings.quality_preset == GraphicsSettingsScript.QUALITY_ULTRA:
-			fx_on = true
-		elif graphics_settings.quality_preset == GraphicsSettingsScript.QUALITY_CUSTOM:
-			fx_on = graphics_settings.visual_effects_enabled
-		world_env.environment.ssao_enabled = fx_on
-		world_env.environment.glow_enabled = fx_on
 
 	if time_button != null:
 		var icon := "Noite" if is_night else ("Entardecer" if is_dusk else "Dia")
@@ -1007,6 +1003,40 @@ func _on_demo_btn_pressed() -> void:
 
 # --- Crisp Native-Resolution World Labels ---
 
+## Storybook HUD skin (VIS-AFK-04): parchment location banner, gilded buttons,
+## controls ribbon, interaction prompt pill and a soft painted vignette.
+func _apply_fantasy_hud_style() -> void:
+	if interaction_ring == null:
+		interaction_ring = InteractionRing.new()
+		interaction_ring.name = "InteractionRing"
+		master.get_parent().add_child(interaction_ring)
+	var hud := $HUD as CanvasLayer
+	if hud != null and hud.get_node_or_null("Vignette") == null:
+		var vignette := MansionUIStyle.make_vignette()
+		hud.add_child(vignette)
+		hud.move_child(vignette, 0)
+	if env_label != null:
+		env_label.add_theme_stylebox_override("normal", MansionUIStyle.banner())
+		env_label.add_theme_color_override("font_color", MansionUIStyle.INK)
+		env_label.add_theme_constant_override("outline_size", 0)
+		env_label.add_theme_font_size_override("font_size", 17)
+	var hint_lbl := get_node_or_null("HUD/BottomBar/ControlsHint") as Label
+	if hint_lbl != null:
+		hint_lbl.add_theme_stylebox_override("normal", MansionUIStyle.ribbon())
+		hint_lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.84))
+		hint_lbl.add_theme_constant_override("outline_size", 0)
+		hint_lbl.add_theme_font_size_override("font_size", 14)
+	if prompt_label != null:
+		prompt_label.add_theme_stylebox_override("normal", MansionUIStyle.prompt())
+		prompt_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.58))
+		prompt_label.add_theme_constant_override("outline_size", 0)
+		# Hug the text: the pill grows from the center for longer prompts.
+		prompt_label.offset_left = -80.0
+		prompt_label.offset_right = 80.0
+	for b in [cam_button, time_button, audio_button, wall_button, chat_button, graphics_button]:
+		if b != null:
+			MansionUIStyle.apply_gold_button(b as Button)
+
 func _setup_crisp_world_labels() -> void:
 	_master_label = _make_floating_label("Master", Color(1.0, 0.86, 0.28))
 	_hermes_label = _make_floating_label("Hermes", Color(1.0, 0.50, 0.68))
@@ -1020,14 +1050,7 @@ func _make_floating_label(text: String, font_color: Color) -> Label:
 	lbl.add_theme_color_override("font_color", font_color)
 	lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.04, 0.12, 0.95))
 	lbl.add_theme_constant_override("outline_size", 4)
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.07, 0.06, 0.14, 0.78)
-	bg.set_corner_radius_all(5)
-	bg.content_margin_left = 6
-	bg.content_margin_right = 6
-	bg.content_margin_top = 2
-	bg.content_margin_bottom = 2
-	lbl.add_theme_stylebox_override("normal", bg)
+	lbl.add_theme_stylebox_override("normal", MansionUIStyle.nameplate(font_color))
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	world_labels_layer.add_child(lbl)
 	return lbl
@@ -1055,6 +1078,11 @@ func _place_floating_label(lbl: Label, world_pos: Vector3, is_vis: bool) -> void
 	var sz := lbl.get_minimum_size()
 	lbl.position = screen_pos - Vector2(sz.x * 0.5, sz.y + 4.0)
 
+## Name tags only for agents the camera can see: an agent inside the house no longer
+## shows its tag floating over the roof when viewed from the garden (VIS-AFK-03).
+func _actor_seen(actor: Node3D) -> bool:
+	return smart_walls == null or smart_walls.is_actor_seen(actor)
+
 func _update_crisp_world_labels() -> void:
 	if _master_label != null:
 		_place_floating_label(_master_label, master.global_position + Vector3(0.0, 1.65, 0.0), master.visible)
@@ -1063,10 +1091,10 @@ func _update_crisp_world_labels() -> void:
 		var demo_tag := " [Demo]" if hermes.is_demo_mode else ""
 		var hermes_state := "pausada" if hermes.is_paused else hermes.operational_status
 		_hermes_label.text = "Hermes (%s%s)" % [hermes_state, demo_tag]
-		_place_floating_label(_hermes_label, hermes.global_position + Vector3(0.0, 1.65, 0.0), hermes.visible and hermes.is_level_visible)
+		_place_floating_label(_hermes_label, hermes.global_position + Vector3(0.0, 1.65, 0.0), hermes.visible and hermes.is_level_visible and _actor_seen(hermes))
 
 	if _clara_label != null:
-		_place_floating_label(_clara_label, clara_sim.global_position + Vector3(0.0, 1.65, 0.0), clara_sim.visible and clara_sim.is_level_visible)
+		_place_floating_label(_clara_label, clara_sim.global_position + Vector3(0.0, 1.65, 0.0), clara_sim.visible and clara_sim.is_level_visible and _actor_seen(clara_sim))
 
 	var active_markers := get_tree().get_nodes_in_group("portal_markers")
 	for key in _portal_labels.keys():
@@ -1606,6 +1634,48 @@ func _run_lots_screenshot_tour(out_dir: String) -> void:
 	cam_rig.focus_world_point(Vector3(26.0, 0.0, 14.0), 10.0)
 	await get_tree().create_timer(0.8).timeout
 	_capture_png(out_dir.path_join("lots-06-builder-on-new-lot.png"))
+	get_tree().quit(0)
+
+## VIS-AFK evidence: the garden at four times of day, a level change caught in the
+## middle of its fade and the name tag rule (agent inside the house, Master outside).
+func _run_atmosphere_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	day_night_cycle_enabled = false
+	load_environment("continuous_estate", Vector3(-2.0, 0.0, 9.0), false)
+	smart_walls.set_mode_by_name("smart")
+	cam_rig.set_mode_by_name("follow", false)
+	master.position = Vector3(-2.0, 0.0, 9.0)
+	master.velocity = Vector3.ZERO
+	cam_rig.set_ortho_size(18.0)
+	cam_rig.snap_to_target()
+	for hour in [7.0, 12.0, 17.5, 21.5]:
+		time_of_day_hours = hour
+		_apply_day_night_lighting()
+		await get_tree().physics_frame
+		_update_smart_walls(true)
+		await get_tree().create_timer(0.8).timeout
+		_capture_png(out_dir.path_join("atm-%02dh.png" % int(hour)))
+		print("ATM_TOUR hour=%.1f sun_energy=%.2f clara_tag=%s" % [hour, sun_light.light_energy, str(_clara_label.visible)])
+	# Level fade: walk from the garden onto the first floor and capture mid-fade.
+	time_of_day_hours = 15.0
+	_apply_day_night_lighting()
+	master.position = Vector3(0.0, 0.0, 9.5)
+	cam_rig.set_ortho_size(10.0)
+	cam_rig.snap_to_target()
+	await get_tree().physics_frame
+	_update_smart_walls(true)
+	await get_tree().create_timer(0.8).timeout
+	master.position = Vector3(0.0, WorldLevels.storey_elevation(0), -1.5)
+	cam_rig.snap_to_target()
+	await get_tree().physics_frame
+	_update_smart_walls(true)
+	await get_tree().create_timer(BuildingLevel.FADE_TIME * 0.45).timeout
+	var roof := smart_walls.get_levels().get(WorldLevels.LEVEL_ROOF) as BuildingLevel
+	print("ATM_TOUR fade level=%s roof_shown=%s roof_fading=%s roof_node_visible=%s" % [smart_walls.get_active_level_id(), str(roof.is_shown()), str(roof.is_fading()), str(roof.visible)])
+	_capture_png(out_dir.path_join("atm-fade-meio.png"))
+	await get_tree().create_timer(BuildingLevel.FADE_TIME + 0.3).timeout
+	print("ATM_TOUR fade done roof_fading=%s roof_node_visible=%s" % [str(roof.is_fading()), str(roof.visible)])
+	_capture_png(out_dir.path_join("atm-fade-fim.png"))
 	get_tree().quit(0)
 
 func _capture_png(path: String) -> void:

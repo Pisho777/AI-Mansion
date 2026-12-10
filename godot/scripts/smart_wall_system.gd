@@ -239,7 +239,7 @@ func get_active_level_id() -> String:
 
 func is_level_visible(level_id: String) -> bool:
 	var lv: BuildingLevel = _levels.get(level_id)
-	return lv != null and lv.visible
+	return lv != null and lv.is_shown()
 
 
 func is_wall_cut(pivot: Node3D) -> bool:
@@ -484,7 +484,7 @@ func _actor_level_visible(actor: Node3D) -> bool:
 	if s == GROUND:
 		return true
 	var lv := _find_storey_level(s)
-	return lv == null or lv.visible
+	return lv == null or lv.is_shown()
 
 
 func _apply_actor_visibility() -> void:
@@ -504,24 +504,41 @@ func _apply_actor_visibility() -> void:
 func _update_focus_silhouette(cam_back: Vector3) -> void:
 	var occluded := false
 	if _focus_actor != null and is_instance_valid(_focus_actor) and not _override_active:
-		var a := _focus_actor.global_position + Vector3(0.0, 0.9, 0.0)
-		var b := a + cam_back * 60.0
-		for p in _pieces:
-			var node: Node3D = p["node"]
-			if not is_instance_valid(node) or p["cut"] or not node.is_visible_in_tree():
-				continue
-			if piece_world_aabb(p).intersects_segment(a, b):
-				occluded = true
-				break
-		if not occluded:
-			for o in _occluders:
-				var lv: BuildingLevel = o["level"]
-				if lv != null and lv.visible and (o["aabb"] as AABB).intersects_segment(a, b):
-					occluded = true
-					break
+		occluded = _line_of_sight_blocked(_focus_actor.global_position + Vector3(0.0, 0.9, 0.0), cam_back)
 	_focus_occluded = occluded
 	if _focus_actor != null and is_instance_valid(_focus_actor) and _focus_actor.has_method("set_xray"):
 		_focus_actor.call("set_xray", occluded)
+
+
+## True when a visible (uncut) wall piece or a shown roof stands between `point` and
+## the camera.
+func _line_of_sight_blocked(point: Vector3, cam_back: Vector3) -> bool:
+	var b := point + cam_back * 60.0
+	for p in _pieces:
+		var node: Node3D = p["node"]
+		if not is_instance_valid(node) or p["cut"] or not node.is_visible_in_tree():
+			continue
+		var plv: BuildingLevel = p["level"]
+		if plv != null and is_instance_valid(plv) and not plv.is_shown():
+			continue
+		if piece_world_aabb(p).intersects_segment(point, b):
+			return true
+	for o in _occluders:
+		var lv: BuildingLevel = o["level"]
+		if lv != null and lv.is_shown() and (o["aabb"] as AABB).intersects_segment(point, b):
+			return true
+	return false
+
+
+## Whether the camera can actually see `actor` (its level is shown and no wall or
+## roof hides it). Used to hide floating name tags of agents that are inside the
+## house when the Master looks at it from the garden (VIS-AFK-03).
+func is_actor_seen(actor: Node3D) -> bool:
+	if actor == null or not is_instance_valid(actor) or not actor.is_inside_tree():
+		return false
+	if not _actor_level_visible(actor):
+		return false
+	return not _line_of_sight_blocked(actor.global_position + Vector3(0.0, 0.9, 0.0), _camera_back())
 
 
 func _find_storey_level(storey: int) -> BuildingLevel:

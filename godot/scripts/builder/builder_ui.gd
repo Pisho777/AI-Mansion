@@ -128,6 +128,7 @@ func _build_ui() -> void:
 	_toggle_btn.offset_right = -16.0
 	_toggle_btn.offset_bottom = 42.0
 	_toggle_btn.pressed.connect(func() -> void: toggle_builder_requested.emit())
+	MansionUIStyle.apply_gold_button(_toggle_btn)
 	add_child(_toggle_btn)
 
 	# Top architectural & floor toolbar (scrolls cleanly on narrow 4:3 screens)

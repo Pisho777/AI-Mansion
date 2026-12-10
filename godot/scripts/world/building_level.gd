@@ -68,9 +68,87 @@ func add_connection(other_level_id: String) -> void:
 		connections.append(other_level_id)
 
 
+## Seconds of the cross-fade when a level is shown or hidden (VIS-AFK-02). The logical
+## state (`visibility_state`, `is_shown()`) changes at once; only the picture fades.
+const FADE_TIME := 0.32
+## Global switch; also off in headless runs, where there is nothing to look at and the
+## test suites expect the node visibility to follow the state immediately.
+static var fade_enabled: bool = true
+
+var _fade_tween: Tween = null
+var _fade_targets: Array[GeometryInstance3D] = []
+
+
+## Logical visibility decided by SmartWallSystem (true while fading in, false while
+## fading out).
+func is_shown() -> bool:
+	return visibility_state == "visible"
+
+
+func is_fading() -> bool:
+	return _fade_tween != null and _fade_tween.is_valid() and _fade_tween.is_running()
+
+
 func set_level_visible(show: bool) -> void:
 	var next := "visible" if show else "hidden"
-	if next == visibility_state and visible == show:
+	if next == visibility_state and visible == show and not is_fading():
+		return
+	if next == visibility_state and is_fading():
 		return
 	visibility_state = next
-	visible = show
+	_stop_fade()
+	if not _can_fade():
+		visible = show
+		return
+	_fade_targets = _collect_geometry()
+	if show:
+		_set_fade(1.0)
+		visible = true
+		_fade_tween = create_tween()
+		_fade_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		_fade_tween.tween_method(_set_fade, 1.0, 0.0, FADE_TIME)
+		_fade_tween.finished.connect(_end_fade)
+	else:
+		_set_fade(0.0)
+		_fade_tween = create_tween()
+		_fade_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		_fade_tween.tween_method(_set_fade, 0.0, 1.0, FADE_TIME)
+		_fade_tween.finished.connect(_end_fade)
+
+
+func _can_fade() -> bool:
+	return fade_enabled and is_inside_tree() and DisplayServer.get_name() != "headless"
+
+
+func _collect_geometry() -> Array[GeometryInstance3D]:
+	var out: Array[GeometryInstance3D] = []
+	var stack: Array[Node] = [self]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is GeometryInstance3D:
+			out.append(n as GeometryInstance3D)
+		stack.append_array(n.get_children())
+	return out
+
+
+func _set_fade(amount: float) -> void:
+	for g in _fade_targets:
+		if is_instance_valid(g):
+			g.transparency = amount
+
+
+## Back to fully opaque geometry (transparency 0 keeps the opaque render path) and
+## the final node visibility for the logical state.
+func _end_fade() -> void:
+	_set_fade(0.0)
+	_fade_targets.clear()
+	_fade_tween = null
+	visible = is_shown()
+
+
+func _stop_fade() -> void:
+	if _fade_tween != null and _fade_tween.is_valid():
+		_fade_tween.kill()
+	_fade_tween = null
+	_set_fade(0.0)
+	_fade_targets.clear()

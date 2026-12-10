@@ -150,6 +150,10 @@ func _update_proximity() -> void:
 		_last_prompt = best_prompt
 		nearby_prompt_changed.emit(best_prompt)
 
+## What the Master would interact with on [E] right now (null if nothing).
+func get_nearby_target() -> Node:
+	return _nearby_target if is_instance_valid(_nearby_target) else null
+
 func _vector_to_8dir(v: Vector2) -> String:
 	var angle := rad_to_deg(atan2(v.y, v.x))
 	if angle >= -22.5 and angle < 22.5:

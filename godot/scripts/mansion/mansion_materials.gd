@@ -6,6 +6,9 @@ extends RefCounted
 ## without duplicating StandardMaterial3D instances across rooms.
 
 const TEX_DIR := "res://assets/textures/"
+## Lawn tint on top of grass_warm.png, a warmer spring-green recolor of grass.png
+## (VIS-AFK-01). Kept as a constant so the estate lots use the same lawn.
+const GRASS_TINT := Color(1.0, 1.0, 1.0)
 
 var _cache: Dictionary = {}
 
@@ -75,7 +78,10 @@ func rug_crimson(uv: Vector2 = Vector2.ONE) -> StandardMaterial3D:
 	return get_pixel_mat("rug_crimson.png", uv, Color.WHITE, 0.95)
 
 func grass(uv: Vector2 = Vector2(8.0, 8.0)) -> StandardMaterial3D:
-	var mat := get_pixel_mat("grass.png", uv, Color.WHITE, 0.95)
+	# grass_warm.png is a local asset made by scripts/art/make_grass_warm.py; fall
+	# back to the original lawn texture when it is missing.
+	var tex := "grass_warm.png" if ResourceLoader.exists(TEX_DIR + "grass_warm.png") else "grass.png"
+	var mat := get_pixel_mat(tex, uv, GRASS_TINT, 0.95)
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mat.texture_repeat = true
 	return mat
