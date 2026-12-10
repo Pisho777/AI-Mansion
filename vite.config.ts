@@ -39,6 +39,9 @@ export default defineConfig({
             outDir: resolve(__dirname, 'dist/main'),
             rollupOptions: {
               external: ['electron', 'better-sqlite3', 'electron-updater'],
+              // Shared/dynamic-import chunks go to dist/main/chunks/, which electron-builder.yml
+              // packages; before this they were left out of the installer and the app did not start.
+              output: { chunkFileNames: 'chunks/[name].js' },
             },
           },
           resolve: {
@@ -80,6 +83,7 @@ export default defineConfig({
             outDir: resolve(__dirname, 'dist/main'),
             rollupOptions: {
               external: ['electron'],
+              output: { chunkFileNames: 'chunks/[name].js' },
             },
           },
           resolve: {

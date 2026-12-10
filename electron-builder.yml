@@ -12,6 +12,7 @@ files:
   - dist/main/index.js
   - dist/main/preload.js
   - dist/main/adapter-worker.js
+  - dist/main/chunks/**/*.js
   - dist/renderer/**/*
   - '!dist/renderer/**/*.map'
   - '!**/node_modules/**/{CHANGELOG.md,README.md,readme.md,README,*.d.ts,*.map,test,tests,__tests__,example,examples,docs}'
