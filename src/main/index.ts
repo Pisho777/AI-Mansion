@@ -650,13 +650,28 @@ function registerIPCHandlers(): void {
   );
 
   // Providers & Masked Credentials (DPAPI SecretsManager backed)
+  ipcMain.handle('provider:catalog', () => providerManager.getProviderCatalog());
   ipcMain.handle('provider:list', () => providerManager.listProviders());
   ipcMain.handle('provider:save', (_e, input: ProviderConfigInput) =>
     providerManager.saveProvider(input)
   );
-  ipcMain.handle('provider:delete', (_e, id: string) => providerManager.deleteProvider(id));
+  ipcMain.handle('provider:dependents', (_e, id: string) =>
+    providerManager.getProviderDependents(id)
+  );
+  ipcMain.handle('provider:delete', (_e, id: string, force?: boolean) =>
+    providerManager.deleteProvider(id, Boolean(force))
+  );
   ipcMain.handle('provider:test', (_e, id: string) => providerManager.testProvider(id));
   ipcMain.handle('provider:clearKey', (_e, id: string) => providerManager.clearProviderKey(id));
+  ipcMain.handle('provider:refreshModels', (_e, id: string) =>
+    providerManager.refreshProviderModels(id)
+  );
+  ipcMain.handle('provider:listModels', () => providerManager.listAllModels());
+  ipcMain.handle('provider:refreshQuota', (_e, id: string) =>
+    providerManager.queryProviderQuota(id, usageTracker)
+  );
+  ipcMain.handle('provider:refreshAll', () => providerManager.refreshAllProviders(usageTracker));
+  ipcMain.handle('provider:authFlow', (_e, id: string) => providerManager.launchProviderAuth(id));
   ipcMain.handle('provider:bindAgent', (_e, input: AgentProviderBindingInput) =>
     providerManager.bindAgentToProvider(input)
   );

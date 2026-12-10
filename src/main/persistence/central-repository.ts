@@ -12,8 +12,11 @@ import type {
   AppPreferences,
   PersonalityTemplate,
   PersonalityTemplateInput,
+  ProviderAuthMethod,
   ProviderConfigRecord,
+  ProviderModelDescriptor,
   ProviderPricingRule,
+  ProviderQuotaSnapshot,
   StoreTransaction,
   StoreWallet,
   UsageFilterParams,
@@ -27,6 +30,8 @@ export interface StoredProviderConfigRow {
   adapterId: string;
   providerKind: ProviderConfigRecord['providerKind'];
   name: string;
+  accountLabel?: string;
+  authMethod?: ProviderAuthMethod;
   enabled: boolean;
   baseURL?: string;
   binaryPath?: string;
@@ -338,15 +343,17 @@ export class CentralRepository {
     this.db
       .prepare(
         `INSERT INTO provider_configs (
-           id, adapter_id, provider_kind, name, enabled, base_url, binary_path,
+           id, adapter_id, provider_kind, name, account_label, auth_method, enabled, base_url, binary_path,
            default_model, settings_json, secret_key_ref, last_tested_at, last_test_ok,
            last_error, version, resolved_binary_path, auth_status, diagnostics_json,
            created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            adapter_id = excluded.adapter_id,
            provider_kind = excluded.provider_kind,
            name = excluded.name,
+           account_label = excluded.account_label,
+           auth_method = excluded.auth_method,
            enabled = excluded.enabled,
            base_url = excluded.base_url,
            binary_path = excluded.binary_path,
@@ -367,6 +374,8 @@ export class CentralRepository {
         row.adapterId,
         row.providerKind,
         row.name,
+        row.accountLabel ?? null,
+        row.authMethod ?? null,
         row.enabled ? 1 : 0,
         row.baseURL ?? null,
         row.binaryPath ?? null,
@@ -391,6 +400,107 @@ export class CentralRepository {
     return res.changes > 0;
   }
 
+  listProviderModels(providerConfigId?: string): ProviderModelDescriptor[] {
+    const rows = (
+      providerConfigId
+        ? this.db
+            .prepare(
+              'SELECT * FROM provider_models WHERE provider_config_id = ? ORDER BY available DESC, name ASC'
+            )
+            .all(providerConfigId)
+        : this.db.prepare('SELECT * FROM provider_models ORDER BY available DESC, name ASC').all()
+    ) as Array<Record<string, unknown>>;
+    return rows.map(r => ({
+      id: r.id as string,
+      name: r.name as string,
+      providerConfigId: r.provider_config_id as string,
+      providerKind: r.provider_kind as ProviderConfigRecord['providerKind'],
+      contextWindow:
+        r.context_window === null || r.context_window === undefined
+          ? null
+          : Number(r.context_window),
+      capabilities: r.capabilities_json
+        ? (JSON.parse(r.capabilities_json as string) as ProviderModelDescriptor['capabilities'])
+        : {},
+      available: Number(r.available) === 1,
+      loaded: Number(r.loaded) === 1,
+      quantization: (r.quantization as string | null) ?? undefined,
+      source: r.source as ProviderModelDescriptor['source'],
+      discoveredAt: Number(r.discovered_at),
+    }));
+  }
+
+  replaceProviderModels(providerConfigId: string, models: ProviderModelDescriptor[]): void {
+    const existing = this.listProviderModels(providerConfigId);
+    const seenIds = new Set(models.map(m => m.id));
+    const tx = this.db.transaction(() => {
+      const upsert = this.db.prepare(
+        `INSERT INTO provider_models (
+           id, provider_config_id, provider_kind, name, context_window,
+           capabilities_json, available, loaded, quantization, source, discovered_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(provider_config_id, id) DO UPDATE SET
+           name = excluded.name,
+           context_window = excluded.context_window,
+           capabilities_json = excluded.capabilities_json,
+           available = excluded.available,
+           loaded = excluded.loaded,
+           quantization = excluded.quantization,
+           source = excluded.source,
+           discovered_at = excluded.discovered_at`
+      );
+      for (const m of models) {
+        upsert.run(
+          m.id,
+          providerConfigId,
+          m.providerKind,
+          m.name,
+          m.contextWindow ?? null,
+          JSON.stringify(m.capabilities),
+          m.available ? 1 : 0,
+          m.loaded ? 1 : 0,
+          m.quantization ?? null,
+          m.source,
+          m.discoveredAt
+        );
+      }
+      // Preserve previously seen models that were removed by provider as available=0
+      const markUnavailable = this.db.prepare(
+        'UPDATE provider_models SET available = 0, loaded = 0 WHERE provider_config_id = ? AND id = ?'
+      );
+      for (const old of existing) {
+        if (!seenIds.has(old.id)) {
+          markUnavailable.run(providerConfigId, old.id);
+        }
+      }
+    });
+    tx();
+  }
+
+  getProviderQuotaSnapshot(providerConfigId: string): ProviderQuotaSnapshot | null {
+    const row = this.db
+      .prepare('SELECT data_json FROM provider_quota_snapshots WHERE provider_config_id = ?')
+      .get(providerConfigId) as { data_json: string } | undefined;
+    if (!row) return null;
+    try {
+      return JSON.parse(row.data_json) as ProviderQuotaSnapshot;
+    } catch {
+      return null;
+    }
+  }
+
+  saveProviderQuotaSnapshot(snapshot: ProviderQuotaSnapshot): void {
+    this.db
+      .prepare(
+        `INSERT INTO provider_quota_snapshots (provider_config_id, data_json, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(provider_config_id) DO UPDATE SET
+           data_json = excluded.data_json,
+           updated_at = excluded.updated_at`
+      )
+      .run(snapshot.providerConfigId, JSON.stringify(snapshot), snapshot.lastUpdatedAt);
+  }
+
   private hydrateProviderRow(r: Record<string, unknown>): StoredProviderConfigRow {
     let diagnostics: AdapterDiagnostics | null = null;
     if (typeof r.diagnostics_json === 'string' && r.diagnostics_json.length > 0) {
@@ -405,6 +515,8 @@ export class CentralRepository {
       adapterId: r.adapter_id as string,
       providerKind: r.provider_kind as StoredProviderConfigRow['providerKind'],
       name: r.name as string,
+      accountLabel: (r.account_label as string | null) ?? undefined,
+      authMethod: (r.auth_method as ProviderAuthMethod | null) ?? undefined,
       enabled: Number(r.enabled) === 1,
       baseURL: (r.base_url as string | null) ?? undefined,
       binaryPath: (r.binary_path as string | null) ?? undefined,

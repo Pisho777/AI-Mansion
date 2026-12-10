@@ -346,4 +346,153 @@ describe('Central Backend Services (Usage, Personalities, Providers, Store, Pref
 
     db.close();
   });
+
+  it('supports unified provider catalog, multi-account DPAPI secrets, model discovery/unavailable marking, honest quota snapshots, and safe deletion preserving history', async () => {
+    const { dir, dbPath, db } = makeTempEnv();
+    const secrets = new SecretsManager({
+      userDataPath: dir,
+      safeStorage: createFakeSafeStorage(),
+    });
+    const registry = new AdapterRegistry();
+    const bus = new EventBus();
+    const tracker = new UsageTracker(bus, db);
+    const pm = new ProviderManager(db, registry, secrets);
+
+    // 1. Catalog covers priority + cloud API providers
+    const catalog = pm.getProviderCatalog();
+    expect(catalog.map(c => c.kind)).toEqual(
+      expect.arrayContaining([
+        'hermes',
+        'claude',
+        'antigravity',
+        'codex',
+        'ollama',
+        'lmstudio',
+        'openai',
+        'anthropic',
+        'google',
+        'nvidia',
+      ])
+    );
+
+    // 2. Multi-account creation with DPAPI secret (never in SQLite plaintext)
+    const nvidiaAcc = await pm.saveProvider({
+      providerKind: 'nvidia',
+      name: 'NVIDIA Principal',
+      accountLabel: 'Conta API Pessoal',
+      authMethod: 'api_key',
+      baseURL: 'https://integrate.api.nvidia.com/v1',
+      defaultModel: 'nvidia/nemotron-3-nano',
+      apiKey: 'nvapi-super-secret-token-9876',
+    });
+    expect(nvidiaAcc.hasSecret).toBe(true);
+    expect(nvidiaAcc.secretMask).toBe('••••9876');
+    expect(nvidiaAcc.accountLabel).toBe('Conta API Pessoal');
+
+    const rawDb = new Database(dbPath, { readonly: true });
+    const rowDump = JSON.stringify(rawDb.prepare('SELECT * FROM provider_configs').all());
+    rawDb.close();
+    expect(rowDump).not.toContain('nvapi-super-secret-token-9876');
+
+    // 3. Model discovery & unavailable marking when a model disappears
+    const now = Date.now();
+    db.central.replaceProviderModels(nvidiaAcc.id, [
+      {
+        id: 'nvidia/nemotron-3-nano',
+        name: 'Nemotron 3 Nano',
+        providerConfigId: nvidiaAcc.id,
+        providerKind: 'nvidia',
+        capabilities: { text: true, streaming: true },
+        available: true,
+        source: 'official_api',
+        discoveredAt: now,
+      },
+      {
+        id: 'nvidia/legacy-model',
+        name: 'Legacy Model',
+        providerConfigId: nvidiaAcc.id,
+        providerKind: 'nvidia',
+        capabilities: { text: true },
+        available: true,
+        source: 'official_api',
+        discoveredAt: now,
+      },
+    ]);
+    db.central.replaceProviderModels(nvidiaAcc.id, [
+      {
+        id: 'nvidia/nemotron-3-nano',
+        name: 'Nemotron 3 Nano',
+        providerConfigId: nvidiaAcc.id,
+        providerKind: 'nvidia',
+        capabilities: { text: true, streaming: true },
+        available: true,
+        source: 'official_api',
+        discoveredAt: now + 1000,
+      },
+    ]);
+    const allModels = pm.listAllModels();
+    expect(allModels.find(m => m.id === 'nvidia/nemotron-3-nano')?.available).toBe(true);
+    expect(allModels.find(m => m.id === 'nvidia/legacy-model')?.available).toBe(false);
+
+    // 4. Honest quota reporting: Claude CLI subscription unavailable, Ollama local telemetry
+    const claudeProv = await pm.saveProvider({
+      providerKind: 'claude',
+      name: 'Claude Code Pessoal',
+      authMethod: 'cli',
+      defaultModel: 'claude-sonnet-4-6',
+    });
+    const claudeQuota = pm.queryProviderQuota(claudeProv.id, tracker);
+    expect(claudeQuota.origin).toBe('unavailable');
+    expect(claudeQuota.subscriptionSupported).toBe(false);
+    expect(claudeQuota.windows.some(w => w.windowType === '5h' && w.usedPct === null)).toBe(true);
+    expect(claudeQuota.windows.some(w => w.windowType === 'weekly' && w.usedPct === null)).toBe(
+      true
+    );
+
+    const ollamaProv = await pm.saveProvider({
+      providerKind: 'ollama',
+      name: 'Ollama Host',
+      authMethod: 'local',
+      baseURL: 'http://127.0.0.1:11434',
+    });
+    const ollamaQuota = pm.queryProviderQuota(ollamaProv.id, tracker);
+    expect(ollamaQuota.origin).toBe('local_telemetry');
+
+    // 5. Binding character preserves existing session/history & safe delete checks dependents
+    const ses = db.createSessionRecord({
+      id: 'sess-preserve',
+      characterId: 'hermes',
+      agentId: 'hermes',
+      modelId: 'hermes-agent',
+      title: 'Conversa preservada',
+    });
+    db.appendConversationMessage({
+      id: 'msg-1',
+      sessionId: ses.id,
+      characterId: 'hermes',
+      role: 'user',
+      content: 'Histórico importante',
+      status: 'completed',
+      timestamp: now,
+    });
+
+    await pm.bindAgentToProvider({
+      characterId: 'hermes',
+      providerConfigId: nvidiaAcc.id,
+      modelId: 'nvidia/nemotron-3-nano',
+    });
+    const updatedHermes = db.getCharacter('hermes');
+    expect(updatedHermes?.modelId).toBe('nvidia/nemotron-3-nano');
+    expect(db.getConversationHistory('hermes', 50, ses.id)).toHaveLength(1);
+
+    const deps = pm.getProviderDependents(nvidiaAcc.id);
+    expect(deps.characterCount).toBe(1);
+    await expect(pm.deleteProvider(nvidiaAcc.id, false)).rejects.toThrow(/dependências/i);
+    expect(await pm.deleteProvider(nvidiaAcc.id, true)).toBe(true);
+    expect(db.getCharacter('hermes')).toBeTruthy();
+    expect(db.getConversationHistory('hermes', 50, ses.id)).toHaveLength(1);
+
+    tracker.shutdown();
+    db.close();
+  });
 });

@@ -2722,6 +2722,24 @@ quem trabalha em cada parte; `progresso.md` registra o que realmente foi conclu�
 
 ---
 
+**Fim do documento — AI MANSION Progress Tracker v1.0.**
+
+## 48. Reformulação Visual Novel da Interface de Conversa no Godot 4.7 (`VN-CONV-REFORM`)
+
+| Campo                  | Preenchimento |
+| ---------------------- | ------------- |
+| Data                   | 2026-12-09 |
+| Agente                 | Antigravity |
+| ID da tarefa           | `VN-CONV-REFORM` |
+| Estado anterior        | `ConversationPanel` fixado à direita (`anchor_left = 0.58..0.99`), causando overflow horizontal em `1270×655` e visual administrativo rígido |
+| Alteração              | Redesenho completo de [conversation_panel.gd](file:///D:/Github/AI%20MANSION/godot/scripts/conversation_panel.gd) como palco Visual Novel translúcido centralizado na base da tela (preservando visão da mansão 3D acima e nas laterais): coluna dedicada ao retrato da personagem com moldura reativa de estado (`◆ Disponível`, `✦ ...`, `⚠ Aprovação`, `○ Desconectado`), plaqueta de nome em destaque (`◆ Nome — Cargo`), subtítulo com agente/provedor/modelo/local com `OVERRUN_TRIM_ELLIPSIS`, barra de controles responsiva em `HFlowContainer` (seletor de sessão, `+ Nova Sessão`, `Orquestrar`, `Reconectar`, menu `⋯` e botão `⚙` conectado à Central em [main.gd](file:///D:/Github/AI%20MANSION/godot/scripts/main.gd)), cards narrativos diferenciados (Master vs Personagem vs Erro), rolagem independente, banner de aprovação e compositor auto-expansível com botão `Enviar` destacado |
+| Evidência              | [conversation_panel.gd](file:///D:/Github/AI%20MANSION/godot/scripts/conversation_panel.gd), [main.gd](file:///D:/Github/AI%20MANSION/godot/scripts/main.gd), [test_ui_experience_flows.gd](file:///D:/Github/AI%20MANSION/godot/tests/test_ui_experience_flows.gd); capturas Vulkan reais (`--screenshot-vn=`) validadas em `1270×655`, `1366×768`, `1600×900`, `1920×1080` e `900×540` |
+| Validação              | `test_ui_experience_flows.gd` (`39/39` asserções aprovadas, incluindo verificação de limites horizontais/verticais do palco VN e botão `Enviar`) e `test_godot_mvp.gd` (`37/37` asserções aprovadas) no Godot 4.7; inspeção visual das capturas Vulkan em `1270×655`, `1366×768`, `1920×1080` e `900×540` sem cortes ou overflow |
+| Dependências/bloqueios | Nenhuma pendência funcional; contratos IPC, schemas e adaptadores preservados intactos |
+| Checkbox atualizada    | N/A (seção dedicada) |
+
+---
+
 ## 49. Correção e validação do Hermes Agent (`HERMES-FIX-001`)
 
 | Campo                  | Preenchimento |
@@ -2738,6 +2756,28 @@ quem trabalha em cada parte; `progresso.md` registra o que realmente foi conclu�
 | Dependências/bloqueios | Nenhum. Observação: as asserções do modo não-live do teste Godot (texto "tudo verificado", gatilho `[approval]`) foram escritas para um Hermes simulado e não se aplicam a um modelo real |
 | Checkbox atualizada    | N/A (registro em seção dedicada) |
 
----
+## 49. Central Unificada de Provedores de IA, Contas, Modelos e Limites (`AI-CENTRAL-PROVIDERS`)
 
-**Fim do documento — AI MANSION Progress Tracker v1.0.**
+| Campo                  | Preenchimento |
+| ---------------------- | ------------- |
+| Data                   | 2026-12-09 |
+| Agente                 | Antigravity |
+| ID da tarefa           | `AI-CENTRAL-PROVIDERS` |
+| Estado anterior        | `AISettingsPage` possuía 3 subguias básicas (`providers`, `credentials`, `usage`) sem suporte a múltiplas contas estruturadas, catálogo persistido de modelos, provedores API cloud (`openai`, `anthropic`, `google`, `nvidia`), diferenciação explícita entre limites de assinatura e consumo de API, ou aba dedicada de vínculos |
+| Alteração              | **Contratos & Persistência:** Estendidos [central.ts](file:///D:/Github/AI%20MANSION/src/shared/types/central.ts) e [central.ts (schemas)](file:///D:/Github/AI%20MANSION/src/shared/schemas/central.ts) com `ProviderCatalogEntry`, `ProviderModelDescriptor`, `ProviderQuotaSnapshot`, `QuotaWindowMetric`, `DataOriginKind`, `ProviderConnectionState` (11 estados explícitos), `accountLabel`, `authMethod` e suporte aos provedores `openai`, `anthropic`, `google`, `nvidia`. Adicionada migração SQLite `v8_provider_accounts_models_quota` em [migrations.ts](file:///D:/Github/AI%20MANSION/src/main/persistence/migrations.ts) (`provider_models`, `provider_quota_snapshots`, `account_label`, `auth_method`) e métodos relacionais em [central-repository.ts](file:///D:/Github/AI%20MANSION/src/main/persistence/central-repository.ts). **Serviços Backend:** Expandido [provider-manager.ts](file:///D:/Github/AI%20MANSION/src/main/adapters/provider-manager.ts) com catálogo oficial (`getProviderCatalog`), múltiplas contas com chaves criptografadas em DPAPI (`SecretsManager`, zero texto puro no SQLite/renderer/logs), descoberta real de modelos (incluindo REST oficial OpenAI/NVIDIA/Anthropic/Google e marcação `available = false` para removidos), `queryProviderQuota` classificando honestamente `official_api` / `official_cli` / `local_telemetry` / `mansion_estimated` / `unavailable` (`"Limites de assinatura não disponibilizados pelo provedor."` para janelas 5h/semanal não expostas), `launchProviderAuth` e remoção segura com checagem de dependências (`getProviderDependents`). **IPC, Store & Interface:** Novos canais `provider:catalog`, `provider:dependents`, `provider:refreshModels`, `provider:listModels`, `provider:refreshQuota`, `provider:refreshAll`, `provider:authFlow` em [index.ts](file:///D:/Github/AI%20MANSION/src/main/index.ts), [preload.ts](file:///D:/Github/AI%20MANSION/src/main/preload.ts), [useMansionStore.ts](file:///D:/Github/AI%20MANSION/src/renderer/store/useMansionStore.ts) e refatoração da [AISettingsPage.tsx](file:///D:/Github/AI%20MANSION/src/renderer/components/central/AISettingsPage.tsx) em 6 áreas (`Visão Geral`, `Provedores`, `Contas & Credenciais`, `Modelos`, `Consumo & Limites`, `Agentes Vinculados`). Documentação de extensibilidade em [provider-architecture-guide.md](file:///D:/Github/AI%20MANSION/docs/arquitetura/provider-architecture-guide.md). Preservados intactos `conversation_panel.gd` e a integração Hermes (`403d911`) |
+| Evidência              | [provider-manager.ts](file:///D:/Github/AI%20MANSION/src/main/adapters/provider-manager.ts), [migrations.ts](file:///D:/Github/AI%20MANSION/src/main/persistence/migrations.ts), [central-repository.ts](file:///D:/Github/AI%20MANSION/src/main/persistence/central-repository.ts), [AISettingsPage.tsx](file:///D:/Github/AI%20MANSION/src/renderer/components/central/AISettingsPage.tsx), [central-services.test.ts](file:///D:/Github/AI%20MANSION/src/main/orchestration/__tests__/central-services.test.ts), [provider-architecture-guide.md](file:///D:/Github/AI%20MANSION/docs/arquitetura/provider-architecture-guide.md) |
+| Validação              | `npm.cmd run build`, `npm.cmd run typecheck`, `npm.cmd run lint` (`0` erros / `0` avisos) e testes unitários/integração em `central-services.test.ts`, `master-central.test.ts` e `organizational-workflows.test.ts` (verificando DPAPI, zero segredos em SQLite, marcação de modelos removidos, honestidade de cotas e preservação de histórico ao trocar vínculo) |
+| Dependências/bloqueios | Testes ao vivo de OpenAI/Anthropic/Google/NVIDIA API e `claude auth login` dependem de chaves/login do usuário; janelas de 5h/semanal de assinaturas CLI não possuem endpoint oficial público e permanecem honestamente marcadas como `unavailable` |
+| Checkbox atualizada    | N/A (seção dedicada) |
+
+## 50. Integração Chat ↔ Central, Consolidação e Release `1.0.1`
+
+| Campo                  | Preenchimento |
+| ---------------------- | ------------- |
+| Data                   | 2026-12-09 |
+| Agente                 | Antigravity |
+| ID da tarefa           | `RELEASE-1.0.1` |
+| Estado anterior        | Entregas `VN-CONV-REFORM` e `AI-CENTRAL-PROVIDERS` pendentes de commit sobre `release/v1.0.0` (`403d911`); botão `⚙` abria a Central sem direcionar para `ai_settings` e o chat VN não possuía seletor rápido de modelo nem botão `Gerenciar IAs` |
+| Alteração              | Adicionada rota `POST /v1/providers/bind-agent` em [local-bridge-server.ts](file:///D:/Github/AI%20MANSION/src/main/bridge/local-bridge-server.ts) + `bindAgentProvider` em [mansion-runtime.ts](file:///D:/Github/AI%20MANSION/src/main/runtime/mansion-runtime.ts); atualizado [backend_client.gd](file:///D:/Github/AI%20MANSION/godot/scripts/backend_client.gd) (`fetch_providers`, `bind_character_model`, `toggle_central_window` com `initial_tab`/`initial_agent_id`); atualizado [command_center_overlay.gd](file:///D:/Github/AI%20MANSION/godot/scripts/command_center_overlay.gd) e [main.gd](file:///D:/Github/AI%20MANSION/godot/scripts/main.gd) para abrir a Central diretamente em `ai_settings`; adicionados botão `Gerenciar IAs` e seletor rápido de modelo conectado (preservando sessão/histórico) em [conversation_panel.gd](file:///D:/Github/AI%20MANSION/godot/scripts/conversation_panel.gd); versão elevada para `1.0.1` em [package.json](file:///D:/Github/AI%20MANSION/package.json) e [CHANGELOG.md](file:///D:/Github/AI%20MANSION/CHANGELOG.md) |
+| Validação              | `npm.cmd run build` + `npm.cmd run typecheck` + `npm.cmd run lint` (`0` erros / `0` avisos); `npm.cmd test` (`30/30` arquivos, `210/210` testes passando, incluindo `bridge-and-runtime.test.ts`); `test_ui_experience_flows.gd` (`41/41`); capturas Vulkan reais (`vn-01-1270x655.png`..`vn-05-900x540-compact.png`); build NSIS `npm.cmd run dist:win:full` e validação da release `1.0.1` |
+| Dependências/bloqueios | Verificação final de instalação/publicação registrada abaixo conforme saída real dos scripts de release |

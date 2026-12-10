@@ -7,6 +7,18 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.0.1] - 2026-12-09 — Visual Novel, Central de Provedores e Acesso Direto pelo Chat
+
+### Adicionado
+- **Interface Visual Novel no Godot 4.7 (`VN-CONV-REFORM`):** Palco Visual Novel responsivo sobre o mundo 3D (`1270×655` até `1920×1080` e `900×540`), retrato da personagem com indicador de estado, plaqueta narrativa, rolagem independente e compositor auto-expansível.
+- **Central Unificada de Provedores (`AI-CENTRAL-PROVIDERS`):** Nova Central de Inteligência Artificial em 6 áreas (`Visão Geral`, `Provedores`, `Contas & Credenciais`, `Modelos`, `Consumo & Limites`, `Agentes Vinculados`), múltiplas contas por provedor, chaves protegidas via Windows DPAPI (`SecretsManager`), descoberta real de modelos (incluindo OpenAI, Anthropic, Google Gemini e NVIDIA NIM API), migração SQLite v8 (`provider_models`, `provider_quota_snapshots`) e diferenciação honesta entre telemetria local/API e limites de assinatura não expostos.
+- **Integração Chat ↔ Central & Seletor Rápido de Modelo:** Botão `Gerenciar IAs` no cabeçalho do chat Visual Novel abrindo a Central do Master diretamente na aba `ai_settings`, e seletor rápido de modelos para a conta conectada preservando sessão e histórico (`POST /v1/providers/bind-agent`).
+
+### Preservado
+- Correção de diagnóstico e sondagem do Hermes Agent (`403d911`) e compatibilidade integral com dados, conversas e backups da versão `1.0.0`.
+
+---
+
 ## [1.0.0] - 2026-12-09 — Primeira release desktop
 
 ### Adicionado

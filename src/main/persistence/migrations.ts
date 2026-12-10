@@ -561,6 +561,37 @@ const MIGRATIONS: MigrationDefinition[] = [
         ON conversations(session_id, timestamp);
     `,
   },
+  {
+    version: 8,
+    name: 'v8_provider_accounts_models_quota',
+    sql: `
+      ALTER TABLE provider_configs ADD COLUMN account_label TEXT;
+      ALTER TABLE provider_configs ADD COLUMN auth_method TEXT;
+
+      CREATE TABLE IF NOT EXISTS provider_models (
+        id TEXT NOT NULL,
+        provider_config_id TEXT NOT NULL REFERENCES provider_configs(id) ON DELETE CASCADE,
+        provider_kind TEXT NOT NULL,
+        name TEXT NOT NULL,
+        context_window INTEGER,
+        capabilities_json TEXT NOT NULL DEFAULT '{}',
+        available INTEGER NOT NULL DEFAULT 1,
+        loaded INTEGER NOT NULL DEFAULT 0,
+        quantization TEXT,
+        source TEXT NOT NULL DEFAULT 'provider_api',
+        discovered_at INTEGER NOT NULL,
+        PRIMARY KEY(provider_config_id, id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_provider_models_cfg
+        ON provider_models(provider_config_id, available);
+
+      CREATE TABLE IF NOT EXISTS provider_quota_snapshots (
+        provider_config_id TEXT PRIMARY KEY REFERENCES provider_configs(id) ON DELETE CASCADE,
+        data_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+    `,
+  },
 ];
 
 /** Highest schema version this build knows how to apply. */

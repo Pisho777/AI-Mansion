@@ -50,9 +50,14 @@ import type {
   PromptSaveInput,
   PromptScope,
   PromptVersion,
+  ProviderAuthActionResult,
+  ProviderCatalogEntry,
   ProviderConfigInput,
   ProviderConfigRecord,
+  ProviderDependentsInfo,
+  ProviderModelDescriptor,
   ProviderPricingRule,
+  ProviderQuotaSnapshot,
   ProviderTestResult,
   ReviewDecision,
   ReviewDecisionStatus,
@@ -376,11 +381,18 @@ declare global {
         deleteTemplate: (id: string) => Promise<boolean>;
       };
       providers: {
+        catalog: () => Promise<ProviderCatalogEntry[]>;
         list: () => Promise<ProviderConfigRecord[]>;
         save: (input: ProviderConfigInput) => Promise<ProviderConfigRecord>;
-        delete: (id: string) => Promise<boolean>;
+        dependents: (id: string) => Promise<ProviderDependentsInfo>;
+        delete: (id: string, force?: boolean) => Promise<boolean>;
         test: (id: string) => Promise<ProviderTestResult>;
         clearKey: (id: string) => Promise<ProviderConfigRecord>;
+        refreshModels: (id: string) => Promise<ProviderModelDescriptor[]>;
+        listModels: () => Promise<ProviderModelDescriptor[]>;
+        refreshQuota: (id: string) => Promise<ProviderQuotaSnapshot>;
+        refreshAll: () => Promise<ProviderConfigRecord[]>;
+        authFlow: (id: string) => Promise<ProviderAuthActionResult>;
         bindAgent: (input: AgentProviderBindingInput) => Promise<{ ok: boolean }>;
       };
       store: {

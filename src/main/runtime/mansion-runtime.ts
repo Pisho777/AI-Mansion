@@ -9,6 +9,7 @@ import {
   BRIDGE_PROTOCOL_VERSION,
   type AdapterId,
   type AgentCapabilities,
+  type AgentProviderBindingInput,
   type AgentStatus,
   type ApprovalRequest,
   type ApprovalResolution,
@@ -2615,6 +2616,20 @@ export class MansionRuntime {
 
   async listSafeProviders(): Promise<ProviderConfigRecord[]> {
     return this.providerManager ? this.providerManager.listProviders() : [];
+  }
+
+  async bindAgentProvider(
+    input: AgentProviderBindingInput
+  ): Promise<BridgeCharacterSnapshot | null> {
+    if (!this.providerManager) {
+      throw new ValidationError('ProviderManager indisponível no runtime');
+    }
+    await this.providerManager.bindAgentToProvider(input);
+    const charId = input.characterId?.trim();
+    if (charId) {
+      return this.listCharacters().find(c => c.id === charId) ?? null;
+    }
+    return null;
   }
 
   getPersonalitiesSummary(): {

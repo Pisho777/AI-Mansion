@@ -45,14 +45,22 @@ export const providerKindSchema = z.enum([
   'claude',
   'ollama',
   'lmstudio',
+  'openai',
+  'anthropic',
+  'google',
+  'nvidia',
   'mock',
 ]);
+
+export const providerAuthMethodSchema = z.enum(['api_key', 'oauth', 'cli', 'local', 'none']);
 
 export const providerConfigInputSchema = z.object({
   id: z.string().trim().min(1).max(128).optional(),
   adapterId: z.string().trim().min(1).max(128).optional(),
   providerKind: providerKindSchema,
   name: z.string().trim().min(1).max(140),
+  accountLabel: z.string().trim().max(120).optional(),
+  authMethod: providerAuthMethodSchema.optional(),
   enabled: z.boolean().optional(),
   baseURL: z.string().trim().max(500).optional(),
   binaryPath: z.string().trim().max(500).optional(),

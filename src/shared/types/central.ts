@@ -86,7 +86,131 @@ export interface PersonalityTemplateInput {
 // ============================================================================
 
 export type ProviderKind =
-  'hermes' | 'codex' | 'antigravity' | 'claude' | 'ollama' | 'lmstudio' | 'mock';
+  | 'hermes'
+  | 'codex'
+  | 'antigravity'
+  | 'claude'
+  | 'ollama'
+  | 'lmstudio'
+  | 'openai'
+  | 'anthropic'
+  | 'google'
+  | 'nvidia'
+  | 'mock';
+
+export type ProviderAuthMethod = 'api_key' | 'oauth' | 'cli' | 'local' | 'none';
+
+export type ProviderConnectionState =
+  | 'not_configured'
+  | 'not_installed'
+  | 'installed'
+  | 'unauthenticated'
+  | 'authenticating'
+  | 'connected'
+  | 'disconnected'
+  | 'limit_reached'
+  | 'auth_error'
+  | 'connection_error'
+  | 'unavailable';
+
+export type DataOriginKind =
+  | 'official_api'
+  | 'official_cli'
+  | 'authorized_integration'
+  | 'local_telemetry'
+  | 'mansion_estimated'
+  | 'unavailable';
+
+export interface ProviderModelCapabilities {
+  text?: boolean;
+  vision?: boolean;
+  audio?: boolean;
+  tools?: boolean;
+  codeExecution?: boolean;
+  streaming?: boolean;
+}
+
+export interface ProviderModelDescriptor {
+  id: string;
+  name: string;
+  providerConfigId: string;
+  providerKind: ProviderKind;
+  contextWindow?: number | null;
+  capabilities: ProviderModelCapabilities;
+  available: boolean;
+  loaded?: boolean;
+  quantization?: string;
+  source: DataOriginKind;
+  discoveredAt: number;
+}
+
+export interface QuotaWindowMetric {
+  windowType: '5h' | 'weekly' | 'daily' | 'monthly' | 'session';
+  label: string;
+  usedPct: number | null;
+  remainingPct: number | null;
+  resetAt?: number | null;
+  resetText?: string | null;
+  source: DataOriginKind;
+  note?: string;
+}
+
+export interface ProviderQuotaSnapshot {
+  providerConfigId: string;
+  origin: DataOriginKind;
+  subscriptionSupported: boolean;
+  subscriptionNote: string;
+  windows: QuotaWindowMetric[];
+  apiUsage: {
+    inputTokens: number;
+    outputTokens: number;
+    totalTokens: number;
+    requests: number;
+    estimatedCostUsd: number;
+    confirmedCostUsd: number;
+    creditsRemainingUsd?: number | null;
+    budgetLimitUsd?: number | null;
+  };
+  limitStatus: 'ok' | 'near_limit' | 'limit_reached' | 'unavailable';
+  lastUpdatedAt: number;
+  nextRefreshAt?: number | null;
+  error?: string | null;
+}
+
+export interface ProviderCatalogEntry {
+  kind: ProviderKind;
+  displayName: string;
+  icon: string;
+  integrationType: 'daemon' | 'cli' | 'local_server' | 'cloud_api' | 'mock';
+  description: string;
+  supportedAuthMethods: ProviderAuthMethod[];
+  defaultBaseURL?: string;
+  defaultModel?: string;
+  supportsEndpointUrl: boolean;
+  supportsBinaryPath: boolean;
+  supportsModelDiscovery: boolean;
+  supportsSubscriptionQuota: boolean;
+  supportsApiUsage: boolean;
+  loginCommandHint?: string;
+  installHint?: string;
+}
+
+export interface ProviderDependentsInfo {
+  providerConfigId: string;
+  characterCount: number;
+  agentProfileCount: number;
+  affectedCharacters: Array<{ id: string; name: string }>;
+  affectedAgentProfiles: Array<{ id: string; name: string }>;
+}
+
+export interface ProviderAuthActionResult {
+  providerId: string;
+  ok: boolean;
+  authMethod: ProviderAuthMethod;
+  status: 'authenticated' | 'action_required' | 'error';
+  message: string;
+  commandHint?: string;
+}
 
 export interface AdapterExtendedCapabilities extends AgentCapabilities {
   modelSelection: boolean;
@@ -102,6 +226,8 @@ export interface ProviderConfigRecord {
   adapterId: AdapterId;
   providerKind: ProviderKind;
   name: string;
+  accountLabel?: string;
+  authMethod?: ProviderAuthMethod;
   enabled: boolean;
   baseURL?: string;
   binaryPath?: string;
@@ -112,6 +238,7 @@ export interface ProviderConfigRecord {
   /** Masked display preview such as ••••3a9f */
   secretMask?: string | null;
   status: AgentStatus;
+  connectionState: ProviderConnectionState;
   healthy: boolean;
   capabilities: AdapterExtendedCapabilities;
   lastTestedAt?: number | null;
@@ -121,6 +248,9 @@ export interface ProviderConfigRecord {
   resolvedBinaryPath?: string | null;
   authStatus?: string | null;
   diagnostics?: AdapterDiagnostics | null;
+  modelsCount?: number;
+  models?: ProviderModelDescriptor[];
+  quotaSnapshot?: ProviderQuotaSnapshot | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -130,6 +260,8 @@ export interface ProviderConfigInput {
   adapterId?: AdapterId;
   providerKind: ProviderKind;
   name: string;
+  accountLabel?: string;
+  authMethod?: ProviderAuthMethod;
   enabled?: boolean;
   baseURL?: string;
   binaryPath?: string;

@@ -120,6 +120,19 @@ func _run_tests() -> void:
 	conv.open_for_character("hermes")
 	await process_frame
 	_assert(not master.input_enabled and not cam.input_enabled, "ConversationPanel locks both Master and Camera inputs")
+	var vp_rect := conv.get_viewport_rect()
+	var frame_rect := conv._dialogue_frame.get_rect()
+	_assert(frame_rect.position.x >= 0.0 and frame_rect.end.x <= vp_rect.size.x + 1.0, "VN dialogue frame fits horizontally inside viewport without right-edge overflow")
+	_assert(frame_rect.end.y <= vp_rect.size.y + 1.0, "VN dialogue frame fits vertically inside viewport")
+	_assert(conv.send_btn.get_global_rect().end.x <= conv._dialogue_frame.get_global_rect().end.x + 1.0, "Send button stays inside VN dialogue frame")
+	_assert(conv.manage_ai_btn != null and conv.model_selector != null, "ConversationPanel exposes Gerenciar IAs and quick model selector")
+	conv.manage_ai_btn.pressed.emit()
+	await process_frame
+	_assert(main.command_center_overlay.visible and not conv.visible, "Gerenciar IAs closes VN chat and opens CommandCenterOverlay")
+	main.command_center_overlay.close_overlay(false)
+	await process_frame
+	conv.open_for_character("hermes")
+	await process_frame
 	conv.message_input.release_focus()
 	await process_frame
 	_assert(not master.input_enabled, "Releasing TextEdit focus keeps Master locked while ConversationPanel stays open")

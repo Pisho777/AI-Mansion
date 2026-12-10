@@ -357,11 +357,18 @@ contextBridge.exposeInMainWorld('aiMansion', {
   },
 
   providers: {
+    catalog: () => ipc.invoke('provider:catalog'),
     list: () => ipc.invoke('provider:list'),
     save: (input: ProviderConfigInput) => ipc.invoke('provider:save', input),
-    delete: (id: string) => ipc.invoke('provider:delete', id),
+    dependents: (id: string) => ipc.invoke('provider:dependents', id),
+    delete: (id: string, force?: boolean) => ipc.invoke('provider:delete', id, force),
     test: (id: string) => ipc.invoke('provider:test', id),
     clearKey: (id: string) => ipc.invoke('provider:clearKey', id),
+    refreshModels: (id: string) => ipc.invoke('provider:refreshModels', id),
+    listModels: () => ipc.invoke('provider:listModels'),
+    refreshQuota: (id: string) => ipc.invoke('provider:refreshQuota', id),
+    refreshAll: () => ipc.invoke('provider:refreshAll'),
+    authFlow: (id: string) => ipc.invoke('provider:authFlow', id),
     bindAgent: (input: AgentProviderBindingInput) => ipc.invoke('provider:bindAgent', input),
   },
 

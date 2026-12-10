@@ -27,6 +27,8 @@ signal store_purchase_finished(ok: bool, result: Dictionary)
 signal preferences_loaded(prefs: Dictionary)
 signal shutdown_status_received(status: Dictionary)
 signal central_state_changed(state: Dictionary)
+signal providers_loaded(providers: Array)
+signal agent_model_bound(result: Dictionary)
 signal request_error(action: String, code: String, message: String, status_code: int)
 ## Emitted when the Electron supervisor asks the client to save and exit (app quit / update).
 signal shutdown_requested(reason: String)
@@ -530,13 +532,41 @@ func fetch_shutdown_status() -> void:
 		shutdown_status_received.emit(safe_dict(data, "status"))
 	)
 
-func toggle_central_window(open_state: bool) -> void:
+func toggle_central_window(open_state: bool, initial_tab: String = "", initial_agent_id: String = "") -> void:
 	var route := "/v1/ui/central/open" if open_state else "/v1/ui/central/close"
-	_http_request("toggle_central_window", HTTPClient.METHOD_POST, route, {}, func(ok: bool, _status: int, data: Dictionary) -> void:
+	var body := {}
+	if open_state:
+		if initial_tab != "":
+			body["tab"] = initial_tab
+		if initial_agent_id != "":
+			body["agentId"] = initial_agent_id
+	_http_request("toggle_central_window", HTTPClient.METHOD_POST, route, body, func(ok: bool, _status: int, data: Dictionary) -> void:
 		if ok:
 			var st := safe_dict(data, "state")
 			if not st.is_empty():
 				central_state_changed.emit(st)
+	)
+
+func fetch_providers() -> void:
+	_http_request("fetch_providers", HTTPClient.METHOD_GET, "/v1/providers", {}, func(ok: bool, _status: int, data: Dictionary) -> void:
+		if ok:
+			providers_loaded.emit(safe_array(data, "providers"))
+	)
+
+func bind_character_model(character_id: String, provider_config_id: String, model_id: String) -> void:
+	var body := {
+		"characterId": character_id,
+		"providerConfigId": provider_config_id,
+		"modelId": model_id,
+	}
+	_http_request("bind_character_model", HTTPClient.METHOD_POST, "/v1/providers/bind-agent", body, func(ok: bool, status: int, data: Dictionary) -> void:
+		if not ok:
+			_emit_http_error("bind_character_model", status, data)
+			return
+		var ch := safe_dict(data, "character")
+		if not ch.is_empty():
+			character_state_updated.emit(ch)
+		agent_model_bound.emit(data)
 	)
 
 func _emit_http_error(action: String, status_code: int, data: Dictionary) -> void:

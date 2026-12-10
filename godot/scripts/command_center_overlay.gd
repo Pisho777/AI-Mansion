@@ -53,12 +53,12 @@ func toggle_central() -> void:
 	else:
 		open_overlay()
 
-func open_overlay() -> void:
+func open_overlay(initial_tab: String = "", initial_agent_id: String = "") -> void:
 	_build_ui()
 	visible = true
 	overlay_visibility_changed.emit(true)
 	if _client != null and _client.is_backend_connected:
-		_client.toggle_central_window(true)
+		_client.toggle_central_window(true, initial_tab, initial_agent_id)
 		_client.fetch_snapshot()
 	_refresh_copy()
 

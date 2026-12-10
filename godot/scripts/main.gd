@@ -151,6 +151,9 @@ func _ready() -> void:
 		elif arg.begins_with("--screenshot-ui="):
 			_run_ui_screenshot_tour(arg.trim_prefix("--screenshot-ui="))
 			break
+		elif arg.begins_with("--screenshot-vn="):
+			_run_vn_screenshot_tour(arg.trim_prefix("--screenshot-vn="))
+			break
 
 func _process(delta: float) -> void:
 	_persist_timer += delta
@@ -739,6 +742,11 @@ func _setup_backend_and_chat_ui() -> void:
 	conversation_panel.bind_backend_client(backend_client)
 	conversation_panel.panel_visibility_changed.connect(func(_is_open: bool) -> void:
 		_sync_master_input_state()
+	)
+	conversation_panel.open_character_settings_requested.connect(func(cid: String) -> void:
+		conversation_panel.close_panel()
+		if command_center_overlay != null:
+			command_center_overlay.open_overlay("ai_settings", cid)
 	)
 
 	var bottom_bar := $HUD/BottomBar
@@ -1363,6 +1371,57 @@ func _run_ui_screenshot_tour(out_dir: String) -> void:
 		await RenderingServer.frame_post_draw
 		_capture_png(out_dir.path_join("ui-04-builder-ui.png"))
 		builder_controller.set_builder_active(false)
+
+	get_tree().quit(0)
+
+func _run_vn_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	time_of_day_hours = 14.0
+	load_environment("continuous_estate", Vector3(-8.5, 0.0, -3.5), false)
+	_apply_day_night_lighting()
+	cam_rig.set_mode_by_name("follow", false)
+	cam_rig.set_ortho_size(7.8)
+	cam_rig.snap_to_target()
+	smart_walls.set_mode_by_name("smart")
+	_update_smart_walls(true)
+
+	if conversation_panel != null:
+		conversation_panel.characters = [
+			{"id": "hermes", "displayName": "Hermes", "role": "Maid-Chefe & Orquestradora", "agentId": "hermes", "providerId": "hermes", "modelId": "nvidia/nemotron-3-nano", "room": "Escritório Tecnológico", "connected": true, "operationalStatus": "idle"},
+		]
+		conversation_panel._rebuild_character_selector()
+		conversation_panel.current_character_id = "hermes"
+		conversation_panel.current_session_id = "demo_vn_session"
+		conversation_panel.sessions_by_character["hermes"] = [
+			{"id": "demo_vn_session", "characterId": "hermes", "title": "Planejamento da Mansão", "messageCount": 3},
+		]
+		conversation_panel.messages_by_session["demo_vn_session"] = [
+			{"id": "m1", "role": "user", "content": "Hermes, como está o andamento das tarefas da equipe hoje?", "status": "completed"},
+			{"id": "m2", "role": "assistant", "content": "Bom dia, Master! Todas as estações estão operacionais. A pesquisa arquitetônica foi concluída e o relatório já está pronto para sua revisão.", "status": "completed"},
+			{"id": "m3", "role": "user", "content": "Excelente. Pode manter o fluxo em andamento e me avisar se precisar de aprovação?", "status": "completed"},
+			{"id": "m4", "role": "assistant", "content": "Com certeza, Master. Monitorarei os entregáveis em tempo real e solicitarei sua autorização antes de qualquer ação crítica.", "status": "completed"},
+		]
+		conversation_panel.open_for_character("hermes")
+
+	var presets := [
+		["vn-01-1270x655.png", Vector2i(1270, 655)],
+		["vn-02-1366x768.png", Vector2i(1366, 768)],
+		["vn-03-1600x900.png", Vector2i(1600, 900)],
+		["vn-04-1920x1080.png", Vector2i(1920, 1080)],
+		["vn-05-900x540-compact.png", Vector2i(900, 540)],
+	]
+	for item in presets:
+		var fname: String = str(item[0])
+		var sz: Vector2i = item[1]
+		get_window().mode = Window.MODE_WINDOWED
+		get_window().size = sz
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if conversation_panel != null:
+			conversation_panel.call("_layout_responsive_stage")
+		await get_tree().create_timer(0.25).timeout
+		await RenderingServer.frame_post_draw
+		_capture_png(out_dir.path_join(fname))
 
 	get_tree().quit(0)
 

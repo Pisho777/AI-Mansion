@@ -15,6 +15,7 @@ import {
   type BridgeEventEnvelope,
 } from '@shared/types';
 import {
+  agentProviderBindingInputSchema,
   appPreferencesPatchSchema,
   bridgeWsClientMessageSchema,
   createSessionRequestSchema,
@@ -623,6 +624,23 @@ export class LocalBridgeServer {
       if (method === 'GET' && pathname === '/v1/providers') {
         const providers = await this.runtime.listSafeProviders();
         this.sendJson(res, 200, { ok: true, providers });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/v1/providers/bind-agent') {
+        const rawBody = await this.readJsonBody(req);
+        const parsed = agentProviderBindingInputSchema.safeParse(rawBody);
+        if (!parsed.success) {
+          this.sendError(
+            res,
+            400,
+            'INVALID_BINDING',
+            parsed.error.issues[0]?.message ?? 'Parâmetros inválidos para vincular modelo'
+          );
+          return;
+        }
+        const character = await this.runtime.bindAgentProvider(parsed.data);
+        this.sendJson(res, 200, { ok: true, character });
         return;
       }
 

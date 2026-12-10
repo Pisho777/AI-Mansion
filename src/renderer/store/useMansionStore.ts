@@ -22,8 +22,13 @@ import type {
   OrganizationMonitoringSnapshot,
   PersonalityTemplate,
   PersonalityTemplateInput,
+  ProviderAuthActionResult,
+  ProviderCatalogEntry,
   ProviderConfigInput,
   ProviderConfigRecord,
+  ProviderDependentsInfo,
+  ProviderModelDescriptor,
+  ProviderQuotaSnapshot,
   ProviderTestResult,
   ShutdownStatus,
   StoreSnapshot,
@@ -50,7 +55,8 @@ export type CentralTabId =
 export type AgentDetailSubtabId =
   'conversation' | 'profile' | 'personality' | 'role' | 'model' | 'usage' | 'tasks' | 'history';
 
-export type AISettingsSubtabId = 'providers' | 'credentials' | 'usage';
+export type AISettingsSubtabId =
+  'overview' | 'providers' | 'credentials' | 'models' | 'usage' | 'bindings';
 
 export type PauseSectionId = 'menu' | 'settings' | 'controls_help';
 export type PauseSettingsTabId = 'controls' | 'language' | 'graphics' | 'audio';
@@ -131,7 +137,9 @@ interface MansionStoreState {
   // Extended persisted state slices
   personalities: AgentPersonalityProfile[];
   personalityTemplates: PersonalityTemplate[];
+  providerCatalog: ProviderCatalogEntry[];
   providers: ProviderConfigRecord[];
+  providerModels: ProviderModelDescriptor[];
   usageSummary: UsageMonitoringSummary | null;
   storeSnapshot: StoreSnapshot | null;
   preferences: AppPreferences | null;
@@ -215,10 +223,16 @@ interface MansionStoreState {
   deletePersonalityTemplate: (id: string) => Promise<boolean>;
 
   refreshProviders: () => Promise<void>;
+  refreshProviderCatalog: () => Promise<void>;
+  refreshAllProviders: () => Promise<void>;
   saveProvider: (input: ProviderConfigInput) => Promise<ProviderConfigRecord>;
-  deleteProvider: (id: string) => Promise<boolean>;
+  getProviderDependents: (id: string) => Promise<ProviderDependentsInfo>;
+  deleteProvider: (id: string, force?: boolean) => Promise<boolean>;
   testProvider: (id: string) => Promise<ProviderTestResult>;
   clearProviderKey: (id: string) => Promise<ProviderConfigRecord>;
+  refreshProviderModels: (id: string) => Promise<ProviderModelDescriptor[]>;
+  refreshProviderQuota: (id: string) => Promise<ProviderQuotaSnapshot>;
+  launchProviderAuth: (id: string) => Promise<ProviderAuthActionResult>;
   bindAgentProvider: (input: AgentProviderBindingInput) => Promise<void>;
 
   refreshUsage: (filters?: UsageFilterParams) => Promise<void>;
@@ -281,7 +295,9 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
 
   personalities: [],
   personalityTemplates: [],
+  providerCatalog: [],
   providers: [],
+  providerModels: [],
   usageSummary: null,
   storeSnapshot: null,
   preferences: null,
@@ -829,11 +845,34 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
 
   refreshProviders: async () => {
     try {
-      const providers = await window.aiMansion.providers.list();
-      set({ providers });
+      const [providers, providerModels] = await Promise.all([
+        window.aiMansion.providers.list(),
+        Promise.resolve()
+          .then(() => window.aiMansion.providers.listModels())
+          .catch(() => []),
+      ]);
+      set({ providers, providerModels });
     } catch {
       // Ignore
     }
+  },
+
+  refreshProviderCatalog: async () => {
+    try {
+      const providerCatalog = await window.aiMansion.providers.catalog();
+      set({ providerCatalog });
+    } catch {
+      // Ignore
+    }
+  },
+
+  refreshAllProviders: async () => {
+    const providers = await window.aiMansion.providers.refreshAll();
+    const providerModels = await Promise.resolve()
+      .then(() => window.aiMansion.providers.listModels())
+      .catch(() => []);
+    set({ providers, providerModels });
+    await Promise.all([get().refreshAgents(), get().refreshUsage()]);
   },
 
   saveProvider: async input => {
@@ -842,8 +881,12 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
     return saved;
   },
 
-  deleteProvider: async id => {
-    const ok = await window.aiMansion.providers.delete(id);
+  getProviderDependents: async id => {
+    return window.aiMansion.providers.dependents(id);
+  },
+
+  deleteProvider: async (id, force) => {
+    const ok = await window.aiMansion.providers.delete(id, force);
     await Promise.all([get().refreshProviders(), get().refreshAgents()]);
     return ok;
   },
@@ -858,6 +901,24 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
     const saved = await window.aiMansion.providers.clearKey(id);
     await get().refreshProviders();
     return saved;
+  },
+
+  refreshProviderModels: async id => {
+    const models = await window.aiMansion.providers.refreshModels(id);
+    await get().refreshProviders();
+    return models;
+  },
+
+  refreshProviderQuota: async id => {
+    const quota = await window.aiMansion.providers.refreshQuota(id);
+    await get().refreshProviders();
+    return quota;
+  },
+
+  launchProviderAuth: async id => {
+    const res = await window.aiMansion.providers.authFlow(id);
+    await get().refreshProviders();
+    return res;
   },
 
   bindAgentProvider: async input => {
