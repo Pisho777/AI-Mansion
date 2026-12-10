@@ -77,7 +77,9 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
     return () => {
       guard.cancelled = true;
     };
-  }, [snapshot]);
+    // Re-read accounts when the agent list changes, not on every snapshot object (the drawer
+    // builds a fallback snapshot on each render, which would refetch in a loop).
+  }, [snapshot.agentProfiles.length]);
 
   const selectedAccount = accounts.find(a => a.id === providerConfigId);
   const modelsForAccount = accountModels.filter(m => m.providerConfigId === providerConfigId);

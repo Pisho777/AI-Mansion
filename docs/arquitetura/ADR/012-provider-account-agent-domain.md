@@ -1,7 +1,7 @@
 ---
 title: 'Modelo de domínio Provider / Account / Model / Runtime / Agent / Character e adaptadores de API cloud'
 adr-number: 012
-status: proposed
+status: accepted
 date: 2026-12-10
 authors: ['Claude Code']
 tags: ['arquitetura', 'adapters', 'integração', 'segurança', 'backend']
@@ -81,4 +81,4 @@ Regras: só `https`, exceto loopback (para testes contra servidor compatível lo
 
 | Papel | Nome | Data | Decisão |
 |---|---|---|---|
-| Master | Pisho | — | Pendente |
+| Master | Pisho | 2026-12-10 | Aprovada |

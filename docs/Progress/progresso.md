@@ -2789,11 +2789,11 @@ quem trabalha em cada parte; `progresso.md` registra o que realmente foi conclu�
 | Data                   | 2026-12-10 |
 | Agente                 | Claude Code |
 | Branch                 | `claude/project-thread-a946jw` (a partir de `release/v1.0.0` @ `0c1f8d1`) |
-| Documentos             | [Plano técnico](../Planejamento/Fase-Unificacao-IA-Plano-Tecnico.md), [ADR-012](../arquitetura/ADR/012-provider-account-agent-domain.md) (proposta, aguarda aprovação do Master) |
+| Documentos             | [Plano técnico](../Planejamento/Fase-Unificacao-IA-Plano-Tecnico.md), [ADR-012](../arquitetura/ADR/012-provider-account-agent-domain.md) (aprovada pelo Master em 2026-12-10) |
 
 | ID | Bloco | Resultado | Estado | Arquivos principais | Testes |
 |---|---|---|---|---|---|
-| UNI-A1 | A | ADR-012: Provider / Account / Model / Runtime / Agent / Character separados; um adaptador por protocolo | Implementado (ADR proposta) | `docs/arquitetura/ADR/012-…` | — |
+| UNI-A1 | A | ADR-012: Provider / Account / Model / Runtime / Agent / Character separados; um adaptador por protocolo | Validado (ADR aprovada) | `docs/arquitetura/ADR/012-…` | — |
 | UNI-A2 | A | `providerConfigId` e `workingDirectory` no agente; `cloud` no `AdapterConfig`; `openai/anthropic/google/nvidia` como `providerKind`; migração v9 (`sessions.agent_profile_id`, `sessions.provider_config_id`) | Testado em ambiente real | `shared/types`, `shared/schemas`, `persistence/migrations.ts`, `persistence/database.ts` | `organizational-workflows.test.ts`, live E2E |
 | UNI-A3 | A | Resolvedor do vínculo efetivo (sessão → agente → conta → adaptador/modelo/prompt) e composição prompt operacional + personalidade | Testado em ambiente real | `runtime/agent-binding.ts`, `runtime/mansion-runtime.ts` | `agent-unification.live.test.ts` |
 | UNI-B1 | B | Cada conta extra ganha `adapterId` próprio; contas cloud registradas no `AdapterRegistry`; remoção desliga a instância | Testado em ambiente real | `adapters/provider-manager.ts` | live E2E (2 contas `openai` simultâneas) |
