@@ -88,6 +88,13 @@ static func evaluate_object_placement(
 		result["reason"] = "Piso não permitido para este objeto"
 		return result
 
+	# 1b) Unlocked lots only (GODOT-LOTS-A): the XZ position must lie in the property
+	if not EstateLotMap.is_point_buildable(candidate_pos.x, candidate_pos.z):
+		result["state"] = BuilderConstants.PreviewState.INVALID_FLOOR
+		result["valid"] = false
+		result["reason"] = "Fora dos lotes desbloqueados"
+		return result
+
 	# 2) Ceiling support snaps Y to floor_elevation + floor_ceiling_height
 	if support_type == "ceiling":
 		candidate_pos.y = BuilderConstants.get_floor_elevation_at(floor_index, candidate_pos) + BuilderConstants.get_floor_ceiling_height(floor_index)
@@ -233,6 +240,9 @@ static func validate_wall_segment(start_pt: Vector3, end_pt: Vector3, floor_inde
 	if length < MIN_WALL_LENGTH - 0.001:
 		return {"valid": false, "reason": "Parede muito curta (mínimo 0.50 m)", "length": length}
 
+	if not EstateLotMap.is_point_buildable(start_pt.x, start_pt.z) or not EstateLotMap.is_point_buildable(end_pt.x, end_pt.z):
+		return {"valid": false, "reason": "Parede fora dos lotes desbloqueados", "length": length}
+
 	var angle_deg: float = rad_to_deg(atan2(delta.y, delta.x))
 	var nearest_45: float = roundf(angle_deg / 45.0) * 45.0
 	if absf(angle_deg - nearest_45) > 2.0:
@@ -326,6 +336,9 @@ static func validate_stair_placement(
 		BuilderConstants.FLOOR_1_ELEVATION,
 		start_pt.z + dir_xz.z * length
 	)
+
+	if not EstateLotMap.is_point_buildable(start_pt.x, start_pt.z) or not EstateLotMap.is_point_buildable(arrival_pt.x, arrival_pt.z):
+		return {"valid": false, "reason": "Escada fora dos lotes desbloqueados"}
 
 	if world != null and world.has_method("is_point_in_void"):
 		if bool(world.call("is_point_in_void", arrival_pt, BuilderConstants.FLOOR_1_INDEX)):

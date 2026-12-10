@@ -2825,7 +2825,45 @@ quem trabalha em cada parte; `progresso.md` registra o que realmente foi conclu�
 
 **Commit:** ver histórico da branch `claude/project-thread-a946jw`.
 
-## 52. Reconstrução da arquitetura da mansão e hierarquia de níveis (`GODOT-LEVELS-B`)
+---
+
+## 52. Lotes desbloqueáveis e expansão progressiva do mapa principal (`GODOT-LOTS-A`)
+
+| Campo                  | Preenchimento |
+| ---------------------- | ------------- |
+| Data                   | 2026-12-10 |
+| Agente                 | Claude Code (Trabalho A; Trabalho B em paralelo na branch `claude/project-thread-mmqwn5`) |
+| Branch                 | `claude/project-thread-xzloyp` (a partir de `claude/project-thread-a946jw` @ `99692d5`) |
+| Documentos             | [Arquitetura dos lotes](../arquitetura/GODOT-LOTES-MAPA-PRINCIPAL.md), [Contrato espacial dos lotes](../Planejamento/Contrato-Espacial-Lotes.md) (acordado com o contrato de níveis do Trabalho B) |
+
+**Auditoria (A1):** já existia um sistema de regiões/lotes (`TerrainProperty`, `TerrainRegion`, `BuildableArea`, `TerrainPersistence`, MVP `GODOT-TERRAIN-MVP-01`, seção 44) e a demo `mapa_lotes_demo`, mas só em cenas de demonstração; o mundo principal não tinha lotes, o jardim era fechado por balaustradas e o Builder aceitava construir no vazio. `TerrainRegion` foi reaproveitada como base de `EstateLot`; o heightmap por chunks não foi portado (o mundo principal é plano e a geometria do jardim é do Trabalho B).
+
+| ID | Resultado | Estado | Arquivos principais | Evidência |
+|---|---|---|---|---|
+| LOTS-A1 | Auditoria do sistema anterior e decisão de reaproveitamento | Validado | `docs/arquitetura/GODOT-LOTES-MAPA-PRINCIPAL.md` §1 | — |
+| LOTS-A2 | Grade de lotes 12 × 12 m (origem X = −18, Z = −18, alinhada à grade 0,50 m), 56 lotes, 12 centrais desbloqueados cobrindo mansão + jardim sem mover nada; contrato publicado e aceito por B | Testado | `estate_lot.gd`, `estate_lot_map.gd`, `Contrato-Espacial-Lotes.md` | `test_estate_lots.gd` |
+| LOTS-A3 | Estados bloqueado/disponível/desbloqueado, requisitos extensíveis (`adjacent_unlocked`, `min_unlocked_lots`), `cost_credits` (0, sem cobrança), dados de terreno, conexões | Testado | `estate_lot.gd`, `estate_lot_map.gd` | `test_estate_lots.gd` |
+| LOTS-A4 | Mundo: chão com colisão nos lotes desbloqueados dentro do `NavigationRegion3D`, terreno selvagem nos demais, cerca/sebe com colisão na divisa, placa "Lote disponível" com `[E] Desbloquear`, efeito visual, remoção das `GardenFence_*`, rebake enfileirado | Validado em execução gráfica | `estate_lot_world.gd`, `estate_lot_sign.gd`, `main.gd` | capturas 01–05 |
+| LOTS-A5 | Desbloqueio sem reiniciar (chão, divisas, placas, navegação e câmera atualizados na hora) | Validado em execução gráfica | idem | captura 03, log do tour |
+| LOTS-A6 | Persistência `user://estate_lots.json` (gravação atômica) e restauração após reinício real do processo | Testado (2 processos) | `estate_lot_map.gd` | `test_estate_lots_restart.gd` write → read |
+| LOTS-A7 | Builder só aceita objetos, paredes e escadas em lotes desbloqueados; objeto colocado em lote novo | Validado em execução gráfica | `snap_and_validator.gd` | captura 06, log do tour |
+| LOTS-A8 | Navegação e colisão: caminho de navegação até o lote novo; nenhum caminho entra em lote bloqueado; jogador andando com entrada real atravessa a divisa antiga e para na nova cerca | Validado em execução gráfica | — | log do tour, captura 05 |
+
+**Testes:** `test_estate_lots.gd` 53/53 ✔ (`ALL ESTATE LOT TESTS PASSED!`); `test_estate_lots_restart.gd` fase `write` ✔ e fase `read` ✔ em processos separados; regressão `test_builder_system` 43 ✔, `test_godot_mvp` 37 ✔, `test_terrain_mvp` 28 ✔, `test_surface_system` 30 ✔.
+
+**Execução gráfica (Vulkan, `--screenshot-lots=`):** log real do tour: lotes desbloqueados nas quatro direções (leste, sul, oeste, norte); `walk east: start x=14.0 -> end x=29.39` (passou pela divisa antiga em x = 18 e parou na cerca nova em x = 30); `nav_path_points=10 path_end=(26.0, 0.39, 14.0)`; `builder new lot valid=true | locked lot valid=false reason=Fora dos lotes desbloqueados`.
+
+**Capturas** (`docs/Progress/evidence/lots/`): `lots-00-antes-mapa-original.jpg` (mapa antes desta etapa), `lots-01-overview-before.jpg` (propriedade inicial com o anel de lotes disponíveis), `lots-02-available-sign.jpg`, `lots-03-unlock-feedback.jpg`, `lots-04-overview-after.jpg` (depois de 6 desbloqueios em 4 direções), `lots-05-player-in-new-lot.jpg`, `lots-06-builder-on-new-lot.jpg`.
+
+**Limitações:**
+- Desbloqueio gratuito: a carteira (`store_wallet`) não tem compra de lote; proposta de 250/500 créditos por anel documentada, não implementada.
+- O Builder valida o ponto de ancoragem do objeto, não a caixa inteira; pisos modulares (`SurfaceLayer`) ainda não consultam os lotes.
+- Terreno dos lotes plano; relevo depende de portar o heightmap do MVP.
+- Integração com o Trabalho B não testada em conjunto: as duas branches mexem em `main.gd` e `snap_and_validator.gd` em trechos diferentes; ao juntar, rodar de novo `test_estate_lots.gd` e o tour `--screenshot-lots=`.
+
+---
+
+## 53. Reconstrução da arquitetura da mansão e hierarquia de níveis (`GODOT-LEVELS-B`)
 
 | Campo | Preenchimento |
 | --- | --- |
@@ -2866,4 +2904,13 @@ quem trabalha em cada parte; `progresso.md` registra o que realmente foi conclu�
 - Etiquetas de nome de agentes que estão dentro da casa aparecem sobre o telhado quando vistas do jardim.
 - As estantes da adega usam o mesmo modelo de estante de livros (falta um asset de adega).
 
-**Integração com o Trabalho A:** ver o plano de merge abaixo e na conversa do projeto.
+
+### 53.1. Integração dos Trabalhos A e B (`GODOT-LOTS-LEVELS-INT`)
+
+Branch `claude/integracao-lotes-niveis`: `claude/project-thread-mmqwn5` (B, `1d18403`) + merge de `claude/project-thread-xzloyp` (A, `649015b`). `main` não foi tocada.
+
+- Conflitos: `main.gd` (os dois tours de captura no mesmo ponto; mantidos os dois) e este arquivo (as duas seções novas; A ficou como 52 e B como 53). `snap_and_validator.gd` mesclou sozinho.
+- Ajuste de integração 1: o chão dos lotes desbloqueados (laje de 12 × 12 m) cobria a casa e fechava a escada da adega, além de tampar o subterrâneo na visão de porão. `EstateLotWorld` agora recorta os footprints de edifícios registrados em `WorldLevels` (a mansão já tem solo, fundação e adega próprios).
+- Ajuste de integração 2: `test_estate_lots.gd` procurava `Floor_GrandHall`, que deixou de existir na reconstrução; passou a usar `Finish_GrandHall`.
+- Testes no código mesclado: `test_estate_lots` (53) ✔, `test_estate_lots_restart` (write e read) ✔, `test_world_levels` (45) ✔, `test_godot_mvp`, `test_builder_system`, `test_surface_system`, `test_terrain_mvp`, `test_pets`, `test_graphics_rendering`, `test_ui_experience_flows` ✔; `npm test` no hook de commit.
+- Tours gráficos `--screenshot-levels` e `--screenshot-lots` rodados no código mesclado; capturas locais em `docs/Progress/capturas/integracao-A-B/` (PNG ignorado pelo git). Resultado igual ao de cada branch isolada: casa fechada com telhados do jardim, corte localizado nos andares, adega visível, lotes desbloqueados ao redor da casa.
