@@ -2947,3 +2947,34 @@ Branch `claude/integracao-lotes-niveis`: `claude/project-thread-mmqwn5` (B, `1d1
 - O anel de interação usa a origem do objeto; móveis com origem fora do chão podem mostrar o anel um pouco deslocado.
 - A Central foi validada numa página de prévia com as classes reais, não dentro do Electron.
 - `grass_warm.png` segue a convenção do projeto (texturas locais, `*.png` fora do git): é gerada por `scripts/art/make_grass_warm.py`; sem ela o gramado volta a usar `grass.png`.
+
+---
+
+## 55. ADRs aceitas, push, correção da visibilidade de níveis e paredes, vegetação nova (`VIS-LVL`, `VIS-NAT`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-10 |
+| Agente | Claude Code |
+| Branch | `claude/visual-afk-polish` |
+| Pedido | Master: aprovar todas as ADRs, fazer push, revisar a ocultação de paredes e andares (andar travado no subsolo perto da porta principal), trocar as árvores quadradas pelos modelos de `godot/assets/models/nature` |
+
+**ADRs:** ADR-008 e ADR-010 passaram a `accepted` (aprovação do Master em 10/12/2026); a ADR-012 já estava aceita. Na ADR-008 ficou registrado que a escolha A/B/C ainda depende da POC.
+
+**Push:** `claude/integracao-lotes-niveis` e `claude/visual-afk-polish` enviadas ao `origin` (eram as únicas só locais); `main` não foi tocada.
+
+| ID | Causa / resultado | Estado | Arquivos |
+|---|---|---|---|
+| VIS-LVL-01 | **Causa real do subsolo travado:** o save do Master estava em câmera livre (`camera_mode: free`). Nesse modo o foco da visibilidade era o pivô da câmera, que só anda em XZ e mantém a altura de quando o modo foi ligado (jardim, Y = 0). Ao levar o pivô para dentro da casa, `storey_for_height(0,0)` dava −1 e o nível ativo virava Subterrâneo, mesmo com o Master no 1º andar. **Correção:** na câmera livre o andar vem do Master (jardim → 1º andar quando o pivô está sobre a casa); além disso, dentro de um footprint só conta como subsolo abaixo de 1,2 m do piso do 1º andar (`BASEMENT_ENTRY_DEPTH`), com histerese na nova fronteira | Testado + execução gráfica | `main.gd` (`_free_camera_focus`), `world/world_levels.gd` |
+| VIS-LVL-02 | **Paredes:** o modo inteligente cortava peça por peça pela linha de visão e deixava pilares, janelas e vergas soltos de pé. Agora a decisão é por parede inteira (run): as paredes entre a câmera e o personagem, dentro da área visível, abaixam juntas; as do fundo do cômodo ficam de pé; histerese de 0,9 m para não piscar | Testado + execução gráfica | `smart_wall_system.gd`, `mansion/mansion_architecture.gd` |
+| VIS-NAT-01 | Árvores quadradas (`tree_garden`, `tree_blossom`, `stylized_oak_tree`) trocadas por modelos de `assets/models/nature` (árvores comuns no jardim e campos, pinheiros no bosque norte, arbustos, flores e pedras), cenas compartilhadas, troncos com colisão no jardim, nada dentro da casa nem nos caminhos | Testado + execução gráfica | `world/nature_props.gd`, `mansion/mansion_rooms.gd`, `estate/estate_lot_world.gd` |
+
+**Testes:** `test_world_levels` 54 ✔ (novos: porta principal na altura do jardim, adega funda, histerese da escada da adega, câmera livre na altura do jardim sobre a porta e no salão, câmera livre com o Master no 2º andar, câmera livre no jardim, cada parede inteira para cima ou para baixo, parede do fundo de pé); `test_visual_polish` 22 ✔ (vegetação: 502 modelos, nenhuma árvore quadrada, nada dentro da casa, troncos com colisão); `test_estate_lots` 53, `test_godot_mvp` 37, `test_builder_system` 43, `test_surface_system` 30, `test_terrain_mvp` 28, `test_pets` 17, `test_graphics_rendering` 86, `test_ui_experience_flows` 41 ✔.
+
+**Desempenho (execução gráfica, 1080p, qualidade padrão, jardim e lotes em vista):** 160 FPS, 5.120 draw calls, 580 mil primitivas. Cada modelo de árvore pesa cerca de 9 MB (texturas embutidas); por isso só 6 variações de árvore são usadas.
+
+**Capturas** (`docs/Progress/evidence/visual-afk/`): `lvl-01`/`lvl-02` (paredes do 1º andar antes/depois), `lvl-03`/`lvl-04` (2º andar antes/depois), `nat-01` (jardim), `nat-02` (propriedade inteira).
+
+**Limitações:**
+- A licença dos modelos de `assets/models/nature` não está documentada no repositório (os nomes indicam um pacote de natureza estilizada; os `.glb` ficam fora do git como os demais assets). Vale registrar a origem e a licença.
+- Com o personagem perto de uma parede longa, a parede inteira abaixa, mesmo a parte fora da tela.
