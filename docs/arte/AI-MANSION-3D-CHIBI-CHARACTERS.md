@@ -80,7 +80,7 @@ Esqueleto único `ai-mansion-chibi-v1`, 20 ossos: `root, hips, spine, chest, nec
 
 Pontos de referência automáticos: pescoço no ponto mais recuado do perfil frontal entre 48 % e 71 % da altura; ombros 4,5 % abaixo; largura dos ombros limitada pela distância das mãos; mãos nos extremos laterais; pés por agrupamento.
 
-Pesos: bone heat do Blender com correções para chibi: cabeça rígida acima do pescoço (com faixa de transição), raio de braço medido por personagem e pesos de braço muito longe do braço devolvidos ao peito (evita que saia e cabelo sigam o braço), suavização, máximo 4 ossos por vértice.
+Pesos: bone heat do Blender com correções para chibi: cabeça rígida acima do pescoço (com faixa de transição), raio de braço medido por personagem e pesos de braço muito longe do braço devolvidos ao peito, suavização, máximo 4 ossos por vértice. Uma proteção de roupa (`--no-cloth-guard` desliga) tira do braço tudo o que fica abaixo da ponta da mão e, do lado de dentro do braço, tudo fora do miolo da manga; isso reduz a saia, o casaco e o cabelo longo que seguiam o braço ao acenar.
 
 | Personagem | Altura | Triângulos | Pescoço (fração da altura) | Vértices de braço corrigidos |
 | --- | --- | --- | --- | --- |
@@ -142,11 +142,11 @@ Mesmo número de draw calls; o custo é de triângulos (30 mil por personagem) e
 
 ## 9. Limitações conhecidas
 
-- Partes longas (saia longa de Hermes, casaco de Master e cardigã de Claude) ainda acompanham um pouco o braço em `wave` e `celebrate`. Não há ossos de roupa ou cabelo.
+- Partes longas (saia de Hermes, casaco de Master e principalmente as mangas largas do cardigã de Claude) ainda acompanham um pouco o braço em `wave` e `celebrate`, menos depois da proteção de roupa. Não há ossos de roupa ou cabelo.
 - Os olhos são pintados: não há expressões faciais nem boca animada; `talk` é só corpo. O piscar tem pequenos remendos visíveis de muito perto.
 - A detecção automática dos olhos falha quando cabelo escuro toca os olhos ou há óculos (Master, Claude, Antigravity, Codex usam caixas medidas à mão em `eye_overrides.json`).
 - O Master tem animações dirigidas pelo controle; os estados `waving`/`seated` forçados de fora são substituídos pelo próximo quadro de movimento, como antes.
-- O rótulo flutuante do Master e de Hermes (`main.gd`) continua na altura dos sprites (1,65 m), um pouco acima da cabeça dos modelos. Fica para a integração final junto com a thread de visual do mundo, que edita `main.gd`.
+- Rótulos: o nome dos bots de sessão e os rótulos flutuantes do Master e de Hermes (`main.gd`, duas linhas) agora usam a altura do modelo (`visual_top_height()`), em vez dos 1,62–1,65 m dos sprites. Na captura com `--resolution 1600x900` e escala de tela do Windows, a projeção de rótulos do HUD (`_project_to_hud`) sai deslocada; é anterior a este trabalho e não aparece nos testes de UI.
 - O renderer Electron/Phaser (modo de desenvolvimento) continua com sprites; só o cliente Godot recebeu os modelos.
 - O retrato da conversa (VN) continua o retrato anime de Hermes; os outros não têm retrato.
 - Os GLB e texturas ficam fora do Git, como os sprites; precisam ir no instalador.

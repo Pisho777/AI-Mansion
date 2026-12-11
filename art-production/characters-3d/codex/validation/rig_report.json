@@ -1,5 +1,5 @@
 {
-  "source": "D:/Github/AI MANSION/art-production/characters-3d/codex/source/codex_textured_lod_v1.glb",
+  "source": "D:/Github/AI MANSION/.worktrees/chibi/art-production/characters-3d/codex/source/codex_textured_lod_v1.glb",
   "height_m": 1.25,
   "front_detected": "-Y",
   "tris_in": 30000,
@@ -138,7 +138,7 @@
       0.055
     ]
   },
-  "arm_culled_verts": 4100,
+  "arm_culled_verts": 4443,
   "materials": [
     "Material_0"
   ],
@@ -248,6 +248,6 @@
       "loop": true
     }
   },
-  "out": "D:\\Github\\AI MANSION\\art-production\\characters-3d\\codex\\rig\\codex.glb",
+  "out": "D:\\Github\\AI MANSION\\.worktrees\\chibi\\art-production\\characters-3d\\codex\\rig\\codex.glb",
   "out_bytes": 7405228
 }

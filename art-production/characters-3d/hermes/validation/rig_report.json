@@ -1,5 +1,5 @@
 {
-  "source": "D:/Github/AI MANSION/art-production/characters-3d/hermes/source/hermes_textured_lod_v1.glb",
+  "source": "D:/Github/AI MANSION/.worktrees/chibi/art-production/characters-3d/hermes/source/hermes_textured_lod_v1.glb",
   "height_m": 1.25,
   "front_detected": "-Y",
   "tris_in": 29993,
@@ -138,7 +138,7 @@
       0.065
     ]
   },
-  "arm_culled_verts": 6940,
+  "arm_culled_verts": 7553,
   "materials": [
     "Material_0"
   ],
@@ -248,6 +248,6 @@
       "loop": true
     }
   },
-  "out": "D:\\Github\\AI MANSION\\art-production\\characters-3d\\hermes\\rig\\hermes.glb",
+  "out": "D:\\Github\\AI MANSION\\.worktrees\\chibi\\art-production\\characters-3d\\hermes\\rig\\hermes.glb",
   "out_bytes": 8067980
 }

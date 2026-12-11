@@ -46,6 +46,8 @@ ap.add_argument("--no-anim", action="store_true")
 ap.add_argument("--weights", default="heat", choices=["heat", "envelope"])
 ap.add_argument("--neck-z", type=float, default=0.0, help="override chin height ratio")
 ap.add_argument("--shoulder-x", type=float, default=0.0, help="override shoulder half-width ratio")
+ap.add_argument("--no-cloth-guard", action="store_true",
+                help="keep heat weights on long clothes/hair below the hands and on the body side of the arms")
 args = ap.parse_args(argv)
 
 report: dict = {"source": args.src, "height_m": args.height}
@@ -580,8 +582,21 @@ def heat_skin() -> bool:
             continue
         if inf is not None:
             t_side, aw, dist, tt = inf
-            lim = radius[t_side][min(9, int(tt * 10))] * 1.35 + 0.012 * H
-            if dist > lim:
+            r_here = radius[t_side][min(9, int(tt * 10))]
+            lim = r_here * 1.35 + 0.012 * H
+            far = dist > lim
+            if not far and not args.no_cloth_guard:
+                # cloth guard: skirts, coats and long hair hang beside the arms in the rest
+                # pose and bone heat lets them follow the arm when it rises. Nothing below
+                # the hand tip belongs to the arm, and on the body side of the arm only the
+                # sleeve core (half the measured radius) does.
+                a_, _ = rest[f"upper_arm.{t_side}"]
+                _, b_ = rest[f"hand.{t_side}"]
+                below_hand = p.z < b_.z - 0.015 * H
+                axis_x = a_.x + (b_.x - a_.x) * tt
+                medial = abs(p.x) < abs(axis_x) - 0.5 * r_here and tt < 0.85
+                far = below_hand or (medial and dist > 0.5 * r_here)
+            if far:
                 moved = 0.0
                 for b in list(d):
                     if b in arm_bones:

@@ -110,7 +110,7 @@ func _build_nameplate() -> void:
 	nameplate.modulate = tint.lerp(Color.WHITE, 0.4)
 	nameplate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nameplate.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	nameplate.position = Vector3(0.0, 1.62, 0.0)
+	nameplate.position = Vector3(0.0, visual_top_height() + (0.14 if visual_mode == "chibi3d" else 0.0), 0.0)
 	nameplate.render_priority = 5
 	add_child(nameplate)
 

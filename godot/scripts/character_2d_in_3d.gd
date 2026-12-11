@@ -142,6 +142,14 @@ func _try_setup_chibi() -> bool:
 	return true
 
 
+## Height of the top of the drawn character (metres above the feet): nameplates and
+## floating labels sit just above it. Sprites keep the historical 1.62 m.
+func visual_top_height() -> float:
+	if chibi_visual != null:
+		return float(chibi_visual.profile.get("height_m", 1.25))
+	return 1.62
+
+
 ## True when the current representation can play this logical animation.
 func has_visual_animation(anim_id: String) -> bool:
 	if chibi_visual != null:

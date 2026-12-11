@@ -213,6 +213,9 @@ func _run() -> void:
 		_assert(bot.chibi_visual != null and bot.chibi_visual.character_key == kind and not bot.visual_is_fallback,
 			"session bot with providerKind %s draws the %s model" % [kind, kind])
 		_assert(ChibiModelVisual._bare(bot.chibi_visual.current_clip) == "think", "bot %s shows its real state (thinking)" % kind)
+		var top := float(bot.chibi_visual.profile.get("height_m", 0.0))
+		_assert(bot.nameplate != null and bot.nameplate.position.y > top and bot.nameplate.position.y < top + 0.3,
+			"bot %s nameplate sits just above the model (%.2f m over %.2f m)" % [kind, bot.nameplate.position.y, top])
 		bot.queue_free()
 
 	await process_frame

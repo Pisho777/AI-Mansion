@@ -108,7 +108,6 @@ func _run() -> void:
 	for ch in [master, hermes, claude, antigravity, codex]:
 		ch.play_named_animation("idle_south", true)
 	await _wait(1.5)
-	print("HERMES pos=%s visible=%s level_visible=%s mode=%s" % [hermes.global_position, hermes.visible, hermes.get("is_level_visible"), hermes.get("visual_mode")])
 	await _capture("01-lineup-idle")
 	await _stats("lineup-idle")
 
