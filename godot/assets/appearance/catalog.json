@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "description": "AI MANSION character creator catalog (first used by the pets). Data only: which base models exist, which colour channels and patterns they accept, and which wardrobe items fit each base. A saved appearance (CharacterAppearance) refers to ids from this file; unknown ids are dropped when loading, so removing an entry never breaks a save. Add a species by adding a base with its GLB (scripts/art/pets3d/build_pet.py) and listing it in the items' 'fits'.",
+  "bases": {
+    "dog": {
+      "label": "Cão",
+      "kind": "pet",
+      "model": "res://assets/pets3d/dog/dog.glb",
+      "collision": {"radius": 0.17, "height": 0.46},
+      "label_height": 0.72,
+      "walk_speed": 1.6,
+      "run_speed": 3.0,
+      "defaults": {"coat": "c9935a", "accent": "f6ead8", "pattern_color": "5a3b24", "pattern": "bicolor", "eyes": "3a2616", "pattern_scale": 1.0}
+    },
+    "cat": {
+      "label": "Gato",
+      "kind": "pet",
+      "model": "res://assets/pets3d/cat/cat.glb",
+      "collision": {"radius": 0.15, "height": 0.4},
+      "label_height": 0.68,
+      "walk_speed": 1.5,
+      "run_speed": 3.2,
+      "defaults": {"coat": "e89e52", "accent": "fbefe0", "pattern_color": "b5601f", "pattern": "tabby", "eyes": "6aa84f", "pattern_scale": 1.0}
+    }
+  },
+  "clips": {
+    "idle": {"loop": true},
+    "walk": {"loop": true},
+    "run": {"loop": true},
+    "sit": {"loop": true},
+    "sleep": {"loop": true},
+    "happy": {"loop": true}
+  },
+  "color_channels": {
+    "coat": {"label": "Pelagem", "palette": "fur"},
+    "accent": {"label": "Detalhes", "palette": "fur"},
+    "pattern_color": {"label": "Cor do padrão", "palette": "fur"},
+    "eyes": {"label": "Olhos", "palette": "eyes"}
+  },
+  "patterns": {
+    "solid": {"label": "Liso", "shader_id": 0},
+    "bicolor": {"label": "Bicolor", "shader_id": 1},
+    "tabby": {"label": "Tigrado", "shader_id": 2},
+    "spots": {"label": "Manchas", "shader_id": 3},
+    "points": {"label": "Siamês", "shader_id": 4}
+  },
+  "palettes": {
+    "fur": [
+      {"id": "creme", "label": "Creme", "color": "f6ead8"},
+      {"id": "branco", "label": "Branco", "color": "fbf8f2"},
+      {"id": "caramelo", "label": "Caramelo", "color": "c9935a"},
+      {"id": "laranja", "label": "Laranja", "color": "e89e52"},
+      {"id": "dourado", "label": "Dourado", "color": "e0b86b"},
+      {"id": "chocolate", "label": "Chocolate", "color": "5a3b24"},
+      {"id": "ruivo", "label": "Ruivo", "color": "b5601f"},
+      {"id": "cinza", "label": "Cinza", "color": "8c8f99"},
+      {"id": "azulado", "label": "Azul-acinzentado", "color": "6f7f96"},
+      {"id": "preto", "label": "Preto", "color": "2a2526"},
+      {"id": "rosa", "label": "Rosa pastel", "color": "f2b8c6"},
+      {"id": "lilas", "label": "Lilás", "color": "b9a3d9"}
+    ],
+    "eyes": [
+      {"id": "castanho", "label": "Castanho", "color": "3a2616"},
+      {"id": "verde", "label": "Verde", "color": "6aa84f"},
+      {"id": "ambar", "label": "Âmbar", "color": "d69a2d"},
+      {"id": "azul", "label": "Azul", "color": "4f8fd6"},
+      {"id": "preto", "label": "Preto", "color": "16110e"},
+      {"id": "violeta", "label": "Violeta", "color": "8a5cc2"}
+    ],
+    "fabric": [
+      {"id": "vermelho", "label": "Vermelho", "color": "d0473f"},
+      {"id": "coral", "label": "Coral", "color": "ef7f6a"},
+      {"id": "amarelo", "label": "Amarelo", "color": "f2c14e"},
+      {"id": "verde", "label": "Verde", "color": "5fae6a"},
+      {"id": "azul", "label": "Azul", "color": "3f7fd1"},
+      {"id": "roxo", "label": "Roxo", "color": "7a5cc4"},
+      {"id": "rosa", "label": "Rosa", "color": "ef6f9a"},
+      {"id": "branco", "label": "Branco", "color": "f4f0e8"},
+      {"id": "preto", "label": "Preto", "color": "2e2a33"},
+      {"id": "dourado", "label": "Dourado", "color": "f0c24f"}
+    ]
+  },
+  "presets": {
+    "dog": [
+      {"id": "caramelo", "label": "Vira-lata caramelo", "coat": "c9935a", "accent": "f6ead8", "pattern_color": "5a3b24", "pattern": "bicolor"},
+      {"id": "dalmata", "label": "Dálmata", "coat": "fbf8f2", "accent": "fbf8f2", "pattern_color": "2a2526", "pattern": "spots", "pattern_scale": 1.3},
+      {"id": "malhado", "label": "Malhado", "coat": "fbf8f2", "accent": "fbf8f2", "pattern_color": "5a3b24", "pattern": "spots", "pattern_scale": 0.55},
+      {"id": "pretinho", "label": "Pretinho", "coat": "2a2526", "accent": "e0b86b", "pattern_color": "2a2526", "pattern": "bicolor"},
+      {"id": "dourado", "label": "Dourado", "coat": "e0b86b", "accent": "f6ead8", "pattern_color": "c9935a", "pattern": "solid"}
+    ],
+    "cat": [
+      {"id": "laranja", "label": "Laranja tigrado", "coat": "e89e52", "accent": "fbefe0", "pattern_color": "b5601f", "pattern": "tabby"},
+      {"id": "siames", "label": "Siamês", "coat": "f6ead8", "accent": "f6ead8", "pattern_color": "5a3b24", "pattern": "points", "eyes": "4f8fd6"},
+      {"id": "frajola", "label": "Frajola", "coat": "2a2526", "accent": "fbf8f2", "pattern_color": "2a2526", "pattern": "bicolor"},
+      {"id": "cinza", "label": "Cinza tigrado", "coat": "8c8f99", "accent": "f6ead8", "pattern_color": "4a4a52", "pattern": "tabby"},
+      {"id": "preto", "label": "Pretinho", "coat": "2a2526", "accent": "2a2526", "pattern_color": "2a2526", "pattern": "solid", "eyes": "d69a2d"}
+    ]
+  },
+  "slots": {
+    "body": {"label": "Roupa", "order": 0},
+    "neck": {"label": "Pescoço", "order": 1},
+    "head": {"label": "Cabeça", "order": 2},
+    "face": {"label": "Rosto", "order": 3}
+  },
+  "items": {
+    "sweater": {"label": "Suéter", "slot": "body", "mesh": "Item_sweater", "fits": ["dog", "cat"], "tint": true, "palette": "fabric", "default_color": "d0473f"},
+    "cape": {"label": "Capa", "slot": "body", "mesh": "Item_cape", "fits": ["dog", "cat"], "tint": true, "palette": "fabric", "default_color": "7a5cc4"},
+    "collar": {"label": "Coleira", "slot": "neck", "mesh": "Item_collar", "fits": ["dog", "cat"], "tint": true, "palette": "fabric", "default_color": "d0473f"},
+    "bandana": {"label": "Bandana", "slot": "neck", "mesh": "Item_bandana", "fits": ["dog", "cat"], "tint": true, "palette": "fabric", "default_color": "3f7fd1"},
+    "bowtie": {"label": "Gravata-borboleta", "slot": "neck", "mesh": "Item_bowtie", "fits": ["dog", "cat"], "tint": true, "palette": "fabric", "default_color": "7a5cc4"},
+    "party_hat": {"label": "Chapéu de festa", "slot": "head", "mesh": "Item_party_hat", "fits": ["dog", "cat"], "tint": true, "palette": "fabric", "default_color": "f2c14e"},
+    "beanie": {"label": "Gorro", "slot": "head", "mesh": "Item_beanie", "fits": ["dog", "cat"], "tint": true, "palette": "fabric", "default_color": "3f7fd1"},
+    "bow": {"label": "Laço", "slot": "head", "mesh": "Item_bow", "fits": ["dog", "cat"], "tint": true, "palette": "fabric", "default_color": "ef6f9a"},
+    "crown": {"label": "Coroa", "slot": "head", "mesh": "Item_crown", "fits": ["dog", "cat"], "tint": true, "palette": "fabric", "default_color": "f0c24f", "metallic": true},
+    "glasses": {"label": "Óculos", "slot": "face", "mesh": "Item_glasses", "fits": ["dog", "cat"], "tint": true, "palette": "fabric", "default_color": "2e2a33"}
+  }
+}

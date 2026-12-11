@@ -131,3 +131,6 @@ build-resources/godot/
 !build-resources/icon.ico
 !build-resources/icon.png
 !public/assets/icon.png
+
+# Pet build outputs (reproducible with scripts/art/pets3d/build_pets.sh)
+art-production/pets-3d/*/*.glb
