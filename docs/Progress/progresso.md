@@ -3234,3 +3234,19 @@ Evidências: `docs/Progress/evidence/chibi-3d/`.
 
 **Observação (já existia antes das três frentes):** os rótulos flutuantes "Master" e "Hermes" aparecem deslocados do personagem em algumas distâncias de câmera; está igual nas capturas antigas da Etapa B e do chibi, então não é regressão desta integração.
 
+## 66. Release 1.3.0 (`REL-1.3.0`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-11 |
+| Agente | Claude Code |
+| Branch / tag | `claude/project-thread-1q8xt9` / `v1.3.0` |
+| Pedido | Master: "Quando finalizar tudo faça uma versão de release e sobe pro github" |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| REL-1.3.0-01 | Versão 1.3.0 em `package.json` e `CHANGELOG.md` (mansão da planta, relógio do mundo, vida no jardim, grama pintada, personagens chibi 3D) | Feito | `CHANGELOG.md` |
+| REL-1.3.0-02 | Instalador completo (`npm run dist:win:full`): `AI-MANSION-Setup-1.3.0.exe` (444 MB), `.blockmap`, `latest.yml`; modelos 3D dos personagens incluídos no pacote do Godot | Gerado | `release/1.3.0/` (local) |
+| REL-1.3.0-03 | Smoke do app empacotado: backend, bridge, cliente Godot conectado, sessão com resposta salva no SQLite, saída limpa sem processos órfãos | 9/9 PASS | `smoke-desktop.mjs` |
+| REL-1.3.0-04 | Tag `v1.3.0` e GitHub Release com os três arquivos (o app instalado se atualiza pelo `latest.yml`) | Publicado | GitHub Releases de `Pisho777/AI-Mansion` |
+

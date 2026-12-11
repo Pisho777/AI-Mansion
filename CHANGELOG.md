@@ -7,6 +7,25 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.3.0] - 2026-12-11 — Mansão da planta, grama pintada e personagens 3D
+
+### Adicionado
+- **Mansão refeita pela planta (Etapa C):** térreo, 2º andar, adega e jardim com as medidas dos cômodos; portão, canteiros e praça da fonte.
+- **Vida no jardim (Etapa E):** vento nas árvores e flores, água das fontes animada, folhas, pólen e vaga-lumes à noite.
+- **Relógio do mundo (Etapa D):** modo Jogo (com velocidades) e modo Tempo real; sol em arco, lua, luzes do jardim e janelas que acendem ao entardecer.
+- **Grama pintada:** gramado denso em tufos 3D com cores de pintura (verdes, amarelos de sol, sombras azuladas), sombras de nuvens, ondas de vento e grama que se abre quando os personagens passam.
+- **Personagens chibi 3D:** Master, Hermes, Claude, Codex e Antigravity em modelos 3D com estados animados, piscar de olhos e placas na altura do modelo.
+
+### Melhorado
+- Menos draw calls nos móveis (sub-malhas unidas por material).
+- Materiais pintados procedurais para pisos, paredes e telhados.
+
+### Conhecido
+- Os rótulos "Master" e "Hermes" podem aparecer deslocados do personagem em algumas distâncias de câmera.
+- Instalador continua sem assinatura de código (SmartScreen).
+
+---
+
 ## [1.2.0] - 2026-12-10 — Cada conversa é um bot, painel de IAs e workflows
 
 ### Adicionado
