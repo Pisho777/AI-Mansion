@@ -3008,3 +3008,28 @@ Branch `claude/integracao-lotes-niveis`: `claude/project-thread-mmqwn5` (B, `1d1
 **Depende do Master:** login/chave reais de Claude Code, Codex, Antigravity, Hermes e APIs Cloud para conversas e workflows reais; confirmar a origem do pacote nature.
 
 **Release 1.2.0:** `npm run dist:win:full` gerou `AI-MANSION-Setup-1.2.0.exe`, `.blockmap` e `latest.yml`. `smoke-desktop.mjs` no app empacotado: 9/9 PASS (backend, health, cliente Godot conectado, sessão e resposta persistidas, saída limpa, sem processos órfãos). `update-test.mjs` 1.1.0 → 1.2.0: 15/15 PASS (download verificado, relançamento na 1.2.0, dados e backup pré-atualização preservados, desinstalação mantém dados). No app empacotado, `POST /v1/ui/central/open {tab:'ai_settings'}` (o mesmo pedido do `TAB`/`Gerenciar IAs`) abriu a Central com foco direto em Configurações de IA (`docs/Progress/evidence/release-1.2.0/`).
+
+## 57. Auditoria visual e técnica do mundo — Etapa A (`VIS-AUD-A`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-11 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-5sy2sk` (a partir de `claude/project-thread-rbj7po`, release 1.2.0) |
+| Pedido | Master: auditar o ambiente antes da evolução visual (Etapas A a E); parar após a Etapa A para aprovação |
+
+Relatório completo: `docs/Progress/Auditoria-Visual-Etapa-A.md`. Nenhum código, asset, ADR ou contrato foi alterado.
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| VIS-AUD-A-01 | Alvo confirmado: cliente Godot 4.7.2 (`godot/`, Forward+); demos de terreno não entram no mundo principal | Verificado no código | `main.gd`, `mansion_environment_builder.gd` |
+| VIS-AUD-A-02 | Capturas do estado atual (4 horários, todos os níveis, visão geral, zooms de grama, tapete e noite) | Executado (tours `--screenshot`, `--screenshot-atmosphere`, `--screenshot-levels`, 1920×1080, Vulkan) | `docs/Progress/evidence/visual-audit-a/` |
+| VIS-AUD-A-03 | Causas das transições truncadas do tempo: sol sem arco (só pitch, volta como lua entre 18,3 h e 19,5 h), `smoothstep` por trecho, luzes por limiar, `interior_bias` em degrau, botão que pula de hora, hora não salva | Verificado no código e medido (pico de 3,6°/s no pitch às 18,9 h) | `main.gd:190`, `main.gd:378-409`, `world/stylized_atmosphere.gd` |
+| VIS-AUD-A-04 | Grupo `dynamic_lights` sem nenhuma luz; postes do jardim sem luz; janelas emissivas também de dia | Verificado no código e nas capturas | `main.gd:397`, `mansion_rooms.gd:96`, `atm-12h.jpg`, `atm-21h.jpg` |
+| VIS-AUD-A-05 | Texturas do ambiente com filtro `NEAREST` (mármore lavado, tapete em degraus) | Verificado no código e nas capturas | `mansion/mansion_materials.gd`, `zoom-tapete-filtro-nearest.jpg` |
+| VIS-AUD-A-06 | Desempenho: 119 FPS (limite do VSync), 6.259 draw calls, 10.298 objetos, 697.510 primitivas com jardim e lotes em vista | Medido (RTX 4070 SUPER, 1080p, Alta) | log do tour de atmosfera |
+| VIS-AUD-A-07 | Leitura da planta do térreo, limitações (envoltória 34×28 m incompatível com as medidas dos cômodos; Suíte de Hóspedes listada e não desenhada) e proposta do 2º andar | Proposta, aguardando aprovação | `etapa-a-proposta-segundo-andar.jpg` |
+
+**Testes de linha de base:** `test_visual_polish`, `test_surface_system`, `test_terrain_mvp`, `test_world_levels` passaram (headless, código atual).
+
+**Depende do Master:** escala da casa, tamanho do núcleo de lotes, manter ou não subsolo e mirante, aprovação do 2º andar e troca dos ids de cômodo (seção 9 do relatório). Etapas B a E não iniciadas.
