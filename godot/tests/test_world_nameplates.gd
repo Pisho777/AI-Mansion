@@ -209,6 +209,7 @@ func _run() -> void:
 	_assert(key.visible and key.position.x + key.size.x + 4.0 <= text_left, "Keycap sits left of the prompt text (key ends %.0f, text starts %.0f)" % [key.position.x + key.size.x, text_left])
 	_assert(pl.size.x < long_w and absf(pl.size.x - pl.get_minimum_size().x) < 1.0, "Prompt pill hugs the shorter text (%.0f -> %.0f)" % [long_w, pl.size.x])
 	_assert(absf(pl.offset_left + pl.offset_right) < 1.0, "Prompt pill stays centered")
+	_assert(pl.horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT, "Prompt text starts after the keycap padding (left-aligned in a hugging pill)")
 	main._on_prompt_changed("")
 
 	print("NAMEPLATES: %d passed, %d failed" % [_passes, _failures.size()])

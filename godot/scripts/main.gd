@@ -469,6 +469,8 @@ func _layout_prompt() -> void:
 	if prompt_label == null:
 		return
 	var with_key := _prompt_keycap != null and _prompt_keycap.visible
+	# Left-aligned: centered text ignores the asymmetric left padding and slides under the keycap.
+	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	prompt_label.add_theme_stylebox_override("normal", MansionUIStyle.prompt(48 if with_key else 16))
 	var w := prompt_label.get_minimum_size().x
 	prompt_label.offset_left = -w * 0.5
