@@ -2,13 +2,37 @@ class_name MansionMaterials
 extends RefCounted
 
 ## Shared cached material palette for AI MANSION (Godot 4.7).
-## Enforces consistent aristocratic materials and nearest-neighbor pixel-art filtering
-## without duplicating StandardMaterial3D instances across rooms.
+## Architectural surfaces use the painted procedural shader (stylized_surface.gdshader,
+## VIS-B/VIS-C): each finish has its own pattern and palette, in world space, with no
+## visible tiling. Texture-based materials use linear filtering with mipmaps; only the
+## character sprites keep nearest filtering (ADR-004 rev. 06/12).
 
 const TEX_DIR := "res://assets/textures/"
+const SURFACE_SHADER := preload("res://shaders/stylized_surface.gdshader")
+
+## Painted finishes: pattern, scale (m), color_a, color_b, seam, accent, seam width,
+## bump, roughness, specular.
+const FINISHES := {
+	"flagstone": [0, 1.0, Color(0.82, 0.78, 0.70), Color(0.70, 0.66, 0.60), Color(0.50, 0.45, 0.38), Color(0.78, 0.72, 0.58), 0.035, 0.9, 0.86, 0.3],
+	"cobble": [1, 1.0, Color(0.70, 0.67, 0.62), Color(0.58, 0.55, 0.52), Color(0.40, 0.36, 0.31), Color(0.66, 0.60, 0.50), 0.03, 1.2, 0.85, 0.3],
+	"oak_planks": [2, 1.0, Color(0.68, 0.48, 0.31), Color(0.58, 0.40, 0.25), Color(0.30, 0.20, 0.13), Color(0.76, 0.56, 0.37), 0.012, 0.6, 0.62, 0.35],
+	"walnut_parquet": [10, 1.0, Color(0.47, 0.29, 0.18), Color(0.38, 0.23, 0.14), Color(0.20, 0.12, 0.08), Color(0.56, 0.36, 0.22), 0.015, 0.5, 0.48, 0.45],
+	"marble_cream": [3, 1.0, Color(0.94, 0.91, 0.85), Color(0.88, 0.84, 0.77), Color(0.80, 0.76, 0.70), Color(0.70, 0.66, 0.64), 0.006, 0.3, 0.22, 0.55],
+	"marble_checker": [4, 1.0, Color(0.93, 0.90, 0.84), Color(0.28, 0.27, 0.33), Color(0.70, 0.66, 0.60), Color(0.62, 0.60, 0.64), 0.006, 0.3, 0.24, 0.55],
+	"terracotta": [5, 1.0, Color(0.80, 0.48, 0.33), Color(0.70, 0.41, 0.28), Color(0.86, 0.80, 0.70), Color(0.75, 0.45, 0.30), 0.02, 0.6, 0.8, 0.3],
+	"plaster_ivory": [6, 1.0, Color(0.95, 0.92, 0.85), Color(0.90, 0.86, 0.78), Color(0.80, 0.76, 0.70), Color(0.9, 0.86, 0.8), 0.0, 0.25, 0.9, 0.2],
+	"plaster_sage": [6, 1.0, Color(0.80, 0.86, 0.76), Color(0.74, 0.80, 0.70), Color(0.66, 0.70, 0.62), Color(0.8, 0.84, 0.76), 0.0, 0.25, 0.9, 0.2],
+	"plaster_rose": [6, 1.0, Color(0.94, 0.84, 0.80), Color(0.89, 0.78, 0.74), Color(0.78, 0.68, 0.64), Color(0.9, 0.8, 0.76), 0.0, 0.25, 0.9, 0.2],
+	"plaster_sky": [6, 1.0, Color(0.82, 0.87, 0.94), Color(0.76, 0.81, 0.89), Color(0.66, 0.70, 0.78), Color(0.8, 0.85, 0.92), 0.0, 0.25, 0.9, 0.2],
+	"wood_panel": [2, 1.4, Color(0.40, 0.25, 0.15), Color(0.34, 0.21, 0.13), Color(0.18, 0.11, 0.07), Color(0.48, 0.31, 0.19), 0.01, 0.5, 0.5, 0.4],
+	"ashlar": [7, 1.0, Color(0.90, 0.85, 0.76), Color(0.82, 0.76, 0.66), Color(0.64, 0.58, 0.50), Color(0.78, 0.74, 0.68), 0.025, 0.9, 0.88, 0.25],
+	"slate_roof": [8, 1.0, Color(0.40, 0.46, 0.62), Color(0.33, 0.38, 0.53), Color(0.20, 0.22, 0.30), Color(0.4, 0.46, 0.6), 0.0, 0.8, 0.62, 0.4],
+	"soil": [9, 1.0, Color(0.62, 0.50, 0.36), Color(0.52, 0.41, 0.29), Color(0.40, 0.31, 0.22), Color(0.78, 0.74, 0.66), 0.0, 0.7, 0.95, 0.2],
+}
 ## Lawn tint on top of grass_warm.png, a warmer spring-green recolor of grass.png
 ## (VIS-AFK-01). Kept as a constant so the estate lots use the same lawn.
-const GRASS_TINT := Color(1.0, 1.0, 1.0)
+## Slightly deeper than the texture so the 3D tufts (VIS-B) read on top of it.
+const GRASS_TINT := Color(0.80, 0.86, 0.72)
 
 var _cache: Dictionary = {}
 
@@ -18,7 +42,7 @@ func get_pixel_mat(tex_name: String, uv_scale: Vector2 = Vector2.ONE, tint: Colo
 		return _cache[key]
 
 	var mat := StandardMaterial3D.new()
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.roughness = roughness
 	mat.metallic = metallic
 	mat.albedo_color = tint
@@ -44,38 +68,93 @@ func get_pbr_mat(key_name: String, color: Color, roughness: float = 0.6, metalli
 	_cache[key_name] = mat
 	return mat
 
-func ivory_wall(uv: Vector2 = Vector2(2.0, 1.0)) -> StandardMaterial3D:
-	return get_pixel_mat("wall_interior.png", uv, Color.WHITE, 0.82)
+## A painted procedural finish from FINISHES (shared, cached).
+func finish(finish_id: String) -> ShaderMaterial:
+	var key := "finish_" + finish_id
+	if _cache.has(key):
+		return _cache[key]
+	var f: Array = FINISHES.get(finish_id, FINISHES["plaster_ivory"])
+	var mat := ShaderMaterial.new()
+	mat.shader = SURFACE_SHADER
+	mat.set_shader_parameter("pattern", int(f[0]))
+	mat.set_shader_parameter("scale", float(f[1]))
+	mat.set_shader_parameter("color_a", f[2])
+	mat.set_shader_parameter("color_b", f[3])
+	mat.set_shader_parameter("seam_color", f[4])
+	mat.set_shader_parameter("accent_color", f[5])
+	mat.set_shader_parameter("seam_width", float(f[6]))
+	mat.set_shader_parameter("bump", float(f[7]))
+	mat.set_shader_parameter("roughness_base", float(f[8]))
+	mat.set_shader_parameter("specular_amount", float(f[9]))
+	mat.resource_name = finish_id
+	_cache[key] = mat
+	return mat
 
-func library_wood_wall(uv: Vector2 = Vector2(2.0, 1.0)) -> StandardMaterial3D:
-	return get_pixel_mat("wall_library_wood.png", uv, Color.WHITE, 0.72)
+## The `uv` arguments are kept for call compatibility; procedural finishes are sized
+## in world metres.
+func ivory_wall(_uv: Vector2 = Vector2(2.0, 1.0)) -> Material:
+	return finish("plaster_ivory")
 
-func exterior_stone(uv: Vector2 = Vector2(3.0, 1.5)) -> StandardMaterial3D:
-	return get_pixel_mat("stone_exterior.png", uv, Color(0.95, 0.92, 0.87), 0.88)
+func library_wood_wall(_uv: Vector2 = Vector2(2.0, 1.0)) -> Material:
+	return finish("wood_panel")
 
-func cream_marble(uv: Vector2 = Vector2(5.0, 5.0)) -> StandardMaterial3D:
-	return get_pixel_mat("marble_cream.png", uv, Color.WHITE, 0.35, 0.05)
+func exterior_stone(_uv: Vector2 = Vector2(3.0, 1.5)) -> Material:
+	return finish("ashlar")
 
-func marble_checker(uv: Vector2 = Vector2(4.0, 4.0)) -> StandardMaterial3D:
-	return get_pixel_mat("marble_checker.png", uv, Color.WHITE, 0.40, 0.04)
+func cream_marble(_uv: Vector2 = Vector2(5.0, 5.0)) -> Material:
+	return finish("marble_cream")
 
-func marble_medallion() -> StandardMaterial3D:
-	return get_pixel_mat("marble_medallion.png", Vector2.ONE, Color.WHITE, 0.30, 0.08)
+func marble_checker(_uv: Vector2 = Vector2(4.0, 4.0)) -> Material:
+	return finish("marble_checker")
 
-func walnut_parquet(uv: Vector2 = Vector2(4.0, 4.0)) -> StandardMaterial3D:
-	return get_pixel_mat("walnut_parquet.png", uv, Color.WHITE, 0.58)
+## Inlaid marble medallion in the Grand Hall floor (painted, see rug()).
+func marble_medallion() -> Material:
+	return rug("marble_inlay")
 
-func wood_floor(uv: Vector2 = Vector2(4.0, 4.0)) -> StandardMaterial3D:
-	return get_pixel_mat("wood_floor.png", uv, Color.WHITE, 0.65)
+func walnut_parquet(_uv: Vector2 = Vector2(4.0, 4.0)) -> Material:
+	return finish("walnut_parquet")
 
-func rug_burgundy(uv: Vector2 = Vector2.ONE) -> StandardMaterial3D:
-	return get_pixel_mat("rug_burgundy.png", uv, Color.WHITE, 0.95)
+func wood_floor(_uv: Vector2 = Vector2(4.0, 4.0)) -> Material:
+	return finish("oak_planks")
 
-func rug_emerald(uv: Vector2 = Vector2.ONE) -> StandardMaterial3D:
-	return get_pixel_mat("rug_emerald.png", uv, Color.WHITE, 0.95)
+const RUG_SHADER := preload("res://shaders/rug.gdshader")
+## Painted rug palettes: field, border, trim, motif.
+const RUGS := {
+	"burgundy": [Color(0.50, 0.12, 0.17), Color(0.30, 0.07, 0.10), Color(0.86, 0.68, 0.30), Color(0.16, 0.24, 0.42)],
+	"emerald": [Color(0.12, 0.38, 0.28), Color(0.07, 0.22, 0.17), Color(0.86, 0.70, 0.34), Color(0.60, 0.16, 0.20)],
+	"crimson": [Color(0.66, 0.14, 0.24), Color(0.42, 0.08, 0.15), Color(0.90, 0.74, 0.36), Color(0.92, 0.86, 0.72)],
+	"marble_inlay": [Color(0.93, 0.90, 0.84), Color(0.26, 0.30, 0.44), Color(0.84, 0.68, 0.34), Color(0.56, 0.20, 0.24)],
+}
 
-func rug_crimson(uv: Vector2 = Vector2.ONE) -> StandardMaterial3D:
-	return get_pixel_mat("rug_crimson.png", uv, Color.WHITE, 0.95)
+## Painted rug (rug.gdshader). The rug mesh gets its size through the instance
+## uniform `half_size` (see MansionArchitecture._rug). The `uv` argument is kept for
+## call compatibility; the original rug_*.png textures stay in assets/textures.
+func rug(palette: String) -> ShaderMaterial:
+	var key := "rug_" + palette
+	if _cache.has(key):
+		return _cache[key]
+	var c: Array = RUGS.get(palette, RUGS["burgundy"])
+	var mat := ShaderMaterial.new()
+	mat.shader = RUG_SHADER
+	mat.set_shader_parameter("field_color", c[0])
+	mat.set_shader_parameter("border_color", c[1])
+	mat.set_shader_parameter("trim_color", c[2])
+	mat.set_shader_parameter("motif_color", c[3])
+	if palette == "marble_inlay":
+		mat.set_shader_parameter("roughness_value", 0.28)
+		mat.set_shader_parameter("fibre", 0.0)
+	mat.resource_name = key
+	_cache[key] = mat
+	return mat
+
+func rug_burgundy(_uv: Vector2 = Vector2.ONE) -> Material:
+	return rug("burgundy")
+
+func rug_emerald(_uv: Vector2 = Vector2.ONE) -> Material:
+	return rug("emerald")
+
+func rug_crimson(_uv: Vector2 = Vector2.ONE) -> Material:
+	return rug("crimson")
 
 func grass(uv: Vector2 = Vector2(8.0, 8.0)) -> StandardMaterial3D:
 	# grass_warm.png is a local asset made by scripts/art/make_grass_warm.py; fall
@@ -86,8 +165,8 @@ func grass(uv: Vector2 = Vector2(8.0, 8.0)) -> StandardMaterial3D:
 	mat.texture_repeat = true
 	return mat
 
-func cobble(uv: Vector2 = Vector2(4.0, 4.0)) -> StandardMaterial3D:
-	return get_pixel_mat("cobble.png", uv, Color.WHITE, 0.85)
+func cobble(_uv: Vector2 = Vector2(4.0, 4.0)) -> Material:
+	return finish("flagstone")
 
 func water_glow() -> StandardMaterial3D:
 	var mat := get_pixel_mat("water_glow.png", Vector2(2.0, 2.0), Color(0.75, 0.95, 1.0), 0.15, 0.1)

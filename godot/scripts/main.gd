@@ -83,6 +83,7 @@ var builder_controller: BuilderController
 var environment_context: Node
 var lot_map: EstateLotMap
 var lot_world: EstateLotWorld
+var grass_field: GrassField
 var interaction_ring: InteractionRing
 
 func _ready() -> void:
@@ -174,6 +175,9 @@ func _ready() -> void:
 			break
 		elif arg.begins_with("--screenshot-lots="):
 			_run_lots_screenshot_tour(arg.trim_prefix("--screenshot-lots="))
+			break
+		elif arg.begins_with("--screenshot-vegetation="):
+			_run_vegetation_screenshot_tour(arg.trim_prefix("--screenshot-vegetation="))
 			break
 		elif arg.begins_with("--screenshot-atmosphere="):
 			_run_atmosphere_screenshot_tour(arg.trim_prefix("--screenshot-atmosphere="))
@@ -304,6 +308,7 @@ func load_environment(env_id: String, spawn_pos: Vector3, save_after: bool = tru
 	env_root.add_child(_active_env_node)
 	_attach_builder_world_to_estate()
 	_attach_lot_world()
+	_attach_grass_field()
 	_connect_world_interactables(_active_env_node)
 	if environment_context != null:
 		environment_context.bind_systems(
@@ -552,6 +557,9 @@ func apply_graphics_settings(apply_window_geometry: bool = true, persist: bool =
 		sun_light,
 		apply_window_geometry
 	)
+	WorldWind.apply(WorldWind.strength_for(graphics_settings.wind_strength), WorldWind.speed_for(graphics_settings.wind_speed))
+	if grass_field != null and is_instance_valid(grass_field):
+		grass_field.set_quality(graphics_settings.quality_preset)
 	if persist:
 		graphics_settings.save_to_disk()
 	if graphics_panel != null:
@@ -902,6 +910,29 @@ func _attach_lot_world() -> void:
 	lot_world.lot_unlock_finished.connect(_on_lot_unlock_finished)
 	_active_env_node.add_child(lot_world)
 	lot_world.setup(lot_map, _active_env_node, _active_env_node.get_node_or_null("NavigationRegion3D") as NavigationRegion3D)
+
+## 3D lawn (VIS-B): built from GroundCoverMask after the estate, lots and Builder
+## are in the tree, and refreshed when surfaces, Builder objects or lots change.
+func _attach_grass_field() -> void:
+	if _active_env_node == null:
+		return
+	grass_field = GrassField.new()
+	_active_env_node.add_child(grass_field)
+	var layer: SurfaceLayer = builder_world.surface_layer if builder_world != null else null
+	grass_field.setup(_active_env_node, layer)
+	if graphics_settings != null:
+		grass_field.set_quality(graphics_settings.quality_preset)
+	if lot_world != null:
+		lot_world.unlocked_area_changed.connect(func(_b: Rect2) -> void: grass_field.queue_rebuild())
+	if layer != null and not layer.surfaces_changed.is_connected(_on_ground_changed):
+		layer.surfaces_changed.connect(_on_ground_changed)
+	if builder_world != null and not builder_world.geometry_changed.is_connected(_on_ground_changed):
+		builder_world.geometry_changed.connect(_on_ground_changed)
+	grass_field.queue_rebuild()
+
+func _on_ground_changed() -> void:
+	if grass_field != null and is_instance_valid(grass_field):
+		grass_field.queue_rebuild()
 
 func _on_unlocked_area_changed(bounds: Rect2) -> void:
 	# Camera limits follow the usable property, never smaller than the original estate.
@@ -1732,6 +1763,59 @@ func _run_atmosphere_screenshot_tour(out_dir: String) -> void:
 	await get_tree().create_timer(BuildingLevel.FADE_TIME + 0.3).timeout
 	print("ATM_TOUR fade done roof_fading=%s roof_node_visible=%s" % [str(roof.is_fading()), str(roof.visible)])
 	_capture_png(out_dir.path_join("atm-fade-fim.png"))
+	get_tree().quit(0)
+
+## VIS-B: 3D lawn close/mid/far, then a stone path placed and removed with the
+## Builder to show the grass following the surfaces, plus counts and frame stats.
+func _run_vegetation_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	day_night_cycle_enabled = false
+	time_of_day_hours = 15.0
+	load_environment("continuous_estate", Vector3(-6.0, 0.0, 15.0), false)
+	_apply_day_night_lighting()
+	builder_world.clear_all()
+	builder_controller.set_builder_active(false)
+	cam_rig.set_mode_by_name("free", false)
+	await get_tree().create_timer(0.6).timeout
+	print("VEG_TOUR tufts=%d flowers=%d blocks=%d rebuild_ms=%.1f" % [grass_field.get_tuft_count(), grass_field.get_flower_count(), grass_field.get_block_count(), grass_field.last_rebuild_ms])
+	for shot in [[Vector3(-7.0, 0.0, 15.0), 4.0, "veg-01-perto"], [Vector3(-6.0, 0.0, 13.0), 9.0, "veg-02-medio"], [Vector3(-2.0, 0.0, 10.0), 18.0, "veg-03-longe"]]:
+		cam_rig.focus_world_point(shot[0], shot[1])
+		await get_tree().create_timer(0.6).timeout
+		_capture_png(out_dir.path_join("%s.png" % shot[2]))
+	# Frame cost with and without the lawn (VSync off while measuring).
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	cam_rig.focus_world_point(Vector3(-2.0, 0.0, 10.0), 14.0)
+	for on in [true, false]:
+		grass_field.visible = on
+		await get_tree().create_timer(0.8).timeout
+		var t0 := Time.get_ticks_usec()
+		var frames := 0
+		while Time.get_ticks_usec() - t0 < 2000000:
+			await get_tree().process_frame
+			frames += 1
+		print("VEG_TOUR bench grass=%s avg_fps=%.1f" % [str(on), float(frames) / (float(Time.get_ticks_usec() - t0) / 1000000.0)])
+	grass_field.visible = true
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+	await get_tree().create_timer(1.0).timeout
+	print("VEG_TOUR perf fps=%d draw_calls=%d objects=%d primitives=%d" % [
+		Engine.get_frames_per_second(),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+	# Place a stone path on the lawn west of the fountain and watch the grass react.
+	cam_rig.focus_world_point(Vector3(-13.5, 0.0, 17.5), 6.0)
+	await get_tree().create_timer(0.5).timeout
+	_capture_png(out_dir.path_join("veg-04-antes-do-caminho.png"))
+	for gz in range(30, 42, 2):
+		builder_controller.command_stack.execute_command(BuilderCommandStack.PlaceSurfaceTileCommand.new("stone", 0, Vector2i(-30, gz)), builder_world)
+		builder_controller.command_stack.execute_command(BuilderCommandStack.PlaceSurfaceTileCommand.new("stone", 0, Vector2i(-28, gz)), builder_world)
+	await get_tree().create_timer(0.6).timeout
+	print("VEG_TOUR path placed grass_on_path=%s rebuilt_blocks=%d" % [str(grass_field.mask.allows_grass(-14.5, 18.0)), grass_field.last_rebuilt_blocks])
+	_capture_png(out_dir.path_join("veg-05-caminho-colocado.png"))
+	builder_world.clear_all()
+	await get_tree().create_timer(0.6).timeout
+	print("VEG_TOUR path removed grass_back=%s" % str(grass_field.mask.allows_grass(-14.5, 18.0)))
+	_capture_png(out_dir.path_join("veg-06-caminho-removido.png"))
 	get_tree().quit(0)
 
 func _capture_png(path: String) -> void:

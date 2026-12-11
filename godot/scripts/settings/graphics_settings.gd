@@ -52,6 +52,10 @@ var vsync_enabled: bool = true
 var render_scale: float = 1.0 # 1.0 default (native 1:1); only adjusted manually in custom/pixelated
 var shadow_quality: String = "high" # "low" | "medium" | "high"
 var visual_effects_enabled: bool = true
+## World look (VIS-B): wind on grass and plants. "calm" | "breeze" | "windy".
+var wind_strength: String = "breeze"
+## "slow" | "normal" | "fast"
+var wind_speed: String = "normal"
 
 func _init(p_settings_path: String = DEFAULT_SETTINGS_PATH) -> void:
 	settings_path = p_settings_path
@@ -84,6 +88,10 @@ func load_from_disk() -> bool:
 	var sq := str(d.get("shadow_quality", "high"))
 	shadow_quality = sq if sq in ["low", "medium", "high"] else "high"
 	visual_effects_enabled = bool(d.get("visual_effects_enabled", true))
+	var ws := str(d.get("wind_strength", "breeze"))
+	wind_strength = ws if WorldWind.STRENGTH_PRESETS.has(ws) else "breeze"
+	var wv := str(d.get("wind_speed", "normal"))
+	wind_speed = wv if WorldWind.SPEED_PRESETS.has(wv) else "normal"
 	return true
 
 func save_to_disk() -> bool:
@@ -108,6 +116,8 @@ func to_dict() -> Dictionary:
 		"render_scale": render_scale,
 		"shadow_quality": shadow_quality,
 		"visual_effects_enabled": visual_effects_enabled,
+		"wind_strength": wind_strength,
+		"wind_speed": wind_speed,
 	}
 
 func reset_defaults() -> void:
@@ -122,6 +132,8 @@ func reset_defaults() -> void:
 	render_scale = 1.0
 	shadow_quality = "high"
 	visual_effects_enabled = true
+	wind_strength = "breeze"
+	wind_speed = "normal"
 
 func get_monitor_native_size() -> Vector2i:
 	if DisplayServer.get_name() == "headless":

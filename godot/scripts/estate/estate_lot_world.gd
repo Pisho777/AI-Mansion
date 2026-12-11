@@ -229,6 +229,7 @@ func _build_ground_piece(lot: EstateLot, r: Rect2, node_name: String) -> void:
 	bm.size = Vector3(r.size.x, 0.30, r.size.y)
 	mi.mesh = bm
 	mi.material_override = _grass_mat(_surface_tint(lot))
+	mi.set_meta(GroundCoverMask.TAG, "grass")
 	body.add_child(mi)
 
 	var cs := CollisionShape3D.new()
@@ -255,6 +256,7 @@ func _build_wild_lot(lot: EstateLot, available: bool) -> void:
 	mi.mesh = bm
 	mi.position = Vector3(r.get_center().x, lot.ground_height - 0.08 - 0.15, r.get_center().y)
 	mi.material_override = _grass_mat(tint)
+	mi.set_meta(GroundCoverMask.TAG, "grass_wild")
 	root.add_child(mi)
 
 	var rng := RandomNumberGenerator.new()

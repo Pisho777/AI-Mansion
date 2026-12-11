@@ -26,7 +26,7 @@ var wall_system: SmartWallSystem
 var levels: Dictionary = {} # level_id -> BuildingLevel
 
 var _soil_mat: StandardMaterial3D
-var _roof_mat: StandardMaterial3D
+var _roof_mat: Material
 var _roof_glass_mat: StandardMaterial3D
 var _plinth_mat: StandardMaterial3D
 var _cons_glass_mat: StandardMaterial3D
@@ -36,7 +36,7 @@ func _init(p_mats: MansionMaterials, p_wall_system: SmartWallSystem) -> void:
 	mats = p_mats
 	wall_system = p_wall_system
 	_soil_mat = mats.get_pbr_mat("arch_soil", Color(0.24, 0.18, 0.13), 0.95)
-	_roof_mat = mats.get_pbr_mat("arch_roof_slate", Color(0.30, 0.42, 0.62), 0.72)
+	_roof_mat = mats.finish("slate_roof")
 	_roof_glass_mat = mats.get_pbr_mat("arch_roof_glass", Color(0.52, 0.74, 0.78), 0.22, 0.15)
 	_plinth_mat = mats.get_pbr_mat("arch_plinth_stone", Color(0.55, 0.52, 0.48), 0.9)
 	_cons_glass_mat = StandardMaterial3D.new()
@@ -126,6 +126,13 @@ func _box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, mat: M
 		body.position = pos
 		body.add_child(col)
 		parent.add_child(body)
+	return mi
+
+
+## A painted rug: a thin slab whose shader needs its half size (VIS-C).
+func _rug(parent: Node3D, node_name: String, x0: float, x1: float, z0: float, z1: float, y0: float, y1: float, mat: Material) -> MeshInstance3D:
+	var mi := _slab(parent, node_name, x0, x1, z0, z1, y0, y1, mat, false)
+	mi.set_instance_shader_parameter("half_size", Vector2((x1 - x0) * 0.5, (z1 - z0) * 0.5))
 	return mi
 
 
@@ -426,14 +433,21 @@ func _hip_roof(parent: Node3D, node_name: String, x0: float, x1: float, z0: floa
 func _build_ground(lv: BuildingLevel) -> void:
 	var g := lv.structure
 	# Lawn around the house (top at Y = 0). The area under the house is soil fill.
-	_slab(g, "Lawn_South", -17.0, 17.0, 4.0, 22.0, -0.30, 0.0, mats.grass(Vector2(17.0, 9.0)))
-	_slab(g, "Lawn_West", -17.0, -14.0, -17.0, 4.0, -0.30, 0.0, mats.grass(Vector2(1.5, 10.5)))
-	_slab(g, "Lawn_East", 14.0, 17.0, -17.0, 4.0, -0.30, 0.0, mats.grass(Vector2(1.5, 10.5)))
-	_slab(g, "Lawn_North", -14.0, 14.0, -17.0, -14.0, -0.30, 0.0, mats.grass(Vector2(14.0, 1.5)))
-	_slab(g, "FrontTerrace", -14.5, 14.5, 4.0, 6.6, -0.20, 0.005, mats.cobble(Vector2(12.0, 1.0)))
-	_slab(g, "Path_NorthSouth", -1.4, 1.4, 6.6, 21.0, -0.06, 0.012, mats.cobble(Vector2(1.5, 8.0)), false)
-	_slab(g, "Path_EastWest", -12.0, 12.0, 11.3, 13.7, -0.06, 0.013, mats.cobble(Vector2(12.0, 1.2)), false)
-	_slab(g, "FountainPlaza", -3.5, 3.5, 9.0, 16.0, -0.06, 0.014, mats.cobble(Vector2(3.5, 3.5)), false)
+	# ground_cover meta feeds GroundCoverMask: grass grows on lawns, never on paths.
+	for lawn in [
+		_slab(g, "Lawn_South", -17.0, 17.0, 4.0, 22.0, -0.30, 0.0, mats.grass(Vector2(17.0, 9.0))),
+		_slab(g, "Lawn_West", -17.0, -14.0, -17.0, 4.0, -0.30, 0.0, mats.grass(Vector2(1.5, 10.5))),
+		_slab(g, "Lawn_East", 14.0, 17.0, -17.0, 4.0, -0.30, 0.0, mats.grass(Vector2(1.5, 10.5))),
+		_slab(g, "Lawn_North", -14.0, 14.0, -17.0, -14.0, -0.30, 0.0, mats.grass(Vector2(14.0, 1.5))),
+	]:
+		(lawn as Node).set_meta(GroundCoverMask.TAG, "grass")
+	for path in [
+		_slab(g, "FrontTerrace", -14.5, 14.5, 4.0, 6.6, -0.20, 0.005, mats.cobble(Vector2(12.0, 1.0))),
+		_slab(g, "Path_NorthSouth", -1.4, 1.4, 6.6, 21.0, -0.06, 0.012, mats.cobble(Vector2(1.5, 8.0)), false),
+		_slab(g, "Path_EastWest", -12.0, 12.0, 11.3, 13.7, -0.06, 0.013, mats.cobble(Vector2(12.0, 1.2)), false),
+		_slab(g, "FountainPlaza", -3.5, 3.5, 9.0, 16.0, -0.06, 0.014, mats.cobble(Vector2(3.5, 3.5)), false),
+	]:
+		(path as Node).set_meta(GroundCoverMask.TAG, "path")
 	# Soil fill under the house: hidden from view by the foundation deck, exposed as a
 	# cut plane when the camera shows the basement (Sims-style ground cut).
 	var fills := [
@@ -512,12 +526,12 @@ func _build_floor_1(lv: BuildingLevel) -> void:
 	s.add_child(fin)
 	# Floor finishes (visual only: the walking surface is the foundation deck).
 	_slab(fin, "Finish_GrandHall", -5.0, 5.0, -14.0, 4.0, 0.0, 0.02, mats.cream_marble(Vector2(5.0, 9.0)), false)
-	_slab(fin, "GrandHallMedallion", -2.3, 2.3, -4.8, -0.2, 0.02, 0.035, mats.marble_medallion(), false)
+	_rug(fin, "GrandHallMedallion", -2.3, 2.3, -4.8, -0.2, 0.02, 0.035, mats.marble_medallion())
 	_slab(fin, "Finish_Dining", -12.2, -5.0, -14.0, -5.0, 0.0, 0.02, mats.walnut_parquet(Vector2(3.5, 4.5)), false)
 	_slab(fin, "Finish_DiningWest", -14.0, -12.2, -14.0, -11.4, 0.0, 0.02, mats.walnut_parquet(Vector2(1.0, 1.4)), false)
-	_slab(fin, "Rug_Dining", -12.0, -7.0, -12.2, -6.8, 0.02, 0.035, mats.rug_burgundy(), false)
+	_rug(fin, "Rug_Dining", -12.0, -7.0, -12.2, -6.8, 0.02, 0.035, mats.rug_burgundy())
 	_slab(fin, "Finish_Living", -14.0, -5.0, -5.0, 4.0, 0.0, 0.02, mats.wood_floor(Vector2(4.0, 4.0)), false)
-	_slab(fin, "Rug_Living", -12.3, -6.7, -3.1, 2.1, 0.02, 0.035, mats.rug_emerald(), false)
+	_rug(fin, "Rug_Living", -12.3, -6.7, -3.1, 2.1, 0.02, 0.035, mats.rug_emerald())
 	_slab(fin, "Finish_Kitchen", 5.0, 14.0, -14.0, -4.0, 0.0, 0.02, mats.marble_checker(Vector2(4.5, 5.0)), false)
 	_slab(fin, "Finish_Conservatory", 5.0, 14.0, -4.0, 4.0, 0.0, 0.02, mats.cream_marble(Vector2(4.5, 4.0)), false)
 
@@ -591,8 +605,8 @@ func _build_floor_2(lv: BuildingLevel) -> void:
 	_slab(s, "Slab_TechStudy", 5.0, 14.0, -14.0, -4.0, slab_b, 0.0, mats.walnut_parquet(Vector2(4.5, 5.0)))
 	_slab(s, "Gallery_West", -5.0, -3.4, -11.2, -3.0, slab_b, 0.0, mats.cream_marble(Vector2(1.0, 4.0)))
 	_slab(s, "Gallery_East", 3.4, 5.0, -11.2, -3.0, slab_b, 0.0, mats.cream_marble(Vector2(1.0, 4.0)))
-	_slab(s, "Rug_Library", -12.1, -6.9, -11.9, -6.7, 0.0, 0.02, mats.rug_burgundy(), false)
-	_slab(s, "Rug_MasterSuite", -12.4, -6.6, -2.95, 2.45, 0.0, 0.02, mats.rug_crimson(), false)
+	_rug(s, "Rug_Library", -12.1, -6.9, -11.9, -6.7, 0.0, 0.02, mats.rug_burgundy())
+	_rug(s, "Rug_MasterSuite", -12.4, -6.6, -2.95, 2.45, 0.0, 0.02, mats.rug_crimson())
 	_slab(s, "Inlay_TechStudy", 6.6, 12.4, -11.8, -6.2, 0.0, 0.015, mats.cream_marble(Vector2(2.0, 2.0)), false)
 	_balustrade(s, "Balustrade_WestGal", Vector3(-3.45, 0.0, -11.2), Vector3(-3.45, 0.0, -3.0))
 	_balustrade(s, "Balustrade_WestGalSouth", Vector3(-5.0, 0.0, -3.05), Vector3(-3.45, 0.0, -3.05))

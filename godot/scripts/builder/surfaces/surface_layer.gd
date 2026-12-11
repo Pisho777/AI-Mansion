@@ -157,6 +157,20 @@ func get_surface_at(world_pos: Vector3, floor_idx: int) -> Dictionary:
 		"walkable": true,
 	}
 
+## Ground-floor tiles as world rectangles, for GroundCoverMask (VIS-B): grass is
+## kept off every non-grass surface the player places.
+func get_ground_tiles() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for tid in _tiles.keys():
+		var td := _tiles[tid] as Dictionary
+		if int(td["floor"]) != 0:
+			continue
+		var span := td["span"] as Vector2i
+		var c := SurfaceAutotiler.grid_to_world(td["cell"] as Vector2i, span, 0.0)
+		var size := Vector2(span) * SurfaceAutotiler.GRID_STEP
+		out.append({"family_id": str(td["family_id"]), "rect": Rect2(Vector2(c.x, c.z) - size * 0.5, size)})
+	return out
+
 func _refresh_tiles(tile_ids: Array[String]) -> void:
 	for tid in tile_ids:
 		if not _tiles.has(tid):

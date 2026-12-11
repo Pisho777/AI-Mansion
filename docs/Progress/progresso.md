@@ -3033,3 +3033,28 @@ Relatório completo: `docs/Progress/Auditoria-Visual-Etapa-A.md`. Nenhum código
 **Testes de linha de base:** `test_visual_polish`, `test_surface_system`, `test_terrain_mvp`, `test_world_levels` passaram (headless, código atual).
 
 **Depende do Master:** escala da casa, tamanho do núcleo de lotes, manter ou não subsolo e mirante, aprovação do 2º andar e troca dos ids de cômodo (seção 9 do relatório). Etapas B a E não iniciadas.
+
+## 58. Grama 3D, vento e materiais pintados — Etapa B (`VIS-B`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-11 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-5sy2sk` |
+| Pedido | Master aprovou as 5 decisões da Etapa A e pediu as Etapas B a E sem parar |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| VIS-B-01 | Grama 3D em tufos (`GrassField`): MultiMesh por bloco de 12×12 m e variante (curta, alta, selvagem), flores do campo, posicionamento determinístico com manchas e variação de altura | Implementado e testado: 54.735 tufos, 1.552 flores, 56 blocos | `world/grass_field.gd`, `world/grass_tuft_mesh.gd`, `veg-01..03` |
+| VIS-B-02 | Máscara de superfície (`GroundCoverMask`, célula de 25 cm): grama só no gramado e nos lotes; bloqueada por caminhos, pisos, casa, colisores e decoração; borda orgânica por distância (sem grama encostada no caminho) | Testado: 0 tufos em caminho, piso ou estrutura; 0 tufos na faixa de borda | `world/ground_cover_mask.gd`, `test_vegetation` |
+| VIS-B-03 | Integração com o Builder: colocar/remover piso refaz só os blocos tocados (2 a 3 blocos, ~0,7 s em debounce) | Testado e capturado: tufos 27 → 0 ao colocar pedra, voltam ao remover | `veg-04..06`, `test_vegetation` |
+| VIS-B-04 | Vento global (uniforms `wind_direction`, `wind_strength`, `wind_speed`) com rajadas por ruído e balanço por tufo; presets Calmo/Brisa/Ventania e Lento/Normal/Rápido no painel de gráficos, salvos nas configurações | Implementado e testado (persistência) | `world/world_wind.gd`, `shaders/grass_tuft.gdshader`, `graphics_settings*.gd` |
+| VIS-B-05 | Borda de caminho pintada (terra batida com alcance irregular) em volta de caminhos e praça | Implementado | `shaders/path_edge.gdshader` |
+| VIS-B-06 | Materiais pintados procedurais (`stylized_surface.gdshader`): laje irregular, assoalho, parquet espinha de peixe, mármore com veios, xadrez, gesso, cantaria e telha de ardósia, em espaço de mundo (sem repetição visível); tapetes e medalhão do Salão pintados (`rug.gdshader`); texturas restantes com filtro linear + mipmaps | Implementado e capturado (antes/depois) | `mansion_materials.gd`, `mat-01..04`, `antes-mat-*` |
+| VIS-B-07 | Desempenho com a grama: 183 FPS com grama × 181 FPS sem (VSync desligado na medição, câmera de jogo, Alta); 4.470 draw calls (antes 6.259) | Medido (RTX 4070 SUPER, 1080p) | log do tour `--screenshot-vegetation` |
+
+**Assets originais:** nenhuma textura foi apagada ou alterada; as PNG antigas continuam em `assets/textures/` e o código só deixou de usá-las nos materiais trocados.
+
+**Testes:** `test_vegetation` 22/22 (novo); `test_visual_polish`, `test_surface_system`, `test_world_levels`, `test_estate_lots`, `test_builder_system`, `test_graphics_rendering`, `test_godot_mvp`, `test_ui_experience_flows` 41/41, `test_pets`, `test_session_bots` 52/52, `test_terrain_mvp` ✔.
+
+Evidências: `docs/Progress/evidence/visual-b/`.

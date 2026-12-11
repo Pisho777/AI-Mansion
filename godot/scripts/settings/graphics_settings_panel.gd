@@ -20,6 +20,8 @@ var _display_opt: OptionButton
 var _resolution_opt: OptionButton
 var _quality_opt: OptionButton
 var _msaa_opt: OptionButton
+var _wind_opt: OptionButton
+var _wind_speed_opt: OptionButton
 var _runtime_info_lbl: Label
 var _apply_btn: Button
 var _reset_btn: Button
@@ -69,6 +71,8 @@ func sync_from_settings() -> void:
 	_select_by_metadata(_resolution_opt, _settings.resolution_preset)
 	_select_by_metadata(_quality_opt, _settings.quality_preset)
 	_select_by_metadata(_msaa_opt, _settings.msaa_override)
+	_select_by_metadata(_wind_opt, _settings.wind_strength)
+	_select_by_metadata(_wind_speed_opt, _settings.wind_speed)
 	_refresh_pixel_scale_visibility()
 
 func _build_ui() -> void:
@@ -81,9 +85,9 @@ func _build_ui() -> void:
 	anchor_right = 0.5
 	anchor_bottom = 0.5
 	offset_left = -235.0
-	offset_top = -215.0
+	offset_top = -265.0
 	offset_right = 235.0
-	offset_bottom = 215.0
+	offset_bottom = 265.0
 
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.08, 0.08, 0.13, 0.96)
@@ -179,6 +183,20 @@ func _build_ui() -> void:
 		_msaa_opt.set_item_metadata(i, mdefs[i][1])
 	root.add_child(_make_row("Suavização (MSAA 3D):", _msaa_opt))
 
+	# 6. Mundo: vento na grama e nas plantas (VIS-B)
+	_wind_opt = OptionButton.new()
+	for i in range(3):
+		var wd: Array = [["Calmo", "calm"], ["Brisa (Padrão)", "breeze"], ["Ventania", "windy"]][i]
+		_wind_opt.add_item(wd[0], i)
+		_wind_opt.set_item_metadata(i, wd[1])
+	root.add_child(_make_row("Vento na vegetação:", _wind_opt))
+	_wind_speed_opt = OptionButton.new()
+	for i in range(3):
+		var sd: Array = [["Lento", "slow"], ["Normal", "normal"], ["Rápido", "fast"]][i]
+		_wind_speed_opt.add_item(sd[0], i)
+		_wind_speed_opt.set_item_metadata(i, sd[1])
+	root.add_child(_make_row("Velocidade do vento:", _wind_speed_opt))
+
 	_runtime_info_lbl = Label.new()
 	_runtime_info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_runtime_info_lbl.add_theme_font_size_override("font_size", 11)
@@ -212,6 +230,8 @@ func _on_apply_pressed() -> void:
 		_settings.resolution_preset = str(_selected_meta(_resolution_opt, "native"))
 		_settings.quality_preset = str(_selected_meta(_quality_opt, GraphicsSettingsScript.QUALITY_HIGH))
 		_settings.msaa_override = str(_selected_meta(_msaa_opt, "auto"))
+		_settings.wind_strength = str(_selected_meta(_wind_opt, "breeze"))
+		_settings.wind_speed = str(_selected_meta(_wind_speed_opt, "normal"))
 	apply_requested.emit()
 
 func _refresh_pixel_scale_visibility() -> void:
