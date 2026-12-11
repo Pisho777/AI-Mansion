@@ -1,0 +1,317 @@
+{
+  "character_id": "hermes",
+  "spritesheet": "hermes.png",
+  "frame_width": 80,
+  "frame_height": 96,
+  "columns": 12,
+  "rows": 41,
+  "max_frames_per_animation": 12,
+  "anchor": {
+    "x": 40,
+    "y": 88
+  },
+  "animations": {
+    "idle_south": {
+      "row": 0,
+      "frame_count": 6,
+      "fps": 5,
+      "loop": true,
+      "type": "loop"
+    },
+    "idle_north": {
+      "row": 1,
+      "frame_count": 6,
+      "fps": 5,
+      "loop": true,
+      "type": "loop"
+    },
+    "idle_northeast": {
+      "row": 2,
+      "frame_count": 6,
+      "fps": 5,
+      "loop": true,
+      "type": "loop"
+    },
+    "idle_east": {
+      "row": 3,
+      "frame_count": 6,
+      "fps": 5,
+      "loop": true,
+      "type": "loop"
+    },
+    "idle_southeast": {
+      "row": 4,
+      "frame_count": 6,
+      "fps": 5,
+      "loop": true,
+      "type": "loop"
+    },
+    "idle_southwest": {
+      "row": 5,
+      "frame_count": 6,
+      "fps": 5,
+      "loop": true,
+      "type": "loop"
+    },
+    "idle_west": {
+      "row": 6,
+      "frame_count": 6,
+      "fps": 5,
+      "loop": true,
+      "type": "loop"
+    },
+    "idle_northwest": {
+      "row": 7,
+      "frame_count": 6,
+      "fps": 5,
+      "loop": true,
+      "type": "loop"
+    },
+    "idle_taunt": {
+      "row": 8,
+      "frame_count": 8,
+      "fps": 6,
+      "loop": false,
+      "type": "one_shot",
+      "return_to_previous_state": true
+    },
+    "walk_north": {
+      "row": 9,
+      "frame_count": 8,
+      "fps": 10,
+      "loop": true,
+      "type": "loop"
+    },
+    "walk_northeast": {
+      "row": 10,
+      "frame_count": 8,
+      "fps": 10,
+      "loop": true,
+      "type": "loop"
+    },
+    "walk_east": {
+      "row": 11,
+      "frame_count": 8,
+      "fps": 10,
+      "loop": true,
+      "type": "loop"
+    },
+    "walk_southeast": {
+      "row": 12,
+      "frame_count": 8,
+      "fps": 10,
+      "loop": true,
+      "type": "loop"
+    },
+    "walk_south": {
+      "row": 13,
+      "frame_count": 8,
+      "fps": 10,
+      "loop": true,
+      "type": "loop"
+    },
+    "walk_southwest": {
+      "row": 14,
+      "frame_count": 8,
+      "fps": 10,
+      "loop": true,
+      "type": "loop"
+    },
+    "walk_west": {
+      "row": 15,
+      "frame_count": 8,
+      "fps": 10,
+      "loop": true,
+      "type": "loop"
+    },
+    "walk_northwest": {
+      "row": 16,
+      "frame_count": 8,
+      "fps": 10,
+      "loop": true,
+      "type": "loop"
+    },
+    "thinking": {
+      "row": 17,
+      "frame_count": 6,
+      "fps": 4,
+      "loop": true,
+      "type": "loop"
+    },
+    "sitting_north": {
+      "row": 18,
+      "frame_count": 4,
+      "fps": 5,
+      "loop": true,
+      "type": "loop",
+      "anchor_profile": "chair"
+    },
+    "sitting_east": {
+      "row": 19,
+      "frame_count": 4,
+      "fps": 5,
+      "loop": true,
+      "type": "loop",
+      "anchor_profile": "chair"
+    },
+    "sitting_south": {
+      "row": 20,
+      "frame_count": 4,
+      "fps": 5,
+      "loop": true,
+      "type": "loop",
+      "anchor_profile": "chair"
+    },
+    "sitting_west": {
+      "row": 21,
+      "frame_count": 4,
+      "fps": 5,
+      "loop": true,
+      "type": "loop",
+      "anchor_profile": "chair"
+    },
+    "sleeping": {
+      "row": 22,
+      "frame_count": 6,
+      "fps": 3,
+      "loop": true,
+      "type": "loop",
+      "anchor_profile": "bed"
+    },
+    "reading": {
+      "row": 23,
+      "frame_count": 6,
+      "fps": 5,
+      "loop": true,
+      "type": "loop"
+    },
+    "eating": {
+      "row": 24,
+      "frame_count": 6,
+      "fps": 7,
+      "loop": true,
+      "type": "loop"
+    },
+    "drinking": {
+      "row": 25,
+      "frame_count": 6,
+      "fps": 7,
+      "loop": true,
+      "type": "loop"
+    },
+    "talking": {
+      "row": 26,
+      "frame_count": 6,
+      "fps": 7,
+      "loop": true,
+      "type": "loop"
+    },
+    "waving": {
+      "row": 27,
+      "frame_count": 8,
+      "fps": 9,
+      "loop": false,
+      "type": "one_shot",
+      "return_to_previous_state": true
+    },
+    "requesting_approval": {
+      "row": 28,
+      "frame_count": 6,
+      "fps": 6,
+      "loop": false,
+      "type": "one_shot",
+      "return_to_previous_state": true
+    },
+    "apologizing": {
+      "row": 29,
+      "frame_count": 6,
+      "fps": 6,
+      "loop": false,
+      "type": "one_shot",
+      "return_to_previous_state": true
+    },
+    "failure": {
+      "row": 30,
+      "frame_count": 6,
+      "fps": 6,
+      "loop": false,
+      "type": "one_shot",
+      "return_to_previous_state": true
+    },
+    "celebrating": {
+      "row": 31,
+      "frame_count": 8,
+      "fps": 10,
+      "loop": false,
+      "type": "one_shot",
+      "return_to_previous_state": true
+    },
+    "working": {
+      "row": 32,
+      "frame_count": 6,
+      "fps": 7,
+      "loop": true,
+      "type": "loop",
+      "anchor_profile": "desk"
+    },
+    "writing": {
+      "row": 33,
+      "frame_count": 6,
+      "fps": 6,
+      "loop": true,
+      "type": "loop",
+      "anchor_profile": "desk"
+    },
+    "inspecting": {
+      "row": 34,
+      "frame_count": 6,
+      "fps": 6,
+      "loop": true,
+      "type": "loop"
+    },
+    "using_tools": {
+      "row": 35,
+      "frame_count": 6,
+      "fps": 8,
+      "loop": true,
+      "type": "loop"
+    },
+    "carrying": {
+      "row": 36,
+      "frame_count": 6,
+      "fps": 8,
+      "loop": true,
+      "type": "loop"
+    },
+    "standing_up": {
+      "row": 37,
+      "frame_count": 6,
+      "fps": 8,
+      "loop": false,
+      "type": "transition",
+      "target_state": "idle"
+    },
+    "stretching": {
+      "row": 38,
+      "frame_count": 6,
+      "fps": 5,
+      "loop": true,
+      "type": "loop"
+    },
+    "surprised": {
+      "row": 39,
+      "frame_count": 5,
+      "fps": 8,
+      "loop": false,
+      "type": "one_shot",
+      "return_to_previous_state": true
+    },
+    "dancing": {
+      "row": 40,
+      "frame_count": 10,
+      "fps": 10,
+      "loop": true,
+      "type": "loop"
+    }
+  }
+}

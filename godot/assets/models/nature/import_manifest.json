@@ -1,0 +1,732 @@
+{
+  "total": 68,
+  "categories": {
+    "bushes": 2,
+    "foliage": 13,
+    "trees": 20,
+    "flowers": 9,
+    "rocks": 24
+  },
+  "assets": [
+    {
+      "source_gltf": "Bush_Common.gltf",
+      "slug": "bush_common",
+      "category": "bushes",
+      "role": "Arbusto / Cerca viva",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\bushes\\bush_common.glb",
+      "textures": [
+        "Leaves_TwistedTree_C.png"
+      ]
+    },
+    {
+      "source_gltf": "Bush_Common_Flowers.gltf",
+      "slug": "bush_common_flowers",
+      "category": "bushes",
+      "role": "Arbusto / Cerca viva",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\bushes\\bush_common_flowers.glb",
+      "textures": [
+        "Leaves_NormalTree_C.png",
+        "Flowers.png"
+      ]
+    },
+    {
+      "source_gltf": "Clover_1.gltf",
+      "slug": "clover_1",
+      "category": "foliage",
+      "role": "Folhagem rasteira / Planta / Cogumelo",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\foliage\\clover_1.glb",
+      "textures": [
+        "Leaves.png"
+      ]
+    },
+    {
+      "source_gltf": "Clover_2.gltf",
+      "slug": "clover_2",
+      "category": "foliage",
+      "role": "Folhagem rasteira / Planta / Cogumelo",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\foliage\\clover_2.glb",
+      "textures": [
+        "Leaves.png"
+      ]
+    },
+    {
+      "source_gltf": "CommonTree_1.gltf",
+      "slug": "common_tree_1",
+      "category": "trees",
+      "role": "Arvore / Vegetacao alta",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\trees\\common_tree_1.glb",
+      "textures": [
+        "Bark_NormalTree_Normal.png",
+        "Bark_NormalTree.png",
+        "Leaves_NormalTree_C.png"
+      ]
+    },
+    {
+      "source_gltf": "CommonTree_2.gltf",
+      "slug": "common_tree_2",
+      "category": "trees",
+      "role": "Arvore / Vegetacao alta",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\trees\\common_tree_2.glb",
+      "textures": [
+        "Bark_NormalTree_Normal.png",
+        "Bark_NormalTree.png",
+        "Leaves_NormalTree_C.png"
+      ]
+    },
+    {
+      "source_gltf": "CommonTree_3.gltf",
+      "slug": "common_tree_3",
+      "category": "trees",
+      "role": "Arvore / Vegetacao alta",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\trees\\common_tree_3.glb",
+      "textures": [
+        "Bark_NormalTree_Normal.png",
+        "Bark_NormalTree.png",
+        "Leaves_NormalTree_C.png"
+      ]
+    },
+    {
+      "source_gltf": "CommonTree_4.gltf",
+      "slug": "common_tree_4",
+      "category": "trees",
+      "role": "Arvore / Vegetacao alta",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\trees\\common_tree_4.glb",
+      "textures": [
+        "Bark_NormalTree_Normal.png",
+        "Bark_NormalTree.png",
+        "Leaves_NormalTree_C.png"
+      ]
+    },
+    {
+      "source_gltf": "CommonTree_5.gltf",
+      "slug": "common_tree_5",
+      "category": "trees",
+      "role": "Arvore / Vegetacao alta",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\trees\\common_tree_5.glb",
+      "textures": [
+        "Bark_NormalTree_Normal.png",
+        "Bark_NormalTree.png",
+        "Leaves_NormalTree_C.png"
+      ]
+    },
+    {
+      "source_gltf": "DeadTree_1.gltf",
+      "slug": "dead_tree_1",
+      "category": "trees",
+      "role": "Arvore / Vegetacao alta",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\trees\\dead_tree_1.glb",
+      "textures": [
+        "Bark_DeadTree_Normal.png",
+        "Bark_DeadTree.png"
+      ]
+    },
+    {
+      "source_gltf": "DeadTree_2.gltf",
+      "slug": "dead_tree_2",
+      "category": "trees",
+      "role": "Arvore / Vegetacao alta",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\trees\\dead_tree_2.glb",
+      "textures": [
+        "Bark_DeadTree_Normal.png",
+        "Bark_DeadTree.png"
+      ]
+    },
+    {
+      "source_gltf": "DeadTree_3.gltf",
+      "slug": "dead_tree_3",
+      "category": "trees",
+      "role": "Arvore / Vegetacao alta",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\trees\\dead_tree_3.glb",
+      "textures": [
+        "Bark_DeadTree_Normal.png",
+        "Bark_DeadTree.png"
+      ]
+    },
+    {
+      "source_gltf": "DeadTree_4.gltf",
+      "slug": "dead_tree_4",
+      "category": "trees",
+      "role": "Arvore / Vegetacao alta",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\trees\\dead_tree_4.glb",
+      "textures": [
+        "Bark_DeadTree_Normal.png",
+        "Bark_DeadTree.png"
+      ]
+    },
+    {
+      "source_gltf": "DeadTree_5.gltf",
+      "slug": "dead_tree_5",
+      "category": "trees",
+      "role": "Arvore / Vegetacao alta",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\trees\\dead_tree_5.glb",
+      "textures": [
+        "Bark_DeadTree_Normal.png",
+        "Bark_DeadTree.png"
+      ]
+    },
+    {
+      "source_gltf": "Fern_1.gltf",
+      "slug": "fern_1",
+      "category": "foliage",
+      "role": "Folhagem rasteira / Planta / Cogumelo",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\foliage\\fern_1.glb",
+      "textures": [
+        "Leaves.png"
+      ]
+    },
+    {
+      "source_gltf": "Flower_3_Group.gltf",
+      "slug": "flower_3_group",
+      "category": "flowers",
+      "role": "Flor / Petala decorativa",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\flowers\\flower_3_group.glb",
+      "textures": [
+        "Leaves.png",
+        "Flowers.png"
+      ]
+    },
+    {
+      "source_gltf": "Flower_3_Single.gltf",
+      "slug": "flower_3_single",
+      "category": "flowers",
+      "role": "Flor / Petala decorativa",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\flowers\\flower_3_single.glb",
+      "textures": [
+        "Leaves.png",
+        "Flowers.png"
+      ]
+    },
+    {
+      "source_gltf": "Flower_4_Group.gltf",
+      "slug": "flower_4_group",
+      "category": "flowers",
+      "role": "Flor / Petala decorativa",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\flowers\\flower_4_group.glb",
+      "textures": [
+        "Leaves.png",
+        "Flowers.png"
+      ]
+    },
+    {
+      "source_gltf": "Flower_4_Single.gltf",
+      "slug": "flower_4_single",
+      "category": "flowers",
+      "role": "Flor / Petala decorativa",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\flowers\\flower_4_single.glb",
+      "textures": [
+        "Leaves.png",
+        "Flowers.png"
+      ]
+    },
+    {
+      "source_gltf": "Grass_Common_Short.gltf",
+      "slug": "grass_common_short",
+      "category": "foliage",
+      "role": "Folhagem rasteira / Planta / Cogumelo",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\foliage\\grass_common_short.glb",
+      "textures": [
+        "Grass.png"
+      ]
+    },
+    {
+      "source_gltf": "Grass_Common_Tall.gltf",
+      "slug": "grass_common_tall",
+      "category": "foliage",
+      "role": "Folhagem rasteira / Planta / Cogumelo",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\foliage\\grass_common_tall.glb",
+      "textures": [
+        "Grass.png"
+      ]
+    },
+    {
+      "source_gltf": "Grass_Wispy_Short.gltf",
+      "slug": "grass_wispy_short",
+      "category": "foliage",
+      "role": "Folhagem rasteira / Planta / Cogumelo",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\foliage\\grass_wispy_short.glb",
+      "textures": [
+        "Grass.png"
+      ]
+    },
+    {
+      "source_gltf": "Grass_Wispy_Tall.gltf",
+      "slug": "grass_wispy_tall",
+      "category": "foliage",
+      "role": "Folhagem rasteira / Planta / Cogumelo",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\foliage\\grass_wispy_tall.glb",
+      "textures": [
+        "Grass.png"
+      ]
+    },
+    {
+      "source_gltf": "Mushroom_Common.gltf",
+      "slug": "mushroom_common",
+      "category": "foliage",
+      "role": "Folhagem rasteira / Planta / Cogumelo",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\foliage\\mushroom_common.glb",
+      "textures": [
+        "Mushrooms.png"
+      ]
+    },
+    {
+      "source_gltf": "Mushroom_Laetiporus.gltf",
+      "slug": "mushroom_laetiporus",
+      "category": "foliage",
+      "role": "Folhagem rasteira / Planta / Cogumelo",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\foliage\\mushroom_laetiporus.glb",
+      "textures": [
+        "Mushrooms.png"
+      ]
+    },
+    {
+      "source_gltf": "Pebble_Round_1.gltf",
+      "slug": "pebble_round_1",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\pebble_round_1.glb",
+      "textures": [
+        "PathRocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "Pebble_Round_2.gltf",
+      "slug": "pebble_round_2",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\pebble_round_2.glb",
+      "textures": [
+        "PathRocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "Pebble_Round_3.gltf",
+      "slug": "pebble_round_3",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\pebble_round_3.glb",
+      "textures": [
+        "PathRocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "Pebble_Round_4.gltf",
+      "slug": "pebble_round_4",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\pebble_round_4.glb",
+      "textures": [
+        "PathRocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "Pebble_Round_5.gltf",
+      "slug": "pebble_round_5",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\pebble_round_5.glb",
+      "textures": [
+        "PathRocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "Pebble_Square_1.gltf",
+      "slug": "pebble_square_1",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\pebble_square_1.glb",
+      "textures": [
+        "PathRocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "Pebble_Square_2.gltf",
+      "slug": "pebble_square_2",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\pebble_square_2.glb",
+      "textures": [
+        "PathRocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "Pebble_Square_3.gltf",
+      "slug": "pebble_square_3",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\pebble_square_3.glb",
+      "textures": [
+        "PathRocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "Pebble_Square_4.gltf",
+      "slug": "pebble_square_4",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\pebble_square_4.glb",
+      "textures": [
+        "PathRocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "Pebble_Square_5.gltf",
+      "slug": "pebble_square_5",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\pebble_square_5.glb",
+      "textures": [
+        "PathRocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "Pebble_Square_6.gltf",
+      "slug": "pebble_square_6",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\pebble_square_6.glb",
+      "textures": [
+        "PathRocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "Petal_1.gltf",
+      "slug": "petal_1",
+      "category": "flowers",
+      "role": "Flor / Petala decorativa",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\flowers\\petal_1.glb",
+      "textures": [
+        "Flowers.png"
+      ]
+    },
+    {
+      "source_gltf": "Petal_2.gltf",
+      "slug": "petal_2",
+      "category": "flowers",
+      "role": "Flor / Petala decorativa",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\flowers\\petal_2.glb",
+      "textures": [
+        "Flowers.png"
+      ]
+    },
+    {
+      "source_gltf": "Petal_3.gltf",
+      "slug": "petal_3",
+      "category": "flowers",
+      "role": "Flor / Petala decorativa",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\flowers\\petal_3.glb",
+      "textures": [
+        "Flowers.png"
+      ]
+    },
+    {
+      "source_gltf": "Petal_4.gltf",
+      "slug": "petal_4",
+      "category": "flowers",
+      "role": "Flor / Petala decorativa",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\flowers\\petal_4.glb",
+      "textures": [
+        "Flowers.png"
+      ]
+    },
+    {
+      "source_gltf": "Petal_5.gltf",
+      "slug": "petal_5",
+      "category": "flowers",
+      "role": "Flor / Petala decorativa",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\flowers\\petal_5.glb",
+      "textures": [
+        "Flowers.png"
+      ]
+    },
+    {
+      "source_gltf": "Pine_1.gltf",
+      "slug": "pine_1",
+      "category": "trees",
+      "role": "Arvore / Vegetacao alta",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\trees\\pine_1.glb",
+      "textures": [
+        "Bark_NormalTree_Normal.png",
+        "Bark_NormalTree.png",
+        "Leaf_Pine_C.png"
+      ]
+    },
+    {
+      "source_gltf": "Pine_2.gltf",
+      "slug": "pine_2",
+      "category": "trees",
+      "role": "Arvore / Vegetacao alta",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\trees\\pine_2.glb",
+      "textures": [
+        "Bark_NormalTree_Normal.png",
+        "Bark_NormalTree.png",
+        "Leaf_Pine_C.png"
+      ]
+    },
+    {
+      "source_gltf": "Pine_3.gltf",
+      "slug": "pine_3",
+      "category": "trees",
+      "role": "Arvore / Vegetacao alta",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\trees\\pine_3.glb",
+      "textures": [
+        "Bark_NormalTree_Normal.png",
+        "Bark_NormalTree.png",
+        "Leaf_Pine_C.png"
+      ]
+    },
+    {
+      "source_gltf": "Pine_4.gltf",
+      "slug": "pine_4",
+      "category": "trees",
+      "role": "Arvore / Vegetacao alta",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\trees\\pine_4.glb",
+      "textures": [
+        "Bark_NormalTree_Normal.png",
+        "Bark_NormalTree.png",
+        "Leaf_Pine_C.png"
+      ]
+    },
+    {
+      "source_gltf": "Pine_5.gltf",
+      "slug": "pine_5",
+      "category": "trees",
+      "role": "Arvore / Vegetacao alta",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\trees\\pine_5.glb",
+      "textures": [
+        "Bark_NormalTree_Normal.png",
+        "Bark_NormalTree.png",
+        "Leaf_Pine_C.png"
+      ]
+    },
+    {
+      "source_gltf": "Plant_1.gltf",
+      "slug": "plant_1",
+      "category": "foliage",
+      "role": "Folhagem rasteira / Planta / Cogumelo",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\foliage\\plant_1.glb",
+      "textures": [
+        "Leaves.png"
+      ]
+    },
+    {
+      "source_gltf": "Plant_1_Big.gltf",
+      "slug": "plant_1_big",
+      "category": "foliage",
+      "role": "Folhagem rasteira / Planta / Cogumelo",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\foliage\\plant_1_big.glb",
+      "textures": [
+        "Leaves.png"
+      ]
+    },
+    {
+      "source_gltf": "Plant_7.gltf",
+      "slug": "plant_7",
+      "category": "foliage",
+      "role": "Folhagem rasteira / Planta / Cogumelo",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\foliage\\plant_7.glb",
+      "textures": [
+        "Leaves.png"
+      ]
+    },
+    {
+      "source_gltf": "Plant_7_Big.gltf",
+      "slug": "plant_7_big",
+      "category": "foliage",
+      "role": "Folhagem rasteira / Planta / Cogumelo",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\foliage\\plant_7_big.glb",
+      "textures": [
+        "Leaves.png"
+      ]
+    },
+    {
+      "source_gltf": "Rock_Medium_1.gltf",
+      "slug": "rock_medium_1",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\rock_medium_1.glb",
+      "textures": [
+        "Rocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "Rock_Medium_2.gltf",
+      "slug": "rock_medium_2",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\rock_medium_2.glb",
+      "textures": [
+        "Rocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "Rock_Medium_3.gltf",
+      "slug": "rock_medium_3",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\rock_medium_3.glb",
+      "textures": [
+        "Rocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "RockPath_Round_Small_1.gltf",
+      "slug": "rock_path_round_small_1",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\rock_path_round_small_1.glb",
+      "textures": [
+        "PathRocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "RockPath_Round_Small_2.gltf",
+      "slug": "rock_path_round_small_2",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\rock_path_round_small_2.glb",
+      "textures": [
+        "PathRocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "RockPath_Round_Small_3.gltf",
+      "slug": "rock_path_round_small_3",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\rock_path_round_small_3.glb",
+      "textures": [
+        "PathRocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "RockPath_Round_Thin.gltf",
+      "slug": "rock_path_round_thin",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\rock_path_round_thin.glb",
+      "textures": [
+        "PathRocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "RockPath_Round_Wide.gltf",
+      "slug": "rock_path_round_wide",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\rock_path_round_wide.glb",
+      "textures": [
+        "PathRocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "RockPath_Square_Small_1.gltf",
+      "slug": "rock_path_square_small_1",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\rock_path_square_small_1.glb",
+      "textures": [
+        "PathRocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "RockPath_Square_Small_2.gltf",
+      "slug": "rock_path_square_small_2",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\rock_path_square_small_2.glb",
+      "textures": [
+        "PathRocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "RockPath_Square_Small_3.gltf",
+      "slug": "rock_path_square_small_3",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\rock_path_square_small_3.glb",
+      "textures": [
+        "PathRocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "RockPath_Square_Thin.gltf",
+      "slug": "rock_path_square_thin",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\rock_path_square_thin.glb",
+      "textures": [
+        "PathRocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "RockPath_Square_Wide.gltf",
+      "slug": "rock_path_square_wide",
+      "category": "rocks",
+      "role": "Rocha / Pedra / Caminho",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\rocks\\rock_path_square_wide.glb",
+      "textures": [
+        "PathRocks_Diffuse.png"
+      ]
+    },
+    {
+      "source_gltf": "TwistedTree_1.gltf",
+      "slug": "twisted_tree_1",
+      "category": "trees",
+      "role": "Arvore / Vegetacao alta",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\trees\\twisted_tree_1.glb",
+      "textures": [
+        "Bark_TwistedTree_Normal.png",
+        "Bark_TwistedTree.png",
+        "Leaves_TwistedTree_C.png"
+      ]
+    },
+    {
+      "source_gltf": "TwistedTree_2.gltf",
+      "slug": "twisted_tree_2",
+      "category": "trees",
+      "role": "Arvore / Vegetacao alta",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\trees\\twisted_tree_2.glb",
+      "textures": [
+        "Bark_TwistedTree_Normal.png",
+        "Bark_TwistedTree.png",
+        "Leaves_TwistedTree_C.png"
+      ]
+    },
+    {
+      "source_gltf": "TwistedTree_3.gltf",
+      "slug": "twisted_tree_3",
+      "category": "trees",
+      "role": "Arvore / Vegetacao alta",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\trees\\twisted_tree_3.glb",
+      "textures": [
+        "Bark_TwistedTree_Normal.png",
+        "Bark_TwistedTree.png",
+        "Leaves_TwistedTree_C.png"
+      ]
+    },
+    {
+      "source_gltf": "TwistedTree_4.gltf",
+      "slug": "twisted_tree_4",
+      "category": "trees",
+      "role": "Arvore / Vegetacao alta",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\trees\\twisted_tree_4.glb",
+      "textures": [
+        "Bark_TwistedTree_Normal.png",
+        "Bark_TwistedTree.png",
+        "Leaves_TwistedTree_C.png"
+      ]
+    },
+    {
+      "source_gltf": "TwistedTree_5.gltf",
+      "slug": "twisted_tree_5",
+      "category": "trees",
+      "role": "Arvore / Vegetacao alta",
+      "target": "D:\\Github\\AI MANSION\\godot\\assets\\models\\nature\\trees\\twisted_tree_5.glb",
+      "textures": [
+        "Bark_TwistedTree_Normal.png",
+        "Bark_TwistedTree.png",
+        "Leaves_TwistedTree_C.png"
+      ]
+    }
+  ]
+}

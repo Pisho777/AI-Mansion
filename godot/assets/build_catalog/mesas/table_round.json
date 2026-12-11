@@ -1,0 +1,61 @@
+{
+  "id": "table_round",
+  "name": "Mesa Redonda",
+  "category": "mesas",
+  "description": "Mesa redonda de apoio central com tampo para objetos decorativos.",
+  "model_path": "res://assets/models/table_round.glb",
+  "dimensions": {
+    "x": 1.1,
+    "y": 0.76,
+    "z": 1.1
+  },
+  "origin_offset": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+  },
+  "default_rotation_deg": 0.0,
+  "support_type": "floor",
+  "footprint_cells": {
+    "x": 1,
+    "z": 1
+  },
+  "snap_points": [
+    {
+      "id": "table_top_center",
+      "local_pos": {
+        "x": 0.0,
+        "y": 0.76,
+        "z": 0.0
+      },
+      "normal": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0
+      },
+      "provides": [
+        "table_top"
+      ],
+      "accepts": []
+    }
+  ],
+  "collision_boxes": [
+    {
+      "offset": {
+        "x": 0.0,
+        "y": 0.38,
+        "z": 0.0
+      },
+      "size": {
+        "x": 1.1,
+        "y": 0.76,
+        "z": 1.1
+      }
+    }
+  ],
+  "allowed_floors": [
+    0,
+    1
+  ],
+  "thumbnail_path": ""
+}

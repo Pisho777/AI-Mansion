@@ -1,0 +1,43 @@
+{
+  "id": "dining_chair",
+  "name": "Cadeira de Jantar",
+  "category": "assentos",
+  "description": "Cadeira classica com encosto alto para mesas de jantar.",
+  "model_path": "res://assets/models/furniture_dining_chair.glb",
+  "dimensions": {
+    "x": 0.52,
+    "y": 0.95,
+    "z": 0.54
+  },
+  "origin_offset": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+  },
+  "default_rotation_deg": 0.0,
+  "support_type": "floor",
+  "footprint_cells": {
+    "x": 1,
+    "z": 1
+  },
+  "snap_points": [],
+  "collision_boxes": [
+    {
+      "offset": {
+        "x": 0.0,
+        "y": 0.475,
+        "z": 0.0
+      },
+      "size": {
+        "x": 0.52,
+        "y": 0.95,
+        "z": 0.54
+      }
+    }
+  ],
+  "allowed_floors": [
+    0,
+    1
+  ],
+  "thumbnail_path": ""
+}

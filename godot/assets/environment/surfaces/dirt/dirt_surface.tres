@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="SurfaceFamilyConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/builder/surfaces/surface_family_config.gd" id="1_cfg"]
+[ext_resource type="Material" path="res://assets/environment/surfaces/dirt/dirt_material.tres" id="2_mat"]
+
+[resource]
+script = ExtResource("1_cfg")
+id = "dirt"
+display_name = "Terracota / Terra (1x1m)"
+category = "exterior"
+tile_size_meters = Vector2(1, 1)
+layer_index = 0
+rotatable_90 = true
+compatible_families = PackedStringArray("grass", "stone")
+allowed_floors = PackedInt32Array(0)
+material_resource = ExtResource("2_mat")
+variant_scenes = {}

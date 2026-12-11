@@ -1,0 +1,95 @@
+{
+  "version": "1.0.0",
+  "artSpec": "docs/Arte/AI-MANSION-ART-ASSET-SPECIFICATION.md",
+  "characters": {
+    "spritesheetSpec": {
+      "frameWidth": 48,
+      "frameHeight": 64,
+      "columns": 4,
+      "requiredRows": [
+        "idle",
+        "walk",
+        "run",
+        "sit",
+        "work",
+        "talk",
+        "read",
+        "rest",
+        "sleep",
+        "drink",
+        "interact"
+      ],
+      "directionalRows": [
+        "idle_down",
+        "idle_up",
+        "idle_side",
+        "walk_down",
+        "walk_up",
+        "walk_side"
+      ]
+    },
+    "spritesheets": {
+      "master": "./assets/characters/spritesheets/master.png",
+      "hermes": "./assets/characters/spritesheets/hermes.png"
+    },
+    "portraits": {
+      "hermes": {
+        "idle": "./assets/characters/portraits/hermes/idle.png"
+      }
+    }
+  },
+  "environment": {
+    "tileSize": 40,
+    "tilesets": {
+      "garden": {
+        "path": "./assets/environment/tilesets/garden.png",
+        "columns": 8,
+        "tileWidth": 40,
+        "tileHeight": 40
+      },
+      "mansion-interior": {
+        "path": "./assets/environment/tilesets/mansion-interior.png",
+        "columns": 8,
+        "tileWidth": 40,
+        "tileHeight": 40
+      }
+    },
+    "props": {
+      "tree-oak": "./assets/environment/decoration/tree-oak.png",
+      "tree-blossom": "./assets/environment/decoration/tree-blossom.png",
+      "bush": "./assets/environment/decoration/bush.png",
+      "bush-roses": "./assets/environment/decoration/bush-roses.png",
+      "bush-yellow": "./assets/environment/decoration/bush-yellow.png",
+      "fountain": "./assets/environment/decoration/fountain.png",
+      "bench": "./assets/environment/decoration/bench.png",
+      "lamp-post": "./assets/environment/decoration/lamp-post.png",
+      "statue": "./assets/environment/decoration/statue.png",
+      "pot-plant": "./assets/environment/decoration/pot-plant.png",
+      "desk-computer": "./assets/environment/furniture/desk-computer.png",
+      "desk-computer-lab": "./assets/environment/furniture/desk-computer-lab.png",
+      "table": "./assets/environment/furniture/table.png",
+      "cafe-table": "./assets/environment/furniture/cafe-table.png",
+      "bookshelf": "./assets/environment/furniture/bookshelf.png",
+      "sofa": "./assets/environment/furniture/sofa.png",
+      "bed": "./assets/environment/furniture/bed.png",
+      "coffee-machine": "./assets/environment/furniture/coffee-machine.png",
+      "emblem": "./assets/environment/furniture/emblem.png",
+      "lab-cabinet": "./assets/environment/furniture/lab-cabinet.png",
+      "piano": "./assets/environment/furniture/piano.png",
+      "rug": "./assets/environment/furniture/rug.png",
+      "chandelier": "./assets/environment/furniture/chandelier.png"
+    },
+    "animations": {
+      "light-glow": "./assets/environment/animations/light-glow.png",
+      "particles": "./assets/environment/animations/particles.png"
+    }
+  },
+  "audio": {
+    "sfx-step": "./assets/audio/sfx/step.wav",
+    "sfx-click": "./assets/audio/sfx/click.wav",
+    "sfx-door": "./assets/audio/sfx/door.wav",
+    "sfx-chime": "./assets/audio/sfx/chime.wav",
+    "ambient-garden": "./assets/audio/ambient/garden.wav",
+    "ambient-interior": "./assets/audio/ambient/interior.wav"
+  }
+}

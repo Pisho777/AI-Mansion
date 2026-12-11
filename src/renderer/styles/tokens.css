@@ -1,0 +1,645 @@
+/**
+ * AI MANSION Unified Design System Tokens
+ * Palette: Obsidian & Warm Noble Gold + Royal Indigo
+ * Shared across Clean World HUD, Pause Menu, VN Overlay, and Master Command Center.
+ */
+
+:root {
+  /* Core Surfaces */
+  --bg-void: #0b0d14;
+  --bg-obsidian: #121521;
+  --bg-elevated: #181c2b;
+  --bg-card: rgba(24, 28, 43, 0.92);
+  --bg-glass: rgba(14, 17, 27, 0.86);
+  --bg-input: rgba(11, 13, 20, 0.92);
+  --bg-hover: rgba(38, 44, 68, 0.88);
+
+  /* Brand & Noble Accents */
+  --accent-gold: #d4af6a;
+  --accent-gold-bright: #e8c988;
+  --accent-gold-soft: rgba(212, 175, 106, 0.14);
+  --accent-indigo: #7c5cff;
+  --accent-indigo-bright: #9d85ff;
+  --accent-indigo-soft: rgba(124, 92, 255, 0.16);
+
+  /* Borders */
+  --border-subtle: rgba(166, 174, 196, 0.14);
+  --border-gold: rgba(212, 175, 106, 0.42);
+  --border-indigo: rgba(124, 92, 255, 0.45);
+
+  /* Typography Colors */
+  --text-primary: #f2f3f7;
+  --text-secondary: #a6aec4;
+  --text-muted: #6c748c;
+
+  /* Semantic Status */
+  --status-success: #34d399;
+  --status-success-bg: rgba(52, 211, 153, 0.14);
+  --status-warning: #fbbf24;
+  --status-warning-bg: rgba(251, 191, 36, 0.14);
+  --status-danger: #f87171;
+  --status-danger-bg: rgba(248, 113, 113, 0.14);
+  --status-info: #60a5fa;
+  --status-info-bg: rgba(96, 165, 250, 0.14);
+
+  /* Layout & Rhythm */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --shadow-elevated: 0 22px 60px rgba(0, 0, 0, 0.56);
+  --shadow-card: 0 6px 20px rgba(0, 0, 0, 0.32);
+
+  /* Transitions */
+  --ease-snappy: 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-bouncy: 220ms cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  /* Storybook polish (VIS-AFK-05): gilded rims, warm inner light, soft glow */
+  --gild-rim: linear-gradient(
+    90deg,
+    rgba(212, 175, 106, 0) 0%,
+    rgba(232, 201, 136, 0.85) 50%,
+    rgba(212, 175, 106, 0) 100%
+  );
+  --glow-gold: 0 0 0 1px rgba(232, 201, 136, 0.35), 0 6px 22px rgba(212, 175, 106, 0.22);
+  --inner-light: inset 0 1px 0 rgba(255, 240, 210, 0.07);
+}
+
+@keyframes centralFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes modalScaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.mansion-central-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: rgba(8, 10, 16, 0.72);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(8px, 1.8vw, 24px);
+  pointer-events: auto;
+  animation: centralFadeIn var(--ease-snappy);
+}
+
+.mansion-central-shell {
+  position: relative;
+  width: min(1480px, 100%);
+  height: min(92vh, 980px);
+  background:
+    radial-gradient(1200px 420px at 50% -8%, rgba(124, 92, 255, 0.14), transparent 70%),
+    radial-gradient(900px 380px at 100% 110%, rgba(212, 175, 106, 0.1), transparent 70%),
+    linear-gradient(165deg, rgba(22, 24, 40, 0.98), rgba(12, 13, 22, 0.99));
+  border: 1px solid var(--border-gold);
+  border-radius: var(--radius-xl);
+  box-shadow:
+    var(--shadow-elevated),
+    inset 0 0 0 1px rgba(255, 236, 196, 0.04);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--text-primary);
+}
+
+/* Gilded rim along the top edge of the Central, like a framed fantasy panel. */
+.mansion-central-shell::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 8%;
+  right: 8%;
+  height: 2px;
+  background: var(--gild-rim);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.mansion-central-shell--fullscreen {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  border: none;
+}
+
+.mansion-central-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: clamp(12px, 1.5vw, 22px);
+}
+
+.mansion-card {
+  background: linear-gradient(180deg, rgba(30, 33, 52, 0.94), var(--bg-card));
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  box-shadow: var(--shadow-card), var(--inner-light);
+  transition:
+    border-color var(--ease-snappy),
+    transform var(--ease-bouncy),
+    box-shadow var(--ease-snappy);
+}
+
+.mansion-card--interactive {
+  cursor: pointer;
+}
+
+.mansion-card--interactive:hover {
+  border-color: var(--border-gold);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card), var(--glow-gold);
+}
+
+.mansion-card--interactive:active {
+  transform: translateY(0) scale(0.995);
+}
+
+.mansion-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  font-size: 12.5px;
+  padding: 7px 13px;
+  cursor: pointer;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  box-shadow:
+    var(--inner-light),
+    0 2px 0 rgba(0, 0, 0, 0.35);
+  transition:
+    background var(--ease-snappy),
+    border-color var(--ease-snappy),
+    opacity var(--ease-snappy),
+    transform var(--ease-bouncy),
+    box-shadow var(--ease-snappy);
+}
+
+.mansion-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--border-gold);
+  transform: translateY(-1px);
+}
+
+/* Tactile press: the button sinks onto its shadow. */
+.mansion-btn:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow:
+    var(--inner-light),
+    0 0 0 rgba(0, 0, 0, 0.35);
+}
+
+.mansion-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.mansion-btn--primary {
+  background: linear-gradient(180deg, #ecc979 0%, #c99d51 55%, #a8803e 100%);
+  border-color: var(--accent-gold-bright);
+  color: #2a1a0a;
+  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 220, 0.6),
+    0 2px 0 #6e5125,
+    0 6px 16px rgba(212, 175, 106, 0.25);
+}
+
+.mansion-btn--primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #f6d68c 0%, #d8ad60 55%, #b78c45 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 220, 0.7),
+    0 2px 0 #6e5125,
+    0 8px 22px rgba(232, 201, 136, 0.35);
+}
+
+.mansion-btn--primary:active:not(:disabled) {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 220, 0.5),
+    0 0 0 #6e5125,
+    0 3px 10px rgba(212, 175, 106, 0.2);
+}
+
+.mansion-btn--indigo {
+  background: linear-gradient(180deg, #9a7fff 0%, #7c5cff 50%, #5a3fd6 100%);
+  border-color: rgba(167, 139, 255, 0.5);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(230, 222, 255, 0.45),
+    0 2px 0 #3b2895,
+    0 6px 16px rgba(124, 92, 255, 0.28);
+}
+
+.mansion-btn--danger {
+  background: rgba(127, 29, 29, 0.65);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fee2e2;
+}
+
+.mansion-btn--ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-secondary);
+  box-shadow: none;
+}
+
+.mansion-btn--sm {
+  padding: 5px 10px;
+  font-size: 11.5px;
+}
+
+.mansion-input,
+.mansion-select,
+.mansion-textarea {
+  width: 100%;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  padding: 7px 10px;
+  font-size: 12.5px;
+  font-family: inherit;
+  box-sizing: border-box;
+  outline: none;
+  transition: border-color var(--ease-snappy);
+}
+
+.mansion-input:focus,
+.mansion-select:focus,
+.mansion-textarea:focus {
+  border-color: var(--accent-gold);
+  box-shadow: 0 0 0 3px rgba(212, 175, 106, 0.16);
+}
+
+.mansion-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+}
+
+.mansion-badge--success {
+  background: var(--status-success-bg);
+  border-color: rgba(52, 211, 153, 0.36);
+  color: var(--status-success);
+}
+
+.mansion-badge--warning {
+  background: var(--status-warning-bg);
+  border-color: rgba(251, 191, 36, 0.36);
+  color: var(--status-warning);
+}
+
+.mansion-badge--danger {
+  background: var(--status-danger-bg);
+  border-color: rgba(248, 113, 113, 0.36);
+  color: var(--status-danger);
+}
+
+.mansion-badge--info {
+  background: var(--status-info-bg);
+  border-color: rgba(96, 165, 250, 0.36);
+  color: var(--status-info);
+}
+
+.mansion-badge--gold {
+  background: var(--accent-gold-soft);
+  border-color: var(--border-gold);
+  color: var(--accent-gold-bright);
+}
+
+.mansion-grid-kpi {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.mansion-split-layout {
+  display: grid;
+  grid-template-columns: minmax(250px, 310px) 1fr;
+  gap: 16px;
+  min-height: 0;
+  height: 100%;
+}
+
+@media (max-width: 960px) {
+  .mansion-split-layout {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+}
+
+.mansion-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  background: rgba(7, 9, 14, 0.78);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  pointer-events: auto;
+}
+
+.mansion-modal-card {
+  width: min(760px, 100%);
+  max-height: 88vh;
+  overflow-y: auto;
+  background:
+    radial-gradient(600px 200px at 50% -10%, rgba(212, 175, 106, 0.1), transparent 70%),
+    linear-gradient(170deg, #181b2d, #0e111a);
+  border: 1px solid var(--border-gold);
+  border-radius: var(--radius-xl);
+  padding: 20px 22px;
+  box-shadow: var(--shadow-elevated);
+  color: var(--text-primary);
+  animation: modalScaleIn var(--ease-snappy);
+}
+
+/* Respect users who turn motion down. */
+@media (prefers-reduced-motion: reduce) {
+  .mansion-card,
+  .mansion-btn {
+    transition: none;
+  }
+  .mansion-card--interactive:hover,
+  .mansion-btn:hover:not(:disabled),
+  .mansion-btn:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Conversations side panel: one bot per conversation, grouped by provider.
+ * ------------------------------------------------------------------------- */
+.mansion-chat-layout {
+  display: grid;
+  grid-template-columns: minmax(280px, 340px) 1fr;
+  gap: 14px;
+  min-height: 0;
+  height: 100%;
+}
+
+@media (max-width: 960px) {
+  .mansion-chat-layout {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+}
+
+.mansion-sidepanel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-gold);
+  background:
+    radial-gradient(420px 160px at 50% -20%, rgba(212, 175, 106, 0.1), transparent 70%),
+    linear-gradient(180deg, rgba(26, 29, 46, 0.96), rgba(14, 16, 26, 0.96));
+  box-shadow: var(--shadow-card), var(--inner-light);
+}
+
+.mansion-sidepanel > * {
+  flex-shrink: 0;
+}
+
+.mansion-sidepanel::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 10%;
+  right: 10%;
+  height: 2px;
+  background: var(--gild-rim);
+  pointer-events: none;
+}
+
+.mansion-sidepanel__title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent-gold-bright);
+  letter-spacing: 0.02em;
+}
+
+.mansion-sidepanel__hint {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.mansion-provider-group {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: rgba(11, 13, 20, 0.55);
+  overflow: hidden;
+}
+
+.mansion-provider-group__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  background: linear-gradient(180deg, rgba(212, 175, 106, 0.1), rgba(212, 175, 106, 0.02));
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+
+.mansion-provider-group__header:hover {
+  background: linear-gradient(180deg, rgba(212, 175, 106, 0.18), rgba(212, 175, 106, 0.04));
+}
+
+.mansion-provider-group__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+}
+
+.mansion-provider-group__section {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.mansion-bot-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: rgba(30, 33, 52, 0.55);
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    border-color var(--ease-snappy),
+    background var(--ease-snappy);
+}
+
+.mansion-bot-row:hover {
+  border-color: var(--border-gold);
+  background: var(--bg-hover);
+}
+
+.mansion-bot-row--active {
+  border-color: var(--border-gold);
+  background: var(--accent-gold-soft);
+  box-shadow: var(--glow-gold);
+}
+
+.mansion-bot-row__title {
+  font-size: 12.5px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mansion-bot-row__meta {
+  font-size: 11px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mansion-agent-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed rgba(212, 175, 106, 0.28);
+  background: rgba(212, 175, 106, 0.04);
+}
+
+.mansion-agent-row__blocked {
+  font-size: 11px;
+  color: var(--status-warning);
+  line-height: 1.4;
+}
+
+.mansion-status-dot {
+  flex-shrink: 0;
+  width: 9px;
+  height: 9px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35);
+}
+
+.mansion-status-dot--idle {
+  background: var(--status-success);
+}
+
+.mansion-status-dot--busy {
+  background: var(--status-info);
+  animation: mansionDotPulse 1.2s ease-in-out infinite;
+}
+
+.mansion-status-dot--approval {
+  background: var(--status-warning);
+  animation: mansionDotPulse 1.2s ease-in-out infinite;
+}
+
+.mansion-status-dot--error {
+  background: var(--status-danger);
+}
+
+.mansion-status-dot--offline {
+  background: var(--text-muted);
+}
+
+@keyframes mansionDotPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* Linear workflow chain: X -> Y -> final reviewer */
+.mansion-chain {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.mansion-chain__step {
+  position: relative;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: rgba(11, 13, 20, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mansion-chain__step--final {
+  border-color: var(--border-gold);
+  background: linear-gradient(180deg, rgba(212, 175, 106, 0.12), rgba(11, 13, 20, 0.6));
+}
+
+.mansion-chain__arrow {
+  align-self: center;
+  font-size: 14px;
+  line-height: 1;
+  padding: 4px 0;
+  color: var(--accent-gold);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mansion-status-dot--busy,
+  .mansion-status-dot--approval {
+    animation: none;
+  }
+}

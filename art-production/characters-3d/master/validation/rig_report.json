@@ -1,0 +1,253 @@
+{
+  "source": "D:/Github/AI MANSION/.worktrees/chibi/art-production/characters-3d/master/source/master_textured_lod_v1.glb",
+  "height_m": 1.33,
+  "front_detected": "-Y",
+  "tris_in": 30000,
+  "tris_out": 29998,
+  "front_profile": [
+    [
+      0.48,
+      -0.115
+    ],
+    [
+      0.49,
+      -0.113
+    ],
+    [
+      0.5,
+      -0.11
+    ],
+    [
+      0.51,
+      -0.107
+    ],
+    [
+      0.52,
+      -0.103
+    ],
+    [
+      0.53,
+      -0.096
+    ],
+    [
+      0.54,
+      -0.093
+    ],
+    [
+      0.55,
+      -0.083
+    ],
+    [
+      0.56,
+      -0.072
+    ],
+    [
+      0.57,
+      -0.069
+    ],
+    [
+      0.58,
+      -0.059
+    ],
+    [
+      0.59,
+      -0.122
+    ],
+    [
+      0.6,
+      -0.134
+    ],
+    [
+      0.61,
+      -0.141
+    ],
+    [
+      0.62,
+      -0.151
+    ],
+    [
+      0.63,
+      -0.161
+    ],
+    [
+      0.64,
+      -0.167
+    ],
+    [
+      0.65,
+      -0.168
+    ],
+    [
+      0.66,
+      -0.171
+    ],
+    [
+      0.67,
+      -0.171
+    ],
+    [
+      0.68,
+      -0.157
+    ],
+    [
+      0.69,
+      -0.153
+    ],
+    [
+      0.7,
+      -0.163
+    ],
+    [
+      0.71,
+      -0.173
+    ]
+  ],
+  "neck_z_ratio": 0.58,
+  "shoulder_x_ratio": 0.114,
+  "hand_tip_r": [
+    0.343,
+    0.015,
+    0.413
+  ],
+  "bones": 20,
+  "skinning": "heat+chibi_fixes",
+  "heat_unweighted_verts": 0,
+  "arm_radius_profile": {
+    "L": [
+      0.055,
+      0.081,
+      0.052,
+      0.064,
+      0.04,
+      0.116,
+      0.113,
+      0.101,
+      0.086,
+      0.081
+    ],
+    "R": [
+      0.045,
+      0.051,
+      0.065,
+      0.076,
+      0.047,
+      0.111,
+      0.114,
+      0.099,
+      0.081,
+      0.081
+    ]
+  },
+  "arm_culled_verts": 3623,
+  "materials": [
+    "Material_0"
+  ],
+  "clips": {
+    "idle": {
+      "frames": 90,
+      "loop": true
+    },
+    "idle_alt": {
+      "frames": 130,
+      "loop": false
+    },
+    "walk": {
+      "frames": 26,
+      "loop": true
+    },
+    "run": {
+      "frames": 18,
+      "loop": true
+    },
+    "think": {
+      "frames": 90,
+      "loop": true
+    },
+    "talk": {
+      "frames": 73,
+      "loop": true
+    },
+    "wave": {
+      "frames": 54,
+      "loop": false
+    },
+    "greet": {
+      "frames": 44,
+      "loop": false
+    },
+    "apologize": {
+      "frames": 60,
+      "loop": false
+    },
+    "attention": {
+      "frames": 30,
+      "loop": false
+    },
+    "work": {
+      "frames": 41,
+      "loop": true
+    },
+    "use_tools": {
+      "frames": 34,
+      "loop": true
+    },
+    "read": {
+      "frames": 120,
+      "loop": true
+    },
+    "inspect": {
+      "frames": 90,
+      "loop": true
+    },
+    "request_approval": {
+      "frames": 60,
+      "loop": false
+    },
+    "failure": {
+      "frames": 80,
+      "loop": false
+    },
+    "celebrate": {
+      "frames": 56,
+      "loop": false
+    },
+    "surprised": {
+      "frames": 36,
+      "loop": false
+    },
+    "sleep": {
+      "frames": 120,
+      "loop": true
+    },
+    "sit": {
+      "frames": 90,
+      "loop": true
+    },
+    "stand_up": {
+      "frames": 28,
+      "loop": false
+    },
+    "drink": {
+      "frames": 90,
+      "loop": true
+    },
+    "carry": {
+      "frames": 40,
+      "loop": true
+    },
+    "stretch": {
+      "frames": 80,
+      "loop": true
+    },
+    "dance": {
+      "frames": 49,
+      "loop": true
+    },
+    "interact": {
+      "frames": 60,
+      "loop": true
+    }
+  },
+  "out": "D:\\Github\\AI MANSION\\.worktrees\\chibi\\art-production\\characters-3d\\master\\rig\\master.glb",
+  "out_bytes": 6904712
+}

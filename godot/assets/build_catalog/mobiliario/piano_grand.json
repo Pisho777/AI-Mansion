@@ -1,0 +1,43 @@
+{
+  "id": "piano_grand",
+  "name": "Piano de Cauda",
+  "category": "mobiliario",
+  "description": "Piano de cauda de concerto em acabamento laqueado.",
+  "model_path": "res://assets/models/decor_piano_grand.glb",
+  "dimensions": {
+    "x": 1.55,
+    "y": 1.02,
+    "z": 2.0
+  },
+  "origin_offset": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+  },
+  "default_rotation_deg": 0.0,
+  "support_type": "floor",
+  "footprint_cells": {
+    "x": 2,
+    "z": 2
+  },
+  "snap_points": [],
+  "collision_boxes": [
+    {
+      "offset": {
+        "x": 0.0,
+        "y": 0.51,
+        "z": 0.0
+      },
+      "size": {
+        "x": 1.55,
+        "y": 1.02,
+        "z": 2.0
+      }
+    }
+  ],
+  "allowed_floors": [
+    0,
+    1
+  ],
+  "thumbnail_path": ""
+}

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="SurfaceFamilyConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/builder/surfaces/surface_family_config.gd" id="1_cfg"]
+[ext_resource type="Material" path="res://assets/environment/surfaces/marble/marble_material.tres" id="2_mat"]
+
+[resource]
+script = ExtResource("1_cfg")
+id = "marble"
+display_name = "Mármore Creme (2x2m)"
+category = "interior"
+tile_size_meters = Vector2(2, 2)
+layer_index = 1
+rotatable_90 = true
+compatible_families = PackedStringArray("wood", "stone")
+allowed_floors = PackedInt32Array(0, 1)
+material_resource = ExtResource("2_mat")
+variant_scenes = {}

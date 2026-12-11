@@ -1,0 +1,78 @@
+{
+  "id": "kitchen_island",
+  "name": "Ilha de Cozinha",
+  "category": "mobiliario",
+  "description": "Ilha central de cozinha com bancada ampla para preparo e apoio.",
+  "model_path": "res://assets/models/furniture_kitchen_island.glb",
+  "dimensions": {
+    "x": 2.2,
+    "y": 0.92,
+    "z": 1.0
+  },
+  "origin_offset": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+  },
+  "default_rotation_deg": 0.0,
+  "support_type": "floor",
+  "footprint_cells": {
+    "x": 2,
+    "z": 1
+  },
+  "snap_points": [
+    {
+      "id": "island_top_l",
+      "local_pos": {
+        "x": -0.55,
+        "y": 0.92,
+        "z": 0.0
+      },
+      "normal": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0
+      },
+      "provides": [
+        "table_top"
+      ],
+      "accepts": []
+    },
+    {
+      "id": "island_top_r",
+      "local_pos": {
+        "x": 0.55,
+        "y": 0.92,
+        "z": 0.0
+      },
+      "normal": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0
+      },
+      "provides": [
+        "table_top"
+      ],
+      "accepts": []
+    }
+  ],
+  "collision_boxes": [
+    {
+      "offset": {
+        "x": 0.0,
+        "y": 0.46,
+        "z": 0.0
+      },
+      "size": {
+        "x": 2.2,
+        "y": 0.92,
+        "z": 1.0
+      }
+    }
+  ],
+  "allowed_floors": [
+    0,
+    1
+  ],
+  "thumbnail_path": ""
+}

@@ -1,0 +1,1940 @@
+extends Node
+
+## Main controller for AI MANSION (Godot 4.7 — 3D Isometric Pixel Art).
+## Manages the expanded multi-room MansionGroundFloor and GardenCourtyard,
+## MasterPlayer, Hermes AIAgentNPC, Clara [Simulação] AmbientSimNPC,
+## furniture anchors, day/night cycle, ambient/SFX audio, and crisp HUD labels.
+
+const BackendClientScript := preload("res://scripts/backend_client.gd")
+const ConversationPanelScript := preload("res://scripts/conversation_panel.gd")
+const CommandCenterOverlayScript := preload("res://scripts/command_center_overlay.gd")
+const EnvironmentContextScript := preload("res://scripts/builder/environment_context.gd")
+const AudioSettingsScript := preload("res://scripts/settings/audio_settings.gd")
+const GraphicsSettingsScript := preload("res://scripts/settings/graphics_settings.gd")
+const GraphicsSettingsPanelScript := preload("res://scripts/settings/graphics_settings_panel.gd")
+const InputSettingsScript := preload("res://scripts/settings/input_settings.gd")
+const PauseMenuPanelScript := preload("res://scripts/settings/pause_menu_panel.gd")
+const LocalizationScript := preload("res://scripts/i18n/localization_manager.gd")
+
+const STATE_PATH := "user://godot_state.json"
+const PetManagerScript := preload("res://scripts/pets/pet_manager.gd")
+
+@onready var native_display: TextureRect = get_node_or_null("NativeViewportDisplay") as TextureRect
+@onready var sub_vc: SubViewportContainer = $SubViewportContainer
+@onready var sub_viewport: SubViewport = $SubViewportContainer/SubViewport
+@onready var world_env: WorldEnvironment = $SubViewportContainer/SubViewport/World3D/WorldEnvironment
+@onready var env_root: Node3D = $SubViewportContainer/SubViewport/World3D/EnvironmentRoot
+@onready var cam_rig: IsometricCameraRig = $SubViewportContainer/SubViewport/World3D/IsometricCameraRig
+@onready var master: MasterPlayer = $SubViewportContainer/SubViewport/World3D/MasterPlayer
+@onready var hermes: AIAgentNPC = $SubViewportContainer/SubViewport/World3D/HermesAgent
+@onready var clara_sim: AmbientSimNPC = $SubViewportContainer/SubViewport/World3D/ClaraSimAgent
+var pet_manager: PetManager = null
+## One world bot per active backend conversation (contrato-sessoes-workflows.md).
+## Hermes keeps its fixed AIAgentNPC node and is adopted as the bot of its first session.
+var bot_manager: BotNPCManager = null
+@onready var sun_light: DirectionalLight3D = $SubViewportContainer/SubViewport/World3D/DirectionalLight3D
+
+@onready var world_labels_layer: Control = $HUD/WorldLabels
+@onready var env_label: Label = $HUD/TopBar/EnvLabel
+@onready var hermes_badge: Label = $HUD/TopBar/HermesBadge
+@onready var cam_button: Button = $HUD/BottomBar/CameraModeBtn
+@onready var time_button: Button = $HUD/BottomBar/TimeBtn
+@onready var audio_button: Button = $HUD/BottomBar/AudioBtn
+@onready var prompt_label: Label = $HUD/PromptLabel
+@onready var inspector_panel: PanelContainer = $HUD/InspectorPanel
+@onready var inspector_title: Label = $HUD/InspectorPanel/VBox/Title
+@onready var inspector_body: Label = $HUD/InspectorPanel/VBox/Body
+@onready var demo_btn: Button = $HUD/InspectorPanel/VBox/Buttons/DemoBtn
+
+var active_env_id: String = "continuous_estate"
+var _active_env_node: Node3D = null
+var smart_walls: SmartWallSystem
+var wall_button: Button
+var _persist_timer: float = 0.0
+var time_of_day_hours: float = 21.5
+## Logical time of day (VIS-D); time_of_day_hours mirrors it for the visuals.
+var world_clock := WorldClock.new()
+var _interior_bias: float = 0.0
+var _last_light_apply_ms: int = -100000
+var day_night_cycle_enabled: bool = true
+var audio_enabled: bool = true
+
+var _master_label: Label
+var _hermes_label: Label
+var _clara_label: Label
+var _portal_labels: Dictionary = {}
+
+var _ambient_player: AudioStreamPlayer
+var _sfx_player: AudioStreamPlayer
+var backend_client: BackendClientScript
+var conversation_panel: ConversationPanelScript
+var command_center_overlay: CommandCenterOverlayScript
+var chat_button: Button
+var localization: LocalizationScript
+var input_settings: InputSettingsScript
+var audio_settings: AudioSettingsScript
+var pause_menu: PauseMenuPanelScript
+var graphics_settings: GraphicsSettingsScript
+var graphics_panel: GraphicsSettingsPanelScript
+var graphics_button: Button
+var _persist_graphics_enabled: bool = true
+var _persist_state_enabled: bool = true
+
+var floor_manager: FloorManager
+var builder_world: BuilderWorld
+var builder_ui: BuilderUI
+var builder_controller: BuilderController
+var environment_context: Node
+var lot_map: EstateLotMap
+var lot_world: EstateLotWorld
+var grass_field: GrassField
+var garden_ambience: GardenAmbience
+var interaction_ring: InteractionRing
+
+func _ready() -> void:
+	cam_rig.target_node = master
+	cam_rig.camera_mode_changed.connect(_on_camera_mode_changed)
+	master.interact_requested.connect(_on_master_interact)
+	master.nearby_prompt_changed.connect(_on_prompt_changed)
+	master.step_taken.connect(_on_master_step)
+	hermes.agent_interacted.connect(_on_hermes_interacted)
+
+	inspector_panel.visible = false
+	prompt_label.visible = false
+	get_tree().set_auto_accept_quit(false)
+	smart_walls = SmartWallSystem.new()
+	smart_walls.name = "SmartWallSystem"
+	add_child(smart_walls)
+	smart_walls.bind_camera(cam_rig)
+	smart_walls.bind_focus_actor(master)
+	smart_walls.register_actor(hermes)
+	smart_walls.register_actor(clara_sim)
+	smart_walls.active_level_changed.connect(func(_id: String, _s: int) -> void:
+		_update_room_indicator()
+	)
+	smart_walls.visibility_mode_changed.connect(func(_m: String) -> void:
+		_refresh_hud()
+		_update_smart_walls(true)
+	)
+	_setup_localization_and_inputs()
+	_setup_audio()
+	_setup_crisp_world_labels()
+	_setup_graphics_system()
+	_setup_backend_and_chat_ui()
+	_setup_pause_and_central_ui()
+	_setup_wall_button()
+	_setup_builder_system()
+	_apply_fantasy_hud_style()
+	_sync_master_input_state()
+
+	_load_state()
+	_setup_lot_map()
+	load_environment(active_env_id, master.position, false)
+	_setup_pets()
+	if FileAccess.file_exists(BuilderPersistence.DEFAULT_SAVE_PATH):
+		builder_controller.load_construction(BuilderPersistence.DEFAULT_SAVE_PATH)
+	cam_rig.snap_to_target()
+	_refresh_hud()
+	_apply_day_night_lighting()
+	_update_smart_walls(true)
+
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--render-style="):
+			graphics_settings.render_style = arg.trim_prefix("--render-style=")
+			apply_graphics_settings(false, false)
+		elif arg.begins_with("--quality="):
+			graphics_settings.quality_preset = arg.trim_prefix("--quality=")
+			apply_graphics_settings(false, false)
+		elif arg.begins_with("--resolution="):
+			graphics_settings.resolution_preset = arg.trim_prefix("--resolution=")
+			apply_graphics_settings(true, false)
+
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--screenshot"):
+			_persist_state_enabled = false
+			if pet_manager != null:
+				pet_manager.persist_enabled = false
+		if arg.begins_with("--screenshot="):
+			_run_screenshot_tour(arg.trim_prefix("--screenshot="))
+			break
+		elif arg.begins_with("--screenshot-builder="):
+			_run_builder_screenshot_tour(arg.trim_prefix("--screenshot-builder="))
+			break
+		elif arg.begins_with("--screenshot-surface="):
+			_run_surface_screenshot_tour(arg.trim_prefix("--screenshot-surface="))
+			break
+		elif arg.begins_with("--screenshot-grass="):
+			_run_grass_screenshot_tour(arg.trim_prefix("--screenshot-grass="))
+			break
+		elif arg.begins_with("--screenshot-graphics="):
+			_run_graphics_screenshot_tour(arg.trim_prefix("--screenshot-graphics="))
+			break
+		elif arg.begins_with("--screenshot-ui="):
+			_run_ui_screenshot_tour(arg.trim_prefix("--screenshot-ui="))
+			break
+		elif arg.begins_with("--screenshot-levels="):
+			_run_levels_screenshot_tour(arg.trim_prefix("--screenshot-levels="))
+			break
+		elif arg.begins_with("--screenshot-vn="):
+			_run_vn_screenshot_tour(arg.trim_prefix("--screenshot-vn="))
+			break
+		elif arg.begins_with("--screenshot-lots="):
+			_run_lots_screenshot_tour(arg.trim_prefix("--screenshot-lots="))
+			break
+		elif arg.begins_with("--screenshot-vegetation="):
+			_run_vegetation_screenshot_tour(arg.trim_prefix("--screenshot-vegetation="))
+			break
+		elif arg.begins_with("--screenshot-ambient="):
+			_run_ambient_screenshot_tour(arg.trim_prefix("--screenshot-ambient="))
+		elif arg.begins_with("--screenshot-atmosphere="):
+			_run_atmosphere_screenshot_tour(arg.trim_prefix("--screenshot-atmosphere="))
+			break
+
+func _process(delta: float) -> void:
+	_persist_timer += delta
+	if _persist_timer >= 1.5:
+		_persist_timer = 0.0
+		_save_state()
+
+	var is_world_paused := (pause_menu != null and pause_menu.visible) or (command_center_overlay != null and command_center_overlay.visible)
+	if day_night_cycle_enabled and not is_world_paused:
+		# Code that sets time_of_day_hours directly (tours, tests) moves the clock too.
+		if absf(time_of_day_hours - world_clock.hours) > 0.001:
+			world_clock.set_hours(time_of_day_hours)
+		time_of_day_hours = world_clock.tick(delta)
+		_apply_day_night_lighting()
+
+	_refresh_hermes_badge()
+	_update_room_indicator()
+	_update_smart_walls(false)
+	_update_crisp_world_labels()
+	if interaction_ring != null:
+		var t := master.get_nearby_target() as Node3D
+		var builder_on := builder_controller != null and builder_controller.is_active
+		interaction_ring.set_target(null if (builder_on or not master.input_enabled) else t)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if pause_menu != null and not get_cmdline_tour_active():
+			pause_menu.open_menu("quit")
+			_sync_master_input_state()
+		else:
+			_perform_safe_quit()
+
+func get_cmdline_tour_active() -> bool:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--screenshot"):
+			return true
+	return false
+
+func _perform_safe_quit() -> void:
+	_save_state()
+	if pet_manager != null:
+		pet_manager.save()
+	if builder_controller != null and builder_controller.is_active:
+		builder_controller.save_construction(BuilderPersistence.DEFAULT_SAVE_PATH)
+	if backend_client != null:
+		backend_client.disconnect_from_backend()
+	get_tree().quit(0)
+
+func _exit_tree() -> void:
+	_save_state()
+
+func _setup_localization_and_inputs() -> void:
+	localization = LocalizationScript.new()
+	localization.locale_changed.connect(func(_loc: String) -> void:
+		_refresh_hud()
+	)
+	input_settings = InputSettingsScript.new()
+	input_settings.load_from_disk()
+
+func _setup_audio() -> void:
+	audio_settings = AudioSettingsScript.new()
+	audio_settings.load_from_disk()
+	audio_settings.ensure_buses()
+	audio_enabled = audio_settings.enabled
+
+	_ambient_player = AudioStreamPlayer.new()
+	_ambient_player.bus = "Ambient"
+	_ambient_player.volume_db = -18.0
+	add_child(_ambient_player)
+
+	_sfx_player = AudioStreamPlayer.new()
+	_sfx_player.bus = "SFX"
+	_sfx_player.volume_db = -12.0
+	add_child(_sfx_player)
+	audio_settings.apply()
+
+func _play_sfx(path: String) -> void:
+	if not audio_enabled or not ResourceLoader.exists(path):
+		return
+	var stream := load(path) as AudioStream
+	if stream != null:
+		_sfx_player.stream = stream
+		_sfx_player.play()
+
+func _switch_ambient_audio(_env_id: String) -> void:
+	if not audio_enabled:
+		_ambient_player.stop()
+		return
+	var is_garden := master.position.z > 4.2
+	var path := "res://assets/audio/ambient/garden.wav" if is_garden else "res://assets/audio/ambient/interior.wav"
+	if ResourceLoader.exists(path):
+		var stream := load(path) as AudioStreamWAV
+		if stream != null:
+			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			stream.loop_end = int(stream.mix_rate * 7.5)
+			if _ambient_player.stream != stream or not _ambient_player.playing:
+				_ambient_player.stream = stream
+				_ambient_player.play()
+
+func _on_master_step() -> void:
+	_play_sfx("res://assets/audio/sfx/step.wav")
+
+func load_environment(env_id: String, spawn_pos: Vector3, save_after: bool = true) -> void:
+	if _active_env_node != null:
+		if _active_env_node.get_parent() == env_root:
+			env_root.remove_child(_active_env_node)
+		_active_env_node.queue_free()
+		_active_env_node = null
+
+	if smart_walls != null:
+		smart_walls.clear()
+
+	master.exit_furniture_anchor()
+	active_env_id = "continuous_estate" if env_id == "" else env_id
+
+	_active_env_node = MansionEnvironmentBuilder.build_continuous_estate(smart_walls)
+	# The camera may follow the Master over the whole lot map (VIS-C core is 60 x 48 m).
+	var map_rect := EstateLotMap.get_map_bounds()
+	cam_rig.bounds_min = map_rect.position
+	cam_rig.bounds_max = map_rect.end
+
+	hermes.visible = true
+	hermes.process_mode = Node.PROCESS_MODE_INHERIT
+	# Hermes starts beside his command desk (Escritório Tecnológico, térreo, VIS-C).
+	hermes.position = Vector3(-14.8, WorldLevels.storey_elevation(0), 8.6)
+	clara_sim.visible = true
+	clara_sim.process_mode = Node.PROCESS_MODE_INHERIT
+	clara_sim.position = Vector3(-7.0, WorldLevels.storey_elevation(0), 0.2)
+
+	env_root.add_child(_active_env_node)
+	_attach_builder_world_to_estate()
+	_attach_lot_world()
+	_attach_grass_field()
+	_attach_garden_ambience()
+	_connect_world_interactables(_active_env_node)
+	if environment_context != null:
+		environment_context.bind_systems(
+			_active_env_node,
+			builder_world,
+			floor_manager,
+			backend_client,
+			{
+				"master": {"node": master, "kind": "master"},
+				"hermes": {"node": hermes, "kind": "agent"},
+				"clara_sim": {"node": clara_sim, "kind": "ambient"},
+			},
+			active_env_id
+		)
+	master.position = WorldLevels.repair_legacy_height(spawn_pos)
+	master.velocity = Vector3.ZERO
+	cam_rig.snap_to_target()
+	_apply_day_night_lighting()
+	_switch_ambient_audio(active_env_id)
+	_update_room_indicator()
+	_update_smart_walls(true)
+	if save_after:
+		_save_state()
+
+## Mansion pets (I-ANT-004): local simulation persisted in user://pets.json.
+func _setup_pets() -> void:
+	pet_manager = PetManagerScript.new()
+	pet_manager.name = "PetManager"
+	add_child(pet_manager)
+	pet_manager.setup(hermes.get_parent() as Node3D, master)
+	for pet in pet_manager.pets:
+		smart_walls.register_actor(pet)
+
+func _connect_world_interactables(node: Node) -> void:
+	for child in node.get_children():
+		if child is WorldInteractable:
+			var wi := child as WorldInteractable
+			if not wi.anchor_activated.is_connected(_on_anchor_activated):
+				wi.anchor_activated.connect(_on_anchor_activated)
+			if not wi.portal_triggered.is_connected(_on_portal_triggered):
+				wi.portal_triggered.connect(_on_portal_triggered)
+			if not wi.object_inspected.is_connected(_on_object_inspected):
+				wi.object_inspected.connect(_on_object_inspected)
+		_connect_world_interactables(child)
+
+func _update_room_indicator() -> void:
+	env_label.text = MansionEnvironmentBuilder.get_room_label_for_position(master.position)
+	_switch_ambient_audio(active_env_id)
+
+func _update_smart_walls(force: bool) -> void:
+	if smart_walls == null:
+		return
+	var focus_pos: Vector3 = master.global_position if cam_rig.mode == IsometricCameraRig.Mode.FOLLOW else cam_rig.global_position
+	var room_id := MansionEnvironmentBuilder.get_room_id_for_position(focus_pos)
+	var floor_idx := MansionEnvironmentBuilder.get_floor_index_for_position(focus_pos)
+	if cam_rig.mode == IsometricCameraRig.Mode.FREE:
+		focus_pos = _free_camera_focus(focus_pos)
+	smart_walls.update_visibility(focus_pos, room_id, floor_idx, cam_rig.ortho_size, force)
+
+## Free camera (fix VIS-LVL-01): the pivot only moves in XZ and keeps whatever height
+## it had when the mode was switched, so using its Y picked the basement as soon as
+## a pivot left at garden height entered the house. The storey now comes from the
+## Master (the floor the player is on); when the Master is outside and the pivot is
+## over the house, the first floor is shown.
+func _free_camera_focus(pivot: Vector3) -> Vector3:
+	if not WorldLevels.is_inside_building(pivot):
+		return Vector3(pivot.x, WorldLevels.GROUND_ELEVATION, pivot.z)
+	var master_storey := WorldLevels.storey_for_position(master.global_position)
+	if master_storey == WorldLevels.GROUND_STOREY:
+		master_storey = 0
+	return Vector3(pivot.x, WorldLevels.storey_elevation(master_storey) + 0.05, pivot.z)
+
+func _apply_day_night_lighting() -> void:
+	var h := time_of_day_hours
+	var is_night := StylizedAtmosphere.is_night(h)
+	var is_dusk := StylizedAtmosphere.is_dusk(h)
+	# Continuous 0 (day) .. 1 (night): lamps, windows and interiors fade with it (VIS-D).
+	var night := StylizedAtmosphere.night_factor(h)
+
+	# Quality toggles first (GraphicsSettings owns on/off), then the painterly grade
+	# tunes the active effects (VIS-AFK-01).
+	if graphics_settings != null and world_env != null and world_env.environment != null:
+		var fx_on := false
+		if graphics_settings.quality_preset == GraphicsSettingsScript.QUALITY_HIGH or graphics_settings.quality_preset == GraphicsSettingsScript.QUALITY_ULTRA:
+			fx_on = true
+		elif graphics_settings.quality_preset == GraphicsSettingsScript.QUALITY_CUSTOM:
+			fx_on = graphics_settings.visual_effects_enabled
+		world_env.environment.ssao_enabled = fx_on
+		world_env.environment.glow_enabled = fx_on
+	# Indoors the sun is a little dimmer; eased over ~1.5 s instead of a step when
+	# going in or out (a long gap, as in tours, snaps).
+	var bias_target := 0.0 if active_env_id == "garden_courtyard" else 0.4
+	var now_ms := Time.get_ticks_msec()
+	var dt := float(now_ms - _last_light_apply_ms) / 1000.0
+	_last_light_apply_ms = now_ms
+	_interior_bias = bias_target if dt > 1.0 else move_toward(_interior_bias, bias_target, dt * 0.27)
+	StylizedAtmosphere.apply(world_env.environment if world_env != null else null, sun_light, h, _interior_bias)
+
+	for light in get_tree().get_nodes_in_group("dynamic_lights"):
+		if light is OmniLight3D:
+			var ol := light as OmniLight3D
+			var base_e := float(ol.get_meta("base_energy", 1.5))
+			var night_only := bool(ol.get_meta("night_lamp", false))
+			if night_only:
+				ol.light_energy = base_e * night
+				ol.visible = night > 0.02
+			else:
+				ol.light_energy = base_e * lerpf(0.9, 1.25, night)
+	MansionMaterials.apply_night_glow(night)
+	if garden_ambience != null and is_instance_valid(garden_ambience):
+		garden_ambience.set_night(night)
+
+	if time_button != null:
+		var icon := "Noite" if is_night else ("Entardecer" if is_dusk else "Dia")
+		if world_clock.mode == WorldClock.MODE_REALTIME:
+			time_button.text = "%s %02d:%02d" % [icon, int(h), int(fmod(h, 1.0) * 60.0)]
+			return
+		time_button.text = "%s (%02dh)" % [icon, int(h)]
+
+func _on_portal_triggered(target_env: String, spawn_pos: Vector3) -> void:
+	_play_sfx("res://assets/audio/sfx/door.wav")
+	load_environment(target_env, spawn_pos, true)
+
+func _on_master_interact(target: Node) -> void:
+	_play_sfx("res://assets/audio/sfx/click.wav")
+	if target.has_method("interact"):
+		target.call("interact", master)
+
+func _on_anchor_activated(anchor_pos: Vector3, facing_dir: String, anim_name: String, _title: String) -> void:
+	master.enter_furniture_anchor(anchor_pos, facing_dir, anim_name)
+
+func _on_prompt_changed(text: String) -> void:
+	prompt_label.text = text
+	_refresh_prompt_visibility()
+
+func _refresh_prompt_visibility() -> void:
+	if prompt_label == null:
+		return
+	var builder_active := builder_controller != null and builder_controller.is_active
+	var modal_open := (
+		(graphics_panel != null and graphics_panel.visible)
+		or (conversation_panel != null and conversation_panel.visible)
+		or (pause_menu != null and pause_menu.visible)
+		or (command_center_overlay != null and command_center_overlay.visible)
+	)
+	prompt_label.visible = (prompt_label.text != "") and (not builder_active) and (not modal_open)
+
+func _on_object_inspected(title: String, detail: String) -> void:
+	inspector_title.text = title
+	inspector_body.text = detail
+	demo_btn.visible = false
+	inspector_panel.visible = true
+	_sync_master_input_state()
+
+func _on_hermes_interacted(agent: AIAgentNPC) -> void:
+	inspector_panel.visible = false
+	if conversation_panel != null:
+		var bound_sid := bot_manager.session_for_fixed(agent.character_id) if bot_manager != null else ""
+		if bound_sid != "":
+			conversation_panel.open_for_session(bound_sid, agent.character_id)
+		else:
+			conversation_panel.open_for_character(agent.character_id)
+		return
+	inspector_title.text = "Agente IA: %s" % agent.display_name
+	var demo_note := "\nModo: Demonstração visual (não é execução real)" if agent.is_demo_mode else ""
+	inspector_body.text = "Estado operacional: %s\nFonte: %s\nEndpoint: %s%s" % [
+		agent.operational_status,
+		agent.status_source,
+		agent.endpoint_url,
+		demo_note,
+	]
+	demo_btn.visible = true
+	demo_btn.text = "Encerrar Demo" if agent.is_demo_mode else "Demo Work [Visual]"
+	inspector_panel.visible = true
+
+func _on_camera_mode_changed(_mode_name: String) -> void:
+	_refresh_hud()
+	_save_state()
+
+func _refresh_hud() -> void:
+	cam_button.text = "Câmera: %s [Y]" % ("Vinculada" if cam_rig.get_mode_name() == "follow" else "Livre")
+	audio_button.text = "Som: ON" if audio_enabled else "Som: OFF"
+	if wall_button != null and smart_walls != null:
+		wall_button.text = "%s [V]" % smart_walls.get_mode_label()
+	var hint_lbl := $HUD/BottomBar/ControlsHint as Label
+	if hint_lbl != null and localization != null:
+		hint_lbl.text = localization.t("hud.hints_minimal")
+	var builder_active := builder_controller != null and builder_controller.is_active
+	var top_bar := $HUD/TopBar as Control
+	var bottom_bar := $HUD/BottomBar as Control
+	if top_bar != null:
+		top_bar.visible = not builder_active
+	if bottom_bar != null:
+		bottom_bar.visible = not builder_active
+
+func _setup_graphics_system() -> void:
+	if native_display == null:
+		native_display = TextureRect.new()
+		native_display.name = "NativeViewportDisplay"
+		native_display.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		native_display.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		native_display.stretch_mode = TextureRect.STRETCH_SCALE
+		native_display.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		native_display.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(native_display)
+		move_child(native_display, 0)
+
+	var cfg_path := GraphicsSettingsScript.DEFAULT_SETTINGS_PATH
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--graphics-config="):
+			cfg_path = arg.trim_prefix("--graphics-config=")
+		elif arg.begins_with("--screenshot"):
+			_persist_graphics_enabled = false
+
+	graphics_settings = GraphicsSettingsScript.new(cfg_path)
+	graphics_settings.load_from_disk()
+
+	graphics_panel = GraphicsSettingsPanelScript.new()
+	$HUD.add_child(graphics_panel)
+	graphics_panel.bind_settings(graphics_settings)
+	graphics_panel.apply_requested.connect(func() -> void:
+		apply_graphics_settings(true, _persist_graphics_enabled)
+	)
+	graphics_panel.reset_requested.connect(func() -> void:
+		graphics_settings.reset_defaults()
+		apply_graphics_settings(true, _persist_graphics_enabled)
+		graphics_panel.sync_from_settings()
+	)
+	graphics_panel.panel_visibility_changed.connect(func(_is_open: bool) -> void:
+		_sync_master_input_state()
+	)
+
+	var bottom_bar := $HUD/BottomBar
+	if bottom_bar != null:
+		graphics_button = Button.new()
+		graphics_button.name = "GraphicsBtn"
+		graphics_button.visible = false
+		graphics_button.text = "Gráficos [G]"
+		graphics_button.pressed.connect(_on_toggle_graphics_pressed)
+		bottom_bar.add_child(graphics_button)
+		var hint := bottom_bar.get_node_or_null("ControlsHint")
+		if hint != null:
+			bottom_bar.move_child(hint, bottom_bar.get_child_count() - 1)
+
+	var root_win := get_tree().root
+	if root_win != null and not root_win.size_changed.is_connected(_on_root_viewport_resized):
+		root_win.size_changed.connect(_on_root_viewport_resized)
+
+	apply_graphics_settings(true, false)
+
+func apply_graphics_settings(apply_window_geometry: bool = true, persist: bool = true) -> void:
+	if graphics_settings == null:
+		return
+	var root_win := get_tree().root
+	graphics_settings.apply_all(
+		root_win,
+		sub_vc,
+		sub_viewport,
+		native_display,
+		world_env,
+		sun_light,
+		apply_window_geometry
+	)
+	WorldWind.apply(WorldWind.strength_for(graphics_settings.wind_strength), WorldWind.speed_for(graphics_settings.wind_speed))
+	world_clock.set_hours(time_of_day_hours)
+	world_clock.configure(graphics_settings.time_mode, graphics_settings.time_speed)
+	time_of_day_hours = world_clock.hours
+	if grass_field != null and is_instance_valid(grass_field):
+		grass_field.set_quality(graphics_settings.quality_preset)
+	if garden_ambience != null and is_instance_valid(garden_ambience):
+		garden_ambience.set_quality(graphics_settings.quality_preset)
+	if persist:
+		graphics_settings.save_to_disk()
+	if graphics_panel != null:
+		graphics_panel.update_runtime_summary(
+			graphics_settings.get_runtime_summary(root_win, sub_viewport)
+		)
+	if pause_menu != null:
+		pause_menu.update_graphics_summary(
+			graphics_settings.get_runtime_summary(root_win, sub_viewport)
+		)
+		pause_menu.sync_all_from_settings()
+
+func _on_root_viewport_resized() -> void:
+	if graphics_settings == null:
+		return
+	var root_win := get_tree().root
+	graphics_settings.sync_native_viewport_size(root_win, sub_vc, sub_viewport)
+	if graphics_panel != null:
+		graphics_panel.update_runtime_summary(
+			graphics_settings.get_runtime_summary(root_win, sub_viewport)
+		)
+	if pause_menu != null:
+		pause_menu.update_graphics_summary(
+			graphics_settings.get_runtime_summary(root_win, sub_viewport)
+		)
+		pause_menu.sync_all_from_settings()
+
+func _on_toggle_graphics_pressed() -> void:
+	if graphics_panel == null:
+		return
+	if graphics_panel.visible:
+		graphics_panel.close_panel()
+	else:
+		inspector_panel.visible = false
+		if conversation_panel != null and conversation_panel.visible:
+			conversation_panel.close_panel()
+		graphics_panel.open_panel()
+
+func _sync_master_input_state() -> void:
+	var chat_blocking := conversation_panel != null and conversation_panel.visible
+	var builder_blocking := builder_controller != null and builder_controller.is_active
+	var graphics_blocking := graphics_panel != null and graphics_panel.visible
+	var pause_blocking := pause_menu != null and pause_menu.visible
+	var central_blocking := command_center_overlay != null and command_center_overlay.visible
+	var inspector_blocking := inspector_panel != null and inspector_panel.visible
+	var free_world := (
+		not chat_blocking
+		and not builder_blocking
+		and not graphics_blocking
+		and not pause_blocking
+		and not central_blocking
+	)
+	master.input_enabled = free_world and (not inspector_blocking)
+	if cam_rig != null:
+		cam_rig.input_enabled = not chat_blocking and not graphics_blocking and not pause_blocking and not central_blocking
+	if hermes != null:
+		hermes.click_enabled = free_world and not inspector_blocking
+	if builder_controller != null:
+		builder_controller.modal_input_blocked = pause_blocking or central_blocking or chat_blocking or graphics_blocking
+	_refresh_prompt_visibility()
+
+func _setup_pause_and_central_ui() -> void:
+	pause_menu = PauseMenuPanelScript.new()
+	$HUD.add_child(pause_menu)
+	pause_menu.bind_systems(localization, input_settings, graphics_settings, audio_settings)
+	pause_menu.panel_visibility_changed.connect(func(is_open: bool) -> void:
+		_sync_master_input_state()
+		if clara_sim != null:
+			var builder_active := builder_controller != null and builder_controller.is_active
+			clara_sim.process_mode = Node.PROCESS_MODE_DISABLED if (is_open or builder_active) else Node.PROCESS_MODE_INHERIT
+			if pet_manager != null:
+				pet_manager.set_active(not (is_open or builder_active))
+	)
+	pause_menu.resume_requested.connect(func() -> void:
+		_sync_master_input_state()
+	)
+	pause_menu.graphics_apply_requested.connect(func() -> void:
+		apply_graphics_settings(true, _persist_graphics_enabled)
+		if graphics_panel != null:
+			graphics_panel.sync_from_settings()
+	)
+	pause_menu.graphics_reset_requested.connect(func() -> void:
+		graphics_settings.reset_defaults()
+		apply_graphics_settings(true, _persist_graphics_enabled)
+		pause_menu.sync_all_from_settings()
+		if graphics_panel != null:
+			graphics_panel.sync_from_settings()
+	)
+	pause_menu.preferences_sync_requested.connect(_sync_preferences_to_backend)
+	pause_menu.shutdown_check_requested.connect(func() -> void:
+		if backend_client != null and backend_client.is_backend_connected:
+			backend_client.fetch_shutdown_status()
+		else:
+			pause_menu.update_shutdown_status({"safeToQuit": true, "activeTurnsCount": 0, "runningTasksCount": 0, "pendingApprovalsCount": 0})
+	)
+	pause_menu.quit_confirmed.connect(_perform_safe_quit)
+
+	command_center_overlay = CommandCenterOverlayScript.new()
+	$HUD.add_child(command_center_overlay)
+	command_center_overlay.bind_systems(backend_client, localization)
+	command_center_overlay.overlay_visibility_changed.connect(func(_is_open: bool) -> void:
+		_sync_master_input_state()
+	)
+	command_center_overlay.open_chat_requested.connect(func(cid: String) -> void:
+		if conversation_panel != null:
+			conversation_panel.open_for_character(cid)
+	)
+
+	if backend_client != null:
+		# Supervisor (Electron) shutdown or update: save state and exit without prompting.
+		backend_client.shutdown_requested.connect(func(_reason: String) -> void:
+			_perform_safe_quit()
+		)
+		backend_client.shutdown_status_received.connect(func(st: Dictionary) -> void:
+			if pause_menu != null:
+				pause_menu.update_shutdown_status(st)
+		)
+		backend_client.preferences_loaded.connect(_on_backend_preferences_loaded)
+		backend_client.approval_requested.connect(func(_ap: Dictionary) -> void:
+			_play_sfx("res://assets/audio/sfx/chime.wav")
+		)
+		backend_client.backend_connection_changed.connect(func(connected: bool, _reason: String) -> void:
+			if connected:
+				backend_client.fetch_preferences()
+				backend_client.fetch_store_snapshot()
+		)
+
+func _sync_preferences_to_backend() -> void:
+	if backend_client == null or not backend_client.is_backend_connected:
+		return
+	var controls_patch: Dictionary = {}
+	for def in InputSettingsScript.ACTION_DEFINITIONS:
+		var aid := str(def["id"])
+		var kc := input_settings.get_keycode(aid)
+		var label := OS.get_keycode_string(kc)
+		controls_patch[aid] = {
+			"action": aid,
+			"category": "interface" if aid in ["pause_menu", "master_central"] else ("builder" if aid in ["toggle_builder", "builder_rotate"] else ("camera" if aid in ["toggle_camera", "smart_walls"] else ("interaction" if aid == "interact" else "movement"))),
+			"labelKey": str(def["label_key"]),
+			"keyLabel": label,
+			"physicalCode": "Key%s" % label if label.length() == 1 else label,
+			"godotKeycode": kc,
+		}
+	backend_client.update_preferences({
+		"language": localization.current_locale if localization != null else "pt-BR",
+		"audio": {
+			"enabled": audio_settings.enabled if audio_settings != null else true,
+			"masterVolume": audio_settings.master_volume if audio_settings != null else 0.85,
+			"ambientVolume": audio_settings.ambient_volume if audio_settings != null else 0.75,
+			"sfxVolume": audio_settings.sfx_volume if audio_settings != null else 0.85,
+		},
+		"graphics": {
+			"renderStyle": graphics_settings.render_style,
+			"pixelScale": graphics_settings.pixel_scale,
+			"displayMode": graphics_settings.display_mode,
+			"resolutionPreset": graphics_settings.resolution_preset,
+			"qualityPreset": graphics_settings.quality_preset,
+			"msaaOverride": graphics_settings.msaa_override,
+			"vsync": graphics_settings.vsync_enabled,
+			"renderScale": graphics_settings.render_scale,
+			"shadowQuality": graphics_settings.shadow_quality,
+		},
+		"controls": controls_patch,
+	})
+
+func _on_backend_preferences_loaded(prefs: Dictionary) -> void:
+	if localization != null and prefs.has("language"):
+		var lang := str(prefs["language"])
+		if lang != localization.current_locale:
+			localization.set_locale(lang, true)
+	if audio_settings != null and prefs.get("audio") is Dictionary:
+		var aud := prefs["audio"] as Dictionary
+		audio_settings.enabled = bool(aud.get("enabled", audio_settings.enabled))
+		audio_settings.master_volume = clampf(float(aud.get("masterVolume", audio_settings.master_volume)), 0.0, 1.0)
+		audio_settings.ambient_volume = clampf(float(aud.get("ambientVolume", audio_settings.ambient_volume)), 0.0, 1.0)
+		audio_settings.sfx_volume = clampf(float(aud.get("sfxVolume", audio_settings.sfx_volume)), 0.0, 1.0)
+		audio_enabled = audio_settings.enabled
+		audio_settings.apply()
+		audio_settings.save_to_disk()
+	if pause_menu != null:
+		pause_menu.sync_all_from_settings()
+
+func _setup_wall_button() -> void:
+	var bottom_bar := $HUD/BottomBar
+	if bottom_bar == null:
+		return
+	wall_button = Button.new()
+	wall_button.name = "WallModeBtn"
+	wall_button.visible = false
+	wall_button.text = "Paredes Inteligentes [V]"
+	wall_button.pressed.connect(func() -> void:
+		if smart_walls != null:
+			smart_walls.cycle_mode()
+	)
+	bottom_bar.add_child(wall_button)
+	var hint := bottom_bar.get_node_or_null("ControlsHint")
+	if hint != null:
+		bottom_bar.move_child(hint, bottom_bar.get_child_count() - 1)
+
+func _refresh_hermes_badge() -> void:
+	var demo_tag := " [Demo]" if hermes.is_demo_mode else ""
+	if hermes.is_demo_mode:
+		hermes_badge.text = "Hermes: %s%s" % [hermes.operational_status, demo_tag]
+		return
+	if backend_client == null or not backend_client.is_backend_connected:
+		hermes_badge.text = "Hermes: disconnected (backend offline)"
+		return
+	if not hermes.is_agent_connected:
+		hermes_badge.text = "Hermes: disconnected"
+		return
+	if hermes.is_paused:
+		hermes_badge.text = "Hermes: pausada pelo Master"
+		return
+	var tool_suffix := " (%s)" % hermes.active_tool if hermes.active_tool != "" else ""
+	hermes_badge.text = "Hermes: %s%s" % [hermes.operational_status, tool_suffix]
+
+func _setup_backend_and_chat_ui() -> void:
+	backend_client = BackendClientScript.new()
+	backend_client.name = "MansionBackendClient"
+	add_child(backend_client)
+	hermes.bind_backend_client(backend_client)
+
+	conversation_panel = ConversationPanelScript.new()
+	$HUD.add_child(conversation_panel)
+	conversation_panel.bind_backend_client(backend_client)
+	conversation_panel.panel_visibility_changed.connect(func(_is_open: bool) -> void:
+		_sync_master_input_state()
+	)
+	conversation_panel.open_character_settings_requested.connect(func(cid: String) -> void:
+		conversation_panel.close_panel()
+		if command_center_overlay != null:
+			command_center_overlay.open_overlay("ai_settings", cid)
+	)
+	_setup_session_bots()
+
+	var bottom_bar := $HUD/BottomBar
+	if bottom_bar != null:
+		chat_button = Button.new()
+		chat_button.name = "ChatHermesBtn"
+		chat_button.visible = false
+		chat_button.text = "Chat [C]"
+		chat_button.pressed.connect(_on_open_chat_pressed)
+		bottom_bar.add_child(chat_button)
+		var hint := bottom_bar.get_node_or_null("ControlsHint")
+		if hint != null:
+			bottom_bar.move_child(hint, bottom_bar.get_child_count() - 1)
+
+func _setup_session_bots() -> void:
+	bot_manager = BotNPCManager.new()
+	bot_manager.name = "BotNPCManager"
+	add_child(bot_manager)
+	bot_manager.setup(hermes.get_parent() as Node3D, _collect_workstations_for_bots)
+	bot_manager.adopt_fixed_npc(hermes.character_id, hermes)
+	bot_manager.bind_conversation_panel(conversation_panel)
+	bot_manager.bot_spawned.connect(func(bot: SessionBotNPC) -> void:
+		if smart_walls != null:
+			smart_walls.register_actor(bot)
+	)
+	bot_manager.bot_removed.connect(func(_sid: String, bot: SessionBotNPC) -> void:
+		if smart_walls != null:
+			smart_walls.unregister_actor(bot)
+	)
+	bot_manager.bot_interacted.connect(func(_sid: String, _cid: String) -> void:
+		inspector_panel.visible = false
+		_sync_master_input_state()
+	)
+	bot_manager.bind_backend_client(backend_client)
+
+## Workstations the environment exposes (estate anchors + builder desks).
+func _collect_workstations_for_bots() -> Array:
+	if environment_context == null or not environment_context.has_method("build_snapshot"):
+		return []
+	var snap: Dictionary = environment_context.call("build_snapshot")
+	var list: Variant = snap.get("workstations", [])
+	return list if list is Array else []
+
+func _on_open_chat_pressed() -> void:
+	if conversation_panel == null:
+		return
+	if conversation_panel.visible:
+		conversation_panel.close_panel()
+	else:
+		inspector_panel.visible = false
+		conversation_panel.open_for_character(hermes.character_id)
+
+func _setup_builder_system() -> void:
+	floor_manager = FloorManager.new()
+	floor_manager.name = "FloorManager"
+	add_child(floor_manager)
+
+	builder_world = BuilderWorld.new()
+	builder_world.name = "BuilderWorld"
+
+	builder_ui = BuilderUI.new()
+	$HUD.add_child(builder_ui)
+
+	builder_controller = BuilderController.new()
+	builder_controller.name = "BuilderController"
+	add_child(builder_controller)
+
+	environment_context = EnvironmentContextScript.new()
+	environment_context.name = "MansionEnvironmentContext"
+	add_child(environment_context)
+	hermes.bind_environment_context(environment_context)
+
+	floor_manager.bind_systems(cam_rig, smart_walls, builder_world)
+	builder_controller.setup(builder_world, floor_manager, builder_ui, cam_rig, sub_vc, sub_viewport)
+	builder_controller.bind_input_settings(input_settings)
+	builder_controller.builder_mode_changed.connect(_on_builder_mode_changed)
+	builder_controller.store_installs_changed.connect(func(counts: Dictionary) -> void:
+		if backend_client != null and backend_client.is_backend_connected:
+			backend_client.sync_store_installed(counts)
+	)
+	if backend_client != null:
+		backend_client.store_snapshot_received.connect(func(st: Dictionary) -> void:
+			builder_controller.bind_store_snapshot(st)
+		)
+
+func _attach_builder_world_to_estate() -> void:
+	if builder_world == null or _active_env_node == null:
+		return
+	var nav_reg := _active_env_node.get_node_or_null("NavigationRegion3D")
+	var target_parent: Node = nav_reg if nav_reg != null else _active_env_node
+	if builder_world.get_parent() != null:
+		builder_world.get_parent().remove_child(builder_world)
+	target_parent.add_child(builder_world)
+
+	if floor_manager != null:
+		floor_manager.clear_registered_nodes()
+		var uf := _active_env_node.get_node_or_null("NavigationRegion3D/Architecture/UpperFloorSlabs") as Node3D
+		if uf != null:
+			floor_manager.register_floor_node(uf, 1)
+
+## Unlockable lots of the main map (GODOT-LOTS-A). The map state lives here so it
+## survives environment reloads; EstateLotWorld is rebuilt with the estate.
+func _setup_lot_map() -> void:
+	lot_map = EstateLotMap.new()
+	lot_map.setup_default()
+	var res := lot_map.load_from(EstateLotMap.DEFAULT_SAVE_PATH)
+	if not bool(res.get("ok", false)) and str(res.get("error", "")) != "missing":
+		push_warning("[Lots] %s" % str(res.get("error", "")))
+
+func _attach_lot_world() -> void:
+	if lot_map == null or _active_env_node == null:
+		return
+	lot_world = EstateLotWorld.new()
+	lot_world.unlocked_area_changed.connect(_on_unlocked_area_changed)
+	lot_world.lot_unlock_finished.connect(_on_lot_unlock_finished)
+	_active_env_node.add_child(lot_world)
+	lot_world.setup(lot_map, _active_env_node, _active_env_node.get_node_or_null("NavigationRegion3D") as NavigationRegion3D)
+
+## 3D lawn (VIS-B): built from GroundCoverMask after the estate, lots and Builder
+## are in the tree, and refreshed when surfaces, Builder objects or lots change.
+func _attach_grass_field() -> void:
+	if _active_env_node == null:
+		return
+	grass_field = GrassField.new()
+	_active_env_node.add_child(grass_field)
+	var layer: SurfaceLayer = builder_world.surface_layer if builder_world != null else null
+	grass_field.setup(_active_env_node, layer)
+	if graphics_settings != null:
+		grass_field.set_quality(graphics_settings.quality_preset)
+	if lot_world != null:
+		lot_world.unlocked_area_changed.connect(func(_b: Rect2) -> void: grass_field.queue_rebuild())
+	if layer != null and not layer.surfaces_changed.is_connected(_on_ground_changed):
+		layer.surfaces_changed.connect(_on_ground_changed)
+	if builder_world != null and not builder_world.geometry_changed.is_connected(_on_ground_changed):
+		builder_world.geometry_changed.connect(_on_ground_changed)
+	grass_field.queue_rebuild()
+
+## Leaves, pollen and fireflies over the garden (VIS-E).
+func _attach_garden_ambience() -> void:
+	if _active_env_node == null:
+		return
+	garden_ambience = GardenAmbience.new()
+	_active_env_node.add_child(garden_ambience)
+	garden_ambience.setup(_active_env_node, MansionPlan.ESTATE_BOUNDS)
+	if graphics_settings != null:
+		garden_ambience.set_quality(graphics_settings.quality_preset)
+	garden_ambience.set_night(StylizedAtmosphere.night_factor(time_of_day_hours))
+
+func _on_ground_changed() -> void:
+	if grass_field != null and is_instance_valid(grass_field):
+		grass_field.queue_rebuild()
+
+func _on_unlocked_area_changed(bounds: Rect2) -> void:
+	# Camera limits follow the usable property, never smaller than the original estate.
+	var area := bounds.grow(2.0).merge(Rect2(-20.0, -18.0, 40.0, 42.0))
+	cam_rig.bounds_min = area.position
+	cam_rig.bounds_max = area.end
+
+func _on_lot_unlock_finished(_lot_id: String, ok: bool, message: String) -> void:
+	if ok:
+		_play_sfx("res://assets/audio/sfx/click.wav")
+	print("[Lots] ", message)
+
+func _on_builder_mode_changed(active: bool) -> void:
+	_sync_master_input_state()
+	_refresh_hud()
+	if floor_manager != null:
+		if active:
+			floor_manager.set_floor_view_mode(floor_manager.view_mode)
+		else:
+			floor_manager.release_view()
+	if active:
+		clara_sim.process_mode = Node.PROCESS_MODE_DISABLED
+		if pet_manager != null:
+			pet_manager.set_active(false)
+	else:
+		var pause_open := pause_menu != null and pause_menu.visible
+		clara_sim.process_mode = Node.PROCESS_MODE_DISABLED if pause_open else Node.PROCESS_MODE_INHERIT
+		if pet_manager != null:
+			pet_manager.set_active(not pause_open)
+		if environment_context != null:
+			environment_context.schedule_rebake_only()
+		elif _active_env_node != null:
+			var nav_reg := _active_env_node.get_node_or_null("NavigationRegion3D")
+			if nav_reg != null and nav_reg.is_inside_tree():
+				nav_reg.call_deferred("bake_navigation_mesh", true)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if pause_menu != null and pause_menu.is_capturing_key():
+		return
+
+	if event is InputEventKey:
+		var key := event as InputEventKey
+		if key.pressed and not key.echo:
+			var is_esc := key.keycode == KEY_ESCAPE or (input_settings != null and input_settings.matches_key("pause_menu", key))
+			if pause_menu != null and pause_menu.visible:
+				if is_esc:
+					pause_menu.handle_escape_key()
+					get_viewport().set_input_as_handled()
+				return
+
+			var is_tab := key.keycode == KEY_TAB or (input_settings != null and input_settings.matches_key("master_central", key))
+			if is_tab and (builder_controller == null or not builder_controller.is_active):
+				if inspector_panel != null:
+					inspector_panel.visible = false
+				if graphics_panel != null and graphics_panel.visible:
+					graphics_panel.close_panel()
+				if conversation_panel != null and conversation_panel.visible:
+					conversation_panel.close_panel()
+				if command_center_overlay != null:
+					command_center_overlay.toggle_central()
+				get_viewport().set_input_as_handled()
+				return
+
+	if command_center_overlay != null and command_center_overlay.visible:
+		if event is InputEventKey:
+			var key_c := event as InputEventKey
+			if key_c.pressed and not key_c.echo and (key_c.keycode == KEY_ESCAPE or key_c.keycode == KEY_TAB):
+				command_center_overlay.close_overlay(true)
+				get_viewport().set_input_as_handled()
+		return
+
+	if builder_controller != null and builder_controller.handle_input_event(event):
+		get_viewport().set_input_as_handled()
+		return
+
+	if event is InputEventKey:
+		var key := event as InputEventKey
+		if key.pressed and not key.echo:
+			var is_esc := key.keycode == KEY_ESCAPE or (input_settings != null and input_settings.matches_key("pause_menu", key))
+			if is_esc:
+				if inspector_panel != null and inspector_panel.visible:
+					inspector_panel.visible = false
+				elif graphics_panel != null and graphics_panel.visible:
+					graphics_panel.close_panel()
+				elif conversation_panel != null and conversation_panel.visible:
+					conversation_panel.close_panel()
+				elif pause_menu != null:
+					pause_menu.open_menu("main")
+				_sync_master_input_state()
+				get_viewport().set_input_as_handled()
+			elif key.keycode == KEY_G and master.input_enabled:
+				_on_toggle_graphics_pressed()
+				get_viewport().set_input_as_handled()
+			elif key.keycode == KEY_C and master.input_enabled and conversation_panel != null:
+				_on_open_chat_pressed()
+				get_viewport().set_input_as_handled()
+			elif ((input_settings != null and input_settings.matches_key("smart_walls", key)) or key.keycode == KEY_V) and master.input_enabled and smart_walls != null:
+				smart_walls.cycle_mode()
+				get_viewport().set_input_as_handled()
+
+func _on_camera_btn_pressed() -> void:
+	cam_rig.toggle_mode()
+
+func _on_switch_env_btn_pressed() -> void:
+	_play_sfx("res://assets/audio/sfx/door.wav")
+	master.exit_furniture_anchor()
+	if not WorldLevels.is_inside_building(master.position):
+		master.position = SPAWN_GRAND_HALL
+	elif master.position.y < WorldLevels.storey_elevation(1) - 1.0:
+		master.position = Vector3(0.0, WorldLevels.storey_elevation(1), -4.5)
+	else:
+		master.position = Vector3(0.0, 0.0, 18.6)
+	master.velocity = Vector3.ZERO
+	cam_rig.snap_to_target()
+	_update_room_indicator()
+	_update_smart_walls(true)
+	_save_state()
+
+## Moves the game clock forward to the next period (morning, afternoon, golden hour,
+## night) with an eased 2.5 s transition. In real-time mode the clock follows the
+## computer and the button only shows the time.
+func _on_time_btn_pressed() -> void:
+	if world_clock.mode == WorldClock.MODE_REALTIME:
+		return
+	world_clock.set_hours(time_of_day_hours)
+	world_clock.travel_to(world_clock.next_period())
+	if not day_night_cycle_enabled:
+		world_clock.set_hours(world_clock.next_period())
+		time_of_day_hours = world_clock.hours
+		_apply_day_night_lighting()
+
+func _on_audio_btn_pressed() -> void:
+	audio_enabled = not audio_enabled
+	if audio_settings != null:
+		audio_settings.enabled = audio_enabled
+		audio_settings.apply()
+		audio_settings.save_to_disk()
+	_refresh_hud()
+	_switch_ambient_audio(active_env_id)
+	_save_state()
+
+func _on_zoom_in_pressed() -> void:
+	cam_rig.set_ortho_size(cam_rig.ortho_size - 0.8)
+	_save_state()
+
+func _on_zoom_out_pressed() -> void:
+	cam_rig.set_ortho_size(cam_rig.ortho_size + 0.8)
+	_save_state()
+
+func _on_close_inspector_pressed() -> void:
+	inspector_panel.visible = false
+	_sync_master_input_state()
+
+func _on_demo_btn_pressed() -> void:
+	hermes.toggle_demo_work()
+	_on_hermes_interacted(hermes)
+
+# --- Crisp Native-Resolution World Labels ---
+
+## Storybook HUD skin (VIS-AFK-04): parchment location banner, gilded buttons,
+## controls ribbon, interaction prompt pill and a soft painted vignette.
+func _apply_fantasy_hud_style() -> void:
+	if interaction_ring == null:
+		interaction_ring = InteractionRing.new()
+		interaction_ring.name = "InteractionRing"
+		master.get_parent().add_child(interaction_ring)
+	var hud := $HUD as CanvasLayer
+	if hud != null and hud.get_node_or_null("Vignette") == null:
+		var vignette := MansionUIStyle.make_vignette()
+		hud.add_child(vignette)
+		hud.move_child(vignette, 0)
+	if env_label != null:
+		env_label.add_theme_stylebox_override("normal", MansionUIStyle.banner())
+		env_label.add_theme_color_override("font_color", MansionUIStyle.INK)
+		env_label.add_theme_constant_override("outline_size", 0)
+		env_label.add_theme_font_size_override("font_size", 17)
+	var hint_lbl := get_node_or_null("HUD/BottomBar/ControlsHint") as Label
+	if hint_lbl != null:
+		hint_lbl.add_theme_stylebox_override("normal", MansionUIStyle.ribbon())
+		hint_lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.84))
+		hint_lbl.add_theme_constant_override("outline_size", 0)
+		hint_lbl.add_theme_font_size_override("font_size", 14)
+	if prompt_label != null:
+		prompt_label.add_theme_stylebox_override("normal", MansionUIStyle.prompt())
+		prompt_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.58))
+		prompt_label.add_theme_constant_override("outline_size", 0)
+		# Hug the text: the pill grows from the center for longer prompts.
+		prompt_label.offset_left = -80.0
+		prompt_label.offset_right = 80.0
+	for b in [cam_button, time_button, audio_button, wall_button, chat_button, graphics_button]:
+		if b != null:
+			MansionUIStyle.apply_gold_button(b as Button)
+
+func _setup_crisp_world_labels() -> void:
+	_master_label = _make_floating_label("Master", Color(1.0, 0.86, 0.28))
+	_hermes_label = _make_floating_label("Hermes", Color(1.0, 0.50, 0.68))
+	_clara_label = _make_floating_label("Clara [Simulação]", Color(0.55, 0.88, 1.0))
+
+func _make_floating_label(text: String, font_color: Color) -> Label:
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 14)
+	lbl.add_theme_color_override("font_color", font_color)
+	lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.04, 0.12, 0.95))
+	lbl.add_theme_constant_override("outline_size", 4)
+	lbl.add_theme_stylebox_override("normal", MansionUIStyle.nameplate(font_color))
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	world_labels_layer.add_child(lbl)
+	return lbl
+
+func _project_to_hud(world_pos: Vector3) -> Vector2:
+	var cam := cam_rig.camera
+	if cam == null or sub_viewport.size.x <= 0 or sub_viewport.size.y <= 0:
+		return Vector2(-9999, -9999)
+	if cam.is_position_behind(world_pos):
+		return Vector2(-9999, -9999)
+	var vp_pos := cam.unproject_position(world_pos)
+	var scale_x := sub_vc.size.x / float(sub_viewport.size.x)
+	var scale_y := sub_vc.size.y / float(sub_viewport.size.y)
+	return Vector2(vp_pos.x * scale_x, vp_pos.y * scale_y) + sub_vc.position
+
+func _place_floating_label(lbl: Label, world_pos: Vector3, is_vis: bool) -> void:
+	if not is_vis:
+		lbl.visible = false
+		return
+	var screen_pos := _project_to_hud(world_pos)
+	if screen_pos.x < -500:
+		lbl.visible = false
+		return
+	lbl.visible = true
+	var sz := lbl.get_minimum_size()
+	lbl.position = screen_pos - Vector2(sz.x * 0.5, sz.y + 4.0)
+
+## Name tags only for agents the camera can see: an agent inside the house no longer
+## shows its tag floating over the roof when viewed from the garden (VIS-AFK-03).
+func _actor_seen(actor: Node3D) -> bool:
+	return smart_walls == null or smart_walls.is_actor_seen(actor)
+
+func _update_crisp_world_labels() -> void:
+	if _master_label != null:
+		_place_floating_label(_master_label, master.global_position + Vector3(0.0, master.visual_top_height() + 0.08, 0.0), master.visible)
+
+	if _hermes_label != null:
+		var demo_tag := " [Demo]" if hermes.is_demo_mode else ""
+		var hermes_state := "pausada" if hermes.is_paused else hermes.operational_status
+		_hermes_label.text = "Hermes (%s%s)" % [hermes_state, demo_tag]
+		_place_floating_label(_hermes_label, hermes.global_position + Vector3(0.0, hermes.visual_top_height() + 0.08, 0.0), hermes.visible and hermes.is_level_visible and _actor_seen(hermes))
+
+	if _clara_label != null:
+		_place_floating_label(_clara_label, clara_sim.global_position + Vector3(0.0, 1.65, 0.0), clara_sim.visible and clara_sim.is_level_visible and _actor_seen(clara_sim))
+
+	var active_markers := get_tree().get_nodes_in_group("portal_markers")
+	for key in _portal_labels.keys():
+		if not is_instance_valid(key):
+			var old_lbl := _portal_labels[key] as Label
+			if is_instance_valid(old_lbl):
+				old_lbl.queue_free()
+			_portal_labels.erase(key)
+
+	for m in active_markers:
+		if not is_instance_valid(m) or not (m is Node3D):
+			continue
+		var m3d := m as Node3D
+		if not _portal_labels.has(m3d):
+			var text := str(m3d.get_meta("label_text", "[E]"))
+			_portal_labels[m3d] = _make_floating_label(text, Color(1.0, 0.85, 0.25))
+		var p_lbl := _portal_labels[m3d] as Label
+		_place_floating_label(p_lbl, m3d.global_position, m3d.is_visible_in_tree())
+
+# --- Persistence ---
+
+func _save_state() -> void:
+	if not _persist_state_enabled:
+		return
+	var data := {
+		"env_id": active_env_id,
+		"master_x": master.position.x,
+		"master_y": master.position.y,
+		"master_z": master.position.z,
+		"camera_mode": cam_rig.get_mode_name(),
+		"ortho_size": cam_rig.ortho_size,
+		"audio_enabled": audio_enabled,
+		"time_hours": world_clock.hours,
+		"world_plan": WORLD_PLAN_ID,
+	}
+	var f := FileAccess.open(STATE_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(data))
+		f.close()
+
+## Spawn of a new game: the Salão Principal, between the twin flights (VIS-C plan).
+const SPAWN_GRAND_HALL := Vector3(0.0, 0.5, 1.8)
+## Layout id written with the save. A position saved with another layout (the old
+## 28 x 18 m house) could now be inside a wall, so it is not restored.
+const WORLD_PLAN_ID := "vis-c-1"
+
+func _load_state() -> void:
+	if not FileAccess.file_exists(STATE_PATH):
+		master.position = SPAWN_GRAND_HALL
+		return
+	var f := FileAccess.open(STATE_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	var d := parsed as Dictionary
+	var loaded_env := str(d.get("env_id", "ground_floor"))
+	if loaded_env == "study_room":
+		loaded_env = "ground_floor"
+	active_env_id = loaded_env
+	if str(d.get("world_plan", "")) == WORLD_PLAN_ID:
+		master.position = Vector3(
+			float(d.get("master_x", SPAWN_GRAND_HALL.x)),
+			float(d.get("master_y", SPAWN_GRAND_HALL.y)),
+			float(d.get("master_z", SPAWN_GRAND_HALL.z))
+		)
+	else:
+		master.position = SPAWN_GRAND_HALL
+	cam_rig.set_mode_by_name(str(d.get("camera_mode", "follow")), false)
+	cam_rig.set_ortho_size(float(d.get("ortho_size", 8.5)))
+	audio_enabled = bool(d.get("audio_enabled", true))
+	# The game clock resumes where it was left (real-time mode ignores it).
+	if d.has("time_hours") and world_clock.mode == WorldClock.MODE_GAME:
+		world_clock.set_hours(float(d.get("time_hours", 14.0)))
+		time_of_day_hours = world_clock.hours
+
+# --- Automated Screenshot Tour ---
+
+func _run_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	day_night_cycle_enabled = false
+	time_of_day_hours = 21.5
+	load_environment("continuous_estate", SPAWN_GRAND_HALL, false)
+	_apply_day_night_lighting()
+
+	# 1. Estate overview (distant zoom showing 2-floor mansion + integrated garden)
+	cam_rig.set_mode_by_name("free", false)
+	cam_rig.focus_world_point(Vector3(2.0, 1.4, 5.0), 34.0)
+	smart_walls.set_mode_by_name("full")
+	_update_smart_walls(true)
+	await get_tree().create_timer(1.0).timeout
+	_capture_png(out_dir.path_join("recon-01-estate-overview.png"))
+
+	# 2. Intermediate architectural zoom (Grand Hall, Imperial Staircase & Wings)
+	smart_walls.set_mode_by_name("smart")
+	cam_rig.focus_world_point(Vector3(0.0, 1.2, 0.5), 15.0)
+	_update_smart_walls(true)
+	await get_tree().create_timer(0.6).timeout
+	_capture_png(out_dir.path_join("recon-02-architectural-mid.png"))
+
+	# 3. Close room inspection with smart walls cutting away front occluders
+	cam_rig.set_mode_by_name("follow", false)
+	master.position = Vector3(-15.0, 0.5, -1.0)
+	cam_rig.set_ortho_size(6.2)
+	cam_rig.snap_to_target()
+	_update_smart_walls(true)
+	await get_tree().create_timer(0.6).timeout
+	_capture_png(out_dir.path_join("recon-03-room-smart-walls.png"))
+
+	# 4. Upper floor & Imperial Staircase connection (Tech Study + Hermes + Gallery)
+	master.position = Vector3(0.0, WorldLevels.storey_elevation(1), -4.5)
+	cam_rig.set_ortho_size(10.5)
+	cam_rig.snap_to_target()
+	_update_smart_walls(true)
+	await get_tree().create_timer(0.6).timeout
+	_capture_png(out_dir.path_join("recon-04-staircase-and-upper.png"))
+
+	# 5. Integrated Moonlit Garden Courtyard (Fountain, Gazebo, Mansion Facade)
+	master.position = Vector3(1.5, 0.0, 19.0)
+	cam_rig.set_ortho_size(11.5)
+	cam_rig.snap_to_target()
+	_update_smart_walls(true)
+	await get_tree().create_timer(0.6).timeout
+	_capture_png(out_dir.path_join("recon-05-garden-courtyard.png"))
+
+	# 6. Mansion pets (I-ANT-004) walking on the navigation mesh
+	if pet_manager != null and not pet_manager.pets.is_empty():
+		var pet := pet_manager.pets[0]
+		master.position = pet.global_position + Vector3(1.6, 0.0, 1.2)
+		cam_rig.set_ortho_size(5.5)
+		cam_rig.snap_to_target()
+		_update_smart_walls(true)
+		await get_tree().create_timer(1.2).timeout
+		_capture_png(out_dir.path_join("recon-06-pets.png"))
+
+	get_tree().quit(0)
+
+func _run_builder_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	day_night_cycle_enabled = false
+	time_of_day_hours = 14.0
+	load_environment("continuous_estate", Vector3(0.0, 0.0, 8.0), false)
+	_apply_day_night_lighting()
+	builder_world.clear_all()
+	builder_controller.set_builder_active(true)
+	cam_rig.set_mode_by_name("free", false)
+	cam_rig.focus_world_point(Vector3(0.0, 0.0, 10.0), 10.5)
+	await get_tree().create_timer(0.8).timeout
+	_capture_png(out_dir.path_join("builder-01-mode-and-catalog.png"))
+
+	# Build modular walls with door & window, snapped table + decor, and stair
+	var w1 := builder_controller.command_stack.execute_command(
+		BuilderCommandStack.AddWallCommand.new(0, Vector3(-4.0, 0.0, 8.0), Vector3(2.0, 0.0, 8.0)), builder_world
+	)
+	var walls0 := builder_world.get_all_walls(0)
+	if not walls0.is_empty():
+		var wid := str(walls0[0]["id"])
+		builder_controller.command_stack.execute_command(
+			BuilderCommandStack.AddOpeningCommand.new(wid, {"kind": "door", "asset_id": "door_frame_classic", "offset": 2.0, "width": 1.2, "height": 2.2, "sill_y": 0.0}),
+			builder_world
+		)
+		builder_controller.command_stack.execute_command(
+			BuilderCommandStack.AddOpeningCommand.new(wid, {"kind": "window", "asset_id": "window_frame_classic", "offset": 4.4, "width": 1.3, "height": 1.3, "sill_y": 1.0}),
+			builder_world
+		)
+
+	# Place table & snapped tabletop globe + lateral bookshelves
+	var tbl_cmd := BuilderCommandStack.PlaceObjectCommand.new({"asset_id": "table_round", "floor": 0, "position": [-2.0, 0.0, 11.0], "rotation_deg": 0.0})
+	builder_controller.command_stack.execute_command(tbl_cmd, builder_world)
+	builder_controller.command_stack.execute_command(
+		BuilderCommandStack.PlaceObjectCommand.new({"asset_id": "globe_stand", "floor": 0, "position": [-2.0, 0.78, 11.0], "rotation_deg": 0.0, "parent_instance_id": tbl_cmd.object_id}),
+		builder_world
+	)
+	builder_controller.command_stack.execute_command(
+		BuilderCommandStack.PlaceObjectCommand.new({"asset_id": "bookshelf_tall", "floor": 0, "position": [0.5, 0.0, 9.0], "rotation_deg": 0.0}),
+		builder_world
+	)
+	builder_controller.select_asset("globe_stand")
+	builder_controller._update_preview_at(Vector3(-2.0, 0.0, 11.0))
+	await get_tree().create_timer(0.6).timeout
+	_capture_png(out_dir.path_join("builder-02-walls-doors-snap.png"))
+
+	# Build 2-floor stair (Y=0.0 -> Y=4.5) and switch to 2nd Floor view
+	builder_controller.command_stack.execute_command(
+		BuilderCommandStack.AddStairCommand.new({"from_floor": 0, "to_floor": 1, "start": [3.5, 0.0, 13.0], "direction": [0.0, 0.0, -1.0], "length": 6.0, "width": 1.8}),
+		builder_world
+	)
+	floor_manager.set_floor_view_mode(BuilderConstants.FloorViewMode.FLOOR_1_ONLY)
+	builder_ui.set_floor_view_mode(BuilderConstants.FloorViewMode.FLOOR_1_ONLY)
+	cam_rig.focus_world_point(Vector3(3.5, 4.5, 10.0), 11.5)
+	await get_tree().create_timer(0.6).timeout
+	_capture_png(out_dir.path_join("builder-03-stair-and-floor2.png"))
+
+	get_tree().quit(0)
+
+func _run_surface_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	day_night_cycle_enabled = false
+	time_of_day_hours = 14.0
+	load_environment("continuous_estate", Vector3(0.0, 0.0, 8.0), false)
+	_apply_day_night_lighting()
+	builder_world.clear_all()
+	builder_controller.set_builder_active(true)
+	builder_controller.select_tool(BuilderConstants.ToolMode.SURFACE)
+	builder_controller.select_surface_family("stone")
+	cam_rig.set_mode_by_name("free", false)
+	cam_rig.focus_world_point(Vector3(-5.0, 0.0, 15.0), 8.5)
+
+	# Build a continuous L-shaped stone plaza + wood + grass + 2x2m marble showcase
+	for gx in range(-14, -6, 2):
+		for gz in range(28, 34, 2):
+			builder_controller.command_stack.execute_command(
+				BuilderCommandStack.PlaceSurfaceTileCommand.new("stone", 0, Vector2i(gx, gz)), builder_world
+			)
+	# Extend a narrow stone path & add grass border + 2x2m marble tile
+	builder_controller.command_stack.execute_command(
+		BuilderCommandStack.PlaceSurfaceTileCommand.new("stone", 0, Vector2i(-6, 30)), builder_world
+	)
+	builder_controller.command_stack.execute_command(
+		BuilderCommandStack.PlaceSurfaceTileCommand.new("grass", 0, Vector2i(-14, 26)), builder_world
+	)
+	builder_controller.command_stack.execute_command(
+		BuilderCommandStack.PlaceSurfaceTileCommand.new("grass", 0, Vector2i(-12, 26)), builder_world
+	)
+	builder_controller.command_stack.execute_command(
+		BuilderCommandStack.PlaceSurfaceTileCommand.new("marble", 0, Vector2i(-12, 34)), builder_world
+	)
+	# Show live green preview next to the plaza
+	builder_controller._update_preview_at(Vector3(-2.0, 0.0, 15.0))
+	await get_tree().create_timer(0.8).timeout
+	_capture_png(out_dir.path_join("surface-01-autotile-plaza.png"))
+
+	# Show occupied red preview over an existing stone tile
+	builder_controller._update_preview_at(Vector3(-5.0, 0.0, 15.0))
+	await get_tree().create_timer(0.4).timeout
+	_capture_png(out_dir.path_join("surface-02-occupied-preview.png"))
+
+	get_tree().quit(0)
+
+func _run_grass_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	day_night_cycle_enabled = false
+	time_of_day_hours = 14.0
+	load_environment("continuous_estate", Vector3(-6.0, 0.0, 15.0), false)
+	_apply_day_night_lighting()
+	builder_world.clear_all()
+	builder_controller.set_builder_active(false)
+	cam_rig.set_mode_by_name("free", false)
+
+	# Build a 4x4 patch of 1x1m grass1.png tiles right next to the existing grass.png lawn
+	for gx in range(-16, -8, 2):
+		for gz in range(28, 36, 2):
+			builder_controller.command_stack.execute_command(
+				BuilderCommandStack.PlaceSurfaceTileCommand.new("grass", 0, Vector2i(gx, gz)), builder_world
+			)
+
+	cam_rig.focus_world_point(Vector3(-6.0, 0.0, 15.5), 5.0)
+	await get_tree().create_timer(0.8).timeout
+	_capture_png(out_dir.path_join("grass1-01-close.png"))
+
+	cam_rig.focus_world_point(Vector3(-6.0, 0.0, 15.5), 9.5)
+	await get_tree().create_timer(0.4).timeout
+	_capture_png(out_dir.path_join("grass1-02-mid.png"))
+
+	cam_rig.focus_world_point(Vector3(-4.0, 0.0, 13.0), 17.0)
+	await get_tree().create_timer(0.4).timeout
+	_capture_png(out_dir.path_join("grass1-03-far.png"))
+
+	get_tree().quit(0)
+
+func _run_graphics_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	day_night_cycle_enabled = false
+	time_of_day_hours = 14.0
+	load_environment("continuous_estate", Vector3(0.0, 0.0, -0.5), false)
+	_apply_day_night_lighting()
+	cam_rig.set_mode_by_name("follow", false)
+	cam_rig.set_ortho_size(7.8)
+	master.position = Vector3(-9.2, 0.0, 0.4)
+	cam_rig.snap_to_target()
+	smart_walls.set_mode_by_name("smart")
+	_update_smart_walls(true)
+
+	# 1. Nativo 1920x1080 Alta (padrão)
+	graphics_settings.render_style = GraphicsSettingsScript.RENDER_STYLE_NATIVE
+	graphics_settings.display_mode = GraphicsSettingsScript.DISPLAY_MODE_WINDOWED
+	graphics_settings.resolution_preset = "1920x1080"
+	graphics_settings.quality_preset = GraphicsSettingsScript.QUALITY_HIGH
+	apply_graphics_settings(true, false)
+	await get_tree().create_timer(0.6).timeout
+	await RenderingServer.frame_post_draw
+	_capture_png(out_dir.path_join("gfx-01-native-1080p-high.png"))
+
+	# 2. Nativo Ultrawide/Alternativo 1280x960 (4:3) + UI/Builder visível
+	graphics_settings.resolution_preset = "1280x960"
+	graphics_settings.quality_preset = GraphicsSettingsScript.QUALITY_HIGH
+	apply_graphics_settings(true, false)
+	builder_controller.set_builder_active(true)
+	await get_tree().create_timer(0.5).timeout
+	await RenderingServer.frame_post_draw
+	_capture_png(out_dir.path_join("gfx-02-native-4_3-builder-ui.png"))
+	builder_controller.set_builder_active(false)
+
+	# 3. Nativo 1920x1080 com Painel de Configurações aberto
+	graphics_settings.resolution_preset = "1920x1080"
+	graphics_settings.quality_preset = GraphicsSettingsScript.QUALITY_LOW
+	apply_graphics_settings(true, false)
+	graphics_panel.open_panel()
+	await get_tree().create_timer(0.5).timeout
+	await RenderingServer.frame_post_draw
+	_capture_png(out_dir.path_join("gfx-03-native-low-settings-ui.png"))
+	graphics_panel.close_panel()
+
+	# 4. Modo Pixelado 3x opcional em 1280x720
+	graphics_settings.render_style = GraphicsSettingsScript.RENDER_STYLE_PIXELATED
+	graphics_settings.pixel_scale = 3
+	graphics_settings.resolution_preset = "1280x720"
+	graphics_settings.quality_preset = GraphicsSettingsScript.QUALITY_HIGH
+	apply_graphics_settings(true, false)
+	await get_tree().create_timer(0.6).timeout
+	await RenderingServer.frame_post_draw
+	_capture_png(out_dir.path_join("gfx-04-pixelated-3x-720p.png"))
+
+	# 5. Volta ao Nativo 1920x1080 no jardim ao anoitecer (2D sprites + iluminação)
+	graphics_settings.render_style = GraphicsSettingsScript.RENDER_STYLE_NATIVE
+	graphics_settings.resolution_preset = "1920x1080"
+	graphics_settings.quality_preset = GraphicsSettingsScript.QUALITY_ULTRA
+	apply_graphics_settings(true, false)
+	time_of_day_hours = 21.5
+	master.position = Vector3(1.0, 0.0, 11.2)
+	cam_rig.set_ortho_size(9.5)
+	cam_rig.snap_to_target()
+	_apply_day_night_lighting()
+	_update_smart_walls(true)
+	await get_tree().create_timer(0.6).timeout
+	await RenderingServer.frame_post_draw
+	_capture_png(out_dir.path_join("gfx-05-native-ultra-garden-night.png"))
+
+	get_tree().quit(0)
+
+func _run_ui_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	time_of_day_hours = 14.0
+	load_environment("continuous_estate", Vector3(-9.2, 0.0, 0.4), false)
+	_apply_day_night_lighting()
+	cam_rig.set_mode_by_name("follow", false)
+	cam_rig.set_ortho_size(7.8)
+	cam_rig.snap_to_target()
+	smart_walls.set_mode_by_name("smart")
+	_update_smart_walls(true)
+
+	await get_tree().create_timer(0.5).timeout
+	await RenderingServer.frame_post_draw
+	_capture_png(out_dir.path_join("ui-01-clean-world.png"))
+
+	if pause_menu != null:
+		pause_menu.open_menu("main")
+		await get_tree().create_timer(0.35).timeout
+		await RenderingServer.frame_post_draw
+		_capture_png(out_dir.path_join("ui-02-pause-menu.png"))
+
+		pause_menu.open_menu("settings", 0)
+		await get_tree().create_timer(0.35).timeout
+		await RenderingServer.frame_post_draw
+		_capture_png(out_dir.path_join("ui-03-pause-controls.png"))
+		pause_menu.close_menu()
+
+	if builder_controller != null:
+		builder_controller.set_builder_active(true)
+		await get_tree().create_timer(0.35).timeout
+		await RenderingServer.frame_post_draw
+		_capture_png(out_dir.path_join("ui-04-builder-ui.png"))
+		builder_controller.set_builder_active(false)
+
+	get_tree().quit(0)
+
+func _run_vn_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	time_of_day_hours = 14.0
+	load_environment("continuous_estate", Vector3(-8.5, 0.0, -3.5), false)
+	_apply_day_night_lighting()
+	cam_rig.set_mode_by_name("follow", false)
+	cam_rig.set_ortho_size(7.8)
+	cam_rig.snap_to_target()
+	smart_walls.set_mode_by_name("smart")
+	_update_smart_walls(true)
+
+	if conversation_panel != null:
+		conversation_panel.characters = [
+			{"id": "hermes", "displayName": "Hermes", "role": "Maid-Chefe & Orquestradora", "agentId": "hermes", "providerId": "hermes", "modelId": "nvidia/nemotron-3-nano", "room": "Escritório Tecnológico", "connected": true, "operationalStatus": "idle"},
+		]
+		conversation_panel._rebuild_character_selector()
+		conversation_panel.current_character_id = "hermes"
+		conversation_panel.current_session_id = "demo_vn_session"
+		conversation_panel.sessions_by_character["hermes"] = [
+			{"id": "demo_vn_session", "characterId": "hermes", "title": "Planejamento da Mansão", "messageCount": 3},
+		]
+		conversation_panel.messages_by_session["demo_vn_session"] = [
+			{"id": "m1", "role": "user", "content": "Hermes, como está o andamento das tarefas da equipe hoje?", "status": "completed"},
+			{"id": "m2", "role": "assistant", "content": "Bom dia, Master! Todas as estações estão operacionais. A pesquisa arquitetônica foi concluída e o relatório já está pronto para sua revisão.", "status": "completed"},
+			{"id": "m3", "role": "user", "content": "Excelente. Pode manter o fluxo em andamento e me avisar se precisar de aprovação?", "status": "completed"},
+			{"id": "m4", "role": "assistant", "content": "Com certeza, Master. Monitorarei os entregáveis em tempo real e solicitarei sua autorização antes de qualquer ação crítica.", "status": "completed"},
+		]
+		conversation_panel.open_for_character("hermes")
+
+	var presets := [
+		["vn-01-1270x655.png", Vector2i(1270, 655)],
+		["vn-02-1366x768.png", Vector2i(1366, 768)],
+		["vn-03-1600x900.png", Vector2i(1600, 900)],
+		["vn-04-1920x1080.png", Vector2i(1920, 1080)],
+		["vn-05-900x540-compact.png", Vector2i(900, 540)],
+	]
+	for item in presets:
+		var fname: String = str(item[0])
+		var sz: Vector2i = item[1]
+		get_window().mode = Window.MODE_WINDOWED
+		get_window().size = sz
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if conversation_panel != null:
+			conversation_panel.call("_layout_responsive_stage")
+		await get_tree().create_timer(0.25).timeout
+		await RenderingServer.frame_post_draw
+		_capture_png(out_dir.path_join(fname))
+
+	get_tree().quit(0)
+
+## Trabalho B: the five mandatory camera/level scenarios (B5) in a real graphical run.
+func _run_levels_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	day_night_cycle_enabled = false
+	time_of_day_hours = 15.0
+	load_environment("continuous_estate", Vector3(0.0, 0.0, 19.0), false)
+	_apply_day_night_lighting()
+	smart_walls.set_mode_by_name("smart")
+	cam_rig.set_mode_by_name("follow", false)
+	var e0 := WorldLevels.storey_elevation(0)
+	var e1 := WorldLevels.storey_elevation(1)
+	var shots := [
+		["b5-1-jardim-solo.png", Vector3(6.0, 0.0, 20.0), 13.0],
+		["b5-1b-jardim-atras-da-casa.png", Vector3(-6.0, 0.0, -12.5), 11.0],
+		["b5-2-primeiro-andar.png", Vector3(-16.5, e0, -1.5), 9.0],
+		["b5-2b-primeiro-andar-salao.png", Vector3(0.0, e0, 1.8), 11.0],
+		["b5-2c-primeiro-andar-ala-leste.png", Vector3(16.0, e0, 2.2), 11.0],
+		["b5-3-segundo-andar.png", Vector3(-15.5, e1, -1.0), 9.0],
+		["b5-3b-segundo-andar-galeria.png", Vector3(0.0, e1, -4.5), 10.0],
+		["b5-4-escritorio-tecnologico.png", Vector3(-16.0, e0, 9.0), 8.0],
+		["b5-5-subterraneo.png", Vector3(-14.0, WorldLevels.storey_elevation(-1), -1.5), 9.0],
+		["b5-6-ala-de-servico.png", Vector3(18.0, e0, 12.5), 9.0],
+	]
+	for shot in shots:
+		master.position = shot[1]
+		master.velocity = Vector3.ZERO
+		cam_rig.set_ortho_size(shot[2])
+		cam_rig.snap_to_target()
+		await get_tree().physics_frame
+		_update_smart_walls(true)
+		await get_tree().create_timer(0.9).timeout
+		_update_smart_walls(true)
+		await get_tree().create_timer(0.3).timeout
+		_capture_png(out_dir.path_join(shot[0]))
+		print("LEVEL_TOUR %s level=%s cut=%d occluded=%s" % [shot[0], smart_walls.get_active_level_id(), smart_walls.get_cut_wall_names().size(), str(smart_walls.is_focus_occluded())])
+	# Exterior overview (house closed, roofs on).
+	# Follow mode keeps the Master (in the garden, level Solo) as the visibility
+	# reference; a wide zoom frames the whole mansion.
+	master.position = Vector3(2.0, 0.0, 19.0)
+	master.velocity = Vector3.ZERO
+	cam_rig.max_ortho_size = maxf(cam_rig.max_ortho_size, 36.0)
+	cam_rig.set_ortho_size(34.0)
+	cam_rig.snap_to_target()
+	await get_tree().physics_frame
+	_update_smart_walls(true)
+	await get_tree().create_timer(1.0).timeout
+	print("LEVEL_TOUR b5-0-visao-geral-externa.png level=%s cut=%d" % [smart_walls.get_active_level_id(), smart_walls.get_cut_wall_names().size()])
+	_capture_png(out_dir.path_join("b5-0-visao-geral-externa.png"))
+	get_tree().quit(0)
+
+## GODOT-LOTS-A visual evidence: overview before/after unlocking lots in three
+## directions, unlock feedback, the player walking into a new lot and a Builder
+## object placed on it. Uses a throw-away lot state; the real save is untouched.
+func _run_lots_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	day_night_cycle_enabled = false
+	time_of_day_hours = 15.0
+	lot_map.setup_default()
+	load_environment("continuous_estate", Vector3(0.0, 0.0, 14.0), false)
+	lot_world.persist_enabled = false
+	_apply_day_night_lighting()
+	cam_rig.max_ortho_size = 60.0
+	cam_rig.set_mode_by_name("free", false)
+	smart_walls.set_mode_by_name("full")
+	_update_smart_walls(true)
+
+	cam_rig.focus_world_point(Vector3(6.0, 0.0, 6.0), 64.0)
+	await get_tree().create_timer(1.2).timeout
+	_capture_png(out_dir.path_join("lots-01-overview-before.png"))
+
+	# Sign of the east lot, seen from inside the property.
+	cam_rig.focus_world_point(Vector3(28.0, 0.0, 9.0), 12.0)
+	await get_tree().create_timer(0.8).timeout
+	_capture_png(out_dir.path_join("lots-02-available-sign.png"))
+
+	lot_world.request_unlock(EstateLot.make_id(Vector2i(4, 2)))
+	await get_tree().create_timer(0.35).timeout
+	cam_rig.focus_world_point(Vector3(36.0, 0.0, 12.0), 18.0)
+	await get_tree().create_timer(0.25).timeout
+	_capture_png(out_dir.path_join("lots-03-unlock-feedback.png"))
+
+	for c in [Vector2i(4, 3), Vector2i(1, 4), Vector2i(1, 5), Vector2i(-2, 1), Vector2i(1, -1)]:
+		lot_world.request_unlock(EstateLot.make_id(c))
+	await get_tree().create_timer(3.0).timeout
+	cam_rig.focus_world_point(Vector3(6.0, 0.0, 8.0), 72.0)
+	await get_tree().create_timer(0.8).timeout
+	_capture_png(out_dir.path_join("lots-04-overview-after.png"))
+
+	# The player walks (real input + physics) from the garden through the opened
+	# border into the new east lot, and stops at the next border (collision).
+	cam_rig.set_mode_by_name("follow", false)
+	cam_rig.set_ortho_size(11.0)
+	master.position = Vector3(28.0, 0.0, 9.0)
+	master.velocity = Vector3.ZERO
+	cam_rig.snap_to_target()
+	await get_tree().create_timer(0.3).timeout
+	var cam_x := cam_rig.camera.global_transform.basis.x
+	var cam_z := cam_rig.camera.global_transform.basis.z
+	var press: Array[String] = []
+	press.append("move_right" if cam_x.x >= 0.0 else "move_left")
+	press.append("move_down" if cam_z.x >= 0.0 else "move_up")
+	for a in press:
+		Input.action_press(a)
+	await get_tree().create_timer(5.0).timeout
+	for a in press:
+		Input.action_release(a)
+	await get_tree().create_timer(0.3).timeout
+	print("[Lots] walk east: start x=28.0 -> end x=", master.global_position.x, " (old border x=30, next border x=42)")
+	var nav_map := (_active_env_node.get_node("NavigationRegion3D") as NavigationRegion3D).get_navigation_map()
+	var path := NavigationServer3D.map_get_path(nav_map, Vector3(8.0, 0.0, 17.0), Vector3(36.0, 0.0, 14.0), true)
+	print("[Lots] master at ", master.global_position, " lot=", lot_map.get_lot_at(master.global_position.x, master.global_position.z).id, " nav_path_points=", path.size(), " path_end=", path[path.size() - 1] if path.size() > 0 else Vector3.INF)
+	_capture_png(out_dir.path_join("lots-05-player-in-new-lot.png"))
+
+	# Builder on the new lot vs. a still-locked lot.
+	var meta: Dictionary = builder_world.catalog.call("get_item", "statue_pedestal") if builder_world.catalog != null else {}
+	var ok_ev := SnapAndValidator.evaluate_object_placement(meta, Vector3(37.0, 0.0, 16.0), 0.0, 0, builder_world)
+	var bad_ev := SnapAndValidator.evaluate_object_placement(meta, Vector3(37.0, 0.0, -4.0), 0.0, 0, builder_world)
+	print("[Lots] builder new lot valid=", ok_ev.get("valid"), " | locked lot valid=", bad_ev.get("valid"), " reason=", bad_ev.get("reason"))
+	if bool(ok_ev.get("valid", false)):
+		builder_world.place_object_data({
+			"id": "lots_tour_statue",
+			"asset_id": "statue_pedestal",
+			"floor": 0,
+			"position": [ok_ev["position"].x, ok_ev["position"].y, ok_ev["position"].z],
+			"rotation_deg": 0.0,
+		})
+	cam_rig.set_mode_by_name("free", false)
+	cam_rig.focus_world_point(Vector3(37.0, 0.0, 15.0), 10.0)
+	await get_tree().create_timer(0.8).timeout
+	_capture_png(out_dir.path_join("lots-06-builder-on-new-lot.png"))
+	get_tree().quit(0)
+
+## VIS-AFK evidence: the garden at four times of day, a level change caught in the
+## middle of its fade and the name tag rule (agent inside the house, Master outside).
+func _run_atmosphere_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	day_night_cycle_enabled = false
+	load_environment("continuous_estate", Vector3(-2.0, 0.0, 17.0), false)
+	smart_walls.set_mode_by_name("smart")
+	cam_rig.set_mode_by_name("follow", false)
+	master.position = Vector3(-2.0, 0.0, 17.0)
+	master.velocity = Vector3.ZERO
+	cam_rig.set_ortho_size(20.0)
+	cam_rig.snap_to_target()
+	for hour in [7.0, 9.5, 12.0, 15.0, 17.5, 18.6, 19.4, 21.5]:
+		time_of_day_hours = hour
+		_apply_day_night_lighting()
+		await get_tree().physics_frame
+		_update_smart_walls(true)
+		await get_tree().create_timer(0.8).timeout
+		_capture_png(out_dir.path_join("atm-%04.1fh.png" % hour))
+		print("ATM_TOUR hour=%.1f sun_energy=%.2f clara_tag=%s" % [hour, sun_light.light_energy, str(_clara_label.visible)])
+	# Performance sample with the garden, lots and vegetation in view.
+	await get_tree().create_timer(2.0).timeout
+	print("ATM_TOUR perf fps=%d draw_calls=%d objects=%d primitives=%d" % [
+		Engine.get_frames_per_second(),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+	# Level fade: walk from the garden onto the first floor and capture mid-fade.
+	time_of_day_hours = 15.0
+	_apply_day_night_lighting()
+	master.position = Vector3(0.0, 0.0, 15.0)
+	cam_rig.set_ortho_size(10.0)
+	cam_rig.snap_to_target()
+	await get_tree().physics_frame
+	_update_smart_walls(true)
+	await get_tree().create_timer(0.8).timeout
+	master.position = Vector3(0.0, WorldLevels.storey_elevation(0), 7.5)
+	cam_rig.snap_to_target()
+	await get_tree().physics_frame
+	_update_smart_walls(true)
+	await get_tree().create_timer(BuildingLevel.FADE_TIME * 0.45).timeout
+	var roof := smart_walls.get_levels().get(WorldLevels.LEVEL_ROOF) as BuildingLevel
+	print("ATM_TOUR fade level=%s roof_shown=%s roof_fading=%s roof_node_visible=%s" % [smart_walls.get_active_level_id(), str(roof.is_shown()), str(roof.is_fading()), str(roof.visible)])
+	_capture_png(out_dir.path_join("atm-fade-meio.png"))
+	await get_tree().create_timer(BuildingLevel.FADE_TIME + 0.3).timeout
+	print("ATM_TOUR fade done roof_fading=%s roof_node_visible=%s" % [str(roof.is_fading()), str(roof.visible)])
+	_capture_png(out_dir.path_join("atm-fade-fim.png"))
+	get_tree().quit(0)
+
+## VIS-E: fountains, swaying trees, leaves, pollen and fireflies, plus the frame cost
+## of the ambience (same view with the particles on and off).
+func _run_ambient_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	day_night_cycle_enabled = false
+	load_environment("continuous_estate", Vector3(2.0, 0.0, 19.0), false)
+	smart_walls.set_mode_by_name("smart")
+	cam_rig.set_mode_by_name("follow", false)
+	var shots := [
+		[Vector3(2.0, 0.0, 19.5), 6.5, 11.0, "amb-01-fonte-grande"],
+		[Vector3(1.5, 0.0, -12.5), 6.0, 10.5, "amb-02-fonte-dos-fundos"],
+		[Vector3(-16.0, 0.0, 19.5), 8.0, 16.0, "amb-03-arvores-vento"],
+		[Vector3(-16.0, 0.0, 19.5), 8.0, 18.4, "amb-04-entardecer-folhas"],
+		[Vector3(2.0, 0.0, 20.0), 14.0, 22.5, "amb-05-noite-vaga-lumes"],
+	]
+	for sh in shots:
+		master.position = sh[0]
+		master.velocity = Vector3.ZERO
+		cam_rig.set_ortho_size(float(sh[1]))
+		cam_rig.snap_to_target()
+		time_of_day_hours = float(sh[2])
+		_apply_day_night_lighting()
+		await get_tree().physics_frame
+		_update_smart_walls(true)
+		await get_tree().create_timer(1.5).timeout
+		_capture_png(out_dir.path_join("%s.png" % str(sh[3])))
+		print("AMB_TOUR %s hour=%.1f" % [str(sh[3]), float(sh[2])])
+	# Frame cost of the particles: same garden view, on and off.
+	time_of_day_hours = 21.5
+	_apply_day_night_lighting()
+	master.position = Vector3(0.0, 0.0, 19.0)
+	cam_rig.set_ortho_size(20.0)
+	cam_rig.snap_to_target()
+	for q in ["high", "low", "high"]:
+		garden_ambience.set_quality(q)
+		await get_tree().create_timer(2.5).timeout
+		print("AMB_TOUR perf particles=%s fps=%d draw_calls=%d primitives=%d" % [q, Engine.get_frames_per_second(),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+	get_tree().quit(0)
+
+## VIS-B: 3D lawn close/mid/far, then a stone path placed and removed with the
+## Builder to show the grass following the surfaces, plus counts and frame stats.
+func _run_vegetation_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	day_night_cycle_enabled = false
+	time_of_day_hours = 15.0
+	load_environment("continuous_estate", Vector3(-6.0, 0.0, 15.0), false)
+	_apply_day_night_lighting()
+	builder_world.clear_all()
+	builder_controller.set_builder_active(false)
+	cam_rig.set_mode_by_name("free", false)
+	await get_tree().create_timer(0.6).timeout
+	print("VEG_TOUR tufts=%d flowers=%d blocks=%d rebuild_ms=%.1f" % [grass_field.get_tuft_count(), grass_field.get_flower_count(), grass_field.get_block_count(), grass_field.last_rebuild_ms])
+	for shot in [[Vector3(-7.0, 0.0, 15.0), 4.0, "veg-01-perto"], [Vector3(-6.0, 0.0, 13.0), 9.0, "veg-02-medio"], [Vector3(-2.0, 0.0, 10.0), 18.0, "veg-03-longe"]]:
+		cam_rig.focus_world_point(shot[0], shot[1])
+		await get_tree().create_timer(0.6).timeout
+		_capture_png(out_dir.path_join("%s.png" % shot[2]))
+	# Frame cost with and without the lawn (VSync off while measuring).
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	cam_rig.focus_world_point(Vector3(-2.0, 0.0, 10.0), 14.0)
+	for on in [true, false]:
+		grass_field.visible = on
+		await get_tree().create_timer(0.8).timeout
+		var t0 := Time.get_ticks_usec()
+		var frames := 0
+		while Time.get_ticks_usec() - t0 < 2000000:
+			await get_tree().process_frame
+			frames += 1
+		print("VEG_TOUR bench grass=%s avg_fps=%.1f" % [str(on), float(frames) / (float(Time.get_ticks_usec() - t0) / 1000000.0)])
+	grass_field.visible = true
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+	await get_tree().create_timer(1.0).timeout
+	print("VEG_TOUR perf fps=%d draw_calls=%d objects=%d primitives=%d" % [
+		Engine.get_frames_per_second(),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+	# Place a stone path on the lawn west of the fountain and watch the grass react.
+	cam_rig.focus_world_point(Vector3(-13.5, 0.0, 17.5), 6.0)
+	await get_tree().create_timer(0.5).timeout
+	_capture_png(out_dir.path_join("veg-04-antes-do-caminho.png"))
+	for gz in range(30, 42, 2):
+		builder_controller.command_stack.execute_command(BuilderCommandStack.PlaceSurfaceTileCommand.new("stone", 0, Vector2i(-30, gz)), builder_world)
+		builder_controller.command_stack.execute_command(BuilderCommandStack.PlaceSurfaceTileCommand.new("stone", 0, Vector2i(-28, gz)), builder_world)
+	await get_tree().create_timer(0.6).timeout
+	print("VEG_TOUR path placed grass_on_path=%s rebuilt_blocks=%d" % [str(grass_field.mask.allows_grass(-14.5, 18.0)), grass_field.last_rebuilt_blocks])
+	_capture_png(out_dir.path_join("veg-05-caminho-colocado.png"))
+	builder_world.clear_all()
+	await get_tree().create_timer(0.6).timeout
+	print("VEG_TOUR path removed grass_back=%s" % str(grass_field.mask.allows_grass(-14.5, 18.0)))
+	_capture_png(out_dir.path_join("veg-06-caminho-removido.png"))
+	get_tree().quit(0)
+
+func _capture_png(path: String) -> void:
+	var img := get_viewport().get_texture().get_image()
+	if img != null:
+		img.save_png(path)
+		print("Saved screenshot: ", path)

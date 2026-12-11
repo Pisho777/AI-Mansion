@@ -1,0 +1,181 @@
+# Changelog — AI MANSION
+
+Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
+
+O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
+e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/).
+
+---
+
+## [1.3.0] - 2026-12-11 — Mansão da planta, grama pintada e personagens 3D
+
+### Adicionado
+- **Mansão refeita pela planta (Etapa C):** térreo, 2º andar, adega e jardim com as medidas dos cômodos; portão, canteiros e praça da fonte.
+- **Vida no jardim (Etapa E):** vento nas árvores e flores, água das fontes animada, folhas, pólen e vaga-lumes à noite.
+- **Relógio do mundo (Etapa D):** modo Jogo (com velocidades) e modo Tempo real; sol em arco, lua, luzes do jardim e janelas que acendem ao entardecer.
+- **Grama pintada:** gramado denso em tufos 3D com cores de pintura (verdes, amarelos de sol, sombras azuladas), sombras de nuvens, ondas de vento e grama que se abre quando os personagens passam.
+- **Personagens chibi 3D:** Master, Hermes, Claude, Codex e Antigravity em modelos 3D com estados animados, piscar de olhos e placas na altura do modelo.
+
+### Melhorado
+- Menos draw calls nos móveis (sub-malhas unidas por material).
+- Materiais pintados procedurais para pisos, paredes e telhados.
+
+### Conhecido
+- Os rótulos "Master" e "Hermes" podem aparecer deslocados do personagem em algumas distâncias de câmera.
+- Instalador continua sem assinatura de código (SmartScreen).
+
+---
+
+## [1.2.0] - 2026-12-10 — Cada conversa é um bot, painel de IAs e workflows
+
+### Adicionado
+- **Cada conversa vira um bot:** o backend publica as conversas ativas (`activeSessions` no snapshot, evento `session.state_changed`, `GET /v1/sessions/active`) com estado isolado por sessão. Contrato em `docs/arquitetura/contrato-sessoes-workflows.md`.
+- **Bots na mansão (`BotNPCManager`):** um bot por conversa ativa, numa estação livre, com placa de título, modelo e estado; `[E]` abre a conversa exata.
+- **Painel lateral de conversas na Central:** IAs agrupadas por provedor (LM Studio, Ollama, Claude, Codex, Hermes, Antigravity, Cloud), com o nome de cada conversa, estado ao vivo e "+ Nova conversa"; mostra o motivo quando falta login.
+- **Aba "IAs & Workflows":** Cargo, Função, Personalidade, ferramentas e diretórios liberados por agente; editor de workflow em cadeia (IA X entrega para IA Y até a IA final que aceita ou recusa).
+- "Provedor vinculado" em Agentes > Adicionar lista todas as contas do gerenciador de provedores.
+- Conta padrão do Codex criada também em bancos já existentes.
+
+### Corrigido
+- **Central abria em branco** no app instalado 1.1.0 (preload e página procurados na pasta errada após a divisão do build).
+- `TAB` com a Central já aberta traz a janela para a frente em vez de fechá-la.
+- Anel `[E]` fica no chão sob móveis com pivô elevado.
+
+### Conhecido
+- Origem dos modelos "nature": provavelmente Stylized Nature MegaKit (Quaternius, CC0); falta confirmação do Master (`godot/assets/models/nature/ORIGEM-LICENCA.md`).
+- Conversas reais com Claude Code, Codex, Antigravity, Hermes e APIs Cloud dependem de login/chave do Master.
+- Instalador continua sem assinatura de código (SmartScreen).
+
+---
+
+## [1.1.0] - 2026-12-10 — Mansão em andares, lotes, visual renovado e agentes unificados
+
+### Adicionado
+- **Provedores, contas e agentes unificados (ADR-012):** cada agente operacional aponta para uma conta de provedor; editor de agentes na Central.
+- **Lotes desbloqueáveis (`GODOT-LOTS-A`):** mapa principal em lotes de 12×12 m com expansão progressiva e estado salvo em `user://estate_lots.json`.
+- **Mansão em andares independentes (`GODOT-LEVELS-B`):** solo, fundação, andares e porão com regras de visibilidade por nível.
+- **Visual renovado (`VIS-AFK`):** iluminação pintada por hora do dia, telhados visíveis, transição suave entre andares, HUD de fantasia e Central com moldura dourada.
+- **Vegetação (`VIS-NAT-01`):** árvores e plantas do conjunto de modelos "nature" substituem as árvores em blocos.
+
+### Corrigido
+- Central vem para frente do Godot e não fecha quando oculta.
+- Câmera livre não prende mais a vista no porão; paredes são rebaixadas em trechos inteiros.
+- Laço de recarga de contas no editor de agentes.
+
+### Conhecido
+- Origem e licença dos modelos "nature" ainda não documentadas no repositório.
+- Instalador continua sem assinatura de código (SmartScreen).
+
+---
+
+## [1.0.1] - 2026-12-09 — Visual Novel, Central de Provedores e Acesso Direto pelo Chat
+
+### Adicionado
+- **Interface Visual Novel no Godot 4.7 (`VN-CONV-REFORM`):** Palco Visual Novel responsivo sobre o mundo 3D (`1270×655` até `1920×1080` e `900×540`), retrato da personagem com indicador de estado, plaqueta narrativa, rolagem independente e compositor auto-expansível.
+- **Central Unificada de Provedores (`AI-CENTRAL-PROVIDERS`):** Nova Central de Inteligência Artificial em 6 áreas (`Visão Geral`, `Provedores`, `Contas & Credenciais`, `Modelos`, `Consumo & Limites`, `Agentes Vinculados`), múltiplas contas por provedor, chaves protegidas via Windows DPAPI (`SecretsManager`), descoberta real de modelos (incluindo OpenAI, Anthropic, Google Gemini e NVIDIA NIM API), migração SQLite v8 (`provider_models`, `provider_quota_snapshots`) e diferenciação honesta entre telemetria local/API e limites de assinatura não expostos.
+- **Integração Chat ↔ Central & Seletor Rápido de Modelo:** Botão `Gerenciar IAs` no cabeçalho do chat Visual Novel abrindo a Central do Master diretamente na aba `ai_settings`, e seletor rápido de modelos para a conta conectada preservando sessão e histórico (`POST /v1/providers/bind-agent`).
+
+### Preservado
+- Correção de diagnóstico e sondagem do Hermes Agent (`403d911`) e compatibilidade integral com dados, conversas e backups da versão `1.0.0`.
+
+---
+
+## [1.0.0] - 2026-12-09 — Primeira release desktop
+
+### Adicionado
+- Instalador Windows (NSIS, por usuário) com atalhos; app Electron supervisiona o cliente 3D Godot 4.7.
+- Dados do usuário em `%APPDATA%\ai-mansion` (configurações, banco, credenciais DPAPI, estado 3D, backups, logs); a desinstalação não apaga dados.
+- Atualização automática via GitHub Releases (`electron-updater`): verificação periódica, download sob demanda com SHA-512, instalação bloqueada com trabalho em andamento, backup pré-atualização e journal.
+- Backup, validação e restauração em duas fases com rollback; backups automáticos diários, antes de migrações e de atualizações; exportação de histórico em JSON/Markdown.
+- Central do Master: aba **Permissões** (perfis por agente via `PermissionManager`) e aba **Sistema** (diagnóstico, aplicativos externos, atualizações, backups).
+- Retomada de sessão após reinício com estado honesto (`provider_resumed`, `history_only`, `interrupted`); Claude Code e Codex retomam a sessão do provedor.
+- Pausa individual de personagens e mensagem para várias personagens (HTTP, IPC e UI); indicador "pausada" no Godot.
+- Memória da personagem separada da memória do runtime (`character_memories`), com painel no VN.
+- Pets no mundo 3D com navegação, colisão e persistência.
+- Scripts de validação de release: `smoke-desktop.mjs`, `update-test.mjs`, `load-test.mjs`.
+- ADR-011 e guias de instalação, atualização, backup, agentes, diagnóstico e release; relatório `docs/Release/FINAL-STABILITY-REPORT.md`.
+
+### Corrigido
+- Agente aparecia "conectado" quando o provedor estava fora do ar (heartbeat do worker sobrescrevia o health check).
+- App podia não encerrar após muitas conexões HTTP keep-alive; encerramento agora tem tempo máximo por etapa.
+- Latência crescente com o histórico: novo índice `conversations(session_id, timestamp)` (migração v7).
+- Diagnóstico não encontrava Claude Code e LM Studio instalados fora do PATH.
+- `settings.json` ilegível não é mais sobrescrito: é preservado como `.corrupt-<data>`.
+
+### Conhecido
+- Instalador sem assinatura de código (SmartScreen); integridade das atualizações garantida por SHA-512.
+- Validação ao vivo nesta release limitada ao Antigravity; demais provedores dependem de instalação/login do usuário.
+
+---
+
+## [Não lançado] - Fase 1 — Fundação do Projeto (Etapas A e B)
+
+### Adicionado
+- Estrutura inicial de código em `src/main/`, `src/renderer/` e `src/shared/`
+- Configurações de TypeScript (`tsconfig*.json`), Vite (`vite.config.ts`), Vitest (`vitest.config.ts`), ESLint (`.eslintrc.cjs`), Prettier (`.prettierrc`), Husky (`.husky/pre-commit`) e CI (`.github/workflows/ci.yml`)
+- Testes unitários iniciais em `src/shared/__tests__/utils.test.ts` (19 testes)
+- Relatório de auditoria da Etapa B em `docs/Planejamento/Phase 01-Stage B-Audit-Report.md`
+- Relatório de resolução pré-commit (Etapa B.1) em `docs/Planejamento/Phase 01-Stage B1-Resolution-Report.md`
+- Script diagnóstico SQLite movido para `scripts/diagnostics/test-electron-sqlite.js`
+- Plano de desenvolvimento paralelo organizado em `docs/Planejamento/Parallel-Development-Plan.md`
+
+### Modificado
+- Atualizado `electron` para `45.5.0` (Node `24.22.3`, N-API `10`) para compatibilidade nativa com `better-sqlite3@13.2.0`
+- Atualizado CI para `NODE_VERSION: '24.x'` e gatilhos nas branches `master` e `develop`
+- Estabilizados scripts de `typecheck`, `lint`, `format:check`, `test` e `build` (saída corrigida para `dist/main` e `dist/renderer`)
+- Atualizado `.gitignore` para ignorar arquivos de backup (`*.backup`, `*.bak`), `.turbo/` e relatórios do Playwright
+
+---
+
+## [Não lançado] - Fase 0 — Planejamento e Organização
+
+### Adicionado
+- Documento mestre do projeto: `docs/Planejamento/Phase 01-Planning.md` (v1.0)
+- Relatório de pesquisa técnica: `docs/IA-Report/deep-research-report.md`
+- Plano detalhado da Fase 0: `docs/Planejamento/Phase 00-Detailed-Plan.md`
+- Inventário e estrutura documental: `docs/Planejamento/Documentacao-Inventario-Estrutura.md`
+- Regras operacionais para agentes: `docs/seguranca/AI-MANSION-AGENT-RULES.md` (v1.0)
+- Índice da documentação: `docs/README.md`
+- Template de ADR: `docs/arquitetura/ADR/TEMPLATE.md`
+- Requisitos formais (RF/RNF): `docs/requisitos/REQUIREMENTS.md`
+- Autorização Fase 0: `docs/Planejamento/Goal 1.md`
+
+### Arquivado
+- Estrutura documental antiga movida para `docs/pesquisa/estrutura-antiga.md`
+
+### Infraestrutura
+- Repositório Git inicializado em `D:\Github\AI MANSION`
+- Referência My Virtual Office clonada em `D:\Github\AI MANSION\Referencia\my-virtual-office`
+
+---
+
+## [0.0.0] - 2026-11-24 — Inicialização do Projeto
+
+### Adicionado
+- Criação do diretório do projeto `D:\Github\AI MANSION`
+- Documentos iniciais de visão e planejamento
+- Configuração inicial do Git
+
+---
+
+## Guia de Formato
+
+### Tipos de Mudança
+- `Adicionado` — Novas funcionalidades
+- `Modificado` — Mudanças em funcionalidades existentes
+- `Removido` — Funcionalidades removidas
+- `Corrigido` — Correções de bugs
+- `Segurança` — Correções de vulnerabilidades
+- `Arquivado` — Documentos/code movidos para referência histórica
+- `Infraestrutura` — Mudanças em build, CI, tooling, docs
+
+### Versionamento
+- **MAJOR** — Mudanças incompatíveis de API/arquitetura
+- **MINOR** — Funcionalidades compatíveis
+- **PATCH** — Correções compatíveis
+
+### Convenções de Entrada
+- Iniciar com verbo no imperativo: "Adicionado", "Corrigido", "Modificado"
+- Referenciar issue/PR quando aplicável: `(#123)`
+- Agrupar por tipo de mudança
+- Data no formato ISO 8601: YYYY-MM-DD

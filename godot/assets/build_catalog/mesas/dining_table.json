@@ -1,0 +1,95 @@
+{
+  "id": "dining_table",
+  "name": "Mesa de Jantar",
+  "category": "mesas",
+  "description": "Mesa retangular de jantar com multiplas posicoes de apoio no tampo.",
+  "model_path": "res://assets/models/furniture_dining_table.glb",
+  "dimensions": {
+    "x": 2.4,
+    "y": 0.76,
+    "z": 1.1
+  },
+  "origin_offset": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+  },
+  "default_rotation_deg": 0.0,
+  "support_type": "floor",
+  "footprint_cells": {
+    "x": 3,
+    "z": 1
+  },
+  "snap_points": [
+    {
+      "id": "table_top_center",
+      "local_pos": {
+        "x": 0.0,
+        "y": 0.76,
+        "z": 0.0
+      },
+      "normal": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0
+      },
+      "provides": [
+        "table_top"
+      ],
+      "accepts": []
+    },
+    {
+      "id": "table_top_left",
+      "local_pos": {
+        "x": -0.75,
+        "y": 0.76,
+        "z": 0.0
+      },
+      "normal": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0
+      },
+      "provides": [
+        "table_top"
+      ],
+      "accepts": []
+    },
+    {
+      "id": "table_top_right",
+      "local_pos": {
+        "x": 0.75,
+        "y": 0.76,
+        "z": 0.0
+      },
+      "normal": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0
+      },
+      "provides": [
+        "table_top"
+      ],
+      "accepts": []
+    }
+  ],
+  "collision_boxes": [
+    {
+      "offset": {
+        "x": 0.0,
+        "y": 0.38,
+        "z": 0.0
+      },
+      "size": {
+        "x": 2.4,
+        "y": 0.76,
+        "z": 1.1
+      }
+    }
+  ],
+  "allowed_floors": [
+    0,
+    1
+  ],
+  "thumbnail_path": ""
+}

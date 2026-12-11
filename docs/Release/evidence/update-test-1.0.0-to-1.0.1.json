@@ -1,0 +1,134 @@
+{
+  "startedAt": "2026-12-09T21:43:18.238Z",
+  "work": "%USERPROFILE%\\AppData\\Local\\Temp\\ai-mansion-update-tEgWAD",
+  "steps": [
+    {
+      "name": "install_a",
+      "ok": true,
+      "detail": {
+        "status": 0,
+        "installDir": "%USERPROFILE%\\AppData\\Local\\Temp\\ai-mansion-update-tEgWAD\\app"
+      }
+    },
+    {
+      "name": "a_started",
+      "ok": true
+    },
+    {
+      "name": "a_version",
+      "ok": true,
+      "detail": {
+        "version": "1.0.0"
+      }
+    },
+    {
+      "name": "a_session_with_messages",
+      "ok": true,
+      "detail": {
+        "sessionId": "e7c981dc-870e-49ff-ab16-ee9b541c01cb",
+        "count": 2
+      }
+    },
+    {
+      "name": "update_available",
+      "ok": true,
+      "detail": {
+        "phase": "available",
+        "available": "1.0.1",
+        "error": null
+      }
+    },
+    {
+      "name": "update_downloaded_and_verified",
+      "ok": true,
+      "detail": {
+        "phase": "downloaded"
+      }
+    },
+    {
+      "name": "install_started",
+      "ok": true,
+      "detail": {
+        "status": 202,
+        "result": {
+          "ok": true,
+          "started": true
+        }
+      }
+    },
+    {
+      "name": "a_exited_for_update",
+      "ok": true,
+      "detail": {
+        "code": 0
+      }
+    },
+    {
+      "name": "installer_relaunched_app",
+      "ok": true,
+      "detail": {
+        "version": "1.0.1",
+        "profile": "%USERPROFILE%\\AppData\\Roaming\\ai-mansion"
+      }
+    },
+    {
+      "name": "b_started_on_same_profile",
+      "ok": true,
+      "detail": {
+        "version": "1.0.1"
+      }
+    },
+    {
+      "name": "b_version_is_newer",
+      "ok": true,
+      "detail": {
+        "from": "1.0.0",
+        "to": "1.0.1"
+      }
+    },
+    {
+      "name": "data_preserved_after_update",
+      "ok": true,
+      "detail": {
+        "count": 2
+      }
+    },
+    {
+      "name": "journal_marks_success",
+      "ok": true,
+      "detail": {
+        "fromVersion": "1.0.0",
+        "toVersion": "1.0.1",
+        "startedAt": 1796852619954,
+        "backupPath": "%USERPROFILE%\\AppData\\Local\\Temp\\ai-mansion-update-tEgWAD\\userdata\\backups\\2026-12-09T21-43-39-708Z_pre-update_7f3ba1ae",
+        "outcome": "succeeded",
+        "finishedAt": 1796852667778
+      }
+    },
+    {
+      "name": "pre_update_backup_exists",
+      "ok": true,
+      "detail": {
+        "kinds": [
+          "pre-update"
+        ]
+      }
+    },
+    {
+      "name": "uninstalled_and_user_data_kept",
+      "ok": true
+    }
+  ],
+  "feedFiles": [
+    "AI-MANSION-Setup-1.0.1.exe",
+    "AI-MANSION-Setup-1.0.1.exe.blockmap",
+    "builder-debug.yml",
+    "latest.yml",
+    "win-unpacked"
+  ],
+  "feedUrl": "http://127.0.0.1:53855/",
+  "versionA": "1.0.0",
+  "versionB": "1.0.1",
+  "ok": true,
+  "finishedAt": "2026-12-09T21:44:38.066Z"
+}

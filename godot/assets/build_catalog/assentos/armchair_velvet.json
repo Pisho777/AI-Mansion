@@ -1,0 +1,43 @@
+{
+  "id": "armchair_velvet",
+  "name": "Poltrona de Veludo",
+  "category": "assentos",
+  "description": "Poltrona estofada em veludo para sala de estar ou leitura.",
+  "model_path": "res://assets/models/furniture_armchair_velvet.glb",
+  "dimensions": {
+    "x": 0.9,
+    "y": 0.85,
+    "z": 0.9
+  },
+  "origin_offset": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+  },
+  "default_rotation_deg": 0.0,
+  "support_type": "floor",
+  "footprint_cells": {
+    "x": 1,
+    "z": 1
+  },
+  "snap_points": [],
+  "collision_boxes": [
+    {
+      "offset": {
+        "x": 0.0,
+        "y": 0.425,
+        "z": 0.0
+      },
+      "size": {
+        "x": 0.9,
+        "y": 0.85,
+        "z": 0.9
+      }
+    }
+  ],
+  "allowed_floors": [
+    0,
+    1
+  ],
+  "thumbnail_path": ""
+}

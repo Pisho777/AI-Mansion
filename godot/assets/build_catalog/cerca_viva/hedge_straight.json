@@ -1,0 +1,21 @@
+{
+  "id": "hedge_straight",
+  "name": "Cerca Viva — Segmento Reto (1m)",
+  "category": "cerca_viva",
+  "description": "Segmento reto modular de cerca viva (1,00 x 0,50 x 1,00 m) com conectores em -X e +X.",
+  "model_path": "res://assets/models/hedge_straight.glb",
+  "dimensions": { "x": 1.0, "y": 1.0, "z": 0.5 },
+  "origin_offset": { "x": 0.0, "y": 0.0, "z": 0.0 },
+  "default_rotation_deg": 0.0,
+  "support_type": "floor",
+  "footprint_cells": { "x": 2, "z": 1 },
+  "snap_points": [
+    { "id": "conn_w", "local_pos": { "x": -0.5, "y": 0.0, "z": 0.0 }, "normal": { "x": -1.0, "y": 0.0, "z": 0.0 }, "provides": ["hedge_conn"], "accepts": ["hedge_conn"] },
+    { "id": "conn_e", "local_pos": { "x": 0.5, "y": 0.0, "z": 0.0 }, "normal": { "x": 1.0, "y": 0.0, "z": 0.0 }, "provides": ["hedge_conn"], "accepts": ["hedge_conn"] }
+  ],
+  "collision_boxes": [
+    { "offset": { "x": 0.0, "y": 0.5, "z": 0.0 }, "size": { "x": 1.0, "y": 1.0, "z": 0.5 } }
+  ],
+  "allowed_floors": [0],
+  "thumbnail_path": ""
+}
