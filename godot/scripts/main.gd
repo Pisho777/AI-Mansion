@@ -88,6 +88,7 @@ var environment_context: Node
 var lot_map: EstateLotMap
 var lot_world: EstateLotWorld
 var grass_field: GrassField
+var garden_ambience: GardenAmbience
 var interaction_ring: InteractionRing
 
 func _ready() -> void:
@@ -183,6 +184,8 @@ func _ready() -> void:
 		elif arg.begins_with("--screenshot-vegetation="):
 			_run_vegetation_screenshot_tour(arg.trim_prefix("--screenshot-vegetation="))
 			break
+		elif arg.begins_with("--screenshot-ambient="):
+			_run_ambient_screenshot_tour(arg.trim_prefix("--screenshot-ambient="))
 		elif arg.begins_with("--screenshot-atmosphere="):
 			_run_atmosphere_screenshot_tour(arg.trim_prefix("--screenshot-atmosphere="))
 			break
@@ -319,6 +322,7 @@ func load_environment(env_id: String, spawn_pos: Vector3, save_after: bool = tru
 	_attach_builder_world_to_estate()
 	_attach_lot_world()
 	_attach_grass_field()
+	_attach_garden_ambience()
 	_connect_world_interactables(_active_env_node)
 	if environment_context != null:
 		environment_context.bind_systems(
@@ -428,6 +432,8 @@ func _apply_day_night_lighting() -> void:
 			else:
 				ol.light_energy = base_e * lerpf(0.9, 1.25, night)
 	MansionMaterials.apply_night_glow(night)
+	if garden_ambience != null and is_instance_valid(garden_ambience):
+		garden_ambience.set_night(night)
 
 	if time_button != null:
 		var icon := "Noite" if is_night else ("Entardecer" if is_dusk else "Dia")
@@ -586,6 +592,8 @@ func apply_graphics_settings(apply_window_geometry: bool = true, persist: bool =
 	time_of_day_hours = world_clock.hours
 	if grass_field != null and is_instance_valid(grass_field):
 		grass_field.set_quality(graphics_settings.quality_preset)
+	if garden_ambience != null and is_instance_valid(garden_ambience):
+		garden_ambience.set_quality(graphics_settings.quality_preset)
 	if persist:
 		graphics_settings.save_to_disk()
 	if graphics_panel != null:
@@ -955,6 +963,17 @@ func _attach_grass_field() -> void:
 	if builder_world != null and not builder_world.geometry_changed.is_connected(_on_ground_changed):
 		builder_world.geometry_changed.connect(_on_ground_changed)
 	grass_field.queue_rebuild()
+
+## Leaves, pollen and fireflies over the garden (VIS-E).
+func _attach_garden_ambience() -> void:
+	if _active_env_node == null:
+		return
+	garden_ambience = GardenAmbience.new()
+	_active_env_node.add_child(garden_ambience)
+	garden_ambience.setup(_active_env_node, MansionPlan.ESTATE_BOUNDS)
+	if graphics_settings != null:
+		garden_ambience.set_quality(graphics_settings.quality_preset)
+	garden_ambience.set_night(StylizedAtmosphere.night_factor(time_of_day_hours))
 
 func _on_ground_changed() -> void:
 	if grass_field != null and is_instance_valid(grass_field):
@@ -1818,6 +1837,47 @@ func _run_atmosphere_screenshot_tour(out_dir: String) -> void:
 	await get_tree().create_timer(BuildingLevel.FADE_TIME + 0.3).timeout
 	print("ATM_TOUR fade done roof_fading=%s roof_node_visible=%s" % [str(roof.is_fading()), str(roof.visible)])
 	_capture_png(out_dir.path_join("atm-fade-fim.png"))
+	get_tree().quit(0)
+
+## VIS-E: fountains, swaying trees, leaves, pollen and fireflies, plus the frame cost
+## of the ambience (same view with the particles on and off).
+func _run_ambient_screenshot_tour(out_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	day_night_cycle_enabled = false
+	load_environment("continuous_estate", Vector3(2.0, 0.0, 19.0), false)
+	smart_walls.set_mode_by_name("smart")
+	cam_rig.set_mode_by_name("follow", false)
+	var shots := [
+		[Vector3(2.0, 0.0, 19.5), 6.5, 11.0, "amb-01-fonte-grande"],
+		[Vector3(1.5, 0.0, -12.5), 6.0, 10.5, "amb-02-fonte-dos-fundos"],
+		[Vector3(-16.0, 0.0, 19.5), 8.0, 16.0, "amb-03-arvores-vento"],
+		[Vector3(-16.0, 0.0, 19.5), 8.0, 18.4, "amb-04-entardecer-folhas"],
+		[Vector3(2.0, 0.0, 20.0), 14.0, 22.5, "amb-05-noite-vaga-lumes"],
+	]
+	for sh in shots:
+		master.position = sh[0]
+		master.velocity = Vector3.ZERO
+		cam_rig.set_ortho_size(float(sh[1]))
+		cam_rig.snap_to_target()
+		time_of_day_hours = float(sh[2])
+		_apply_day_night_lighting()
+		await get_tree().physics_frame
+		_update_smart_walls(true)
+		await get_tree().create_timer(1.5).timeout
+		_capture_png(out_dir.path_join("%s.png" % str(sh[3])))
+		print("AMB_TOUR %s hour=%.1f" % [str(sh[3]), float(sh[2])])
+	# Frame cost of the particles: same garden view, on and off.
+	time_of_day_hours = 21.5
+	_apply_day_night_lighting()
+	master.position = Vector3(0.0, 0.0, 19.0)
+	cam_rig.set_ortho_size(20.0)
+	cam_rig.snap_to_target()
+	for q in ["high", "low", "high"]:
+		garden_ambience.set_quality(q)
+		await get_tree().create_timer(2.5).timeout
+		print("AMB_TOUR perf particles=%s fps=%d draw_calls=%d primitives=%d" % [q, Engine.get_frames_per_second(),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 	get_tree().quit(0)
 
 ## VIS-B: 3D lawn close/mid/far, then a stone path placed and removed with the

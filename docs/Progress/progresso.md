@@ -3119,3 +3119,27 @@ Ids novos: `reading_room`, `west_corridor`, `meeting_room`, `powder_room`, `west
 **Não verificado:** `test_environment_agent_integration` precisa do backend e do Hermes rodando; as coordenadas do teste (sala do construtor, cadeira e lacre da biblioteca) foram trocadas para a planta nova, mas o teste completo não rodou nesta máquina.
 
 Evidências: `docs/Progress/evidence/visual-c/` (antes e depois em `antes-depois-*.jpg`).
+
+## 61. Vida no jardim: vento nas plantas, água das fontes, folhas, pólen e vaga-lumes — Etapa E (`VIS-E`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-11 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-5sy2sk` |
+| Pedido | Etapa E do plano visual aprovado pelo Master |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| VIS-E-01 | Árvores, arbustos e flores balançam com o mesmo vento da grama (`foliage_wind.gdshader`, uniformes globais `wind_*`): a planta inteira se inclina nas rajadas, a copa balança mais e as folhas tremulam; o tronco quase não se mexe na base. A textura original de cada modelo é mantida (só movimento e um sombreado pintado na copa) | Testado: 166 árvores, 134 arbustos e 134 flores (casa e lotes), com 19 materiais compartilhados no jardim inteiro | `world/foliage_wind.gd`, `nature_props.gd`, `test_ambient_life` |
+| VIS-E-02 | Água das fontes viva: superfície com faixas de luz em movimento, anéis onde a água cai, espuma na borda e brilhos de sol; jatos com filetes descendo; spray de gotas em partículas. Modelos e colisões das fontes não mudaram | Testado e capturado | `world/water_fx.gd`, `water_surface.gdshader`, `water_jet.gdshader`, `amb-01`, `amb-02` |
+| VIS-E-03 | Folhas caindo das 48 árvores mais próximas da casa, levadas pelo vento (mais vento, mais longe); pólen flutuando de dia; vaga-lumes piscando ao anoitecer, ligados ao mesmo fator de noite das luzes (Etapa D) | Testado e capturado | `world/garden_ambience.gd`, `amb-04`, `amb-05` |
+| VIS-E-04 | Mais vegetação: 4 árvores novas no jardim da frente e junto ao portão | Capturado | `mansion_rooms.gd` |
+| VIS-E-05 | Qualidade Baixa desliga as partículas; Média para cima mantém | Testado | `main.gd`, `test_ambient_life` |
+| VIS-E-06 | Custo: com partículas 119–121 FPS, sem partículas 124 FPS (VSync ligado, 1080p, Alta, jardim à noite); o vento nas plantas não muda draw calls (9.546 com e sem) | Medido (RTX 4070 SUPER) | log do tour `--screenshot-ambient` |
+
+**Observação de desempenho:** a casa nova da Etapa C tem muito mais peças (paredes por segmento, rodapés, janelas), e a cena do jardim passou de cerca de 4.500 para 9.500 draw calls. O FPS segue no limite do VSync, mas esse é o primeiro ponto a otimizar (juntar as peças estáticas de cada andar em poucas malhas).
+
+**Testes:** `test_ambient_life` 18/18 (novo); `test_vegetation`, `test_visual_polish`, `test_godot_mvp`, `test_world_levels`, `test_estate_lots`, `test_graphics_rendering`, `test_builder_system`, `test_pets`, `test_world_time`, `test_surface_system`, `test_terrain_mvp`, `test_mansion_plan`, `test_session_bots`, `test_ui_experience_flows` ✔. Em uma de três execuções, `test_estate_lots` falhou em "Navigation path reaches the new lot"; as outras duas passaram. A falha não se repetiu, mas o caminho pela navegação até o lote leste fica registrado para acompanhar.
+
+Evidências: `docs/Progress/evidence/visual-e/`.

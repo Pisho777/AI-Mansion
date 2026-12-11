@@ -374,7 +374,7 @@ func _populate_conservatory(parent: Node3D) -> void:
 	var g := _room(parent, "Room_Conservatory")
 	var r: Rect2 = MansionPlan.PAVILIONS[0][3]
 	var c := r.get_center()
-	_spawn_glb(g, "IndoorFountain", "fountain_garden.glb", Vector3(c.x, 0.1, c.y), 0.0, Vector3(0.7, 0.7, 0.7), Vector3(1.7, 1.2, 1.7))
+	WaterFX.apply(_spawn_glb(g, "IndoorFountain", "fountain_garden.glb", Vector3(c.x, 0.1, c.y), 0.0, Vector3(0.7, 0.7, 0.7), Vector3(1.7, 1.2, 1.7)))
 	_spawn_light(g, "ConservatoryLight", Vector3(c.x, 1.8, c.y), Color(0.55, 0.88, 1.0), 1.4, 7.0)
 	for px in [r.position.x + 0.8, r.end.x - 0.8]:
 		for pz in [r.position.y + 0.8, r.end.y - 0.8]:
@@ -385,10 +385,10 @@ func _populate_garden(parent: Node3D) -> void:
 	var g := _room(parent, "Exterior_Garden")
 
 	# Grand tiered fountain on the south plaza, in line with the entrance.
-	_spawn_glb(g, "GrandGardenFountain", "garden_fountain_grand.glb", Vector3(0.0, 0.0, 22.0), 0.0, Vector3.ONE, Vector3(3.6, 2.4, 3.6))
+	WaterFX.apply(_spawn_glb(g, "GrandGardenFountain", "garden_fountain_grand.glb", Vector3(0.0, 0.0, 22.0), 0.0, Vector3.ONE, Vector3(3.6, 2.4, 3.6)))
 	_spawn_light(g, "GardenFountainGlow", Vector3(0.0, 1.6, 22.0), Color(0.45, 0.85, 1.0), 1.9, 8.5)
 	# Back fountain on the north plaza, past the terrace.
-	_spawn_glb(g, "BackGardenFountain", "fountain_garden.glb", Vector3(0.0, 0.0, -14.0), 0.0, Vector3.ONE, Vector3(2.4, 1.6, 2.4))
+	WaterFX.apply(_spawn_glb(g, "BackGardenFountain", "fountain_garden.glb", Vector3(0.0, 0.0, -14.0), 0.0, Vector3.ONE, Vector3(2.4, 1.6, 2.4)))
 	_spawn_light(g, "GardenBackFountainGlow", Vector3(0.0, 1.4, -14.0), Color(0.45, 0.85, 1.0), 1.5, 7.0)
 
 	# Gazebo in the north-east corner of the garden.
@@ -424,6 +424,9 @@ func _populate_garden(parent: Node3D) -> void:
 		[Vector3(29.0, 0.0, 4.0), "Tree_E"], [Vector3(29.0, 0.0, 22.0), "Tree_E2"],
 		[Vector3(-11.0, 0.0, -14.0), "Tree_N1"], [Vector3(11.0, 0.0, -14.5), "Tree_N2"],
 		[Vector3(28.2, 0.0, -14.0), "Tree_NE"], [Vector3(-17.0, 0.0, 17.0), "Tree_SW2"],
+		# VIS-E: a few more trees so the front garden has shade and falling leaves.
+		[Vector3(-10.8, 0.0, 15.4), "Tree_FrontW"], [Vector3(-26.8, 0.0, 17.0), "Tree_W2"],
+		[Vector3(-9.0, 0.0, 29.0), "Tree_GateW"], [Vector3(9.0, 0.0, 29.0), "Tree_GateE"],
 	]
 	for t in trees:
 		NatureProps.tree(g, t[0], nrng, false, t[1])
