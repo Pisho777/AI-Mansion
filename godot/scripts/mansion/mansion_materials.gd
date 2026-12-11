@@ -10,6 +10,22 @@ extends RefCounted
 const TEX_DIR := "res://assets/textures/"
 const SURFACE_SHADER := preload("res://shaders/stylized_surface.gdshader")
 
+## Materials that light up at night (windows, lanterns). See apply_night_glow.
+static var night_glow_materials: Array[StandardMaterial3D] = []
+static var _last_night: float = 0.0
+
+
+## Fades the registered night materials with the night factor (0 day .. 1 night).
+static func apply_night_glow(night: float, only: Array = []) -> void:
+	_last_night = night
+	var list: Array = only if not only.is_empty() else night_glow_materials
+	for m in list:
+		var mat := m as StandardMaterial3D
+		if mat == null:
+			continue
+		mat.albedo_color = (mat.get_meta("day_albedo", mat.albedo_color) as Color).lerp(mat.get_meta("night_albedo", mat.albedo_color), night)
+		mat.emission_energy_multiplier = float(mat.get_meta("base_emission", 1.0)) * lerpf(0.04, 1.0, night)
+
 ## Painted finishes: pattern, scale (m), color_a, color_b, seam, accent, seam width,
 ## bump, roughness, specular.
 const FINISHES := {
@@ -193,5 +209,15 @@ func crimson_velvet() -> StandardMaterial3D:
 func tech_cyan_glow() -> StandardMaterial3D:
 	return get_pbr_mat("tech_cyan_glow", Color(0.25, 0.85, 1.0), 0.25, 0.1, Color(0.20, 0.78, 0.98), 1.4)
 
+## Window glass: cool reflective glass by day, warm lit rooms at night. The glow
+## follows the continuous night factor (apply_night_glow, VIS-D).
 func window_warm_glass() -> StandardMaterial3D:
-	return get_pbr_mat("window_warm_glass", Color(0.98, 0.84, 0.56), 0.2, 0.0, Color(0.98, 0.78, 0.42), 1.2)
+	var mat := get_pbr_mat("window_warm_glass", Color(0.98, 0.84, 0.56), 0.2, 0.0, Color(0.98, 0.78, 0.42), 1.2)
+	if not mat.has_meta("night_glow"):
+		mat.set_meta("night_glow", true)
+		mat.set_meta("day_albedo", Color(0.62, 0.74, 0.84))
+		mat.set_meta("night_albedo", Color(0.98, 0.84, 0.56))
+		mat.set_meta("base_emission", 1.2)
+		night_glow_materials.append(mat)
+		apply_night_glow(_last_night, [mat])
+	return mat

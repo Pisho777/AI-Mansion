@@ -52,6 +52,10 @@ var smart_walls: SmartWallSystem
 var wall_button: Button
 var _persist_timer: float = 0.0
 var time_of_day_hours: float = 21.5
+## Logical time of day (VIS-D); time_of_day_hours mirrors it for the visuals.
+var world_clock := WorldClock.new()
+var _interior_bias: float = 0.0
+var _last_light_apply_ms: int = -100000
 var day_night_cycle_enabled: bool = true
 var audio_enabled: bool = true
 
@@ -191,7 +195,10 @@ func _process(delta: float) -> void:
 
 	var is_world_paused := (pause_menu != null and pause_menu.visible) or (command_center_overlay != null and command_center_overlay.visible)
 	if day_night_cycle_enabled and not is_world_paused:
-		time_of_day_hours = fmod(time_of_day_hours + delta * 0.08, 24.0)
+		# Code that sets time_of_day_hours directly (tours, tests) moves the clock too.
+		if absf(time_of_day_hours - world_clock.hours) > 0.001:
+			world_clock.set_hours(time_of_day_hours)
+		time_of_day_hours = world_clock.tick(delta)
 		_apply_day_night_lighting()
 
 	_refresh_hermes_badge()
@@ -385,6 +392,8 @@ func _apply_day_night_lighting() -> void:
 	var h := time_of_day_hours
 	var is_night := StylizedAtmosphere.is_night(h)
 	var is_dusk := StylizedAtmosphere.is_dusk(h)
+	# Continuous 0 (day) .. 1 (night): lamps, windows and interiors fade with it (VIS-D).
+	var night := StylizedAtmosphere.night_factor(h)
 
 	# Quality toggles first (GraphicsSettings owns on/off), then the painterly grade
 	# tunes the active effects (VIS-AFK-01).
@@ -396,8 +405,14 @@ func _apply_day_night_lighting() -> void:
 			fx_on = graphics_settings.visual_effects_enabled
 		world_env.environment.ssao_enabled = fx_on
 		world_env.environment.glow_enabled = fx_on
-	var interior_bias := 0.0 if active_env_id == "garden_courtyard" else 0.4
-	StylizedAtmosphere.apply(world_env.environment if world_env != null else null, sun_light, h, interior_bias)
+	# Indoors the sun is a little dimmer; eased over ~1.5 s instead of a step when
+	# going in or out (a long gap, as in tours, snaps).
+	var bias_target := 0.0 if active_env_id == "garden_courtyard" else 0.4
+	var now_ms := Time.get_ticks_msec()
+	var dt := float(now_ms - _last_light_apply_ms) / 1000.0
+	_last_light_apply_ms = now_ms
+	_interior_bias = bias_target if dt > 1.0 else move_toward(_interior_bias, bias_target, dt * 0.27)
+	StylizedAtmosphere.apply(world_env.environment if world_env != null else null, sun_light, h, _interior_bias)
 
 	for light in get_tree().get_nodes_in_group("dynamic_lights"):
 		if light is OmniLight3D:
@@ -405,12 +420,17 @@ func _apply_day_night_lighting() -> void:
 			var base_e := float(ol.get_meta("base_energy", 1.5))
 			var night_only := bool(ol.get_meta("night_lamp", false))
 			if night_only:
-				ol.light_energy = base_e if (is_night or is_dusk) else base_e * 0.25
+				ol.light_energy = base_e * night
+				ol.visible = night > 0.02
 			else:
-				ol.light_energy = base_e * (1.25 if is_night else 0.9)
+				ol.light_energy = base_e * lerpf(0.9, 1.25, night)
+	MansionMaterials.apply_night_glow(night)
 
 	if time_button != null:
 		var icon := "Noite" if is_night else ("Entardecer" if is_dusk else "Dia")
+		if world_clock.mode == WorldClock.MODE_REALTIME:
+			time_button.text = "%s %02d:%02d" % [icon, int(h), int(fmod(h, 1.0) * 60.0)]
+			return
 		time_button.text = "%s (%02dh)" % [icon, int(h)]
 
 func _on_portal_triggered(target_env: String, spawn_pos: Vector3) -> void:
@@ -558,6 +578,9 @@ func apply_graphics_settings(apply_window_geometry: bool = true, persist: bool =
 		apply_window_geometry
 	)
 	WorldWind.apply(WorldWind.strength_for(graphics_settings.wind_strength), WorldWind.speed_for(graphics_settings.wind_speed))
+	world_clock.set_hours(time_of_day_hours)
+	world_clock.configure(graphics_settings.time_mode, graphics_settings.time_speed)
+	time_of_day_hours = world_clock.hours
 	if grass_field != null and is_instance_valid(grass_field):
 		grass_field.set_quality(graphics_settings.quality_preset)
 	if persist:
@@ -1051,9 +1074,18 @@ func _on_switch_env_btn_pressed() -> void:
 	_update_smart_walls(true)
 	_save_state()
 
+## Moves the game clock forward to the next period (morning, afternoon, golden hour,
+## night) with an eased 2.5 s transition. In real-time mode the clock follows the
+## computer and the button only shows the time.
 func _on_time_btn_pressed() -> void:
-	time_of_day_hours = 21.5 if (time_of_day_hours >= 7.0 and time_of_day_hours < 19.0) else 14.0
-	_apply_day_night_lighting()
+	if world_clock.mode == WorldClock.MODE_REALTIME:
+		return
+	world_clock.set_hours(time_of_day_hours)
+	world_clock.travel_to(world_clock.next_period())
+	if not day_night_cycle_enabled:
+		world_clock.set_hours(world_clock.next_period())
+		time_of_day_hours = world_clock.hours
+		_apply_day_night_lighting()
 
 func _on_audio_btn_pressed() -> void:
 	audio_enabled = not audio_enabled
@@ -1207,6 +1239,7 @@ func _save_state() -> void:
 		"camera_mode": cam_rig.get_mode_name(),
 		"ortho_size": cam_rig.ortho_size,
 		"audio_enabled": audio_enabled,
+		"time_hours": world_clock.hours,
 	}
 	var f := FileAccess.open(STATE_PATH, FileAccess.WRITE)
 	if f != null:
@@ -1237,6 +1270,10 @@ func _load_state() -> void:
 	cam_rig.set_mode_by_name(str(d.get("camera_mode", "follow")), false)
 	cam_rig.set_ortho_size(float(d.get("ortho_size", 8.5)))
 	audio_enabled = bool(d.get("audio_enabled", true))
+	# The game clock resumes where it was left (real-time mode ignores it).
+	if d.has("time_hours") and world_clock.mode == WorldClock.MODE_GAME:
+		world_clock.set_hours(float(d.get("time_hours", 14.0)))
+		time_of_day_hours = world_clock.hours
 
 # --- Automated Screenshot Tour ---
 
@@ -1728,13 +1765,13 @@ func _run_atmosphere_screenshot_tour(out_dir: String) -> void:
 	master.velocity = Vector3.ZERO
 	cam_rig.set_ortho_size(18.0)
 	cam_rig.snap_to_target()
-	for hour in [7.0, 12.0, 17.5, 21.5]:
+	for hour in [7.0, 9.5, 12.0, 15.0, 17.5, 18.6, 19.4, 21.5]:
 		time_of_day_hours = hour
 		_apply_day_night_lighting()
 		await get_tree().physics_frame
 		_update_smart_walls(true)
 		await get_tree().create_timer(0.8).timeout
-		_capture_png(out_dir.path_join("atm-%02dh.png" % int(hour)))
+		_capture_png(out_dir.path_join("atm-%04.1fh.png" % hour))
 		print("ATM_TOUR hour=%.1f sun_energy=%.2f clara_tag=%s" % [hour, sun_light.light_energy, str(_clara_label.visible)])
 	# Performance sample with the garden, lots and vegetation in view.
 	await get_tree().create_timer(2.0).timeout

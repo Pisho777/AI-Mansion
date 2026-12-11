@@ -56,6 +56,10 @@ var visual_effects_enabled: bool = true
 var wind_strength: String = "breeze"
 ## "slow" | "normal" | "fast"
 var wind_speed: String = "normal"
+## Time of day (VIS-D): "game" (own clock, saved) or "realtime" (computer clock).
+var time_mode: String = "game"
+## Game-clock speed: paused, slow, normal or fast (see WorldClock.SPEED_PRESETS).
+var time_speed: String = "normal"
 
 func _init(p_settings_path: String = DEFAULT_SETTINGS_PATH) -> void:
 	settings_path = p_settings_path
@@ -92,6 +96,10 @@ func load_from_disk() -> bool:
 	wind_strength = ws if WorldWind.STRENGTH_PRESETS.has(ws) else "breeze"
 	var wv := str(d.get("wind_speed", "normal"))
 	wind_speed = wv if WorldWind.SPEED_PRESETS.has(wv) else "normal"
+	var tm := str(d.get("time_mode", "game"))
+	time_mode = tm if WorldClock.MODES.has(tm) else "game"
+	var tsp := str(d.get("time_speed", "normal"))
+	time_speed = tsp if WorldClock.SPEED_PRESETS.has(tsp) else "normal"
 	return true
 
 func save_to_disk() -> bool:
@@ -118,6 +126,8 @@ func to_dict() -> Dictionary:
 		"visual_effects_enabled": visual_effects_enabled,
 		"wind_strength": wind_strength,
 		"wind_speed": wind_speed,
+		"time_mode": time_mode,
+		"time_speed": time_speed,
 	}
 
 func reset_defaults() -> void:
@@ -134,6 +144,8 @@ func reset_defaults() -> void:
 	visual_effects_enabled = true
 	wind_strength = "breeze"
 	wind_speed = "normal"
+	time_mode = "game"
+	time_speed = "normal"
 
 func get_monitor_native_size() -> Vector2i:
 	if DisplayServer.get_name() == "headless":

@@ -3058,3 +3058,27 @@ Relatório completo: `docs/Progress/Auditoria-Visual-Etapa-A.md`. Nenhum código
 **Testes:** `test_vegetation` 22/22 (novo); `test_visual_polish`, `test_surface_system`, `test_world_levels`, `test_estate_lots`, `test_builder_system`, `test_graphics_rendering`, `test_godot_mvp`, `test_ui_experience_flows` 41/41, `test_pets`, `test_session_bots` 52/52, `test_terrain_mvp` ✔.
 
 Evidências: `docs/Progress/evidence/visual-b/`.
+
+## 59. Horário do mundo: relógio, sol em arco e luzes contínuas — Etapa D (`VIS-D`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-11 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-5sy2sk` |
+| Pedido | Etapa D do plano visual aprovado pelo Master |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| VIS-D-01 | `WorldClock` separado do visual: modo Jogo (velocidade Parado, Lento 48 min/dia, Normal 24 min/dia, Rápido 6 min/dia) e modo Tempo real (relógio local do PC) | Implementado e testado | `world/world_clock.gd`, `test_world_time` |
+| VIS-D-02 | Horário do modo Jogo salvo e retomado ao abrir; modo e velocidade no painel de gráficos, salvos nas configurações | Implementado e testado (persistência) | `main.gd` (`time_hours`), `graphics_settings*.gd` |
+| VIS-D-03 | Sol em arco real (nasce a leste, passa pelo lado sul da casa, põe-se a oeste) e lua no próprio arco à noite; a troca sol/lua acontece com a luz quase apagada, sem o giro de 3,6°/s da Etapa A | Testado: 0 minutos com giro enquanto acesa; manhã vinda do leste, fim de tarde do oeste | `stylized_atmosphere.gd`, `ciclo-8-horarios.jpg` |
+| VIS-D-04 | Curvas contínuas (cúbica periódica) para cor e energia do sol, ambiente e céu; fator de noite contínuo (0 de dia, 1 à noite) | Testado: passo máximo por minuto de jogo 0,018 (noite) e < 0,016 (energia) | `test_world_time` |
+| VIS-D-05 | Luzes ligadas ao relógio: 11 luzes de cômodos e 6 do jardim agora no grupo `dynamic_lights` (estava vazio); postes, fonte e coreto apagados de dia e acendendo no entardecer; janelas com vidro frio de dia e luz quente à noite | Testado e capturado | `mansion_rooms.gd`, `mansion_materials.gd`, `atm-*.jpg` |
+| VIS-D-06 | Botão de horário avança até o próximo período (8 h, 13h30, 18 h, 21h30) numa transição suave de 2,5 s, sempre para frente; no Tempo real mostra a hora; `interior_bias` suavizado ao entrar e sair | Testado (meio da transição 14,97 h, fim 18,00 h) | `main.gd`, `test_world_time` |
+
+**Testes:** `test_world_time` 30/30 (novo), `test_visual_polish` ✔.
+
+**Observação:** durante esta etapa outra sessão passou a editar no mesmo checkout os arquivos de personagens (`character_2d_in_3d.gd`, `master_player.gd`, `ai_agent_npc.gd`, `session_bot_npc.gd`, `assets/characters3d/`). Com essas edições ainda não salvas no Git, `test_godot_mvp` falha em "Master SpriteFrames loaded from JSON". Esses arquivos não fazem parte deste commit.
+
+Evidências: `docs/Progress/evidence/visual-d/`.

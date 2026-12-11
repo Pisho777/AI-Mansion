@@ -102,6 +102,12 @@ func _spawn_light(parent: Node3D, node_name: String, pos: Vector3, color: Color,
 	light.omni_range = light_range
 	light.omni_attenuation = 1.4
 	light.shadow_enabled = false
+	# Day/night: every room and garden light follows the world clock (VIS-D).
+	# Garden lights (lamps, fountain, gazebo) only shine from dusk to dawn.
+	light.set_meta("base_energy", energy)
+	var outdoor := node_name.begins_with("Streetlamp") or node_name.begins_with("Garden") or node_name.begins_with("Gazebo")
+	light.set_meta("night_lamp", outdoor)
+	light.add_to_group("dynamic_lights")
 	parent.add_child(light)
 	return light
 

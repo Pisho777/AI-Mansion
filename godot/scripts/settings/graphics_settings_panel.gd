@@ -22,6 +22,8 @@ var _quality_opt: OptionButton
 var _msaa_opt: OptionButton
 var _wind_opt: OptionButton
 var _wind_speed_opt: OptionButton
+var _time_mode_opt: OptionButton
+var _time_speed_opt: OptionButton
 var _runtime_info_lbl: Label
 var _apply_btn: Button
 var _reset_btn: Button
@@ -73,6 +75,8 @@ func sync_from_settings() -> void:
 	_select_by_metadata(_msaa_opt, _settings.msaa_override)
 	_select_by_metadata(_wind_opt, _settings.wind_strength)
 	_select_by_metadata(_wind_speed_opt, _settings.wind_speed)
+	_select_by_metadata(_time_mode_opt, _settings.time_mode)
+	_select_by_metadata(_time_speed_opt, _settings.time_speed)
 	_refresh_pixel_scale_visibility()
 
 func _build_ui() -> void:
@@ -85,9 +89,9 @@ func _build_ui() -> void:
 	anchor_right = 0.5
 	anchor_bottom = 0.5
 	offset_left = -235.0
-	offset_top = -265.0
+	offset_top = -310.0
 	offset_right = 235.0
-	offset_bottom = 265.0
+	offset_bottom = 310.0
 
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.08, 0.08, 0.13, 0.96)
@@ -197,6 +201,20 @@ func _build_ui() -> void:
 		_wind_speed_opt.set_item_metadata(i, sd[1])
 	root.add_child(_make_row("Velocidade do vento:", _wind_speed_opt))
 
+	# 7. Horário do mundo (VIS-D)
+	_time_mode_opt = OptionButton.new()
+	for i in range(2):
+		var md: Array = [["Jogo (relógio próprio)", "game"], ["Tempo real (relógio do PC)", "realtime"]][i]
+		_time_mode_opt.add_item(md[0], i)
+		_time_mode_opt.set_item_metadata(i, md[1])
+	root.add_child(_make_row("Horário do mundo:", _time_mode_opt))
+	_time_speed_opt = OptionButton.new()
+	for i in range(4):
+		var td: Array = [["Parado", "paused"], ["Lento (48 min/dia)", "slow"], ["Normal (24 min/dia)", "normal"], ["Rápido (6 min/dia)", "fast"]][i]
+		_time_speed_opt.add_item(td[0], i)
+		_time_speed_opt.set_item_metadata(i, td[1])
+	root.add_child(_make_row("Velocidade do dia (modo Jogo):", _time_speed_opt))
+
 	_runtime_info_lbl = Label.new()
 	_runtime_info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_runtime_info_lbl.add_theme_font_size_override("font_size", 11)
@@ -232,6 +250,8 @@ func _on_apply_pressed() -> void:
 		_settings.msaa_override = str(_selected_meta(_msaa_opt, "auto"))
 		_settings.wind_strength = str(_selected_meta(_wind_opt, "breeze"))
 		_settings.wind_speed = str(_selected_meta(_wind_speed_opt, "normal"))
+		_settings.time_mode = str(_selected_meta(_time_mode_opt, "game"))
+		_settings.time_speed = str(_selected_meta(_time_speed_opt, "normal"))
 	apply_requested.emit()
 
 func _refresh_pixel_scale_visibility() -> void:
