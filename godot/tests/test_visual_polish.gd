@@ -98,7 +98,7 @@ func _run_tests() -> void:
 	_assert(_main.get_node_or_null("HUD/Vignette") != null, "Painted vignette present in the HUD")
 
 	# Level state changes at once (the fade is only visual; off in headless).
-	await _place(Vector3(4.0, 0.0, 9.5))
+	await _place(Vector3(6.0, 0.0, 20.0))
 	_assert(roof_lv.is_shown() and roof_lv.visible, "From the garden the roof is shown")
 	await _place(Vector3(0.0, 0.5, -1.5))
 	_assert(not roof_lv.is_shown() and not roof_lv.visible and not roof_lv.is_fading(), "On floor 1 the roof is hidden immediately in headless runs")
@@ -111,12 +111,12 @@ func _run_tests() -> void:
 		break
 
 	# Name tags: an agent inside the house is not seen from the garden.
-	await _place(Vector3(-2.0, 0.0, 9.0))
+	await _place(Vector3(-2.0, 0.0, 19.0))
 	var clara := _main.get("clara_sim") as Node3D
-	clara.global_position = Vector3(-8.0, 0.5, -8.0)
+	clara.global_position = Vector3(-16.0, 0.5, -2.5)
 	await physics_frame
 	_assert(not _walls.is_actor_seen(clara), "Clara inside the house is hidden from the garden (no tag over the roof)")
-	clara.global_position = Vector3(3.0, 0.0, 12.0)
+	clara.global_position = Vector3(3.0, 0.0, 20.0)
 	await physics_frame
 	_assert(_walls.is_actor_seen(clara), "Clara in the garden is seen")
 	_main.call("_update_crisp_world_labels")

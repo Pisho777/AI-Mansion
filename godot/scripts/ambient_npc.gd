@@ -10,11 +10,12 @@ extends Character2DIn3D
 var nav_agent: NavigationAgent3D
 var waypoints: Array[Dictionary] = [
 	# Interior waypoints stand on the first floor (foundation top, WorldLevels Y = 0.5).
-	{"pos": Vector3(-7.0, 0.5, 0.5), "anim": "sitting_south", "dir": "south"},
-	{"pos": Vector3(0.0, 0.5, 0.5), "anim": "idle_south", "dir": "south"},
-	{"pos": Vector3(7.5, 0.5, -7.5), "anim": "drinking", "dir": "south"},
-	{"pos": Vector3(7.5, 0.5, 1.5), "anim": "reading", "dir": "south"},
-	{"pos": Vector3(0.0, 0.0, 8.2), "anim": "idle_south", "dir": "south"},
+	# VIS-C plan: reading room, Salão, kitchen, library, front garden.
+	{"pos": Vector3(-7.0, 0.5, 0.2), "anim": "sitting_south", "dir": "south"},
+	{"pos": Vector3(0.0, 0.5, 1.8), "anim": "idle_south", "dir": "south"},
+	{"pos": Vector3(20.5, 0.5, 7.2), "anim": "drinking", "dir": "south"},
+	{"pos": Vector3(-16.6, 0.5, -1.0), "anim": "reading", "dir": "south"},
+	{"pos": Vector3(1.5, 0.0, 18.8), "anim": "idle_south", "dir": "south"},
 ]
 var _wp_index: int = 0
 var _dwell_timer: float = 3.0

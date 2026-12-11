@@ -152,12 +152,12 @@ func _run_tests() -> void:
 	var stair_bad := SnapAndValidator.validate_stair_placement(Vector3(5.5, 0.0, 13.0), Vector3(0.0, 0.0, -1.0), 6.0, 1.8, bworld)
 	_assert(not stair_bad["valid"], "Stair arriving inside double-height void rejected")
 
-	var stair_ok := SnapAndValidator.validate_stair_placement(Vector3(-4.0, 0.0, 19.0), Vector3(0.0, 0.0, -1.0), 6.0, 1.8, bworld)
+	var stair_ok := SnapAndValidator.validate_stair_placement(Vector3(-10.0, 0.0, 19.0), Vector3(0.0, 0.0, -1.0), 6.0, 1.8, bworld)
 	_assert(stair_ok["valid"], "Clear 2-floor stair placement validated")
-	var stair_cmd := BuilderCommandStack.AddStairCommand.new({"from_floor": 0, "to_floor": 1, "start": [-4.0, 0.0, 19.0], "direction": [0.0, 0.0, -1.0], "length": 6.0, "width": 1.8})
+	var stair_cmd := BuilderCommandStack.AddStairCommand.new({"from_floor": 0, "to_floor": 1, "start": [-10.0, 0.0, 19.0], "direction": [0.0, 0.0, -1.0], "length": 6.0, "width": 1.8})
 	bctrl.command_stack.execute_command(stair_cmd, bworld)
 
-	master.position = Vector3(-4.0, 0.05, 19.0)
+	master.position = Vector3(-10.0, 0.05, 19.0)
 	for _i in range(120):
 		master.velocity = Vector3(0.0, -4.0, -4.5)
 		master.move_and_slide()

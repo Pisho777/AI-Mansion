@@ -16,11 +16,12 @@ const DEFAULT_SAVE_PATH := "user://estate_lots.json"
 const LOT_SIZE: float = 12.0
 const GRID_ORIGIN := Vector2(-18.0, -18.0)
 ## Inclusive grid ranges of the whole map.
-const MAP_MIN := Vector2i(-2, -2)
-const MAP_MAX := Vector2i(4, 5)
+const MAP_MIN := Vector2i(-3, -2)
+const MAP_MAX := Vector2i(5, 5)
 ## Inclusive grid ranges of the original estate (mansion + garden), unlocked from the start.
-const CORE_MIN := Vector2i(0, 0)
-const CORE_MAX := Vector2i(2, 3)
+## VIS-C: 5 x 4 lots (X -30..30, Z -18..30) for the house of the plan (about 46 x 24 m).
+const CORE_MIN := Vector2i(-1, 0)
+const CORE_MAX := Vector2i(3, 3)
 
 ## The lot map the running game uses. The Builder validators read it through the static
 ## helpers below; when it is null (unit tests of other systems) everything is buildable.

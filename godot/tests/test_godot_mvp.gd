@@ -72,7 +72,7 @@ func _run_tests() -> void:
 	_assert(not master.anim_sprite.flip_h, "No horizontal mirroring used")
 	_assert(hermes.animations_meta.size() == 41 and hermes.anim_sprite.sprite_frames.has_animation("working"), "Hermes has 41 animations including working")
 	_assert(hermes.operational_status == "disconnected", "Hermes starts honestly as disconnected without inventing activity")
-	_assert(hermes.position.y >= 3.4, "Hermes is stationed on Upper Floor Tech Study (y=%.2f)" % hermes.position.y)
+	_assert(is_equal_approx(hermes.position.y, 0.5) and MansionEnvironmentBuilder.get_room_id_for_position(hermes.position) == "tech_study", "Hermes is stationed in the Tech Study on the first floor (VIS-C, y=%.2f)" % hermes.position.y)
 	_assert(clara != null and clara.visible, "Ambient simulation NPC Clara is active in continuous world")
 
 	var estate_root := main.get_node_or_null("SubViewportContainer/SubViewport/World3D/EnvironmentRoot/MansionEstate")
@@ -98,20 +98,21 @@ func _run_tests() -> void:
 	_assert(cycled_mode == "room", "SmartWallSystem cycles modes cleanly")
 	smart_walls.set_mode_by_name("smart")
 
-	# Test Master climbing Imperial Staircase from First Floor (Y=0.5) to Mid-Landing (Y=2.5) to Second Floor (Y=4.5)
-	master.position = Vector3(0.0, 0.55, -6.1)
-	for _i in range(70):
+	# Twin staircase of the Salão (VIS-C): from the First Floor (Y=0.5) the West and
+	# East flights climb north to the gallery of the Second Floor (Y=4.5).
+	master.position = Vector3(-2.6, 0.55, 3.6)
+	for _i in range(60):
 		master.velocity = Vector3(0.0, -4.0, -4.2)
 		master.move_and_slide()
 		await physics_frame
-	_assert(master.position.y >= 2.25, "Master climbs lower staircase flight to Mid-Landing (y=%.2f)" % master.position.y)
+	_assert(master.position.y >= 2.25, "Master climbs the West flight past its middle (y=%.2f)" % master.position.y)
 
-	master.position = Vector3(1.8, 2.58, -12.3)
-	for _i in range(60):
-		master.velocity = Vector3(3.8, -4.0, 0.0)
+	master.position = Vector3(2.6, 0.55, 3.6)
+	for _i in range(150):
+		master.velocity = Vector3(0.0, -4.0, -4.2)
 		master.move_and_slide()
 		await physics_frame
-	_assert(master.position.y >= 4.25, "Master climbs East upper flight to Upper Floor (y=%.2f)" % master.position.y)
+	_assert(master.position.y >= 4.25, "Master climbs the East flight to the Upper Floor gallery (y=%.2f)" % master.position.y)
 
 	# Test seamless Ground Hall -> Garden walk without unloading scene
 	master.position = Vector3(0.0, 0.55, 3.2)
@@ -135,13 +136,13 @@ func _run_tests() -> void:
 	cam_rig.toggle_mode()
 	_assert(cam_rig.get_mode_name() == "follow", "Camera toggles back to follow mode")
 
-	# Test Master collision against North Exterior Wall (Z = -14.0)
-	master.position = Vector3(0.0, 4.55, -13.1)
+	# Test Master collision against North Exterior Wall (Z = -6.0, gallery of floor 2)
+	master.position = Vector3(-3.0, 4.55, -5.1)
 	for _i in range(30):
 		master.velocity = Vector3(0.0, -4.0, -5.0)
 		master.move_and_slide()
 		await physics_frame
-	_assert(master.position.z > -13.95, "Master collides with North exterior wall (z=%.2f)" % master.position.z)
+	_assert(master.position.z > -5.95, "Master collides with North exterior wall (z=%.2f)" % master.position.z)
 
 	# Test day/night lighting update
 	main.time_of_day_hours = 21.5

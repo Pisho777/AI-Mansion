@@ -51,6 +51,8 @@ static func spawn(parent: Node3D, rel: String, pos: Vector3, yaw_deg: float, s: 
 	if inst != null:
 		inst.scale = Vector3.ONE * s
 		holder.add_child(inst)
+		# Trees, bushes and flowers move with the shared wind (VIS-E).
+		FoliageWind.apply(inst, FoliageWind.kind_for_path(rel))
 	if trunk > 0.0:
 		var body := StaticBody3D.new()
 		body.name = "TrunkCol"

@@ -1,25 +1,26 @@
 class_name MansionArchitecture
 extends RefCounted
 
-## Builds the AI MANSION estate as a stack of structurally independent levels
-## (WorldLevels contract, docs/Planejamento/Contrato-Espacial-Niveis.md):
+## Builds the AI MANSION estate from MansionPlan (VIS-C) as a stack of structurally
+## independent levels (WorldLevels contract, docs/Planejamento/Contrato-Espacial-Niveis.md):
 ##
-##   ground      (Y  0.0)  garden lawn, terrace, paths, soil fill under the house
-##   basement_1  (Y -3.5)  wine cellar under the dining room
-##   foundation  (Y  0.0)  structural deck 0.0..0.5, stone plinth, entrance ramps
-##   floor_1     (Y  0.5)  hall (double height), dining, living, kitchen, conservatory
-##   floor_2     (Y  4.5)  library, master suite, tech study, galleries over the hall
-##   floor_3     (Y  8.5)  belvedere over the library (proves N storeys)
-##   roof                  hip roofs on every block, at the ceiling of its top storey
+##   ground      (Y  0.0)  Solo: paths, terraces, parterres, greenhouse, gate, soil fill
+##   basement_1  (Y -3.5)  wine cellar under the kitchen block
+##   foundation  (Y  0.0)  structural deck 0.0..0.5, stone plinth, porches and ramps
+##   floor_1     (Y  0.5)  térreo: 25 rooms of Referencia/Planta da mansão.png
+##   floor_2     (Y  4.5)  2nd floor approved by the Master (gallery over the hall)
+##   roof                  hip roofs per wing, higher roof and lantern over the hall
 ##
-## Each level is a BuildingLevel node positioned at its floor elevation; children use
-## floor-relative coordinates. Walls are built as runs with real door/window openings
-## (lintels, sills, glass) and every piece is registered in SmartWallSystem as an
-## occluder with its level, side, rooms, base and height. Stairs belong to the level
-## they start from. Mansion footprint: X in [-14, 14], Z in [-14, 4].
+## Walls, doors and windows are generated from the room rects: every wall segment
+## between two rooms (or a room and the outside) becomes a run with real openings and
+## is registered in SmartWallSystem with its level, side and rooms. Each level is a
+## BuildingLevel node at its floor elevation; children use floor-relative coordinates.
+## The belvedere (old 3rd storey) was removed with the Master's approval (2026-12-11).
 
 const T := 0.26 # wall thickness
 const DOOR_HEAD := 2.70
+## Rooms of these categories get small high windows.
+const SMALL_WINDOW_ROOMS := ["bath", "storage", "service"]
 
 var mats: MansionMaterials
 var wall_system: SmartWallSystem
@@ -30,6 +31,8 @@ var _roof_mat: Material
 var _roof_glass_mat: StandardMaterial3D
 var _plinth_mat: StandardMaterial3D
 var _cons_glass_mat: StandardMaterial3D
+var _frame_mat: StandardMaterial3D
+var _hedge_mat: StandardMaterial3D
 
 
 func _init(p_mats: MansionMaterials, p_wall_system: SmartWallSystem) -> void:
@@ -38,11 +41,16 @@ func _init(p_mats: MansionMaterials, p_wall_system: SmartWallSystem) -> void:
 	_soil_mat = mats.get_pbr_mat("arch_soil", Color(0.24, 0.18, 0.13), 0.95)
 	_roof_mat = mats.finish("slate_roof")
 	_roof_glass_mat = mats.get_pbr_mat("arch_roof_glass", Color(0.52, 0.74, 0.78), 0.22, 0.15)
-	_plinth_mat = mats.get_pbr_mat("arch_plinth_stone", Color(0.55, 0.52, 0.48), 0.9)
+	_plinth_mat = mats.get_pbr_mat("arch_plinth_stone", Color(0.62, 0.58, 0.52), 0.9)
 	_cons_glass_mat = StandardMaterial3D.new()
-	_cons_glass_mat.albedo_color = Color(0.70, 0.88, 0.92, 0.32)
+	_cons_glass_mat.albedo_color = Color(0.72, 0.90, 0.94, 0.30)
 	_cons_glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_cons_glass_mat.roughness = 0.15
+	_cons_glass_mat.roughness = 0.08
+	_cons_glass_mat.rim_enabled = true
+	_cons_glass_mat.rim = 0.6
+	_cons_glass_mat.rim_tint = 0.3
+	_frame_mat = mats.get_pbr_mat("arch_white_frame", Color(0.95, 0.94, 0.90), 0.5)
+	_hedge_mat = mats.get_pbr_mat("arch_hedge", Color(0.30, 0.50, 0.25), 0.9)
 
 
 static func e(storey: int) -> float:
@@ -54,32 +62,29 @@ func build_all(root: Node3D) -> Dictionary:
 	arch_root.name = "Architecture"
 	root.add_child(arch_root)
 
-	var mansion_rect := Rect2(-14.0, -14.0, 28.0, 18.0)
-	WorldLevels.register_building_footprint(mansion_rect)
+	for fp: Rect2 in MansionPlan.FOOTPRINTS:
+		WorldLevels.register_building_footprint(fp)
 
-	_make_level(arch_root, WorldLevels.LEVEL_GROUND, WorldLevels.GROUND_STOREY, WorldLevels.Kind.GROUND, 0.0, [Rect2(-17.0, -17.0, 34.0, 39.0)])
-	_make_level(arch_root, "basement_1", -1, WorldLevels.Kind.BASEMENT, e(-1), [Rect2(-14.0, -14.0, 9.0, 9.0)])
-	_make_level(arch_root, WorldLevels.LEVEL_FOUNDATION, -999, WorldLevels.Kind.FOUNDATION, 0.0, [mansion_rect])
-	_make_level(arch_root, "floor_1", 0, WorldLevels.Kind.STOREY, e(0), [mansion_rect])
-	_make_level(arch_root, "floor_2", 1, WorldLevels.Kind.STOREY, e(1), [
-		Rect2(-14.0, -14.0, 9.0, 18.0), Rect2(5.0, -14.0, 9.0, 10.0), Rect2(-5.0, -11.2, 10.0, 8.2)])
-	_make_level(arch_root, "floor_3", 2, WorldLevels.Kind.STOREY, e(2), [Rect2(-14.0, -14.0, 9.0, 9.5)])
-	_make_level(arch_root, WorldLevels.LEVEL_ROOF, 1000, WorldLevels.Kind.ROOF, 0.0, [mansion_rect])
+	_make_level(arch_root, WorldLevels.LEVEL_GROUND, WorldLevels.GROUND_STOREY, WorldLevels.Kind.GROUND, 0.0, [MansionPlan.ESTATE_BOUNDS])
+	_make_level(arch_root, "basement_1", -1, WorldLevels.Kind.BASEMENT, e(-1), MansionPlan.storey_rects(-1))
+	_make_level(arch_root, WorldLevels.LEVEL_FOUNDATION, -999, WorldLevels.Kind.FOUNDATION, 0.0, MansionPlan.FOOTPRINTS)
+	_make_level(arch_root, "floor_1", 0, WorldLevels.Kind.STOREY, e(0), MansionPlan.storey_rects(0))
+	_make_level(arch_root, "floor_2", 1, WorldLevels.Kind.STOREY, e(1), MansionPlan.storey_rects(1))
+	_make_level(arch_root, WorldLevels.LEVEL_ROOF, 1000, WorldLevels.Kind.ROOF, 0.0, MansionPlan.FOOTPRINTS)
 
 	levels["basement_1"].add_connection("floor_1")
 	levels["floor_1"].add_connection("basement_1")
 	levels["floor_1"].add_connection("floor_2")
 	levels["floor_1"].add_connection(WorldLevels.LEVEL_GROUND)
 	levels["floor_2"].add_connection("floor_1")
-	levels["floor_2"].add_connection("floor_3")
-	levels["floor_3"].add_connection("floor_2")
 
 	_build_ground(levels[WorldLevels.LEVEL_GROUND])
 	_build_basement(levels["basement_1"])
 	_build_foundation(levels[WorldLevels.LEVEL_FOUNDATION])
-	_build_floor_1(levels["floor_1"])
-	_build_floor_2(levels["floor_2"])
-	_build_floor_3(levels["floor_3"])
+	_build_storey(levels["floor_1"], 0)
+	_build_storey(levels["floor_2"], 1)
+	_build_grand_stairs(levels["floor_1"])
+	_build_balconies(levels["floor_2"])
 	_build_roofs(levels[WorldLevels.LEVEL_ROOF])
 
 	# Legacy alias kept for tools/tests that look the staircase up by path.
@@ -210,7 +215,9 @@ func _wall_run(level: BuildingLevel, wall_name: String, axis: String, fixed: flo
 		"east":
 			outward = Vector3(1, 0, 0)
 	if not bool(info.get("exterior", false)):
-		outer_mat = null
+		# Interior walls: the face towards the second room gets that room's finish.
+		outer_mat = info.get("veneer_mat", null)
+		outward = info.get("veneer_dir", Vector3.ZERO)
 	# Every piece of this run shares the run id and line, so the visibility system
 	# can lower the whole wall at once instead of leaving piers and windows standing.
 	info = info.duplicate()
@@ -253,6 +260,22 @@ func _wall_run(level: BuildingLevel, wall_name: String, axis: String, fixed: flo
 		_wall_piece(level, "%s_%d" % [wall_name, idx], _xz(axis, fixed, (cursor + a1) * 0.5), base, height, a1 - cursor, axis, mat, info, outer_mat, outward)
 	if a1 > span_start + 0.01:
 		solid_spans.append([span_start, a1])
+
+	# Painted skirting along every solid span (both faces of interior walls).
+	if bool(info.get("skirting", true)):
+		var floor_y := maxf(base, 0.0)
+		var ext := bool(info.get("exterior", false))
+		var thick := T + (0.05 if ext else 0.12)
+		var ki := 0
+		for sp in solid_spans:
+			var k0: float = sp[0]
+			var k1: float = sp[1]
+			if k1 - k0 < 0.2:
+				continue
+			var kc := _xz(axis, fixed, (k0 + k1) * 0.5)
+			var ks := Vector3(k1 - k0, 0.16, thick) if axis == "x" else Vector3(thick, 0.16, k1 - k0)
+			_box(level.structure, "%s_Skirting%d" % [wall_name, ki], Vector3(kc.x, floor_y + 0.08, kc.y), ks, mats.walnut_wood(), false)
+			ki += 1
 
 	# Full-height collision for every non-door span (windows are not passable).
 	var ci := 0
@@ -382,7 +405,7 @@ func _straight_stair(parent: Node3D, node_name: String, start: Vector3, dir: Vec
 
 
 ## Hip roof (four slopes) over an XZ rectangle starting at absolute `base_y`.
-func _hip_roof(parent: Node3D, node_name: String, x0: float, x1: float, z0: float, z1: float, base_y: float, height: float, mat: Material, overhang: float = 0.45) -> MeshInstance3D:
+func _hip_roof(parent: Node3D, node_name: String, x0: float, x1: float, z0: float, z1: float, base_y: float, height: float, mat: Material, overhang: float = 0.45, occluder: bool = true) -> MeshInstance3D:
 	var ax0 := x0 - overhang
 	var ax1 := x1 + overhang
 	var az0 := z0 - overhang
@@ -423,51 +446,405 @@ func _hip_roof(parent: Node3D, node_name: String, x0: float, x1: float, z0: floa
 	parent.add_child(mi)
 	# Cornice slab closing the top of the walls under the roof.
 	_box(parent, node_name + "_Cornice", Vector3((x0 + x1) * 0.5, base_y + 0.09, (z0 + z1) * 0.5), Vector3(x1 - x0 + overhang * 1.4, 0.18, z1 - z0 + overhang * 1.4), mats.ivory_stone(), false)
-	if wall_system != null:
+	if wall_system != null and occluder:
 		wall_system.register_occluder(mi, levels[WorldLevels.LEVEL_ROOF], AABB(Vector3(ax0, base_y, az0), Vector3(w, height, d)))
 	return mi
+
+
+# ---------------------------------------------------------------- helpers
+
+## Splits `rects` so that none of the pieces overlaps `hole`.
+static func _subtract(rects: Array, hole: Rect2) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for piece: Rect2 in rects:
+		var cut := piece.intersection(hole)
+		if cut.get_area() <= 0.0001:
+			out.append(piece)
+			continue
+		if cut.position.y > piece.position.y:
+			out.append(Rect2(piece.position.x, piece.position.y, piece.size.x, cut.position.y - piece.position.y))
+		if cut.end.y < piece.end.y:
+			out.append(Rect2(piece.position.x, cut.end.y, piece.size.x, piece.end.y - cut.end.y))
+		if cut.position.x > piece.position.x:
+			out.append(Rect2(piece.position.x, cut.position.y, cut.position.x - piece.position.x, cut.size.y))
+		if cut.end.x < piece.end.x:
+			out.append(Rect2(cut.end.x, cut.position.y, piece.end.x - cut.end.x, cut.size.y))
+	return out
+
+
+func _rect_slab(parent: Node3D, node_name: String, r: Rect2, y0: float, y1: float, mat: Material, with_collision: bool = true) -> MeshInstance3D:
+	return _slab(parent, node_name, r.position.x, r.end.x, r.position.y, r.end.y, y0, y1, mat, with_collision)
+
+
+static func _room_finish(room_id: String, idx: int) -> String:
+	if room_id == "#void":
+		return "plaster_ivory"
+	var r := MansionPlan.get_room(room_id)
+	if r.is_empty():
+		return "plaster_ivory"
+	return str(r[idx])
+
+
+static func _room_category(room_id: String) -> String:
+	var r := MansionPlan.get_room(room_id)
+	return "" if r.is_empty() else str(r[3])
+
+
+## Windows along an exterior segment, evenly spaced, clear of its doors.
+static func _auto_windows(room_id: String, a0: float, a1: float, doors: Array, storey: int) -> Array:
+	var out: Array = []
+	var length := a1 - a0
+	if length < 1.8:
+		return out
+	var small := SMALL_WINDOW_ROOMS.has(_room_category(room_id))
+	var corridor := _room_category(room_id) == "corridor"
+	var count := maxi(1, int((length + 0.4) / 3.4))
+	if corridor and length < 4.0:
+		count = 1
+	var width := 0.8 if small else minf(1.5, length - 1.0)
+	var sill := 1.45 if small else (0.95 if storey == 0 else 0.9)
+	var head := 2.35 if small else 2.85
+	for i in range(count):
+		var c := a0 + length * (float(i) + 0.5) / float(count)
+		var w0 := c - width * 0.5
+		var w1 := c + width * 0.5
+		var clash := false
+		for d in doors:
+			if w1 > float(d["from"]) - 0.45 and w0 < float(d["to"]) + 0.45:
+				clash = true
+		if not clash and w0 > a0 + 0.35 and w1 < a1 - 0.35:
+			out.append({"from": w0, "to": w1, "kind": "window", "sill": sill, "head": head})
+	return out
+
+
+# ---------------------------------------------------------------- storeys
+
+## Floors, walls (with doors and windows), balustrades around the open hall and a
+## light in every room, all generated from MansionPlan.
+func _build_storey(lv: BuildingLevel, storey: int) -> void:
+	var s := lv.structure
+	var fin := Node3D.new()
+	fin.name = "Finishes"
+	s.add_child(fin)
+	var slab_b := -WorldLevels.SLAB_THICKNESS
+	for r in MansionPlan.rooms_on_storey(storey):
+		var rid := str(r[0])
+		var floor_mat := mats.finish(str(r[5]))
+		var i := 0
+		for rr: Rect2 in r[4]:
+			var nm := "Floor_%s%s" % [rid, "" if i == 0 else "_%d" % i]
+			if storey == 0:
+				# Visual finish only: the walking surface is the foundation deck.
+				_rect_slab(fin, nm, rr, 0.0, 0.02, floor_mat, false)
+			else:
+				_rect_slab(s, nm, rr, slab_b, 0.0, floor_mat, true)
+			i += 1
+	if storey == 0:
+		_rug(fin, "GrandHallMedallion", -1.4, 1.4, -1.2, 1.6, 0.02, 0.035, mats.marble_medallion())
+		_rug(fin, "Rug_Living", 17.4, 22.8, -4.9, -0.4, 0.02, 0.035, mats.rug_emerald())
+		_rug(fin, "Rug_Dining", 7.2, 11.8, 5.0, 10.0, 0.02, 0.035, mats.rug_burgundy())
+		_rug(fin, "Rug_Library", -18.6, -13.4, -4.4, -0.6, 0.02, 0.035, mats.rug_burgundy())
+		_rug(fin, "Rug_Entrance", -2.4, 2.4, 5.0, 10.2, 0.02, 0.035, mats.rug_crimson())
+	else:
+		_rug(s, "Rug_MasterSuite", -18.8, -13.2, -4.6, -0.4, 0.0, 0.02, mats.rug_crimson())
+		_rug(s, "Rug_UpperSalon", -3.6, 3.6, 5.2, 9.8, 0.0, 0.02, mats.rug_emerald())
+		_rug(s, "Rug_EastSuite", 15.0, 22.0, -4.6, -0.6, 0.0, 0.02, mats.rug_burgundy())
+
+	var facade := mats.exterior_stone()
+	var base := 0.0 if storey == 0 else slab_b
+	var height := WorldLevels.CLEAR_HEIGHT if storey == 0 else WorldLevels.STOREY_HEIGHT
+	var prefix := "F%d" % (storey + 1)
+	var seg_i := 0
+	for seg in MansionPlan.wall_segments(storey):
+		var a := str(seg["a"])
+		var b := str(seg["b"])
+		var axis := str(seg["axis"])
+		var fixed := float(seg["fixed"])
+		var a0 := float(seg["a0"])
+		var a1 := float(seg["a1"])
+		seg_i += 1
+		if (a == "#void" and b == "gallery") or (b == "#void" and a == "gallery"):
+			_void_rail(s, axis, fixed, a0, a1)
+			continue
+		var exterior := a == "" or b == ""
+		var room := b if a == "" else a
+		var other := "" if exterior else b
+		var rooms: Array = [room] if exterior else [a, b]
+		for k in range(rooms.size()):
+			if rooms[k] == "#void":
+				rooms[k] = "grand_hall"
+		var side := ""
+		if exterior:
+			if axis == "x":
+				side = "south" if b == "" else "north"
+			else:
+				side = "east" if b == "" else "west"
+		else:
+			side = "interior_z" if axis == "x" else "interior_x"
+		var doors := MansionPlan.doors_on_segment(storey, seg)
+		var openings: Array = doors.duplicate()
+		if exterior:
+			openings.append_array(_auto_windows(room, a0, a1, doors, storey))
+		var info := _winfo(rooms, side, exterior)
+		var wall_mat := mats.finish(_room_finish(room if exterior else a, 6))
+		if not exterior:
+			var fb := _room_finish(b, 6)
+			if fb != _room_finish(a, 6):
+				info["veneer_mat"] = mats.finish(fb)
+				info["veneer_dir"] = Vector3(0, 0, 1) if axis == "x" else Vector3(1, 0, 0)
+		var room_tag := str(rooms[0]).to_pascal_case()
+		var other_tag := str(rooms[1]).to_pascal_case() if rooms.size() > 1 else side.capitalize()
+		var nm := "%s_%s_%s_%d" % [prefix, room_tag, other_tag, seg_i]
+		_wall_run(lv, nm, axis, fixed, a0, a1, openings, wall_mat, info, base, height, facade if exterior else null)
+
+	# One warm ceiling light per room (lights follow the world clock, VIS-D).
+	for r in MansionPlan.rooms_on_storey(storey):
+		var c := MansionPlan.room_center(r)
+		var area := MansionPlan.room_bounds(r).get_area()
+		var energy := clampf(0.9 + area / 60.0, 1.0, 2.2)
+		var light_range := clampf(sqrt(area) * 1.35, 5.0, 13.0)
+		var light := OmniLight3D.new()
+		light.name = "RoomLight_%s" % str(r[0])
+		light.position = Vector3(c.x, 2.9, c.y)
+		light.light_color = Color(1.0, 0.86, 0.64)
+		light.light_energy = energy
+		light.omni_range = light_range
+		light.omni_attenuation = 1.4
+		light.set_meta("base_energy", energy)
+		light.set_meta("night_lamp", false)
+		light.set_meta("room_id", str(r[0]))
+		light.add_to_group("dynamic_lights")
+		lv.objects.add_child(light)
+
+
+## Balustrade along the edge of the open hall, leaving the tops of the stairs open.
+func _void_rail(parent: Node3D, axis: String, fixed: float, a0: float, a1: float) -> void:
+	var gaps: Array = []
+	for st in MansionPlan.STAIRS:
+		if int(st[1]) != 0:
+			continue
+		var start: Vector3 = st[2]
+		var dir: Vector3 = st[3]
+		var end := start + dir * float(st[4])
+		var half := float(st[5]) * 0.5
+		if axis == "x" and absf(end.z - fixed) < 0.05:
+			gaps.append([end.x - half, end.x + half])
+		elif axis == "z" and absf(end.x - fixed) < 0.05:
+			gaps.append([end.z - half, end.z + half])
+	gaps.sort_custom(func(p, q): return float(p[0]) < float(q[0]))
+	var cursor := a0
+	var idx := 0
+	for g in gaps:
+		var g0: float = g[0]
+		var g1: float = g[1]
+		if g1 <= a0 or g0 >= a1:
+			continue
+		if g0 > cursor + 0.1:
+			_rail_piece(parent, axis, fixed, cursor, g0, idx)
+			idx += 1
+		cursor = maxf(cursor, g1)
+	if a1 > cursor + 0.1:
+		_rail_piece(parent, axis, fixed, cursor, a1, idx)
+
+
+func _rail_piece(parent: Node3D, axis: String, fixed: float, p0: float, p1: float, idx: int) -> void:
+	var s3 := Vector3(p0, 0.0, fixed) if axis == "x" else Vector3(fixed, 0.0, p0)
+	var e3 := Vector3(p1, 0.0, fixed) if axis == "x" else Vector3(fixed, 0.0, p1)
+	_balustrade(parent, "GalleryRail_%s_%d_%d" % [axis, int(fixed * 10.0), idx], s3, e3, true)
+
+
+# ---------------------------------------------------------------- stairs
+
+func _build_grand_stairs(lv: BuildingLevel) -> void:
+	## Twin flights in the Grand Hall, from the térreo (local 0) up to the gallery of
+	## the 2nd floor (local +4.0), as in the plan (escadas gêmeas no Salão).
+	var st := Node3D.new()
+	st.name = "ImperialStaircase"
+	lv.structure.add_child(st)
+	for spec in MansionPlan.STAIRS:
+		if int(spec[1]) != 0:
+			continue
+		var start: Vector3 = spec[2]
+		var dir: Vector3 = spec[3]
+		var run := float(spec[4])
+		var width := float(spec[5])
+		var flight := _straight_stair(st, str(spec[0]), start, dir, run, WorldLevels.STOREY_HEIGHT, width, int(spec[6]))
+		flight.set_meta("connects", ["floor_1", "floor_2"])
+		var side := Vector3(-dir.z, 0.0, dir.x).normalized() * (width * 0.5 + 0.04)
+		var top := start + dir * run + Vector3(0.0, WorldLevels.STOREY_HEIGHT, 0.0)
+		_balustrade(st, str(spec[0]) + "_RailL", start + side, top + side, true)
+		_balustrade(st, str(spec[0]) + "_RailR", start - side, top - side, true)
+	st.set_meta("connects", ["floor_1", "floor_2"])
+
+
+# ---------------------------------------------------------------- balconies
+
+func _build_balconies(lv: BuildingLevel) -> void:
+	var s := lv.structure
+	for b in MansionPlan.BALCONIES:
+		var r: Rect2 = b[1]
+		_rect_slab(s, str(b[0]), r, -WorldLevels.SLAB_THICKNESS, 0.0, mats.finish("marble_cream"), true)
+		_box(s, str(b[0]) + "_Corbel", Vector3(r.get_center().x, -0.42, r.get_center().y), Vector3(r.size.x - 0.2, 0.24, r.size.y - 0.2), mats.ivory_stone(), false)
+		for side in b[2]:
+			var p0: Vector3
+			var p1: Vector3
+			match str(side):
+				"south":
+					p0 = Vector3(r.position.x, 0.0, r.end.y - 0.12)
+					p1 = Vector3(r.end.x, 0.0, r.end.y - 0.12)
+				"north":
+					p0 = Vector3(r.position.x, 0.0, r.position.y + 0.12)
+					p1 = Vector3(r.end.x, 0.0, r.position.y + 0.12)
+				"west":
+					p0 = Vector3(r.position.x + 0.12, 0.0, r.position.y)
+					p1 = Vector3(r.position.x + 0.12, 0.0, r.end.y)
+				_:
+					p0 = Vector3(r.end.x - 0.12, 0.0, r.position.y)
+					p1 = Vector3(r.end.x - 0.12, 0.0, r.end.y)
+			_balustrade(s, "%s_Rail_%s" % [str(b[0]), str(side)], p0, p1, true)
 
 
 # ---------------------------------------------------------------- ground (Solo)
 
 func _build_ground(lv: BuildingLevel) -> void:
 	var g := lv.structure
-	# Lawn around the house (top at Y = 0). The area under the house is soil fill.
-	# ground_cover meta feeds GroundCoverMask: grass grows on lawns, never on paths.
-	for lawn in [
-		_slab(g, "Lawn_South", -17.0, 17.0, 4.0, 22.0, -0.30, 0.0, GrassField.ground_material()),
-		_slab(g, "Lawn_West", -17.0, -14.0, -17.0, 4.0, -0.30, 0.0, GrassField.ground_material()),
-		_slab(g, "Lawn_East", 14.0, 17.0, -17.0, 4.0, -0.30, 0.0, GrassField.ground_material()),
-		_slab(g, "Lawn_North", -14.0, 14.0, -17.0, -14.0, -0.30, 0.0, GrassField.ground_material()),
-	]:
-		(lawn as Node).set_meta(GroundCoverMask.TAG, "grass")
-	for path in [
-		_slab(g, "FrontTerrace", -14.5, 14.5, 4.0, 6.6, -0.20, 0.005, mats.cobble(Vector2(12.0, 1.0))),
-		_slab(g, "Path_NorthSouth", -1.4, 1.4, 6.6, 21.0, -0.06, 0.012, mats.cobble(Vector2(1.5, 8.0)), false),
-		_slab(g, "Path_EastWest", -12.0, 12.0, 11.3, 13.7, -0.06, 0.013, mats.cobble(Vector2(12.0, 1.2)), false),
-		_slab(g, "FountainPlaza", -3.5, 3.5, 9.0, 16.0, -0.06, 0.014, mats.cobble(Vector2(3.5, 3.5)), false),
-	]:
-		(path as Node).set_meta(GroundCoverMask.TAG, "path")
-	# Soil fill under the house: hidden from view by the foundation deck, exposed as a
-	# cut plane when the camera shows the basement (Sims-style ground cut).
-	var fills := [
-		_slab(g, "SoilFill_East", -5.0, 14.0, -14.0, 4.0, -3.6, -0.02, _soil_mat, false),
-		_slab(g, "SoilFill_SouthWest", -14.0, -5.0, -5.0, 4.0, -3.6, -0.02, _soil_mat, false),
+	# Lawns come from EstateLotWorld (one walkable ground per unlocked lot). Here: the
+	# paved paths of the plan, tagged for GroundCoverMask so grass never grows on them.
+	var paving := mats.cobble()
+	var paths := [
+		["FrontPlaza", Rect2(-8.0, 14.0, 16.0, 3.5)],
+		["Path_Main", Rect2(-1.6, 17.5, 3.2, 12.0)],
+		["FountainPlaza_South", Rect2(-5.0, 19.0, 10.0, 6.0)],
+		["BackTerrace", Rect2(-6.0, -10.0, 12.0, 4.0)],
+		["Path_BackFountain", Rect2(-1.5, -11.0, 3.0, 1.0)],
+		["FountainPlaza_North", Rect2(-4.0, -17.0, 8.0, 6.0)],
+		["Ring_North", Rect2(-23.5, -9.5, 52.1, 2.0)],
+		["Ring_West", Rect2(-23.5, -9.5, 2.0, 30.5)],
+		["Ring_East", Rect2(26.8, -9.5, 1.8, 30.5)],
+		["Ring_South", Rect2(-23.5, 19.0, 52.1, 2.0)],
+		["Path_Greenhouse", Rect2(-23.0, -10.0, 2.5, 0.5)],
+		["Path_Gazebo", Rect2(20.0, -11.0, 2.0, 1.5)],
+		["Path_WestDoor", Rect2(-21.5, 1.5, 1.5, 1.5)],
+		["Path_EastDoor", Rect2(24.0, 1.5, 2.8, 1.5)],
+		["Path_ServiceWest", Rect2(6.0, 11.75, 5.0, 1.5)],
+		["Path_ServiceWestLink", Rect2(6.0, 13.25, 2.0, 0.75)],
+		["Path_ServiceEast", Rect2(26.0, 11.8, 0.8, 1.4)],
 	]
-	# Basement view: the soil fill drops to a cut plane just under the cellar floor so
-	# it no longer covers the cellar from the camera.
-	var cuts := [
-		_slab(g, "SoilCut_East", -5.0, 14.0, -14.0, 4.0, -3.62, -3.52, _soil_mat, false),
-		_slab(g, "SoilCut_SouthWest", -14.0, -5.0, -5.0, 4.0, -3.62, -3.52, _soil_mat, false),
+	var pi := 0
+	for pth in paths:
+		var r: Rect2 = pth[1]
+		var y_top := 0.012 + float(pi) * 0.0005
+		var node := _rect_slab(g, str(pth[0]), r, -0.06, y_top, paving, false)
+		node.set_meta(GroundCoverMask.TAG, "path")
+		pi += 1
+
+	_build_parterres(g)
+	_build_greenhouse(g)
+	_build_gate(g)
+
+	# Soil fill under the house: hidden by the foundation deck, exposed as a cut plane
+	# when the camera shows the basement (Sims-style ground cut).
+	var cellar: Rect2 = (MansionPlan.get_room("cellar")[4] as Array)[0]
+	var fill_rects := _subtract(MansionPlan.FOOTPRINTS, cellar)
+	var i := 0
+	for fr in fill_rects:
+		var fill := _rect_slab(g, "SoilFill_%d" % i, fr, -3.6, -0.02, _soil_mat, false)
+		var cut := _rect_slab(g, "SoilCut_%d" % i, fr, -3.62, -3.52, _soil_mat, false)
+		if wall_system != null:
+			wall_system.register_ground_cover(fill, false)
+			wall_system.register_ground_cover(cut, true)
+		else:
+			cut.visible = false
+		i += 1
+
+
+## Box-hedge parterres in front of the house, with gaps to walk in.
+func _build_parterres(g: Node3D) -> void:
+	var beds := [Rect2(-22.0, 22.5, 8.0, 5.5), Rect2(-12.0, 23.0, 7.0, 5.0), Rect2(5.0, 23.0, 7.0, 5.0), Rect2(14.0, 22.5, 8.0, 5.5)]
+	var k := 0
+	for r: Rect2 in beds:
+		var h := 0.55
+		var t := 0.45
+		var gap := 1.2
+		var cx := r.get_center().x
+		var tag := "Parterre_%d" % k
+		# North and south rows have a central gap; west and east rows are closed.
+		var row_i := 0
+		for row_z in [r.position.y, r.end.y - t]:
+			_hedge(g, "%s_Row%dW" % [tag, row_i], Rect2(r.position.x, row_z, cx - gap * 0.5 - r.position.x, t), h)
+			_hedge(g, "%s_Row%dE" % [tag, row_i], Rect2(cx + gap * 0.5, row_z, r.end.x - cx - gap * 0.5, t), h)
+			row_i += 1
+		_hedge(g, tag + "_Side0", Rect2(r.position.x, r.position.y + t, t, r.size.y - 2.0 * t), h)
+		_hedge(g, tag + "_Side1", Rect2(r.end.x - t, r.position.y + t, t, r.size.y - 2.0 * t), h)
+		_hedge(g, tag + "_Cross", Rect2(cx - 0.2, r.position.y + 1.2, 0.4, r.size.y - 2.4), 0.4)
+		var soil := _rect_slab(g, tag + "_Soil", r.grow(-t), -0.05, 0.03, mats.finish("soil"), false)
+		soil.set_meta(GroundCoverMask.TAG, "path")
+		k += 1
+
+
+func _hedge(parent: Node3D, node_name: String, r: Rect2, h: float) -> void:
+	if r.size.x < 0.1 or r.size.y < 0.1:
+		return
+	_box(parent, node_name, Vector3(r.get_center().x, h * 0.5, r.get_center().y), Vector3(r.size.x, h, r.size.y), _hedge_mat, true)
+
+
+## Detached glass greenhouse (Estufa / Conservatório) at the north-west corner.
+func _build_greenhouse(g: Node3D) -> void:
+	var pv: Array = MansionPlan.PAVILIONS[0]
+	var r: Rect2 = pv[3]
+	var gh := Node3D.new()
+	gh.name = "Greenhouse"
+	g.add_child(gh)
+	var floor_node := _rect_slab(gh, "Greenhouse_Floor", r, -0.05, 0.1, mats.finish("terracotta"), true)
+	floor_node.set_meta(GroundCoverMask.TAG, "floor")
+	var wall_h := 2.6
+	var plinth := 0.5
+	var door_c := r.get_center().x
+	var door_w := 1.6
+	# Low stone base, glass above, white frames; door gap on the south side.
+	var sides := [
+		["N", Vector3(r.get_center().x, 0, r.position.y), r.size.x, "x"],
+		["SW", Vector3((r.position.x + door_c - door_w * 0.5) * 0.5, 0, r.end.y), door_c - door_w * 0.5 - r.position.x, "x"],
+		["SE", Vector3((door_c + door_w * 0.5 + r.end.x) * 0.5, 0, r.end.y), r.end.x - door_c - door_w * 0.5, "x"],
+		["W", Vector3(r.position.x, 0, r.get_center().y), r.size.y, "z"],
+		["E", Vector3(r.end.x, 0, r.get_center().y), r.size.y, "z"],
 	]
-	if wall_system != null:
-		for f: Node3D in fills:
-			wall_system.register_ground_cover(f, false)
-		for c: Node3D in cuts:
-			wall_system.register_ground_cover(c, true)
-	else:
-		for c: Node3D in cuts:
-			c.visible = false
+	for sd in sides:
+		var c: Vector3 = sd[1]
+		var length: float = sd[2]
+		var along_x: bool = str(sd[3]) == "x"
+		var base_size := Vector3(length, plinth, 0.3) if along_x else Vector3(0.3, plinth, length)
+		_box(gh, "Greenhouse_Base_" + str(sd[0]), c + Vector3(0, plinth * 0.5, 0), base_size, mats.ivory_stone(), true)
+		var glass_size := Vector3(length, wall_h - plinth, 0.05) if along_x else Vector3(0.05, wall_h - plinth, length)
+		_box(gh, "Greenhouse_Glass_" + str(sd[0]), c + Vector3(0, plinth + (wall_h - plinth) * 0.5, 0), glass_size, _cons_glass_mat, true)
+		var posts := maxi(2, int(length / 1.0) + 1)
+		for i in range(posts):
+			var t := -length * 0.5 + length * float(i) / float(posts - 1)
+			var pp := c + (Vector3(t, 0, 0) if along_x else Vector3(0, 0, t))
+			_box(gh, "Greenhouse_Mullion_%s_%d" % [str(sd[0]), i], pp + Vector3(0, plinth + (wall_h - plinth) * 0.5, 0), Vector3(0.07, wall_h - plinth, 0.07), _frame_mat, false)
+		var top_size := Vector3(length, 0.08, 0.1) if along_x else Vector3(0.1, 0.08, length)
+		_box(gh, "Greenhouse_Top_" + str(sd[0]), c + Vector3(0, wall_h, 0), top_size, _frame_mat, false)
+	var roof := _hip_roof(gh, "Greenhouse_Roof", r.position.x, r.end.x, r.position.y, r.end.y, wall_h, 1.7, _cons_glass_mat, 0.15, false)
+	roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for i in range(int(r.size.x) + 1):
+		var x := r.position.x + float(i)
+		_box(gh, "Greenhouse_Rafter_%d" % i, Vector3(x, wall_h + 0.85, r.get_center().y), Vector3(0.06, 0.06, r.size.y), _frame_mat, false)
+
+
+## Iron gate between two stone pillars at the south entrance of the property.
+func _build_gate(g: Node3D) -> void:
+	var z := 29.2
+	for sx in [-1.0, 1.0]:
+		var tag := "W" if sx < 0.0 else "E"
+		_box(g, "GatePillar_" + tag, Vector3(sx * 2.3, 1.2, z), Vector3(0.8, 2.4, 0.8), mats.ivory_stone(), true)
+		_box(g, "GatePillarCap_" + tag, Vector3(sx * 2.3, 2.5, z), Vector3(1.0, 0.2, 1.0), mats.ivory_stone(), false)
+	var iron := mats.get_pbr_mat("arch_iron", Color(0.12, 0.13, 0.16), 0.45, 0.6)
+	for i in range(19):
+		var x := -1.8 + float(i) * 0.2
+		var h := 1.9 + 0.35 * cos(x / 1.9 * PI * 0.5)
+		_box(g, "GateBar_%d" % i, Vector3(x, h * 0.5, z), Vector3(0.04, h, 0.04), iron, false)
+	_box(g, "GateRail_Low", Vector3(0.0, 0.35, z), Vector3(3.8, 0.06, 0.05), iron, false)
+	_box(g, "GateRail_Mid", Vector3(0.0, 1.6, z), Vector3(3.8, 0.06, 0.05), iron, false)
 
 
 # ---------------------------------------------------------------- basement_1
@@ -475,16 +852,31 @@ func _build_ground(lv: BuildingLevel) -> void:
 func _build_basement(lv: BuildingLevel) -> void:
 	var s := lv.structure
 	var h := 3.5 # up to the underside of the foundation deck (Y = 0.0)
-	_slab(s, "Floor_Cellar", -14.0, -5.0, -14.0, -5.0, -0.30, 0.0, mats.cobble(Vector2(4.5, 4.5)))
-	var stone := mats.exterior_stone(Vector2(4.0, 1.5))
-	_wall_run(lv, "Cellar_North", "x", -14.0, -14.0, -5.0, [], stone, _winfo(["cellar"], "north", true), 0.0, h)
-	_wall_run(lv, "Cellar_West", "z", -14.0, -14.0, -5.0, [], stone, _winfo(["cellar"], "west", true), 0.0, h)
-	_wall_run(lv, "Cellar_South", "x", -5.0, -14.0, -5.0, [], stone, _winfo(["cellar"], "south", true), 0.0, h)
-	_wall_run(lv, "Cellar_East", "z", -5.0, -14.0, -5.0, [], stone, _winfo(["cellar"], "east", true), 0.0, h)
-	# Stair floor_1 -> basement belongs to the lower level: from (x=-13.05, z=-11.3) at
-	# the cellar floor up to (z=-5.6) at the first-floor elevation (+4.0 m).
-	_straight_stair(s, "CellarStair", Vector3(-13.05, 0.0, -11.3), Vector3(0, 0, 1), 5.7, WorldLevels.STOREY_HEIGHT, 1.5, 16, false)
-	_balustrade(s, "CellarStairRail", Vector3(-12.25, 0.0, -11.3), Vector3(-12.25, 2.4, -7.9), true)
+	var cellar: Rect2 = (MansionPlan.get_room("cellar")[4] as Array)[0]
+	_rect_slab(s, "Floor_Cellar", cellar, -0.30, 0.0, mats.finish("flagstone"))
+	var stone := mats.exterior_stone()
+	var seg_i := 0
+	for seg in MansionPlan.wall_segments(-1):
+		var axis := str(seg["axis"])
+		var side := ""
+		if axis == "x":
+			side = "south" if str(seg["b"]) == "" else "north"
+		else:
+			side = "east" if str(seg["b"]) == "" else "west"
+		_wall_run(lv, "Cellar_%s_%d" % [side.capitalize(), seg_i], axis, float(seg["fixed"]), float(seg["a0"]), float(seg["a1"]), [], stone, _winfo(["cellar"], side, true), 0.0, h)
+		seg_i += 1
+	# Stair térreo -> cellar belongs to the lower level: from the cellar floor up to
+	# the térreo (+4.0 m), inside the Adega room above.
+	for spec in MansionPlan.STAIRS:
+		if int(spec[1]) != -1:
+			continue
+		var start: Vector3 = spec[2]
+		var dir: Vector3 = spec[3]
+		var stair := _straight_stair(s, str(spec[0]), start, dir, float(spec[4]), WorldLevels.STOREY_HEIGHT, float(spec[5]), int(spec[6]), false)
+		stair.set_meta("connects", ["basement_1", "floor_1"])
+		var side_v := Vector3(-dir.z, 0.0, dir.x).normalized() * (float(spec[5]) * 0.5 + 0.05)
+		var top := start + dir * float(spec[4]) + Vector3(0.0, WorldLevels.STOREY_HEIGHT, 0.0)
+		_balustrade(s, "CellarStairRail", start - side_v, top - side_v, true)
 
 
 # ---------------------------------------------------------------- foundation
@@ -492,177 +884,67 @@ func _build_basement(lv: BuildingLevel) -> void:
 func _build_foundation(lv: BuildingLevel) -> void:
 	var s := lv.structure
 	var top := WorldLevels.FOUNDATION_HEIGHT
-	var deck := mats.exterior_stone(Vector2(6.0, 0.4))
-	# Structural deck (Y 0.0..0.5) with the cellar-stair opening x[-13.87,-12.2] z[-11.4,-5.4].
-	_slab(s, "Deck_Main", -12.2, 14.0, -14.0, 4.0, 0.0, top, deck)
-	_slab(s, "Deck_WestNorth", -14.0, -12.2, -14.0, -11.4, 0.0, top, deck)
-	_slab(s, "Deck_WestSouth", -14.0, -12.2, -5.4, 4.0, 0.0, top, deck)
-	# Stone plinth proud of the façade, all around the footprint.
+	var deck := mats.exterior_stone()
+	# Structural deck (Y 0.0..0.5) over every footprint, open over the cellar stair.
+	var deck_rects := _subtract(MansionPlan.FOOTPRINTS, MansionPlan.CELLAR_OPENING)
+	for i in range(deck_rects.size()):
+		_rect_slab(s, "Deck_%d" % i, deck_rects[i], 0.0, top, deck)
+	# Stone plinth proud of the façade, along the outline of the house.
 	var p := 0.14
-	_slab(s, "Plinth_North", -14.0 - p, 14.0 + p, -14.0 - p, -14.0 + 0.02, -0.05, top + 0.06, _plinth_mat, false)
-	_slab(s, "Plinth_South", -14.0 - p, 14.0 + p, 4.0 - 0.02, 4.0 + p, -0.05, top + 0.06, _plinth_mat, false)
-	_slab(s, "Plinth_West", -14.0 - p, -14.0 + 0.02, -14.0, 4.0, -0.05, top + 0.06, _plinth_mat, false)
-	_slab(s, "Plinth_East", 14.0 - 0.02, 14.0 + p, -14.0, 4.0, -0.05, top + 0.06, _plinth_mat, false)
-	# Grand entrance: porch + three visual steps + walkable ramp down to the Solo.
-	_slab(s, "Porch_Main", -3.2, 3.2, 4.0, 5.0, 0.0, top, deck)
-	for i in range(3):
-		var z0 := 5.0 + float(i) * 0.5
-		_slab(s, "PorchStep_%d" % i, -2.4, 2.4, z0, z0 + 0.5, 0.0, top - float(i + 1) * (top / 3.0) + 0.001, mats.ivory_stone(), false)
-	_ramp(s, "Porch_Ramp", Vector3(0.0, top, 5.0), Vector3(0.0, 0.0, 6.5), 4.7)
-	_balustrade(s, "Porch_Rail_W", Vector3(-3.2, top, 4.1), Vector3(-3.2, top, 5.0), true)
-	_balustrade(s, "Porch_Rail_E", Vector3(3.2, top, 4.1), Vector3(3.2, top, 5.0), true)
-	# Conservatory garden door: small porch + ramp.
-	_slab(s, "Porch_Conservatory", 8.4, 10.6, 4.0, 4.6, 0.0, top, deck)
-	_slab(s, "ConsStep", 8.6, 10.4, 4.6, 5.3, 0.0, top * 0.5, mats.ivory_stone(), false)
-	_ramp(s, "Conservatory_Ramp", Vector3(9.5, top, 4.6), Vector3(9.5, 0.0, 6.0), 2.0)
+	var k := 0
+	for seg in MansionPlan.outline_segments(MansionPlan.FOOTPRINTS):
+		var axis := str(seg["axis"])
+		var f := float(seg["fixed"])
+		var a0 := float(seg["a0"]) - p
+		var a1 := float(seg["a1"]) + p
+		var out_sign := 1.0 if str(seg["b"]) == "" else -1.0
+		var mid := f + out_sign * p * 0.5
+		if axis == "x":
+			_slab(s, "Plinth_%d" % k, a0, a1, mid - p * 0.5, mid + p * 0.5, -0.05, top + 0.06, _plinth_mat, false)
+		else:
+			_slab(s, "Plinth_%d" % k, mid - p * 0.5, mid + p * 0.5, a0, a1, -0.05, top + 0.06, _plinth_mat, false)
+		k += 1
+	# Guard rail along the open side of the cellar-stair opening (the other long side
+	# is the wall), open at the top end of the stair (south) so it can be entered.
+	var o := MansionPlan.CELLAR_OPENING
+	_balustrade(s, "CellarOpeningRail_E", Vector3(o.end.x + 0.06, top, o.position.y), Vector3(o.end.x + 0.06, top, o.end.y - 1.4), true)
+
+	# Porches: front (Hall de Entrada), back (Salão to the terrace), side and service
+	# doors. Each has a deck at the térreo level, painted steps and a walkable ramp.
+	_porch(s, "Front", Rect2(-4.5, 11.0, 9.0, 1.6), "south", 3)
+	_porch(s, "Back", Rect2(-3.0, -7.2, 6.0, 1.2), "north", 3)
+	_porch(s, "WestDoor", Rect2(-21.0, 1.25, 1.0, 2.0), "west", 2)
+	_porch(s, "EastDoor", Rect2(24.0, 1.25, 1.0, 2.0), "east", 2)
+	_porch(s, "ServiceWest", Rect2(10.0, 11.8, 1.0, 1.4), "west", 2)
+	_porch(s, "ServiceEast", Rect2(26.0, 11.8, 0.6, 1.4), "east", 2)
+	# Columns under the south balcony (porch roof).
+	for cx in [-3.6, 3.6]:
+		_box(s, "PorchColumn_%s" % ("W" if cx < 0.0 else "E"), Vector3(cx, top + 1.85, 12.35), Vector3(0.42, 3.7, 0.42), mats.ivory_stone(), true)
 
 
-# ---------------------------------------------------------------- floor_1
-
-func _build_floor_1(lv: BuildingLevel) -> void:
-	var s := lv.structure
-	var fin := Node3D.new()
-	fin.name = "Finishes"
-	s.add_child(fin)
-	# Floor finishes (visual only: the walking surface is the foundation deck).
-	_slab(fin, "Finish_GrandHall", -5.0, 5.0, -14.0, 4.0, 0.0, 0.02, mats.cream_marble(Vector2(5.0, 9.0)), false)
-	_rug(fin, "GrandHallMedallion", -2.3, 2.3, -4.8, -0.2, 0.02, 0.035, mats.marble_medallion())
-	_slab(fin, "Finish_Dining", -12.2, -5.0, -14.0, -5.0, 0.0, 0.02, mats.walnut_parquet(Vector2(3.5, 4.5)), false)
-	_slab(fin, "Finish_DiningWest", -14.0, -12.2, -14.0, -11.4, 0.0, 0.02, mats.walnut_parquet(Vector2(1.0, 1.4)), false)
-	_rug(fin, "Rug_Dining", -12.0, -7.0, -12.2, -6.8, 0.02, 0.035, mats.rug_burgundy())
-	_slab(fin, "Finish_Living", -14.0, -5.0, -5.0, 4.0, 0.0, 0.02, mats.wood_floor(Vector2(4.0, 4.0)), false)
-	_rug(fin, "Rug_Living", -12.3, -6.7, -3.1, 2.1, 0.02, 0.035, mats.rug_emerald())
-	_slab(fin, "Finish_Kitchen", 5.0, 14.0, -14.0, -4.0, 0.0, 0.02, mats.marble_checker(Vector2(4.5, 5.0)), false)
-	_slab(fin, "Finish_Conservatory", 5.0, 14.0, -4.0, 4.0, 0.0, 0.02, mats.cream_marble(Vector2(4.5, 4.0)), false)
-
-	var wall := mats.ivory_wall(Vector2(3.0, 1.2))
-	var facade := mats.exterior_stone(Vector2(3.0, 1.5))
-
-	# Exterior — north (back)
-	_wall_run(lv, "F1_North_Dining", "x", -14.0, -14.0, -5.0, [_win(-9.5, 1.6)], wall, _winfo(["dining_room"], "north", true), 0.0, WorldLevels.CLEAR_HEIGHT, facade)
-	_wall_run(lv, "F1_North_Hall", "x", -14.0, -5.0, 5.0, [_win(0.0, 2.0, 1.0, 3.2)], wall, _winfo(["grand_hall"], "north", true), 0.0, WorldLevels.CLEAR_HEIGHT, facade)
-	_wall_run(lv, "F1_North_Kitchen", "x", -14.0, 5.0, 14.0, [_win(9.5, 1.6)], wall, _winfo(["kitchen"], "north", true), 0.0, WorldLevels.CLEAR_HEIGHT, facade)
-	# Exterior — west
-	_wall_run(lv, "F1_West_Dining", "z", -14.0, -14.0, -5.0, [_win(-9.5, 1.4)], wall, _winfo(["dining_room"], "west", true), 0.0, WorldLevels.CLEAR_HEIGHT, facade)
-	_wall_run(lv, "F1_West_Living", "z", -14.0, -5.0, 4.0, [_win(-3.2, 1.4)], wall, _winfo(["living_room"], "west", true), 0.0, WorldLevels.CLEAR_HEIGHT, facade)
-	# Exterior — south (front façade, faces the camera)
-	_wall_run(lv, "F1_South_Living", "x", 4.0, -14.0, -5.0, [_win(-11.5, 1.4), _win(-7.5, 1.4)], wall, _winfo(["living_room"], "south", true), 0.0, WorldLevels.CLEAR_HEIGHT, facade)
-	_wall_run(lv, "F1_South_Hall", "x", 4.0, -5.0, 5.0, [_win(-3.6, 1.1), _door(-1.8, 1.8, 3.0), _win(3.6, 1.1)], wall, _winfo(["grand_hall"], "south", true), 0.0, WorldLevels.CLEAR_HEIGHT, facade)
-	_wall_run(lv, "F1_South_Cons", "x", 4.0, 5.0, 14.0, [
-		{"from": 5.4, "to": 8.3, "kind": "glass", "sill": 0.9, "head": 3.3},
-		_door(8.6, 10.4),
-		{"from": 10.7, "to": 13.6, "kind": "glass", "sill": 0.9, "head": 3.3}], wall, _winfo(["conservatory"], "south", true), 0.0, WorldLevels.CLEAR_HEIGHT, facade)
-	# Exterior — east
-	_wall_run(lv, "F1_East_Kitchen", "z", 14.0, -14.0, -4.0, [_win(-9.0, 1.6)], wall, _winfo(["kitchen"], "east", true), 0.0, WorldLevels.CLEAR_HEIGHT, facade)
-	_wall_run(lv, "F1_East_Cons", "z", 14.0, -4.0, 4.0, [{"from": -3.6, "to": 3.6, "kind": "glass", "sill": 0.9, "head": 3.3}], wall, _winfo(["conservatory"], "east", true), 0.0, WorldLevels.CLEAR_HEIGHT, facade)
-
-	# Interior partitions (doors with real lintels)
-	_wall_run(lv, "F1_Dining_Living", "x", -5.0, -14.0, -5.0, [_door(-10.5, -8.5)], wall, _winfo(["dining_room", "living_room"], "interior_z", false))
-	_wall_run(lv, "F1_Dining_Hall", "z", -5.0, -14.0, -5.0, [_door(-10.5, -8.5)], wall, _winfo(["dining_room", "grand_hall"], "interior_x", false))
-	_wall_run(lv, "F1_Living_Hall", "z", -5.0, -5.0, 4.0, [_door(-1.5, 0.8)], wall, _winfo(["living_room", "grand_hall"], "interior_x", false))
-	_wall_run(lv, "F1_Kitchen_Hall", "z", 5.0, -14.0, -4.0, [_door(-10.0, -7.8)], wall, _winfo(["kitchen", "grand_hall"], "interior_x", false))
-	_wall_run(lv, "F1_Cons_Hall", "z", 5.0, -4.0, 4.0, [_door(-2.5, 2.5, 3.0)], wall, _winfo(["conservatory", "grand_hall"], "interior_x", false))
-	_wall_run(lv, "F1_Kitchen_Cons", "x", -4.0, 5.0, 14.0, [_door(8.0, 11.0)], wall, _winfo(["kitchen", "conservatory"], "interior_z", false))
-
-	# Guard rail around the cellar-stair opening.
-	_balustrade(s, "CellarOpeningRail_E", Vector3(-12.2, 0.0, -11.4), Vector3(-12.2, 0.0, -6.7), true)
-	_balustrade(s, "CellarOpeningRail_N", Vector3(-13.85, 0.0, -11.4), Vector3(-12.2, 0.0, -11.4), true)
-
-	_build_imperial_staircase(lv)
-
-
-func _build_imperial_staircase(lv: BuildingLevel) -> void:
-	## Two-flight imperial staircase from floor_1 (local 0) to floor_2 (local +4.0):
-	## lower central flight to a mid landing (+2.0), then twin flights to X = ±5.
-	var st := Node3D.new()
-	st.name = "ImperialStaircase"
-	lv.structure.add_child(st)
-	var mid_h := WorldLevels.STOREY_HEIGHT * 0.5
-	var full_h := WorldLevels.STOREY_HEIGHT
-	_straight_stair(st, "LowerFlight", Vector3(0.0, 0.0, -6.4), Vector3(0, 0, -1), 4.4, mid_h, 2.6, 11)
-	_balustrade(st, "LowerBalustrade_W", Vector3(-1.32, 0.0, -6.4), Vector3(-1.32, mid_h, -10.8), true)
-	_balustrade(st, "LowerBalustrade_E", Vector3(1.32, 0.0, -6.4), Vector3(1.32, mid_h, -10.8), true)
-	_box(st, "MidLanding", Vector3(0.0, mid_h - 0.12, -12.2), Vector3(4.0, 0.24, 2.8), mats.cream_marble(Vector2(2.0, 1.5)), true)
-	_box(st, "MidLandingRunner", Vector3(0.0, mid_h + 0.01, -12.2), Vector3(3.2, 0.02, 1.8), mats.crimson_velvet(), false)
-	_balustrade(st, "MidLandingBalustrade_N", Vector3(-2.0, mid_h, -13.5), Vector3(2.0, mid_h, -13.5), true)
-	for side_sign: float in [-1.0, 1.0]:
-		var tag := "W" if side_sign < 0.0 else "E"
-		var flight := _straight_stair(st, "UpperFlight_%s" % tag, Vector3(side_sign * 2.0, mid_h, -12.3), Vector3(side_sign, 0, 0), 3.0, full_h - mid_h, 2.2, 11)
-		flight.set_meta("connects", ["floor_1", "floor_2"])
-		_balustrade(st, "UpperBalustrade_%s_N" % tag, Vector3(side_sign * 2.0, mid_h, -13.38), Vector3(side_sign * 5.0, full_h, -13.38), true)
-		_balustrade(st, "UpperBalustrade_%s_S" % tag, Vector3(side_sign * 2.0, mid_h, -11.22), Vector3(side_sign * 5.0, full_h, -11.22), true)
-	st.set_meta("connects", ["floor_1", "floor_2"])
-
-
-# ---------------------------------------------------------------- floor_2
-
-func _build_floor_2(lv: BuildingLevel) -> void:
-	var s := lv.structure
-	var slab_b := -WorldLevels.SLAB_THICKNESS
-	# Structural slabs (belong to this level: hidden together with it).
-	_slab(s, "Slab_Library", -14.0, -5.0, -14.0, -4.5, slab_b, 0.0, mats.walnut_parquet(Vector2(4.5, 4.5)))
-	_slab(s, "Slab_MasterSuite", -14.0, -5.0, -4.5, 4.0, slab_b, 0.0, mats.wood_floor(Vector2(4.0, 4.0)))
-	_slab(s, "Slab_TechStudy", 5.0, 14.0, -14.0, -4.0, slab_b, 0.0, mats.walnut_parquet(Vector2(4.5, 5.0)))
-	_slab(s, "Gallery_West", -5.0, -3.4, -11.2, -3.0, slab_b, 0.0, mats.cream_marble(Vector2(1.0, 4.0)))
-	_slab(s, "Gallery_East", 3.4, 5.0, -11.2, -3.0, slab_b, 0.0, mats.cream_marble(Vector2(1.0, 4.0)))
-	_rug(s, "Rug_Library", -12.1, -6.9, -11.9, -6.7, 0.0, 0.02, mats.rug_burgundy())
-	_rug(s, "Rug_MasterSuite", -12.4, -6.6, -2.95, 2.45, 0.0, 0.02, mats.rug_crimson())
-	_slab(s, "Inlay_TechStudy", 6.6, 12.4, -11.8, -6.2, 0.0, 0.015, mats.cream_marble(Vector2(2.0, 2.0)), false)
-	_balustrade(s, "Balustrade_WestGal", Vector3(-3.45, 0.0, -11.2), Vector3(-3.45, 0.0, -3.0))
-	_balustrade(s, "Balustrade_WestGalSouth", Vector3(-5.0, 0.0, -3.05), Vector3(-3.45, 0.0, -3.05))
-	_balustrade(s, "Balustrade_EastGal", Vector3(3.45, 0.0, -11.2), Vector3(3.45, 0.0, -3.0))
-	_balustrade(s, "Balustrade_EastGalSouth", Vector3(3.45, 0.0, -3.05), Vector3(5.0, 0.0, -3.05))
-
-	var wall := mats.ivory_wall(Vector2(3.0, 1.2))
-	var lib := mats.library_wood_wall(Vector2(3.0, 1.2))
-	var facade := mats.exterior_stone(Vector2(3.0, 1.5))
-	# Exterior walls start at the slab underside so the façade is continuous.
-	var b := slab_b
-	var hh := WorldLevels.STOREY_HEIGHT
-	var head := 2.8
-	_wall_run(lv, "F2_North_Library", "x", -14.0, -14.0, -5.0, [_win(-9.5, 1.6, 0.9, head)], lib, _winfo(["library"], "north", true), b, hh, facade)
-	_wall_run(lv, "F2_North_Hall", "x", -14.0, -5.0, 5.0, [_win(0.0, 2.4, 0.7, 3.1)], wall, _winfo(["grand_hall"], "north", true), b, hh, facade)
-	_wall_run(lv, "F2_North_Tech", "x", -14.0, 5.0, 14.0, [_win(9.5, 1.6, 0.9, head)], wall, _winfo(["tech_study"], "north", true), b, hh, facade)
-	_wall_run(lv, "F2_West_Library", "z", -14.0, -14.0, -4.5, [], lib, _winfo(["library"], "west", true), b, hh, facade)
-	_wall_run(lv, "F2_West_Suite", "z", -14.0, -4.5, 4.0, [_win(1.8, 1.4, 0.9, head)], wall, _winfo(["master_suite"], "west", true), b, hh, facade)
-	_wall_run(lv, "F2_South_Suite", "x", 4.0, -14.0, -5.0, [_win(-11.5, 1.4, 0.9, head), _win(-7.5, 1.4, 0.9, head)], wall, _winfo(["master_suite"], "south", true), b, hh, facade)
-	_wall_run(lv, "F2_South_Hall", "x", 4.0, -5.0, 5.0, [_win(-3.0, 1.2, 0.9, head), _win(0.0, 1.6, 0.6, 3.1), _win(3.0, 1.2, 0.9, head)], wall, _winfo(["grand_hall"], "south", true), b, hh, facade)
-	_wall_run(lv, "F2_East_HallOverCons", "z", 5.0, -4.0, 4.0, [_win(0.0, 1.8, 0.9, head)], wall, _winfo(["grand_hall"], "east", true), b, hh, facade)
-	_wall_run(lv, "F2_East_Tech", "z", 14.0, -14.0, -4.0, [_win(-9.0, 1.6, 0.9, head)], wall, _winfo(["tech_study"], "east", true), b, hh, facade)
-	_wall_run(lv, "F2_South_Tech", "x", -4.0, 5.0, 14.0, [_win(9.5, 1.6, 0.9, head)], wall, _winfo(["tech_study"], "south", true), b, hh, facade)
-	# Interior walls (floor-relative 0..3.7)
-	_wall_run(lv, "F2_Library_Suite", "x", -4.5, -14.0, -5.0, [_door(-10.5, -8.5)], lib, _winfo(["library", "master_suite"], "interior_z", false))
-	_wall_run(lv, "F2_Library_Gallery", "z", -5.0, -11.2, -4.5, [_door(-10.2, -8.6)], lib, _winfo(["library", "grand_hall"], "interior_x", false))
-	_wall_run(lv, "F2_Suite_Hall", "z", -5.0, -4.5, 4.0, [], wall, _winfo(["master_suite", "grand_hall"], "interior_x", false))
-	_wall_run(lv, "F2_Tech_Gallery", "z", 5.0, -11.2, -4.0, [_door(-10.2, -8.6)], wall, _winfo(["tech_study", "grand_hall"], "interior_x", false))
-
-	# Library stair to the belvedere (floor_2 -> floor_3), along the library west wall.
-	var bst := _straight_stair(s, "BelvedereStair", Vector3(-13.1, 0.0, -5.4), Vector3(0, 0, -1), 5.6, WorldLevels.STOREY_HEIGHT, 1.4, 16)
-	bst.set_meta("connects", ["floor_2", "floor_3"])
-	_balustrade(s, "BelvedereStairRail", Vector3(-12.35, 0.6, -6.25), Vector3(-12.35, 4.0, -11.0), true)
-
-
-# ---------------------------------------------------------------- floor_3 (belvedere)
-
-func _build_floor_3(lv: BuildingLevel) -> void:
-	var s := lv.structure
-	var b := -WorldLevels.SLAB_THICKNESS
-	var parquet := mats.walnut_parquet(Vector2(4.0, 4.0))
-	# Slab with the stair opening x[-14.0,-12.3] z[-11.0,-5.2].
-	_slab(s, "Slab_Belvedere_E", -12.3, -5.0, -14.0, -4.5, b, 0.0, parquet)
-	_slab(s, "Slab_Belvedere_N", -14.0, -12.3, -14.0, -11.0, b, 0.0, parquet)
-	_slab(s, "Slab_Belvedere_S", -14.0, -12.3, -5.2, -4.5, b, 0.0, parquet)
-	_balustrade(s, "StairOpeningRail_E", Vector3(-12.3, 0.0, -10.0), Vector3(-12.3, 0.0, -5.2), true)
-	_balustrade(s, "StairOpeningRail_S", Vector3(-13.85, 0.0, -5.2), Vector3(-12.3, 0.0, -5.2), true)
-	var wall := mats.ivory_wall(Vector2(3.0, 1.2))
-	var facade := mats.exterior_stone(Vector2(3.0, 1.5))
-	var hh := WorldLevels.STOREY_HEIGHT
-	var sill := 0.9
-	var head := 2.9
-	_wall_run(lv, "F3_North", "x", -14.0, -14.0, -5.0, [_win(-11.5, 1.4, sill, head), _win(-7.5, 1.4, sill, head)], wall, _winfo(["belvedere"], "north", true), b, hh, facade)
-	_wall_run(lv, "F3_West", "z", -14.0, -14.0, -4.5, [_win(-9.2, 1.6, sill, head)], wall, _winfo(["belvedere"], "west", true), b, hh, facade)
-	_wall_run(lv, "F3_South", "x", -4.5, -14.0, -5.0, [_win(-11.5, 1.4, sill, head), _win(-8.5, 1.4, sill, head)], wall, _winfo(["belvedere"], "south", true), b, hh, facade)
-	_wall_run(lv, "F3_East", "z", -5.0, -14.0, -4.5, [_win(-12.6, 1.2, sill, head)], wall, _winfo(["belvedere"], "east", true), b, hh, facade)
+func _porch(s: Node3D, tag: String, r: Rect2, toward: String, steps: int) -> void:
+	var top := WorldLevels.FOUNDATION_HEIGHT
+	var deck := mats.exterior_stone()
+	_rect_slab(s, "Porch_" + tag, r, 0.0, top, deck)
+	var dir := Vector3.ZERO
+	match toward:
+		"south":
+			dir = Vector3(0, 0, 1)
+		"north":
+			dir = Vector3(0, 0, -1)
+		"west":
+			dir = Vector3(-1, 0, 0)
+		_:
+			dir = Vector3(1, 0, 0)
+	var run := 0.5 * float(steps)
+	var width := r.size.x if absf(dir.z) > 0.5 else r.size.y
+	var edge := Vector3(r.get_center().x, 0.0, r.get_center().y) + Vector3(dir.x * r.size.x * 0.5, 0.0, dir.z * r.size.y * 0.5)
+	for i in range(steps):
+		var c := edge + dir * (0.25 + 0.5 * float(i))
+		var h := top - float(i + 1) * (top / float(steps + 1))
+		var size := Vector3(width - 0.2, h, 0.5) if absf(dir.z) > 0.5 else Vector3(0.5, h, width - 0.2)
+		_box(s, "PorchStep_%s_%d" % [tag, i], Vector3(c.x, h * 0.5, c.z), size, mats.ivory_stone(), false)
+	_ramp(s, "Porch_%s_Ramp" % tag, edge + Vector3(0.0, top, 0.0), edge + dir * (run + 0.4), width - 0.3)
 
 
 # ---------------------------------------------------------------- roof
@@ -671,9 +953,16 @@ func _build_roofs(lv: BuildingLevel) -> void:
 	var s := lv.structure
 	var c1 := WorldLevels.storey_ceiling(0)
 	var c2 := WorldLevels.storey_ceiling(1)
-	var c3 := WorldLevels.storey_ceiling(2)
-	_hip_roof(s, "Roof_WestFront", -14.0, -5.0, -4.5, 4.0, c2, 2.0, _roof_mat)
-	_hip_roof(s, "Roof_Hall", -5.0, 5.0, -14.0, 4.0, c2, 2.6, _roof_mat)
-	_hip_roof(s, "Roof_Tech", 5.0, 14.0, -14.0, -4.0, c2, 2.0, _roof_mat)
-	_hip_roof(s, "Roof_Conservatory", 5.0, 14.0, -4.0, 4.0, c1, 1.6, _roof_glass_mat)
-	_hip_roof(s, "Roof_Belvedere", -14.0, -5.0, -14.0, -4.5, c3, 2.4, _roof_mat)
+	_hip_roof(s, "Roof_WestWing", -20.0, -6.0, -6.0, 11.0, c2, 2.6, _roof_mat)
+	_hip_roof(s, "Roof_WestAnnex", -20.0, -14.0, 11.0, 14.0, c2, 1.4, _roof_mat)
+	_hip_roof(s, "Roof_Hall", -6.0, 6.0, -6.0, 4.0, c2, 3.4, _roof_mat)
+	_hip_roof(s, "Roof_UpperSalon", -6.0, 6.0, 4.0, 11.0, c2, 2.4, _roof_mat)
+	_hip_roof(s, "Roof_EastWing", 6.0, 24.0, -6.0, 8.5, c2, 2.6, _roof_mat)
+	_hip_roof(s, "Roof_FamilyLounge", 6.0, 13.0, 8.5, 11.5, c2, 1.6, _roof_mat)
+	_hip_roof(s, "Roof_WineRow", 13.0, 24.0, 8.5, 11.5, c1, 1.2, _roof_mat)
+	_hip_roof(s, "Roof_Service", 11.0, 26.0, 11.5, 17.5, c1, 1.6, _roof_mat)
+	# Lantern (clerestory) over the double-height hall.
+	var lant_y := c2 + 3.4
+	_box(s, "Roof_Lantern_Base", Vector3(0.0, lant_y - 0.6, -1.0), Vector3(3.2, 1.2, 3.2), mats.ivory_stone(), false)
+	_box(s, "Roof_Lantern_Glass", Vector3(0.0, lant_y + 0.45, -1.0), Vector3(2.6, 0.9, 2.6), mats.window_warm_glass(), false)
+	_hip_roof(s, "Roof_Lantern", -1.6, 1.6, -2.6, 0.6, lant_y + 0.9, 0.9, _roof_mat, 0.2)

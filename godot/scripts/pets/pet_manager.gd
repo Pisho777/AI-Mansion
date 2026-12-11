@@ -9,10 +9,14 @@ const SAVE_PATH := "user://pets.json"
 const SAVE_INTERVAL := 20.0
 const DEFAULT_PETS := [
 	{"id": "biscoito", "name": "Biscoito", "species": "cat", "color": "e89e52",
-		"x": -3.2, "y": 0.0, "z": 2.4},
+		"x": -4.8, "y": 0.5, "z": 6.5},
 	{"id": "pipoca", "name": "Pipoca", "species": "dog", "color": "c9b28a",
-		"x": 3.0, "y": 0.0, "z": 5.5},
+		"x": 3.5, "y": 0.0, "z": 19.0},
 ]
+## Layout of the house the saved positions belong to (VIS-C). Positions saved with the
+## old house may now be inside a wall, so pets saved before it go back to their
+## default spots (names, colours and moods are kept).
+const WORLD_PLAN_ID := "vis-c-1"
 
 var world_root: Node3D
 var master_node: Node3D
@@ -34,6 +38,8 @@ func _spawn_from_save() -> void:
 			f.close()
 			if typeof(parsed) == TYPE_DICTIONARY and (parsed as Dictionary).get("pets") is Array:
 				entries = (parsed as Dictionary)["pets"]
+				if str((parsed as Dictionary).get("world_plan", "")) != WORLD_PLAN_ID:
+					entries = _relocate_to_defaults(entries)
 			else:
 				# Keep the unreadable file for diagnosis and start from defaults.
 				DirAccess.rename_absolute(
@@ -48,6 +54,27 @@ func _spawn_from_save() -> void:
 		pet.master_node = master_node
 		world_root.add_child(pet)
 		pets.append(pet)
+
+static func _relocate_to_defaults(entries: Array) -> Array:
+	var out: Array = []
+	var i := 0
+	for entry in entries:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var d := (entry as Dictionary).duplicate()
+		var def: Dictionary = DEFAULT_PETS[i % DEFAULT_PETS.size()]
+		for dp in DEFAULT_PETS:
+			if str(dp["id"]) == str(d.get("id", "")):
+				def = dp
+		d["x"] = def["x"]
+		d["y"] = def["y"]
+		d["z"] = def["z"]
+		d.erase("home_x")
+		d.erase("home_y")
+		d.erase("home_z")
+		out.append(d)
+		i += 1
+	return out
 
 func set_active(active: bool) -> void:
 	process_mode = Node.PROCESS_MODE_INHERIT if active else Node.PROCESS_MODE_DISABLED
@@ -72,7 +99,7 @@ func save() -> void:
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_string(JSON.stringify({"version": 1, "pets": data}, "  "))
+	f.store_string(JSON.stringify({"version": 1, "world_plan": WORLD_PLAN_ID, "pets": data}, "  "))
 	f.close()
 	DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(SAVE_PATH))
 

@@ -45,7 +45,7 @@ func _run_tests() -> void:
 	_assert(mask.allows_grass(-14.5, 18.0), "South lawn west grows grass")
 	_assert(mask.allows_grass(10.0, 18.5), "South lawn east grows grass")
 	_assert(not mask.allows_grass(0.0, 18.0), "No grass on the north-south path")
-	_assert(not mask.allows_grass(-6.0, 12.5), "No grass on the east-west path")
+	_assert(not mask.allows_grass(-6.0, 15.5), "No grass on the east-west path (front plaza)")
 	_assert(not mask.allows_grass(0.0, 12.0), "No grass on the fountain plaza")
 	_assert(not mask.allows_grass(-6.0, 5.0), "No grass on the front terrace")
 	_assert(not mask.allows_grass(0.0, -5.0), "No grass inside the house footprint")

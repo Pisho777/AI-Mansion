@@ -30,7 +30,7 @@ enum Kind { BASEMENT, GROUND, FOUNDATION, STOREY, ROOF }
 
 ## Footprints of buildings that stand on a foundation (Rect2 in XZ: x, z, w, d).
 ## The main mansion is registered here; future buildings register at runtime.
-static var _building_footprints: Array[Rect2] = [Rect2(-14.0, -14.0, 28.0, 18.0)]
+static var _building_footprints: Array[Rect2] = MansionPlan.FOOTPRINTS.duplicate()
 
 
 static func storey_elevation(storey: int) -> float:
