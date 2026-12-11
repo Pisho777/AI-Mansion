@@ -6,7 +6,7 @@ extends SceneTree
 ##   Godot --headless --path godot -s res://tests/test_estate_lots_restart.gd -- --phase=read
 
 const SAVE := "user://test_estate_lots_restart.json"
-const LOTS := ["lot_3_2", "lot_-1_1", "lot_1_-1", "lot_1_4", "lot_4_2"]
+const LOTS := ["lot_4_2", "lot_-2_1", "lot_1_-1", "lot_1_4", "lot_5_2"]
 
 
 func _init() -> void:
@@ -54,7 +54,7 @@ func _run() -> void:
 			if not m.get_lot(id).unlocked:
 				push_error("FAIL: %s not unlocked after restart" % id)
 				failed += 1
-		if m.count_unlocked() != 12 + LOTS.size():
+		if m.count_unlocked() != 20 + LOTS.size():
 			push_error("FAIL: unlocked count %d" % m.count_unlocked())
 			failed += 1
 		var space := world_root.get_world_3d().direct_space_state

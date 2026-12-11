@@ -53,7 +53,7 @@ func _run_tests() -> void:
 	_assert(WorldLevels.storey_for_height(0.5) == 0 and WorldLevels.storey_for_height(4.5) == 1 and WorldLevels.storey_for_height(-3.5) == -1 and WorldLevels.storey_for_height(8.5) == 2, "Storey resolved from standing height")
 	_assert(WorldLevels.storey_for_position(Vector3(0.0, 0.5, 12.0)) == WorldLevels.GROUND_STOREY, "Outside the footprint the level is Solo")
 	_assert(WorldLevels.storey_for_height_stable(4.3, 1) == 1 and WorldLevels.storey_for_height_stable(4.3, 0) == 0, "Level hysteresis avoids flicker at stair tops")
-	_assert(is_equal_approx(WorldLevels.build_elevation(0, Vector3(0.0, 0.0, -6.0)), 0.5) and is_equal_approx(WorldLevels.build_elevation(0, Vector3(0.0, 0.0, 12.0)), 0.0), "Builder storey 0 uses foundation inside / Solo outside")
+	_assert(is_equal_approx(WorldLevels.build_elevation(0, Vector3(0.0, 0.0, -4.0)), 0.5) and is_equal_approx(WorldLevels.build_elevation(0, Vector3(0.0, 0.0, 12.0)), 0.0), "Builder storey 0 uses foundation inside / Solo outside")
 	_assert(is_equal_approx(WorldLevels.repair_legacy_height(Vector3(0.0, 0.0, -6.0)).y, 0.52), "Legacy saves inside the house are lifted onto the foundation")
 
 	# ---------------------------------------------------------- scene
@@ -66,7 +66,7 @@ func _run_tests() -> void:
 	_main.set("_persist_state_enabled", false)
 	root.add_child(_main)
 	await process_frame
-	_main.call("load_environment", "continuous_estate", Vector3(0.0, 0.0, 11.0), false)
+	_main.call("load_environment", "continuous_estate", Vector3(0.0, 0.0, 19.0), false)
 	await process_frame
 	await physics_frame
 	_master = _main.get_node("SubViewportContainer/SubViewport/World3D/MasterPlayer") as MasterPlayer
@@ -77,19 +77,21 @@ func _run_tests() -> void:
 	(_main.get("cam_rig") as IsometricCameraRig).set_mode_by_name("follow", false)
 
 	var levels := _walls.get_levels()
-	for id in ["basement_1", "ground", "foundation", "floor_1", "floor_2", "floor_3", "roof"]:
+	for id in ["basement_1", "ground", "foundation", "floor_1", "floor_2", "roof"]:
 		_assert(levels.has(id), "Official level registered: %s" % id)
+	# VIS-C: the belvedere (3rd storey) was removed with the Master's approval.
+	_assert(not levels.has("floor_3"), "No 3rd storey: the belvedere was removed (VIS-C decision 3)")
 
 	# B5-1: garden, house closed with roof.
-	await _place(Vector3(4.0, 0.0, 9.5))
+	await _place(Vector3(6.0, 0.0, 20.0))
 	_assert(_walls.get_active_level_id() == "ground", "Garden resolves to level Solo")
 	_assert(_walls.get_cut_wall_names().is_empty(), "From the garden no wall is cut (house stays closed)")
-	_assert(_walls.is_level_visible("roof") and _walls.is_level_visible("floor_2") and _walls.is_level_visible("floor_3"), "From the garden roof and upper floors are visible")
+	_assert(_walls.is_level_visible("roof") and _walls.is_level_visible("floor_2"), "From the garden roof and upper floor are visible")
 
 	# B5-2: first floor, upper floors and roof hidden, localized cut.
-	await _place(Vector3(-9.0, 0.5, -1.0))
-	_assert(_walls.get_active_level_id() == "floor_1", "Living room resolves to Primeiro andar")
-	_assert(not _walls.is_level_visible("roof") and not _walls.is_level_visible("floor_2") and not _walls.is_level_visible("floor_3"), "On floor 1 the upper floors and roof are hidden")
+	await _place(Vector3(-16.5, 0.5, -1.5))
+	_assert(_walls.get_active_level_id() == "floor_1", "Library resolves to Primeiro andar")
+	_assert(not _walls.is_level_visible("roof") and not _walls.is_level_visible("floor_2"), "On floor 1 the upper floor and roof are hidden")
 	_assert(_walls.is_level_visible("foundation") and _walls.is_level_visible("ground"), "On floor 1 the foundation and Solo stay visible")
 	var cut_f1 := _walls.get_cut_wall_names()
 	var total_f1 := _walls.get_wall_pieces_on_level("floor_1").size()
@@ -111,79 +113,82 @@ func _run_tests() -> void:
 	for pc in _walls.get_wall_pieces_on_level("floor_1"):
 		var bb := SmartWallSystem.piece_world_aabb(pc)
 		var cz := bb.get_center().z
-		if str(pc.get("axis", "")) == "x" and cz < -1.5 and cz > -6.0 and bb.position.x < -9.0 and bb.end.x > -9.0 and bool(pc["cut"]):
+		if str(pc.get("axis", "")) == "x" and cz < -3.0 and cz > -6.5 and bb.position.x < -16.5 and bb.end.x > -16.5 and bool(pc["cut"]):
 			back_up = false
-	_assert(back_up, "The wall behind the character (north of the living room) stays up")
+	_assert(back_up, "The wall behind the character (north of the library) stays up")
+	# VIS-C: walls come from the plan, with real doors between the rooms.
+	_assert(total_f1 > 150, "The térreo is built from the plan's wall segments (%d pieces)" % total_f1)
 
 	# B5-3: second floor, lower floor is shown closed (no cut on floor_1).
-	await _place(Vector3(-9.5, 4.5, -0.5))
-	_assert(_walls.get_active_level_id() == "floor_2", "Suite resolves to Segundo andar")
-	_assert(not _walls.is_level_visible("roof") and not _walls.is_level_visible("floor_3"), "On floor 2 the floor above and roof are hidden")
+	await _place(Vector3(-15.5, 4.5, -1.0))
+	_assert(_walls.get_active_level_id() == "floor_2", "Master suite resolves to Segundo andar")
+	_assert(not _walls.is_level_visible("roof"), "On floor 2 the roof is hidden")
 	var lower_cut := false
 	for p: Dictionary in _walls.get_wall_pieces_on_level("floor_1"):
 		if bool(p["cut"]):
 			lower_cut = true
 	_assert(not lower_cut, "On floor 2 no wall of floor 1 is cut open")
 
-	# B5-4: additional floor (belvedere).
-	await _place(Vector3(-9.0, 8.5, -8.6))
-	_assert(_walls.get_active_level_id() == "floor_3", "Belvedere resolves to 3º andar")
-	_assert(_walls.is_level_visible("floor_2") and not _walls.is_level_visible("roof"), "On floor 3 lower floors visible, roof hidden")
+	# B5-4: the gallery over the double-height Salão.
+	await _place(Vector3(0.0, 4.5, -4.5))
+	_assert(_walls.get_active_level_id() == "floor_2", "Gallery over the Salão resolves to Segundo andar")
+	_assert(_walls.is_level_visible("floor_1") and not _walls.is_level_visible("roof"), "From the gallery the hall below stays visible, roof hidden")
 
 	# B5-5: basement.
-	await _place(Vector3(-8.0, -3.5, -9.8))
+	await _place(Vector3(-14.0, -3.5, -1.5))
 	_assert(_walls.get_active_level_id() == "basement_1", "Cellar resolves to Subterrâneo")
 	_assert(not _walls.is_level_visible("floor_1") and not _walls.is_level_visible("foundation"), "In the basement the floors above are hidden")
 	_assert(_walls.is_basement_view(), "Basement view swaps the soil fill for the ground cut plane")
 	var arch := _main.find_child("Architecture", true, false)
-	var soil_fill := arch.find_child("SoilFill_East", true, false) as Node3D if arch != null else null
-	var soil_cut := arch.find_child("SoilCut_East", true, false) as Node3D if arch != null else null
+	var soil_fill := arch.find_child("SoilFill_0", true, false) as Node3D if arch != null else null
+	var soil_cut := arch.find_child("SoilCut_0", true, false) as Node3D if arch != null else null
 	_assert(soil_fill != null and soil_cut != null and not soil_fill.visible and soil_cut.visible, "Soil fill no longer covers the cellar")
-	await _place(Vector3(4.0, 0.0, 9.5))
+	await _place(Vector3(6.0, 0.0, 20.0))
 	_assert(soil_fill != null and soil_fill.visible and not soil_cut.visible, "Back on Solo the ground is whole again")
 
 	# Exterior silhouette behind the house.
-	await _place(Vector3(-6.0, 0.0, -15.6))
+	await _place(Vector3(-6.0, 0.0, -12.5))
 	_assert(_walls.get_active_level_id() == "ground" and _walls.is_focus_occluded(), "Behind the house the Master is drawn as a silhouette, house stays closed")
 
 	# ---------------------------------------------------------- collisions between floors
-	_assert(await _fall(Vector3(-9.5, 4.7, -0.5)) > 4.35, "Floor 2 slab holds the character")
-	_assert(await _fall(Vector3(-9.0, 0.7, -9.0)) > 0.35, "Foundation deck over the cellar holds the character")
-	_assert(await _fall(Vector3(-9.0, -3.3, -9.0)) > -3.65, "Cellar floor holds the character")
+	_assert(await _fall(Vector3(-15.5, 4.7, -1.0)) > 4.35, "Floor 2 slab holds the character")
+	_assert(await _fall(Vector3(-16.0, 0.7, -2.5)) > 0.35, "Foundation deck over the cellar holds the character")
+	_assert(await _fall(Vector3(-16.0, -3.3, -2.5)) > -3.65, "Cellar floor holds the character")
+	_assert(await _fall(Vector3(0.0, 4.7, 1.0), 40) < 1.0, "The Salão is open to the gallery (no floor over the double height)")
 
 	# ---------------------------------------------------------- stairs
-	var y_cellar := await _walk(Vector3(-13.05, -3.45, -11.8), Vector3(0.0, -4.0, 4.0), 150)
+	var y_cellar := await _walk(Vector3(-11.2, -3.45, -5.6), Vector3(0.0, -4.0, 4.0), 150)
 	_assert(y_cellar > 0.3, "Cellar stair leads from Subterrâneo up to floor 1 (y=%.2f pos=%s)" % [y_cellar, str(_master.position)])
-	var y_belv := await _walk(Vector3(-13.1, 4.55, -4.9), Vector3(0.0, -4.0, -4.0), 150)
-	_assert(y_belv > 8.25, "Belvedere stair leads from floor 2 to floor 3 (y=%.2f pos=%s)" % [y_belv, str(_master.position)])
-	var y_imp := await _walk(Vector3(0.0, 0.55, -6.1), Vector3(0.0, -4.0, -4.2), 70)
-	_assert(y_imp > 2.25, "Imperial staircase climbs to the mid landing (y=%.2f)" % y_imp)
+	var y_imp := await _walk(Vector3(2.6, 0.55, 3.6), Vector3(0.0, -4.0, -4.0), 150)
+	_assert(y_imp > 4.25, "Twin staircase of the Salão climbs to the gallery (y=%.2f pos=%s)" % [y_imp, str(_master.position)])
+	var y_imp_w := await _walk(Vector3(-2.6, 0.55, 3.6), Vector3(0.0, -4.0, -4.0), 150)
+	_assert(y_imp_w > 4.25, "West flight climbs to the gallery too (y=%.2f)" % y_imp_w)
 
 	# Level transition: walking up the cellar stair switches the active level.
-	await _place(Vector3(-8.0, -3.5, -9.8))
+	await _place(Vector3(-14.0, -3.5, -1.5))
 	_assert(_walls.get_active_level_id() == "basement_1", "Transition test starts in the basement")
-	await _place(Vector3(-13.05, 0.5, -4.8))
+	await _place(Vector3(-11.2, 0.5, 0.4))
 	_assert(_walls.get_active_level_id() == "floor_1", "Arriving at the top of the cellar stair switches to floor 1")
 
 	# VIS-LVL-01 regression: near the main door the level never drops to the basement.
-	_assert(WorldLevels.storey_for_position(Vector3(0.0, 0.0, 3.6)) == 0 and WorldLevels.storey_for_position(Vector3(0.0, 0.2, 3.9), 0) == 0, "Doorway at Solo height inside the footprint is the first floor, not the basement")
-	_assert(WorldLevels.storey_for_position(Vector3(-8.0, -2.0, -8.0)) == -1 and WorldLevels.storey_for_position(Vector3(-8.0, -3.5, -9.8), 0) == -1, "Deep in the cellar is still the basement")
+	_assert(WorldLevels.storey_for_position(Vector3(0.0, 0.0, 10.6)) == 0 and WorldLevels.storey_for_position(Vector3(0.0, 0.2, 10.9), 0) == 0, "Doorway at Solo height inside the footprint is the first floor, not the basement")
+	_assert(WorldLevels.storey_for_position(Vector3(-16.0, -2.0, -2.5)) == -1 and WorldLevels.storey_for_position(Vector3(-14.0, -3.5, -1.5), 0) == -1, "Deep in the cellar is still the basement")
 	_assert(WorldLevels.storey_for_height_stable(-0.6, -1) == -1 and WorldLevels.storey_for_height_stable(-0.2, -1) == 0, "Cellar stair keeps hysteresis around the new boundary")
 	# Free camera: pivot left at garden height, panned over the hall, Master inside.
 	var rig := _main.get("cam_rig") as IsometricCameraRig
 	await _place(Vector3(0.0, 0.5, 2.0))
 	rig.set_mode_by_name("free", false)
-	rig.global_position = Vector3(0.0, 0.7, 2.5)
+	rig.global_position = Vector3(0.0, 0.7, 10.5)
 	_main.call("_update_smart_walls", true)
 	_assert(_walls.get_active_level_id() == "floor_1", "Free camera at garden height over the front door shows the first floor (was stuck in the basement)")
 	rig.global_position = Vector3(-3.0, 0.7, -2.0)
 	_main.call("_update_smart_walls", true)
 	_assert(_walls.get_active_level_id() == "floor_1", "Free camera panned into the hall follows the Master's floor")
-	await _place(Vector3(-9.5, 4.5, -0.5))
-	rig.global_position = Vector3(-6.0, 0.7, -3.0)
+	await _place(Vector3(-15.5, 4.5, -1.0))
+	rig.global_position = Vector3(-12.0, 0.7, -3.0)
 	_main.call("_update_smart_walls", true)
 	_assert(_walls.get_active_level_id() == "floor_2", "Free camera over the house with the Master upstairs shows the Master's floor")
-	rig.global_position = Vector3(0.0, 0.7, 12.0)
+	rig.global_position = Vector3(0.0, 0.7, 20.0)
 	_main.call("_update_smart_walls", true)
 	_assert(_walls.get_active_level_id() == "ground", "Free camera over the garden shows Solo")
 	rig.set_mode_by_name("follow", false)

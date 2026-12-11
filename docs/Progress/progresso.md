@@ -3082,3 +3082,40 @@ Evidências: `docs/Progress/evidence/visual-b/`.
 **Observação:** durante esta etapa outra sessão passou a editar no mesmo checkout os arquivos de personagens (`character_2d_in_3d.gd`, `master_player.gd`, `ai_agent_npc.gd`, `session_bot_npc.gd`, `assets/characters3d/`). Com essas edições ainda não salvas no Git, `test_godot_mvp` falha em "Master SpriteFrames loaded from JSON". Esses arquivos não fazem parte deste commit.
 
 Evidências: `docs/Progress/evidence/visual-d/`.
+
+## 60. Arquitetura da planta: térreo, 2º andar, adega e jardim — Etapa C (`VIS-C`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-11 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-5sy2sk` |
+| Pedido | Etapa C do plano visual; decisões 1 a 5 da Etapa A aprovadas pelo Master |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| VIS-C-01 | A planta vira dados: `MansionPlan` guarda contornos, 41 cômodos (25 no térreo, 15 no 2º andar, adega), vão duplo do Salão, portas, varandas, escadas e pavilhões do jardim. Paredes, portas, janelas, pisos, luzes, rótulos, mapa semântico e lotes leem dessa mesma fonte | Implementado e testado | `mansion/mansion_plan.gd`, `test_mansion_plan` 28/28 |
+| VIS-C-02 | Casa nas medidas da planta (decisão 1): 44 × 17 m no corpo principal, alas de serviço e cozinha ao norte, cerca de 46 × 24 m no total; paredes geradas por segmento com portas e arcos reais entre cômodos, janelas automáticas nas fachadas, rodapé em todas as paredes, revestimento por cômodo dos dois lados | Implementado e capturado | `mansion_architecture.gd`, `b5-2*`, `b5-6` |
+| VIS-C-03 | Salão Principal em pé-direito duplo com escadas gêmeas (tapete vermelho, balaústres) até a galeria do 2º andar, lustre e lanternim no telhado | Testado: as duas escadas sobem até 4,5 m | `test_world_levels`, `test_godot_mvp`, `b5-2b`, `b5-3b` |
+| VIS-C-04 | 2º andar aprovado (decisão 4): suíte master com closet e banho, suíte de hóspedes, salão superior, estúdio, suíte leste, estar íntimo, rouparia, galeria; três varandas (sul, master norte, leste). Mirante removido e porão mantido (decisão 3) | Implementado e testado | `b5-3`, `test_world_levels` |
+| VIS-C-05 | Adega no subsolo sob a biblioteca e a sala de leitura, com escada própria; a terra se abre na vista do subsolo | Testado e capturado | `b5-5-subterraneo` |
+| VIS-C-06 | Jardim da planta: praça da fonte, portão, quatro parterres de sebe, fonte dos fundos, terraço posterior, estufa de vidro (conservatório), gazebo, 8 postes, árvores, topiarias e bancos; caminhos marcados na máscara de grama | Capturado | `b5-0`, `b5-1`, `b5-1b`, `antes-depois-visao-geral.jpg` |
+| VIS-C-07 | Lotes centrais 5×4 = 60 × 48 m (decisão 2); mapa de lotes −3..5 × −2..5; saves antigos de lotes continuam válidos (só lotes fora do núcleo são gravados) | Testado | `estate_lot_map.gd`, `test_estate_lots`, `test_estate_lots_restart` (escrita e leitura) |
+| VIS-C-08 | Troca de ids com tabela de mapeamento (decisão 5); o formato do `environment_sync` não mudou (mesmas chaves de cômodo, porta e escada; escadas continuam `estate_imperial_stair_west/east`) | Testado no Godot; integração com backend sem rodar | `environment_context.gd`, `test_mansion_plan` |
+| VIS-C-09 | Posição salva do Master e dos pets só volta se foi salva com esta casa (`world_plan` = `vis-c-1`); saves anteriores voltam ao Salão / ao lugar padrão do pet, sem perder nome, cor ou humor | Implementado | `main.gd`, `pets/pet_manager.gd` |
+
+**Mapeamento de ids de cômodos (decisão 5).** Ids que continuam nomeando o mesmo cômodo foram mantidos; muda só a posição:
+
+| Id antigo | Agora |
+| --- | --- |
+| `grand_hall`, `library`, `tech_study`, `dining_room`, `living_room`, `kitchen`, `master_suite`, `cellar`, `conservatory` | Mesmo id. `tech_study` desceu para o térreo (ala oeste); `master_suite` fica sobre a biblioteca; `conservatory` virou a estufa do jardim; `kitchen` virou só a Cozinha Principal (a copa é `pantry`) |
+| `belvedere` | `studio` (Estúdio / Ateliê). O âncora `Anchor_Belvedere` foi para o Salão do 2º Andar, com a mesma ação |
+| `roof` | `gallery` (Galeria do Salão) |
+
+Ids novos: `reading_room`, `west_corridor`, `meeting_room`, `powder_room`, `west_lavatory`, `west_bath`, `entrance_hall`, `music_room`, `east_corridor`, `pantry`, `wine_room`, `larder`, `prep_room`, `service_corridor`, `storage_room`, `laundry`, `staff_room`, `staff_bath`, `machine_room`, `master_closet`, `master_bath`, `upper_west_corridor`, `guest_suite`, `guest_bath`, `upper_salon`, `east_suite`, `upper_east_corridor`, `family_lounge`, `linen_room`, `east_bath`, `gazebo`, `back_terrace`. Todos os âncoras de móveis antigos (`Anchor_Piano`, `Anchor_Coffee`, `Anchor_TechDesk`, `Anchor_MasterBed` e os demais) foram mantidos com o mesmo id.
+
+**Testes:** `test_mansion_plan` 28/28 (novo), `test_world_levels` 57/57, `test_estate_lots`, `test_estate_lots_restart` (escrita e leitura), `test_godot_mvp`, `test_builder_system` 44/44, `test_vegetation` 23/23, `test_visual_polish` 23/23, `test_surface_system`, `test_pets`, `test_session_bots`, `test_terrain_mvp`, `test_graphics_rendering`, `test_ui_experience_flows`, `test_world_time` ✔. Testes que usavam a casa antiga foram atualizados para as posições da planta (mesmas verificações).
+
+**Não verificado:** `test_environment_agent_integration` precisa do backend e do Hermes rodando; as coordenadas do teste (sala do construtor, cadeira e lacre da biblioteca) foram trocadas para a planta nova, mas o teste completo não rodou nesta máquina.
+
+Evidências: `docs/Progress/evidence/visual-c/` (antes e depois em `antes-depois-*.jpg`).

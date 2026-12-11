@@ -302,15 +302,18 @@ func load_environment(env_id: String, spawn_pos: Vector3, save_after: bool = tru
 	active_env_id = "continuous_estate" if env_id == "" else env_id
 
 	_active_env_node = MansionEnvironmentBuilder.build_continuous_estate(smart_walls)
-	cam_rig.bounds_min = Vector2(-20.0, -18.0)
-	cam_rig.bounds_max = Vector2(20.0, 24.0)
+	# The camera may follow the Master over the whole lot map (VIS-C core is 60 x 48 m).
+	var map_rect := EstateLotMap.get_map_bounds()
+	cam_rig.bounds_min = map_rect.position
+	cam_rig.bounds_max = map_rect.end
 
 	hermes.visible = true
 	hermes.process_mode = Node.PROCESS_MODE_INHERIT
-	hermes.position = Vector3(8.1, WorldLevels.storey_elevation(1), -9.2)
+	# Hermes starts beside his command desk (Escritório Tecnológico, térreo, VIS-C).
+	hermes.position = Vector3(-14.8, WorldLevels.storey_elevation(0), 8.6)
 	clara_sim.visible = true
 	clara_sim.process_mode = Node.PROCESS_MODE_INHERIT
-	clara_sim.position = Vector3(-7.0, WorldLevels.storey_elevation(0), 0.5)
+	clara_sim.position = Vector3(-7.0, WorldLevels.storey_elevation(0), 0.2)
 
 	env_root.add_child(_active_env_node)
 	_attach_builder_world_to_estate()
@@ -1062,12 +1065,12 @@ func _on_camera_btn_pressed() -> void:
 func _on_switch_env_btn_pressed() -> void:
 	_play_sfx("res://assets/audio/sfx/door.wav")
 	master.exit_furniture_anchor()
-	if master.position.z > 4.2:
-		master.position = Vector3(0.0, 0.0, -0.5)
-	elif master.position.y < 2.4:
-		master.position = Vector3(7.2, 3.6, -11.8)
+	if not WorldLevels.is_inside_building(master.position):
+		master.position = SPAWN_GRAND_HALL
+	elif master.position.y < WorldLevels.storey_elevation(1) - 1.0:
+		master.position = Vector3(0.0, WorldLevels.storey_elevation(1), -4.5)
 	else:
-		master.position = Vector3(0.0, 0.0, 8.2)
+		master.position = Vector3(0.0, 0.0, 18.6)
 	master.velocity = Vector3.ZERO
 	cam_rig.snap_to_target()
 	_update_room_indicator()
@@ -1240,15 +1243,22 @@ func _save_state() -> void:
 		"ortho_size": cam_rig.ortho_size,
 		"audio_enabled": audio_enabled,
 		"time_hours": world_clock.hours,
+		"world_plan": WORLD_PLAN_ID,
 	}
 	var f := FileAccess.open(STATE_PATH, FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify(data))
 		f.close()
 
+## Spawn of a new game: the Salão Principal, between the twin flights (VIS-C plan).
+const SPAWN_GRAND_HALL := Vector3(0.0, 0.5, 1.8)
+## Layout id written with the save. A position saved with another layout (the old
+## 28 x 18 m house) could now be inside a wall, so it is not restored.
+const WORLD_PLAN_ID := "vis-c-1"
+
 func _load_state() -> void:
 	if not FileAccess.file_exists(STATE_PATH):
-		master.position = Vector3(0.5, 0.0, -1.5)
+		master.position = SPAWN_GRAND_HALL
 		return
 	var f := FileAccess.open(STATE_PATH, FileAccess.READ)
 	if f == null:
@@ -1262,11 +1272,14 @@ func _load_state() -> void:
 	if loaded_env == "study_room":
 		loaded_env = "ground_floor"
 	active_env_id = loaded_env
-	master.position = Vector3(
-		float(d.get("master_x", 0.5)),
-		float(d.get("master_y", 0.0)),
-		float(d.get("master_z", -1.5))
-	)
+	if str(d.get("world_plan", "")) == WORLD_PLAN_ID:
+		master.position = Vector3(
+			float(d.get("master_x", SPAWN_GRAND_HALL.x)),
+			float(d.get("master_y", SPAWN_GRAND_HALL.y)),
+			float(d.get("master_z", SPAWN_GRAND_HALL.z))
+		)
+	else:
+		master.position = SPAWN_GRAND_HALL
 	cam_rig.set_mode_by_name(str(d.get("camera_mode", "follow")), false)
 	cam_rig.set_ortho_size(float(d.get("ortho_size", 8.5)))
 	audio_enabled = bool(d.get("audio_enabled", true))
@@ -1281,12 +1294,12 @@ func _run_screenshot_tour(out_dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	day_night_cycle_enabled = false
 	time_of_day_hours = 21.5
-	load_environment("continuous_estate", Vector3(0.0, 0.0, -0.5), false)
+	load_environment("continuous_estate", SPAWN_GRAND_HALL, false)
 	_apply_day_night_lighting()
 
 	# 1. Estate overview (distant zoom showing 2-floor mansion + integrated garden)
 	cam_rig.set_mode_by_name("free", false)
-	cam_rig.focus_world_point(Vector3(0.0, 1.4, 2.5), 22.0)
+	cam_rig.focus_world_point(Vector3(2.0, 1.4, 5.0), 34.0)
 	smart_walls.set_mode_by_name("full")
 	_update_smart_walls(true)
 	await get_tree().create_timer(1.0).timeout
@@ -1294,14 +1307,14 @@ func _run_screenshot_tour(out_dir: String) -> void:
 
 	# 2. Intermediate architectural zoom (Grand Hall, Imperial Staircase & Wings)
 	smart_walls.set_mode_by_name("smart")
-	cam_rig.focus_world_point(Vector3(0.0, 1.2, -3.5), 13.0)
+	cam_rig.focus_world_point(Vector3(0.0, 1.2, 0.5), 15.0)
 	_update_smart_walls(true)
 	await get_tree().create_timer(0.6).timeout
 	_capture_png(out_dir.path_join("recon-02-architectural-mid.png"))
 
 	# 3. Close room inspection with smart walls cutting away front occluders
 	cam_rig.set_mode_by_name("follow", false)
-	master.position = Vector3(-9.5, 0.0, 0.2)
+	master.position = Vector3(-15.0, 0.5, -1.0)
 	cam_rig.set_ortho_size(6.2)
 	cam_rig.snap_to_target()
 	_update_smart_walls(true)
@@ -1309,7 +1322,7 @@ func _run_screenshot_tour(out_dir: String) -> void:
 	_capture_png(out_dir.path_join("recon-03-room-smart-walls.png"))
 
 	# 4. Upper floor & Imperial Staircase connection (Tech Study + Hermes + Gallery)
-	master.position = Vector3(6.8, 3.6, -11.0)
+	master.position = Vector3(0.0, WorldLevels.storey_elevation(1), -4.5)
 	cam_rig.set_ortho_size(10.5)
 	cam_rig.snap_to_target()
 	_update_smart_walls(true)
@@ -1317,7 +1330,7 @@ func _run_screenshot_tour(out_dir: String) -> void:
 	_capture_png(out_dir.path_join("recon-04-staircase-and-upper.png"))
 
 	# 5. Integrated Moonlit Garden Courtyard (Fountain, Gazebo, Mansion Facade)
-	master.position = Vector3(1.5, 0.0, 11.5)
+	master.position = Vector3(1.5, 0.0, 19.0)
 	cam_rig.set_ortho_size(11.5)
 	cam_rig.snap_to_target()
 	_update_smart_walls(true)
@@ -1631,19 +1644,23 @@ func _run_levels_screenshot_tour(out_dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	day_night_cycle_enabled = false
 	time_of_day_hours = 15.0
-	load_environment("continuous_estate", Vector3(0.0, 0.0, 11.0), false)
+	load_environment("continuous_estate", Vector3(0.0, 0.0, 19.0), false)
 	_apply_day_night_lighting()
 	smart_walls.set_mode_by_name("smart")
 	cam_rig.set_mode_by_name("follow", false)
+	var e0 := WorldLevels.storey_elevation(0)
+	var e1 := WorldLevels.storey_elevation(1)
 	var shots := [
-		["b5-1-jardim-solo.png", Vector3(4.0, 0.0, 9.5), 13.0],
-		["b5-1b-jardim-atras-da-casa.png", Vector3(-6.0, 0.0, -15.6), 10.0],
-		["b5-2-primeiro-andar.png", Vector3(-9.0, WorldLevels.storey_elevation(0), -1.0), 9.0],
-		["b5-2b-primeiro-andar-salao.png", Vector3(0.0, WorldLevels.storey_elevation(0), -1.5), 10.0],
-		["b5-3-segundo-andar.png", Vector3(-9.5, WorldLevels.storey_elevation(1), -0.5), 9.0],
-		["b5-3b-segundo-andar-escritorio.png", Vector3(9.0, WorldLevels.storey_elevation(1), -7.5), 9.0],
-		["b5-4-terceiro-andar-mirante.png", Vector3(-9.0, WorldLevels.storey_elevation(2), -8.6), 9.0],
-		["b5-5-subterraneo.png", Vector3(-8.0, WorldLevels.storey_elevation(-1), -9.8), 9.0],
+		["b5-1-jardim-solo.png", Vector3(6.0, 0.0, 20.0), 13.0],
+		["b5-1b-jardim-atras-da-casa.png", Vector3(-6.0, 0.0, -12.5), 11.0],
+		["b5-2-primeiro-andar.png", Vector3(-16.5, e0, -1.5), 9.0],
+		["b5-2b-primeiro-andar-salao.png", Vector3(0.0, e0, 1.8), 11.0],
+		["b5-2c-primeiro-andar-ala-leste.png", Vector3(16.0, e0, 2.2), 11.0],
+		["b5-3-segundo-andar.png", Vector3(-15.5, e1, -1.0), 9.0],
+		["b5-3b-segundo-andar-galeria.png", Vector3(0.0, e1, -4.5), 10.0],
+		["b5-4-escritorio-tecnologico.png", Vector3(-16.0, e0, 9.0), 8.0],
+		["b5-5-subterraneo.png", Vector3(-14.0, WorldLevels.storey_elevation(-1), -1.5), 9.0],
+		["b5-6-ala-de-servico.png", Vector3(18.0, e0, 12.5), 9.0],
 	]
 	for shot in shots:
 		master.position = shot[1]
@@ -1660,9 +1677,10 @@ func _run_levels_screenshot_tour(out_dir: String) -> void:
 	# Exterior overview (house closed, roofs on).
 	# Follow mode keeps the Master (in the garden, level Solo) as the visibility
 	# reference; a wide zoom frames the whole mansion.
-	master.position = Vector3(-2.0, 0.0, 9.0)
+	master.position = Vector3(2.0, 0.0, 19.0)
 	master.velocity = Vector3.ZERO
-	cam_rig.set_ortho_size(26.0)
+	cam_rig.max_ortho_size = maxf(cam_rig.max_ortho_size, 36.0)
+	cam_rig.set_ortho_size(34.0)
 	cam_rig.snap_to_target()
 	await get_tree().physics_frame
 	_update_smart_walls(true)
@@ -1687,25 +1705,25 @@ func _run_lots_screenshot_tour(out_dir: String) -> void:
 	smart_walls.set_mode_by_name("full")
 	_update_smart_walls(true)
 
-	cam_rig.focus_world_point(Vector3(6.0, 0.0, 6.0), 52.0)
+	cam_rig.focus_world_point(Vector3(6.0, 0.0, 6.0), 64.0)
 	await get_tree().create_timer(1.2).timeout
 	_capture_png(out_dir.path_join("lots-01-overview-before.png"))
 
 	# Sign of the east lot, seen from inside the property.
-	cam_rig.focus_world_point(Vector3(16.0, 0.0, 12.0), 12.0)
+	cam_rig.focus_world_point(Vector3(28.0, 0.0, 9.0), 12.0)
 	await get_tree().create_timer(0.8).timeout
 	_capture_png(out_dir.path_join("lots-02-available-sign.png"))
 
-	lot_world.request_unlock(EstateLot.make_id(Vector2i(3, 2)))
+	lot_world.request_unlock(EstateLot.make_id(Vector2i(4, 2)))
 	await get_tree().create_timer(0.35).timeout
-	cam_rig.focus_world_point(Vector3(24.0, 0.0, 12.0), 18.0)
+	cam_rig.focus_world_point(Vector3(36.0, 0.0, 12.0), 18.0)
 	await get_tree().create_timer(0.25).timeout
 	_capture_png(out_dir.path_join("lots-03-unlock-feedback.png"))
 
-	for c in [Vector2i(3, 3), Vector2i(1, 4), Vector2i(1, 5), Vector2i(-1, 1), Vector2i(1, -1)]:
+	for c in [Vector2i(4, 3), Vector2i(1, 4), Vector2i(1, 5), Vector2i(-2, 1), Vector2i(1, -1)]:
 		lot_world.request_unlock(EstateLot.make_id(c))
 	await get_tree().create_timer(3.0).timeout
-	cam_rig.focus_world_point(Vector3(6.0, 0.0, 8.0), 58.0)
+	cam_rig.focus_world_point(Vector3(6.0, 0.0, 8.0), 72.0)
 	await get_tree().create_timer(0.8).timeout
 	_capture_png(out_dir.path_join("lots-04-overview-after.png"))
 
@@ -1713,7 +1731,7 @@ func _run_lots_screenshot_tour(out_dir: String) -> void:
 	# border into the new east lot, and stops at the next border (collision).
 	cam_rig.set_mode_by_name("follow", false)
 	cam_rig.set_ortho_size(11.0)
-	master.position = Vector3(14.0, 0.0, 13.0)
+	master.position = Vector3(28.0, 0.0, 9.0)
 	master.velocity = Vector3.ZERO
 	cam_rig.snap_to_target()
 	await get_tree().create_timer(0.3).timeout
@@ -1728,16 +1746,16 @@ func _run_lots_screenshot_tour(out_dir: String) -> void:
 	for a in press:
 		Input.action_release(a)
 	await get_tree().create_timer(0.3).timeout
-	print("[Lots] walk east: start x=14.0 -> end x=", master.global_position.x, " (old border x=18, next border x=30)")
+	print("[Lots] walk east: start x=28.0 -> end x=", master.global_position.x, " (old border x=30, next border x=42)")
 	var nav_map := (_active_env_node.get_node("NavigationRegion3D") as NavigationRegion3D).get_navigation_map()
-	var path := NavigationServer3D.map_get_path(nav_map, Vector3(8.0, 0.0, 17.0), Vector3(26.0, 0.0, 14.0), true)
+	var path := NavigationServer3D.map_get_path(nav_map, Vector3(8.0, 0.0, 17.0), Vector3(36.0, 0.0, 14.0), true)
 	print("[Lots] master at ", master.global_position, " lot=", lot_map.get_lot_at(master.global_position.x, master.global_position.z).id, " nav_path_points=", path.size(), " path_end=", path[path.size() - 1] if path.size() > 0 else Vector3.INF)
 	_capture_png(out_dir.path_join("lots-05-player-in-new-lot.png"))
 
 	# Builder on the new lot vs. a still-locked lot.
 	var meta: Dictionary = builder_world.catalog.call("get_item", "statue_pedestal") if builder_world.catalog != null else {}
-	var ok_ev := SnapAndValidator.evaluate_object_placement(meta, Vector3(27.0, 0.0, 16.0), 0.0, 0, builder_world)
-	var bad_ev := SnapAndValidator.evaluate_object_placement(meta, Vector3(27.0, 0.0, -4.0), 0.0, 0, builder_world)
+	var ok_ev := SnapAndValidator.evaluate_object_placement(meta, Vector3(37.0, 0.0, 16.0), 0.0, 0, builder_world)
+	var bad_ev := SnapAndValidator.evaluate_object_placement(meta, Vector3(37.0, 0.0, -4.0), 0.0, 0, builder_world)
 	print("[Lots] builder new lot valid=", ok_ev.get("valid"), " | locked lot valid=", bad_ev.get("valid"), " reason=", bad_ev.get("reason"))
 	if bool(ok_ev.get("valid", false)):
 		builder_world.place_object_data({
@@ -1748,7 +1766,7 @@ func _run_lots_screenshot_tour(out_dir: String) -> void:
 			"rotation_deg": 0.0,
 		})
 	cam_rig.set_mode_by_name("free", false)
-	cam_rig.focus_world_point(Vector3(26.0, 0.0, 14.0), 10.0)
+	cam_rig.focus_world_point(Vector3(37.0, 0.0, 15.0), 10.0)
 	await get_tree().create_timer(0.8).timeout
 	_capture_png(out_dir.path_join("lots-06-builder-on-new-lot.png"))
 	get_tree().quit(0)
@@ -1758,12 +1776,12 @@ func _run_lots_screenshot_tour(out_dir: String) -> void:
 func _run_atmosphere_screenshot_tour(out_dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	day_night_cycle_enabled = false
-	load_environment("continuous_estate", Vector3(-2.0, 0.0, 9.0), false)
+	load_environment("continuous_estate", Vector3(-2.0, 0.0, 17.0), false)
 	smart_walls.set_mode_by_name("smart")
 	cam_rig.set_mode_by_name("follow", false)
-	master.position = Vector3(-2.0, 0.0, 9.0)
+	master.position = Vector3(-2.0, 0.0, 17.0)
 	master.velocity = Vector3.ZERO
-	cam_rig.set_ortho_size(18.0)
+	cam_rig.set_ortho_size(20.0)
 	cam_rig.snap_to_target()
 	for hour in [7.0, 9.5, 12.0, 15.0, 17.5, 18.6, 19.4, 21.5]:
 		time_of_day_hours = hour
@@ -1783,13 +1801,13 @@ func _run_atmosphere_screenshot_tour(out_dir: String) -> void:
 	# Level fade: walk from the garden onto the first floor and capture mid-fade.
 	time_of_day_hours = 15.0
 	_apply_day_night_lighting()
-	master.position = Vector3(0.0, 0.0, 9.5)
+	master.position = Vector3(0.0, 0.0, 15.0)
 	cam_rig.set_ortho_size(10.0)
 	cam_rig.snap_to_target()
 	await get_tree().physics_frame
 	_update_smart_walls(true)
 	await get_tree().create_timer(0.8).timeout
-	master.position = Vector3(0.0, WorldLevels.storey_elevation(0), -1.5)
+	master.position = Vector3(0.0, WorldLevels.storey_elevation(0), 7.5)
 	cam_rig.snap_to_target()
 	await get_tree().physics_frame
 	_update_smart_walls(true)

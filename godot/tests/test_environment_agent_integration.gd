@@ -111,10 +111,11 @@ func _run_tests() -> void:
 	floor_mgr.set_floor_view_mode(BuilderConstants.FloorViewMode.FLOOR_1_ONLY)
 	floor_mgr.set_floor_view_mode(BuilderConstants.FloorViewMode.FLOOR_0_ONLY)
 
-	var w1 := BuilderCommandStack.AddWallCommand.new(0, Vector3(-11.0, 0.0, 9.0), Vector3(-7.0, 0.0, 9.0))
-	var w2 := BuilderCommandStack.AddWallCommand.new(0, Vector3(-7.0, 0.0, 9.0), Vector3(-7.0, 0.0, 13.0))
-	var w3 := BuilderCommandStack.AddWallCommand.new(0, Vector3(-7.0, 0.0, 13.0), Vector3(-11.0, 0.0, 13.0))
-	var w4 := BuilderCommandStack.AddWallCommand.new(0, Vector3(-11.0, 0.0, 13.0), Vector3(-11.0, 0.0, 9.0))
+	# VIS-C: the builder room stands on the west lawn of the front garden.
+	var w1 := BuilderCommandStack.AddWallCommand.new(0, Vector3(-16.0, 0.0, 16.0), Vector3(-12.0, 0.0, 16.0))
+	var w2 := BuilderCommandStack.AddWallCommand.new(0, Vector3(-12.0, 0.0, 16.0), Vector3(-12.0, 0.0, 20.0))
+	var w3 := BuilderCommandStack.AddWallCommand.new(0, Vector3(-12.0, 0.0, 20.0), Vector3(-16.0, 0.0, 20.0))
+	var w4 := BuilderCommandStack.AddWallCommand.new(0, Vector3(-16.0, 0.0, 20.0), Vector3(-16.0, 0.0, 16.0))
 	for cmd in [w1, w2, w3, w4]:
 		bctrl.command_stack.execute_command(cmd, bworld)
 
@@ -131,7 +132,7 @@ func _run_tests() -> void:
 	var chair_cmd := BuilderCommandStack.PlaceObjectCommand.new({
 		"asset_id": "dining_chair",
 		"floor": 0,
-		"position": [-4.0, 0.0, 8.0],
+		"position": [-4.0, 0.0, 17.0],
 		"rotation_deg": 0.0,
 	})
 	bctrl.command_stack.execute_command(chair_cmd, bworld)
@@ -187,7 +188,7 @@ func _run_tests() -> void:
 			return lib_done["status"] != ""
 		, 12.0)
 	_assert(arrived_lib and lib_done["status"] == "completed", "Hermes physically navigated across wings to Library (%s / %s at %s)" % [lib_done["status"], lib_done["reason"], str(hermes.global_position)])
-	_assert(hermes.current_room_id == "library" and hermes.global_position.x < -5.2, "Hermes physical 3D position verified inside Library")
+	_assert(hermes.current_room_id == "library" and hermes.global_position.x < -12.0, "Hermes physical 3D position verified inside Library")
 
 	# 4. Validated World Action B: sit_on_object on Builder dining_chair (Floor 1 -> Floor 0 descent)
 	var act_chair_res := await _http_call(client, HTTPClient.METHOD_POST, "/v1/world/actions", {
@@ -212,7 +213,7 @@ func _run_tests() -> void:
 			return chair_done["status"] != ""
 		, 14.0)
 	_assert(arrived_chair and chair_done["status"] == "completed", "Hermes physically descended staircase and walked to Builder dining_chair (%s / %s at %s)" % [chair_done["status"], chair_done["reason"], str(hermes.global_position)])
-	_assert(hermes.current_floor == 0 and hermes.global_position.distance_to(Vector3(-4.0, 0.0, 8.0)) < 1.5, "Hermes seated physically near Floor 0 dining_chair")
+	_assert(hermes.current_floor == 0 and hermes.global_position.distance_to(Vector3(-4.0, 0.0, 17.0)) < 1.5, "Hermes seated physically near Floor 0 dining_chair")
 	_assert(str(env_ctx.call("get_object_occupant", chair_id)) == "hermes", "Environment occupancy records Hermes sitting on dining_chair")
 
 	await _pump_frames(6)
@@ -233,12 +234,15 @@ func _run_tests() -> void:
 	})
 	_assert(int(bad_sit_res["status"]) == 400, "Backend rejects sit_on_object on non-seat Anchor_Piano (HTTP 400)")
 
-	# 6. Physical blocking validation: seal Library door at X=-5.0 with solid wall -> rebake -> reject!
-	# Seal directly at Estate Floor 1 slab height (Y=4.5, see Contrato-Espacial-Niveis) so navigation and physics match Estate upper floor
-	bworld.create_wall_data("seal_library_wall", 1, Vector3(-5.0, 4.5, -14.0), Vector3(-5.0, 4.5, -10.5))
-	var wnode := bworld._wall_nodes.get("seal_library_wall", null) as Node3D
-	if wnode != null:
-		wnode.position.y = 4.5
+	# 6. Physical blocking validation: seal both Library openings (door to the west corridor
+	# at z=1, arch to the reading room at x=-12; VIS-C plan) with solid walls -> rebake -> reject!
+	# Walls stand on the First Floor (foundation top, Y=0.5, see Contrato-Espacial-Niveis).
+	bworld.create_wall_data("seal_library_wall", 0, Vector3(-17.2, 0.5, 1.0), Vector3(-14.8, 0.5, 1.0))
+	bworld.create_wall_data("seal_library_arch", 0, Vector3(-12.0, 0.5, -4.0), Vector3(-12.0, 0.5, -1.0))
+	for seal_id in ["seal_library_wall", "seal_library_arch"]:
+		var wnode := bworld._wall_nodes.get(seal_id, null) as Node3D
+		if wnode != null:
+			wnode.position.y = 0.5
 	await physics_frame
 	await physics_frame
 	env_ctx.call("force_refresh_and_rebake", true)
