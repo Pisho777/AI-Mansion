@@ -405,6 +405,13 @@ func apply_quality_settings(
 		"8x":
 			resolved_msaa = Viewport.MSAA_8X
 
+	# Tilt-shift blur (VIS-UI-05) quality: cheap on High, a little smoother on Ultra.
+	RenderingServer.camera_attributes_set_dof_blur_quality(
+		RenderingServer.DOF_BLUR_QUALITY_MEDIUM if quality_preset == QUALITY_ULTRA else RenderingServer.DOF_BLUR_QUALITY_LOW,
+		false
+	)
+	RenderingServer.camera_attributes_set_dof_blur_bokeh_shape(RenderingServer.DOF_BOKEH_CIRCLE)
+
 	sub_viewport.msaa_3d = resolved_msaa
 	sub_viewport.screen_space_aa = ssaa
 	sub_viewport.positional_shadow_atlas_size = pos_shadow_size
@@ -432,6 +439,18 @@ func apply_quality_settings(
 			env.glow_intensity = 0.25
 			env.glow_strength = 0.65
 			env.glow_bloom = 0.08
+
+## Tilt-shift strength on wide views (VIS-UI-05): off on Low/Medium, subtle on High,
+## a little more on Ultra; Custom follows "visual effects".
+static func tilt_shift_for(preset: String, effects_enabled: bool = true) -> float:
+	match preset:
+		QUALITY_HIGH:
+			return 1.0
+		QUALITY_ULTRA:
+			return 1.4
+		QUALITY_CUSTOM:
+			return 1.0 if effects_enabled else 0.0
+	return 0.0
 
 func get_runtime_summary(root_window: Window, sub_viewport: SubViewport) -> Dictionary:
 	return {

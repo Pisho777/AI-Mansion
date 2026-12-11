@@ -28,6 +28,16 @@ var ortho_size: float = 7.5
 var _target_ortho_size: float = 7.5
 var _dragging := false
 
+## Miniature tilt-shift on wide views (VIS-UI-05): 0 = off (Low/Medium presets),
+## 1 = High, 1.4 = Ultra. The top and bottom of the screen soften slightly while the
+## band around the focus stays sharp; it only starts from the architectural zoom.
+var tilt_shift_strength: float = 0.0
+const TILT_SHIFT_START_ORTHO := 12.0
+const TILT_SHIFT_FULL_ORTHO := 20.0
+const CAMERA_DISTANCE := 32.0
+var _tilt_attrs: CameraAttributesPractical = null
+var _tilt_applied := Vector2(-1.0, -1.0)
+
 func _ready() -> void:
 	rotation_degrees = Vector3(ISO_PITCH_DEG, ISO_YAW_DEG, 0.0)
 	if not has_node("Camera3D"):
@@ -44,8 +54,9 @@ func _ready() -> void:
 	camera.size = ortho_size
 	camera.near = 0.05
 	camera.far = 160.0
-	camera.position = Vector3(0.0, 0.0, 32.0)
+	camera.position = Vector3(0.0, 0.0, CAMERA_DISTANCE)
 	camera.current = true
+	_update_tilt_shift()
 
 func get_mode_name() -> String:
 	return "follow" if mode == Mode.FOLLOW else "free"
@@ -121,7 +132,45 @@ func _unhandled_input(event: InputEvent) -> void:
 		global_position -= cam_back * mm.relative.y * scale_factor
 		_clamp_position()
 
+func set_tilt_shift_strength(strength: float) -> void:
+	tilt_shift_strength = maxf(0.0, strength)
+	_update_tilt_shift()
+
+## How much tilt-shift blur applies at an orthographic size (0..strength).
+static func tilt_shift_amount(ortho: float, strength: float) -> float:
+	if strength <= 0.0:
+		return 0.0
+	return strength * smoothstep(TILT_SHIFT_START_ORTHO, TILT_SHIFT_FULL_ORTHO, ortho)
+
+func _update_tilt_shift() -> void:
+	if camera == null:
+		return
+	var amount := tilt_shift_amount(ortho_size, tilt_shift_strength)
+	var key := Vector2(snappedf(amount, 0.01), snappedf(ortho_size, 0.25))
+	if key == _tilt_applied:
+		return
+	_tilt_applied = key
+	if amount <= 0.0:
+		if _tilt_attrs != null:
+			_tilt_attrs.dof_blur_far_enabled = false
+			_tilt_attrs.dof_blur_near_enabled = false
+		return
+	if _tilt_attrs == null:
+		_tilt_attrs = CameraAttributesPractical.new()
+		camera.attributes = _tilt_attrs
+	# Depth along the view axis: the focus point is CAMERA_DISTANCE away; in the
+	# isometric view farther means higher on screen, nearer means lower.
+	var band := ortho_size * 0.55
+	_tilt_attrs.dof_blur_far_enabled = true
+	_tilt_attrs.dof_blur_far_distance = CAMERA_DISTANCE + band
+	_tilt_attrs.dof_blur_far_transition = ortho_size * 0.9
+	_tilt_attrs.dof_blur_near_enabled = true
+	_tilt_attrs.dof_blur_near_distance = CAMERA_DISTANCE - band
+	_tilt_attrs.dof_blur_near_transition = ortho_size * 0.6
+	_tilt_attrs.dof_blur_amount = 0.06 * amount
+
 func _process(delta: float) -> void:
+	_update_tilt_shift()
 	if not is_equal_approx(ortho_size, _target_ortho_size):
 		ortho_size = lerpf(ortho_size, _target_ortho_size, clampf(zoom_smoothing * delta, 0.0, 1.0))
 		if absf(ortho_size - _target_ortho_size) < 0.005:

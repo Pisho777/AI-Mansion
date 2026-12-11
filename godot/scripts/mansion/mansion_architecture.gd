@@ -785,7 +785,9 @@ func _build_parterres(g: Node3D) -> void:
 func _hedge(parent: Node3D, node_name: String, r: Rect2, h: float) -> void:
 	if r.size.x < 0.1 or r.size.y < 0.1:
 		return
-	_box(parent, node_name, Vector3(r.get_center().x, h * 0.5, r.get_center().y), Vector3(r.size.x, h, r.size.y), _hedge_mat, true)
+	var size := Vector3(r.size.x, h, r.size.y)
+	var mi := _box(parent, node_name, Vector3(r.get_center().x, h * 0.5, r.get_center().y), size, _hedge_mat, true)
+	PaintedHedge.apply(mi, size)
 
 
 ## Detached glass greenhouse (Estufa / Conservatório) at the north-west corner.

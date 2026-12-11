@@ -149,6 +149,31 @@ func _run_tests() -> void:
 	_assert(inside == 0, "No vegetation inside the mansion footprint (%d)" % inside)
 	_assert(trees_without_trunk == 0, "Garden trees have trunk colliders")
 
+	# VIS-UI-05: colour grade by hour and tilt-shift only on wide views of High/Ultra.
+	var g_noon := StylizedAtmosphere.grade(12.0)
+	var g_gold := StylizedAtmosphere.grade(17.6)
+	var g_night := StylizedAtmosphere.grade(22.0)
+	_assert(float(g_gold["saturation"]) > float(g_noon["saturation"]), "Golden hour is more saturated than noon")
+	_assert(float(g_night["saturation"]) < float(g_noon["saturation"]), "Night is calmer (less saturated) than noon")
+	_assert(is_zero_approx(IsometricCameraRig.tilt_shift_amount(6.0, 1.0)), "No tilt-shift at the room zoom")
+	_assert(IsometricCameraRig.tilt_shift_amount(20.0, 1.0) > 0.9, "Tilt-shift on the wide view")
+	_assert(is_zero_approx(GraphicsSettings.tilt_shift_for(GraphicsSettings.QUALITY_LOW)) and is_zero_approx(GraphicsSettings.tilt_shift_for(GraphicsSettings.QUALITY_MEDIUM)), "Low and Medium presets turn tilt-shift off")
+	_assert(GraphicsSettings.tilt_shift_for(GraphicsSettings.QUALITY_ULTRA) > GraphicsSettings.tilt_shift_for(GraphicsSettings.QUALITY_HIGH), "Ultra tilt-shift a little stronger than High")
+
+	# VIS-UI-06: parterre hedges use the painted foliage shader.
+	var hedges := 0
+	var painted := 0
+	var hstack: Array[Node] = [_main]
+	while not hstack.is_empty():
+		var hn: Node = hstack.pop_back()
+		if hn is MeshInstance3D and str(hn.name).begins_with("Parterre_") and not str(hn.name).ends_with("_Soil"):
+			hedges += 1
+			var hm := (hn as MeshInstance3D).material_override as ShaderMaterial
+			if hm != null and hm.shader != null and hm.shader.resource_path.ends_with("painted_hedge.gdshader"):
+				painted += 1
+		hstack.append_array(hn.get_children())
+	_assert(hedges > 0 and painted == hedges, "Parterre hedges use the painted hedge shader (%d of %d)" % [painted, hedges])
+
 	if _failures.is_empty():
 		print("ALL VISUAL POLISH TESTS PASSED!")
 		quit(0)

@@ -342,16 +342,8 @@ func _build_hedge_visual(body: Node3D, length: float, along_x: bool) -> void:
 	bm.size = Vector3(length if along_x else 0.7, 1.05, 0.7 if along_x else length)
 	mi.mesh = bm
 	mi.position = Vector3(0.0, 0.47, 0.0)
-	var key := "hedge"
-	var mat: StandardMaterial3D = _mat_cache.get(key, null)
-	if mat == null:
-		mat = _mats.get_pixel_mat("hedge_painterly.png", Vector2(maxf(1.0, length / 1.5), 1.0), Color(0.78, 0.92, 0.74), 0.95)
-		mat = mat.duplicate() as StandardMaterial3D
-		mat.uv1_triplanar = true
-		mat.uv1_scale = Vector3(0.7, 0.7, 0.7)
-		mat.texture_repeat = true
-		_mat_cache[key] = mat
-	mi.material_override = mat
+	# Painted foliage shader shared with the parterres (VIS-UI-06).
+	PaintedHedge.apply(mi, bm.size)
 	body.add_child(mi)
 
 

@@ -616,6 +616,8 @@ func apply_graphics_settings(apply_window_geometry: bool = true, persist: bool =
 	if garden_ambience != null and is_instance_valid(garden_ambience):
 		garden_ambience.set_quality(graphics_settings.quality_preset)
 	Character2DIn3D.readability_lights_enabled = graphics_settings.quality_preset != GraphicsSettingsScript.QUALITY_LOW
+	if cam_rig != null:
+		cam_rig.set_tilt_shift_strength(GraphicsSettingsScript.tilt_shift_for(graphics_settings.quality_preset, graphics_settings.visual_effects_enabled))
 	if persist:
 		graphics_settings.save_to_disk()
 	if graphics_panel != null:
