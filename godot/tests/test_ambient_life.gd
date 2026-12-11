@@ -124,6 +124,20 @@ func _run() -> void:
 	amb.set_quality("high")
 	_assert(amb.is_active() and amb.fireflies.emitting, "High quality turns them back on")
 
+	# VIS-PERF-01: furniture made of many sub-meshes is drawn as one mesh per material.
+	var shelf := estate.find_child("LibShelf*", true, false) as Node3D
+	var shelf_meshes := shelf.find_children("*", "MeshInstance3D", true, false) if shelf != null else []
+	_assert(shelf != null and shelf_meshes.size() == 1 and str(shelf_meshes[0].name) == "Merged", "A library bookshelf is one merged mesh (was 177 meshes)")
+	_assert(MeshMerge.surfaces_saved > 3000, "Merging furniture saves thousands of draw calls (%d)" % MeshMerge.surfaces_saved)
+	var mm := (shelf_meshes[0] as MeshInstance3D).mesh if not shelf_meshes.is_empty() else null
+	var all_mat := mm != null
+	if mm != null:
+		for i in mm.get_surface_count():
+			if mm.surface_get_material(i) == null:
+				all_mat = false
+	_assert(all_mat, "Merged surfaces keep their original materials")
+	_assert(grand.find_child("WaterSpray", true, false) != null and surf >= 3, "Fountains (water) are never merged")
+
 	if _failed == 0:
 		print("ALL AMBIENT LIFE TESTS PASSED!")
 	else:

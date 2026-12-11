@@ -74,6 +74,9 @@ func _spawn_glb(
 		var inst := scene.instantiate()
 		inst.scale = scale_vec
 		holder.add_child(inst)
+		# One draw call per material instead of one per sub-mesh (VIS-PERF-01).
+		if inst is Node3D:
+			MeshMerge.merge_instance(inst as Node3D, filename)
 
 	if col_size != Vector3.ZERO:
 		var body := StaticBody3D.new()

@@ -3143,3 +3143,19 @@ Evidências: `docs/Progress/evidence/visual-c/` (antes e depois em `antes-depois
 **Testes:** `test_ambient_life` 18/18 (novo); `test_vegetation`, `test_visual_polish`, `test_godot_mvp`, `test_world_levels`, `test_estate_lots`, `test_graphics_rendering`, `test_builder_system`, `test_pets`, `test_world_time`, `test_surface_system`, `test_terrain_mvp`, `test_mansion_plan`, `test_session_bots`, `test_ui_experience_flows` ✔. Em uma de três execuções, `test_estate_lots` falhou em "Navigation path reaches the new lot"; as outras duas passaram. A falha não se repetiu, mas o caminho pela navegação até o lote leste fica registrado para acompanhar.
 
 Evidências: `docs/Progress/evidence/visual-e/`.
+
+## 62. Melhoria própria: menos draw calls nos móveis (`VIS-PERF-01`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-11 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-5sy2sk` |
+| Pedido | Depois das etapas, propor e implementar melhorias por conta própria |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| VIS-PERF-01 | Móveis importados feitos de muitas peças viram uma malha por material (`MeshMerge`): uma estante tinha 177 malhas, uma por livro, e agora tem 1. A malha juntada é feita uma vez por modelo e compartilhada pelas cópias. Modelos com luz, animação, esqueleto, colisão ou água ficam como estão | Testado: 10.534 draw calls a menos na casa; capturas antes e depois iguais (menos de 0,3% dos pixels mudam, por personagens e partículas) | `mansion/mesh_merge.gd`, `mansion_rooms.gd`, `test_ambient_life` |
+| VIS-PERF-02 | Resultado na vista do jardim à noite (1080p, Alta, RTX 4070 SUPER): 9.546 → 4.861 draw calls e 120 → 223 FPS. As primitivas sobem de 1,27 para 1,94 milhão, porque um móvel juntado é desenhado inteiro quando aparece | Medido | log do tour `--screenshot-ambient` |
+
+**Testes:** as 16 suítes do Godot passam (`test_ambient_life` agora 22/22).
