@@ -3082,3 +3082,29 @@ Evidências: `docs/Progress/evidence/visual-b/`.
 **Observação:** durante esta etapa outra sessão passou a editar no mesmo checkout os arquivos de personagens (`character_2d_in_3d.gd`, `master_player.gd`, `ai_agent_npc.gd`, `session_bot_npc.gd`, `assets/characters3d/`). Com essas edições ainda não salvas no Git, `test_godot_mvp` falha em "Master SpriteFrames loaded from JSON". Esses arquivos não fazem parte deste commit.
 
 Evidências: `docs/Progress/evidence/visual-d/`.
+
+---
+
+## 60. Personagens chibi 3D: pipeline, cinco modelos e integração no Godot (`CHIBI-3D`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-11 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-vb5ths` (worktree separado, sem tocar no checkout da thread de visual do mundo) |
+| Pedido | "AI MANSION — 3D CHIBI CHARACTER OVERHAUL" do Master, com autonomia total |
+| Relatório técnico | `docs/arte/AI-MANSION-3D-CHIBI-CHARACTERS.md` |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| CHIBI-3D-A | Auditoria: o cliente principal do app instalado é o Godot; personagens eram sprites 80×96 (só Master e Hermes com folha própria); ferramentas locais disponíveis: Modly (Hunyuan3D 2.1, Trellis 2), Blender 5.3.1, geração de imagem pelo Antigravity CLI | Concluído | relatório §1–2 |
+| CHIBI-3D-B | Prova de qualidade em Hermes: referência → forma → redução → textura → rig → 26 animações → Godot | Validado em render e no jogo | `poses-hermes-*.jpg` |
+| CHIBI-3D-C | Master, Claude, Antigravity e Codex produzidos pelo mesmo comando (`build_character.sh`); designs originais, Claude sem o logotipo da empresa | Concluído e revisado (folhas de pose) | `referencia-*.jpg`, `poses-*-frente.jpg` |
+| CHIBI-3D-D | Esqueleto único de 20 ossos, 26 clipes compartilhados (incl. `run`), pesos bone heat com correções chibi, piscar por troca de textura | Testado (`test_chibi_characters`) | `piscar-olhos-fechados.jpg` |
+| CHIBI-3D-E | Catálogo `assets/characters3d/catalog.json`, `CharacterVisualCatalog`, `ChibiModelVisual`; `Character2DIn3D` usa o modelo e mantém o sprite oculto como compatibilidade (`--sprites`); bots de sessão usam o modelo do provedor; NPCs viram para o Master e cumprimentam | Testado: `test_chibi_characters` 159/159 | `chibi-01..04-*.jpg` |
+| CHIBI-3D-F | Regressão: `test_godot_mvp`, `test_graphics_rendering`, `test_session_bots` 52/52, `test_ui_experience_flows` 41/41, `test_world_levels`, `test_visual_polish`, `test_pets`, `test_builder_system`, `test_estate_lots`, `test_surface_system`, `test_terrain_mvp`, `test_vegetation`, `test_world_time` | Todos passam | saída dos testes |
+| CHIBI-3D-G | Desempenho com os cinco na tela: mesmas 132 draw calls, ~195 FPS (sprites 193), +150 mil triângulos, +50 MB de VRAM (texturas com compressão de VRAM) | Medido (`capture_chibi_lineup.gd`) | relatório §8 |
+
+**Pendências registradas (não bloqueiam):** rótulos flutuantes de `main.gd` ainda na altura dos sprites (fica para a integração com a thread de visual do mundo, que edita `main.gd`); roupas e cabelos longos acompanham um pouco o braço em `wave`/`celebrate`; renderer Electron/Phaser segue com sprites; retratos VN só de Hermes; o plano (Phase 01 §2.2) ainda fala em pixel art 2D e precisa refletir a direção 3D; GLB e texturas ficam fora do Git e precisam ir no instalador.
+
+Evidências: `docs/Progress/evidence/chibi-3d/`.

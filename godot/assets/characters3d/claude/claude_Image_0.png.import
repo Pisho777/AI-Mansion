@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://5olkhfkib2ht"
-path="res://.godot/imported/claude_Image_0.png-35601cfa6bd59f6a698429683f4b7d71.ctex"
+path.s3tc="res://.godot/imported/claude_Image_0.png-35601cfa6bd59f6a698429683f4b7d71.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "84f9fea86fbb7adbc304fff8e0836b1c"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters3d/claude/claude_Image_0.png"
-dest_files=["res://.godot/imported/claude_Image_0.png-35601cfa6bd59f6a698429683f4b7d71.ctex"]
+dest_files=["res://.godot/imported/claude_Image_0.png-35601cfa6bd59f6a698429683f4b7d71.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

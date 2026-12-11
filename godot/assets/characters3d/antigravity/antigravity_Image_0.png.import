@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bhkaifipkhrgg"
-path="res://.godot/imported/antigravity_Image_0.png-03740e35be2b0942d328a3ad28c03126.ctex"
+path.s3tc="res://.godot/imported/antigravity_Image_0.png-03740e35be2b0942d328a3ad28c03126.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "47c9a6e18ba4928b23f3c893559e52a7"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters3d/antigravity/antigravity_Image_0.png"
-dest_files=["res://.godot/imported/antigravity_Image_0.png-03740e35be2b0942d328a3ad28c03126.ctex"]
+dest_files=["res://.godot/imported/antigravity_Image_0.png-03740e35be2b0942d328a3ad28c03126.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

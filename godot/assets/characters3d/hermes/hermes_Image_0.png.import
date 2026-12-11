@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://daj46evbrl4y"
-path="res://.godot/imported/hermes_Image_0.png-b59918e93614e04f0e37cf7dff606497.ctex"
+path.s3tc="res://.godot/imported/hermes_Image_0.png-b59918e93614e04f0e37cf7dff606497.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "65d98efe62ee4d25b6643ec36a138a86"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters3d/hermes/hermes_Image_0.png"
-dest_files=["res://.godot/imported/hermes_Image_0.png-b59918e93614e04f0e37cf7dff606497.ctex"]
+dest_files=["res://.godot/imported/hermes_Image_0.png-b59918e93614e04f0e37cf7dff606497.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
