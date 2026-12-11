@@ -14,18 +14,26 @@ extends Node3D
 const BLOCK := 12.0
 const BLOCK_ORIGIN := Vector2(-18.0, -18.0) # lot (0,0) corner, EstateLot grid
 ## Tufts per m2 by graphics quality.
-const DENSITY_BY_QUALITY := {"low": 4.0, "medium": 8.0, "high": 13.0, "ultra": 18.0, "custom": 13.0}
+## VIS-GRASS: denser lawn; the painted ground under the tufts fills the gaps.
+const DENSITY_BY_QUALITY := {"low": 6.0, "medium": 11.0, "high": 17.0, "ultra": 24.0, "custom": 17.0}
 const WILD_DENSITY_FACTOR := 0.55
 const EDGE_START := 0.16 # metres from the nearest non-grass cell where tufts begin
 const EDGE_FULL := 0.85
-const FLOWER_RATE := 0.035 # flowers per tuft, only inside flower clumps
+const FLOWER_RATE := 0.045 # flowers per tuft, only inside flower clumps
+## Characters that part the grass (VIS-GRASS): groups searched, radius in metres.
+const ACTOR_GROUPS := ["master_player", "ai_agents", "mansion_pets", "ambient_npcs"]
+const ACTOR_RADIUS := {"master_player": 0.75, "ai_agents": 0.65, "mansion_pets": 0.45, "ambient_npcs": 0.6}
+const MAX_ACTORS := 4
+const LAWN_GROUND_SHADER := preload("res://shaders/lawn_ground.gdshader")
+
+static var _ground_mats: Dictionary = {}
 
 const GRASS_SHADER := preload("res://shaders/grass_tuft.gdshader")
 const FLOWER_SHADER := preload("res://shaders/meadow_flower.gdshader")
 const EDGE_SHADER := preload("res://shaders/path_edge.gdshader")
 
 var mask := GroundCoverMask.new()
-var density: float = 13.0
+var density: float = 17.0
 var enabled: bool = true
 
 var _estate_root: Node
@@ -37,8 +45,12 @@ var _wild_mat: ShaderMaterial
 var _flower_mat: ShaderMaterial
 var _edge_mat: ShaderMaterial
 var _rebuild_queued: bool = false
+## Y rotation that turns a tuft's local +X into the prevailing wind direction.
+var comb_angle: float = atan2(-WorldWind.DEFAULT_DIRECTION.y, WorldWind.DEFAULT_DIRECTION.x)
 var last_rebuild_ms: float = 0.0
 var last_rebuilt_blocks: int = 0
+## Last values sent to grass_actor_0..3 (xyz feet, w radius), kept for tests and tools.
+var actor_uniforms: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO]
 
 
 func _init() -> void:
@@ -47,9 +59,8 @@ func _init() -> void:
 	_grass_mat.shader = GRASS_SHADER
 	_wild_mat = ShaderMaterial.new()
 	_wild_mat.shader = GRASS_SHADER
-	# Wild lots outside the estate: a little drier and taller.
-	_wild_mat.set_shader_parameter("mid_color", Color(0.42, 0.60, 0.26))
-	_wild_mat.set_shader_parameter("tip_color", Color(0.82, 0.84, 0.46))
+	# Wild lots outside the estate: drier, ochre tips.
+	_wild_mat.set_shader_parameter("wildness", 1.0)
 	_flower_mat = ShaderMaterial.new()
 	_flower_mat.shader = FLOWER_SHADER
 	_edge_mat = ShaderMaterial.new()
@@ -64,8 +75,56 @@ func setup(estate_root: Node, surface_layer: SurfaceLayer) -> void:
 	add_child(_edges_root)
 
 
+## Painted ground for lawns (VIS-GRASS): the same colour field as the blades, so tufts
+## melt into the soil. Shared per tint; used by the house lawns and the lot ground.
+static func ground_material(tint: Color = Color.WHITE) -> ShaderMaterial:
+	var key := tint.to_html(false)
+	if not _ground_mats.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = LAWN_GROUND_SHADER
+		m.set_shader_parameter("tint", tint)
+		_ground_mats[key] = m
+	return _ground_mats[key]
+
+
+func _process(_delta: float) -> void:
+	_update_actors()
+
+
+## Feeds up to MAX_ACTORS character positions to the grass shaders (global uniforms
+## grass_actor_0..3): the Master first, then the characters closest to the Master.
+func _update_actors() -> void:
+	var tree := get_tree()
+	if tree == null:
+		return
+	var found: Array = [] # [dist2, pos, radius]
+	var focus := Vector3.ZERO
+	var has_focus := false
+	for g in ACTOR_GROUPS:
+		for n in tree.get_nodes_in_group(g):
+			var n3 := n as Node3D
+			if n3 == null or not n3.is_inside_tree() or not n3.is_visible_in_tree():
+				continue
+			var p := n3.global_position
+			if g == "master_player" and not has_focus:
+				focus = p
+				has_focus = true
+			found.append([0.0, p, float(ACTOR_RADIUS.get(g, 0.6))])
+	for f in found:
+		f[0] = (f[1] as Vector3).distance_squared_to(focus) if has_focus else 0.0
+	found.sort_custom(func(a, b): return a[0] < b[0])
+	for i in range(MAX_ACTORS):
+		var v := Vector4.ZERO
+		if i < found.size():
+			var p: Vector3 = found[i][1]
+			v = Vector4(p.x, p.y, p.z, found[i][2])
+		if v != actor_uniforms[i]:
+			actor_uniforms[i] = v
+			RenderingServer.global_shader_parameter_set("grass_actor_%d" % i, v)
+
+
 func set_quality(quality: String) -> void:
-	var d := float(DENSITY_BY_QUALITY.get(quality, 13.0))
+	var d := float(DENSITY_BY_QUALITY.get(quality, 17.0))
 	if not is_equal_approx(d, density):
 		density = d
 		for b in _blocks.values():
@@ -184,7 +243,7 @@ func _rebuild_block(key: Vector2i, rect: Rect2, sig: int) -> void:
 				continue
 			# Clumps: density varies with a smooth noise field, never uniform.
 			var clump := _noise(px * 0.21, pz * 0.21)
-			if rng.randf() > 0.45 + clump * 0.75:
+			if rng.randf() > 0.74 + clump * 0.45:
 				continue
 			# Irregular edge: the start distance wobbles along the border.
 			var d := mask.distance_at(px, pz)
@@ -204,7 +263,9 @@ func _rebuild_block(key: Vector2i, rect: Rect2, sig: int) -> void:
 				variant = "tall"
 			elif roll < 0.42:
 				variant = "wild"
-			var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * size)
+			# Tufts lean with the wind (local +X -> wind direction) with a soft jitter,
+			# so the lawn looks combed instead of a field of radial stars.
+			var basis := Basis(Vector3.UP, comb_angle + rng.randf_range(-0.55, 0.55) + (_noise(px * 0.3, pz * 0.3) - 0.5) * 0.9).scaled(Vector3.ONE * size)
 			var xf := Transform3D(basis, Vector3(px, mask.soil_at(px, pz) - 0.01, pz))
 			var custom := Color(rng.randf(), size, rng.randf(), 0.0)
 			var vkey := variant + ("_w" if wild else "")
@@ -216,7 +277,7 @@ func _rebuild_block(key: Vector2i, rect: Rect2, sig: int) -> void:
 			# Wild flowers only inside a few soft clumps, away from edges.
 			var bloom := _noise(px * 0.13 + 40.0, pz * 0.13 - 23.0)
 			if bloom > 0.68 and d_eff > 0.6 and rng.randf() < FLOWER_RATE * (1.0 + (bloom - 0.68) * 20.0):
-				var pal := int(floor(_noise(px * 0.05 + 3.0, pz * 0.05 + 9.0) * 3.99))
+				var pal := int(floor(_noise(px * 0.05 + 3.0, pz * 0.05 + 9.0) * (float(GrassTuftMesh.FLOWER_PALETTES.size()) - 0.01)))
 				var fxf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.2)), Vector3(px + rng.randf_range(-0.1, 0.1), mask.soil_at(px, pz), pz + rng.randf_range(-0.1, 0.1)))
 				if not flowers.has(pal):
 					flowers[pal] = []

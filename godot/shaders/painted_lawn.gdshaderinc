@@ -1,0 +1,140 @@
+// Painted lawn: shared colour field and light model (VIS-GRASS).
+//
+// Included by the grass blades, the lawn ground and the wild flowers so the three
+// read as one painting: the colour of a tuft comes from the same world-space field
+// as the soil under it, the blades only add a lighter, warmer tip. References:
+// painted foliage backgrounds (soft patches of yellow-green and deep green, brush
+// streaks, cool blue-green shadows) and stylized open-world grass (dense tufts,
+// coloured shadows, wind waves, grass that parts around the player).
+//
+// The colours are uniforms with source_color, so they are converted to linear once
+// and every material that includes this file can retune them.
+
+global uniform vec2 wind_direction;
+global uniform float wind_strength;
+global uniform float wind_speed;
+// Up to four characters that part the grass: xyz = feet position, w = radius (0 = off).
+global uniform vec4 grass_actor_0;
+global uniform vec4 grass_actor_1;
+global uniform vec4 grass_actor_2;
+global uniform vec4 grass_actor_3;
+
+group_uniforms painted_palette;
+uniform vec3 paint_deep : source_color = vec3(0.20, 0.44, 0.17);
+uniform vec3 paint_mid : source_color = vec3(0.45, 0.69, 0.22);
+uniform vec3 paint_light : source_color = vec3(0.68, 0.84, 0.29);
+uniform vec3 paint_sun : source_color = vec3(0.90, 0.92, 0.47);
+uniform vec3 paint_dry : source_color = vec3(0.78, 0.70, 0.36);
+uniform vec3 paint_cool : source_color = vec3(0.22, 0.50, 0.46);
+uniform vec3 shadow_tint : source_color = vec3(0.38, 0.52, 0.78);
+uniform float shadow_fill : hint_range(0.0, 1.0) = 0.32;
+uniform float cloud_shadows : hint_range(0.0, 1.0) = 0.50;
+uniform float wrap_light : hint_range(0.0, 1.0) = 0.55;
+group_uniforms;
+
+float pl_hash21(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+
+float pl_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(pl_hash21(i), pl_hash21(i + vec2(1.0, 0.0)), u.x),
+		mix(pl_hash21(i + vec2(0.0, 1.0)), pl_hash21(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
+float pl_fbm(vec2 p) {
+	float v = 0.0;
+	float a = 0.5;
+	for (int i = 0; i < 4; i++) {
+		v += a * pl_noise(p);
+		p = mat2(vec2(1.6, 1.2), vec2(-1.2, 1.6)) * p;
+		a *= 0.5;
+	}
+	return v;
+}
+
+vec2 pl_wind_dir() {
+	return normalize(wind_direction + vec2(0.0001));
+}
+
+// Brush streaks: noise stretched along the wind, like long strokes of a flat brush.
+float pl_streaks(vec2 xz) {
+	vec2 d = pl_wind_dir();
+	vec2 q = vec2(dot(xz, d), dot(xz, vec2(-d.y, d.x)));
+	return pl_fbm(q * vec2(0.55, 2.6));
+}
+
+// The painted colour of the lawn at a ground point (before lighting).
+// x = lushness, y = sunny/dry, z = cool. Kept smooth so neighbouring tufts agree.
+vec3 pl_lawn_color(vec2 xz, out float sunny) {
+	float macro = pl_fbm(xz * 0.045 + vec2(13.1, -7.7));
+	float meso = pl_fbm(xz * 0.16 + vec2(-3.4, 5.2));
+	float streak = pl_streaks(xz * 0.9);
+	// Base: deep green to mid green to light yellow-green, broad soft patches.
+	float v = clamp(macro * 0.95 + (meso - 0.5) * 0.55 + (streak - 0.5) * 0.45, 0.0, 1.0);
+	vec3 col = mix(paint_deep, paint_mid, smoothstep(0.26, 0.55, v));
+	col = mix(col, paint_light, smoothstep(0.58, 0.88, v));
+	// Sun-washed yellow patches and a few dry ochre spots.
+	sunny = smoothstep(0.58, 0.84, pl_fbm(xz * 0.07 + vec2(41.0, 17.0)) + (streak - 0.5) * 0.25);
+	col = mix(col, mix(paint_light, paint_sun, 0.6), sunny * 0.55);
+	float dry = smoothstep(0.70, 0.90, pl_fbm(xz * 0.11 + vec2(-21.0, 33.0)));
+	col = mix(col, paint_dry, dry * 0.40);
+	// Cool, lush blue-green pockets (the bluish tones of the reference terrain).
+	float cool = smoothstep(0.42, 0.18, pl_fbm(xz * 0.06 + vec2(7.0, 70.0)));
+	col = mix(col, paint_cool, cool * 0.55);
+	return col;
+}
+
+// Slow drifting cloud shadows (0 = clear, 1 = under a cloud), shared by ground and blades.
+float pl_cloud(vec2 xz, float t) {
+	vec2 drift = pl_wind_dir() * t * 0.55;
+	float c = pl_fbm(xz * 0.022 - drift * 0.022);
+	return smoothstep(0.52, 0.70, c) * cloud_shadows;
+}
+
+// Painterly light: wrapped diffuse with a soft terminator, shadows that turn cool blue
+// instead of black, and cloud shadows that dim the direct light.
+// Point and spot lights (garden lamps at night) get plain wrapped light: the cool fill
+// and the cloud shadows belong to the sun and moon only, and a fill outside a lamp's
+// range would light the lawn in square patches.
+void pl_light(vec3 normal, vec3 light, vec3 light_color, float attenuation, float cloud, float height,
+		vec3 view, vec3 albedo, bool directional, inout vec3 diffuse) {
+	float ndl = dot(normal, light);
+	float wrapped = clamp((ndl + wrap_light) / (1.0 + wrap_light), 0.0, 1.0);
+	wrapped = smoothstep(0.0, 1.0, wrapped);
+	vec3 c = light_color / PI;
+	if (!directional) {
+		diffuse += c * wrapped * attenuation;
+		return;
+	}
+	float lit = wrapped * attenuation * (1.0 - cloud * 0.6);
+	// Direct light, a touch warmer where it is strongest.
+	diffuse += c * lit * mix(vec3(1.0), vec3(1.06, 1.02, 0.90), lit * height);
+	// Coloured shadow: what the direct light would have given comes back as cool bounce.
+	diffuse += c * (1.0 - lit) * shadow_tint * shadow_fill;
+	// Sun shining through the blade tips when looking towards the light.
+	float through = pow(clamp(dot(view, -light), 0.0, 1.0), 3.0) * height * height * attenuation;
+	diffuse += c * through * vec3(0.55, 0.62, 0.18) / max(albedo, vec3(0.12)) * 0.20;
+}
+
+// Bend away from nearby characters. Returns a world-space XZ push and a flatten amount.
+vec3 pl_actor_push(vec4 actor, vec3 root) {
+	if (actor.w <= 0.0) {
+		return vec3(0.0);
+	}
+	vec2 d = root.xz - actor.xz;
+	float dist = length(d);
+	float dy = abs(root.y - actor.y);
+	float k = (1.0 - smoothstep(actor.w * 0.25, actor.w, dist)) * (1.0 - smoothstep(0.8, 1.6, dy));
+	vec2 dir = dist > 0.001 ? d / dist : vec2(1.0, 0.0);
+	return vec3(dir * k, k);
+}
+
+vec3 pl_actors_push(vec3 root) {
+	return pl_actor_push(grass_actor_0, root) + pl_actor_push(grass_actor_1, root)
+		+ pl_actor_push(grass_actor_2, root) + pl_actor_push(grass_actor_3, root);
+}

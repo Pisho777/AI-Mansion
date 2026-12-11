@@ -161,14 +161,11 @@ func _surface_tint(lot: EstateLot) -> Color:
 	return Color.WHITE
 
 
-func _grass_mat(tint: Color) -> StandardMaterial3D:
-	var key := tint.to_html(false)
-	if _mat_cache.has(key):
-		return _mat_cache[key]
-	var mat := (_mats.grass(Vector2(6.0, 6.0)) as StandardMaterial3D).duplicate() as StandardMaterial3D
-	mat.albedo_color = tint * MansionMaterials.GRASS_TINT
-	_mat_cache[key] = mat
-	return mat
+## Painted lawn ground (VIS-GRASS), shared with the house lawns; `tint` keeps each
+## lot's character (meadow, grove, fields) and darkens locked lots.
+func _grass_mat(tint: Color) -> Material:
+	# Only a hint of the lot tint: the blades on top use the untinted palette.
+	return GrassField.ground_material(Color.WHITE.lerp(tint, 0.35))
 
 
 func _plain_mat(key: String, color: Color, emission: float = 0.0) -> StandardMaterial3D:

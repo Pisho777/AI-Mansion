@@ -3082,3 +3082,30 @@ Evidências: `docs/Progress/evidence/visual-b/`.
 **Observação:** durante esta etapa outra sessão passou a editar no mesmo checkout os arquivos de personagens (`character_2d_in_3d.gd`, `master_player.gd`, `ai_agent_npc.gd`, `session_bot_npc.gd`, `assets/characters3d/`). Com essas edições ainda não salvas no Git, `test_godot_mvp` falha em "Master SpriteFrames loaded from JSON". Esses arquivos não fazem parte deste commit.
 
 Evidências: `docs/Progress/evidence/visual-d/`.
+
+## 60. Grama pintada: densidade, cor de pintura e luz (`VIS-GRASS`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-11 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-1q8xt9` (worktree próprio, a partir de `6d4b99f`) |
+| Pedido | Master pediu uma thread só para a grama: bonita, densa, com luz, sombra e cores de pintura (referência de pintura: cenários pintados à mão no estilo Studio Ghibli; de modelagem: grama estilizada de mundo aberto como Zelda Breath of the Wild) |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| VIS-GRASS-01 | Campo de cor pintado compartilhado (`painted_lawn.gdshaderinc`): manchas grandes de verde profundo, verde médio e verde-amarelado, manchas de sol amarelas, pontos secos cor de ocre e bolsões frios azul-esverdeados; pinceladas alongadas na direção do vento | Implementado | `shaders/painted_lawn.gdshaderinc` |
+| VIS-GRASS-02 | Chão pintado sob a grama (`lawn_ground.gdshader`) nos gramados da casa e nos lotes: usa o mesmo campo de cor das lâminas, um pouco mais escuro e frio, com pinceladas, toques de luz e pontos de terra; o tufo "derrete" no chão e o gramado parece contínuo | Implementado e testado | `lawn_ground.gdshader`, `mansion_architecture.gd`, `estate_lot_world.gd` |
+| VIS-GRASS-03 | Tufos mais densos e "penteados": 13 → 17 tufos/m² na Alta (6 Baixa, 11 Média, 24 Ultra), 11 a 13 lâminas por tufo, mais largas e com barriga; 80 % das lâminas inclinadas a favor do vento, o que dá o aspecto de pinceladas na mesma direção | Testado: 54.735 → 81.394 tufos, 275 MultiMesh, 0 tufo em caminho | `grass_tuft_mesh.gd`, `grass_field.gd`, `depois-*.jpg` |
+| VIS-GRASS-04 | Luz de pintura: difusa envolvida (terminador suave), sombras que viram azul frio em vez de preto, sombras de nuvens lentas que atravessam o gramado, luz do sol atravessando as pontas, faixa clara nas ondas de vento; as duas faces da lâmina usam a mesma normal (antes o verso ficava escuro e virava "estrelas" pretas) | Implementado e capturado em 6 horários | `horarios-grama.jpg` |
+| VIS-GRASS-05 | Hora do dia: a cor da luz vem do sol e da lua do `WorldClock`; o preenchimento frio e as nuvens valem só para sol e lua, as luminárias do jardim iluminam a grama com luz própria (sem quadrados acesos fora do alcance) | Corrigido e capturado (19,4 h e 21,5 h) | `horarios-grama.jpg` |
+| VIS-GRASS-06 | Vento em ondas: faixas que correm pelo gramado na direção do vento, rajadas por ruído e tremor por lâmina | Implementado | `grass_tuft.gdshader` |
+| VIS-GRASS-07 | Grama que reage aos personagens: até 4 personagens (Master primeiro, depois os mais próximos dele: agentes, bots, pets, NPCs) abrem e amassam a grama ao passar, por uniforms globais `grass_actor_0..3`; flores também | Testado | `grass_field.gd`, `project.godot`, `test_vegetation` |
+| VIS-GRASS-08 | Flores e detalhes: duas cores novas (trevo branco, papoula coral), taxa de flores maior e pontinhos amarelos nas pontas de algumas lâminas (pétalas caídas) | Implementado | `depois-perto.jpg` |
+| VIS-GRASS-09 | Desempenho: a grama não muda o FPS medido (180 FPS com grama × 179 sem, VSync desligado, câmera de jogo, Alta); 3.537 draw calls; 1,23 M primitivas (antes 0,87 M) | Medido (RTX 4070 SUPER, 1600×900; a máquina rodava outras sessões, então o número absoluto variou entre 175 e 264 FPS) | log do tour `--screenshot-vegetation` |
+
+**Testes:** `test_vegetation` (novos casos: chão pintado na casa e nos lotes, shaders com paleta e luz compartilhadas, densidade, uniform do Master, grama penteada; o caso "tufos saíram do caminho" passou a medir no centro do piso, porque com a grama mais densa um tufo pode ficar a 16 cm da borda), `test_visual_polish`, `test_surface_system`, `test_estate_lots`, `test_estate_lots_restart`, `test_world_levels`, `test_graphics_rendering`, `test_world_time`, `test_builder_system`, `test_terrain_mvp`, `test_godot_mvp`, `test_ui_experience_flows` 41/41, `test_pets` 17/17, `test_session_bots` 52/52: todos passaram.
+
+**Assets:** nenhuma textura apagada; `grass_warm.png` deixou de ser usada pelos gramados (o chão agora é procedural), mas `MansionMaterials.grass()` continua disponível.
+
+Evidências: `docs/Progress/evidence/visual-grass/` (`comparacao-*.jpg` mostra antes à esquerda e depois à direita).

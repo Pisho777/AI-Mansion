@@ -1,6 +1,6 @@
 extends SceneTree
 
-## VIS-B: 3D lawn, ground cover mask and wind.
+## VIS-B: 3D lawn, ground cover mask and wind. VIS-GRASS: painted lawn, actors, combing.
 ## Run: Godot_v4.7-stable_win64_console.exe --headless --path godot -s res://tests/test_vegetation.gd
 
 var _failures: Array[String] = []
@@ -82,7 +82,9 @@ func _run_tests() -> void:
 	await _wait(0.4)
 	_assert(not mask.allows_grass(probe.x, probe.y), "Grass mask follows a placed stone surface")
 	_assert(grass.last_rebuilt_blocks <= 2, "Only the touched lawn blocks were rebuilt (%d)" % grass.last_rebuilt_blocks)
-	var after := _tufts_near(grass, probe, 0.3)
+	# Measured on the path itself (tile -29 spans x -14.5..-14.0): with the denser lawn
+	# (VIS-GRASS) tufts may stand just outside the edge band, 0.16 m from the stones.
+	var after := _tufts_near(grass, Vector2(-14.25, 18.0), 0.2)
 	_assert(before > 0 and after == 0, "Tufts left the new path (%d -> %d)" % [before, after])
 	bw.clear_all()
 	await _wait(0.4)
@@ -104,6 +106,35 @@ func _run_tests() -> void:
 	await _wait(0.4)
 	_assert(low < grass.get_tuft_count(), "Low quality draws fewer tufts (%d < %d)" % [low, grass.get_tuft_count()])
 
+	# VIS-GRASS: painted lawn. Ground and blades share one colour field and light model.
+	var lawn := _find_named(_main, "Lawn_South") as MeshInstance3D
+	var lawn_mat := (lawn.material_override if lawn != null and lawn.material_override != null else (lawn.get_active_material(0) if lawn != null else null)) as ShaderMaterial
+	_assert(lawn_mat != null and lawn_mat.shader.resource_path.ends_with("lawn_ground.gdshader"), "House lawn uses the painted ground shader")
+	var lot_ground := _find_prefix(_main, "Ground_") as Node
+	var lot_mi: MeshInstance3D = null
+	if lot_ground != null:
+		for c in lot_ground.get_children():
+			if c is MeshInstance3D:
+				lot_mi = c
+	_assert(lot_mi != null and lot_mi.material_override is ShaderMaterial, "Unlocked lot ground uses the painted ground shader")
+	for g in ["grass_tuft", "lawn_ground", "meadow_flower"]:
+		var code := FileAccess.get_file_as_string("res://shaders/%s.gdshader" % g)
+		_assert(code.contains("painted_lawn.gdshaderinc") and code.contains("void light()"), "%s shares the painted palette and light model" % g)
+	_assert(grass.density >= 17.0, "High quality lawn is dense (%.0f tufts/m2)" % grass.density)
+	# Characters part the grass: the Master feeds the first actor uniform.
+	await _wait(0.2)
+	var master := _main.get_tree().get_first_node_in_group("master_player") as Node3D
+	# (global_shader_parameter_get does not read back on the headless server, so the
+	# field keeps the values it sent.)
+	var a0: Vector4 = grass.actor_uniforms[0]
+	_assert(master != null and a0.w > 0.0 and Vector3(a0.x, a0.y, a0.z).distance_to(master.global_position) < 0.05, "Grass bends around the Master (actor uniform %s)" % str(a0))
+	for i in range(4):
+		_assert(("grass_actor_%d" % i) in RenderingServer.global_shader_parameter_get_list(), "Actor uniform %d declared" % i)
+	# Combed lawn: a tuft's local +X (the lean of most blades) points down the wind.
+	var wind := Vector3(WorldWind.DEFAULT_DIRECTION.x, 0.0, WorldWind.DEFAULT_DIRECTION.y).normalized()
+	var comb_x := Basis(Vector3.UP, grass.comb_angle).x
+	_assert(comb_x.dot(wind) > 0.99, "Tufts are combed by the wind (lean . wind = %.3f)" % comb_x.dot(wind))
+
 	# Settings round trip.
 	var gs := GraphicsSettings.new("user://test_graphics_vegetation.json")
 	gs.wind_strength = "calm"
@@ -122,6 +153,26 @@ func _tufts_near(grass: GrassField, p: Vector2, r: float) -> int:
 		if Vector2(t.x, t.z).distance_to(p) < r:
 			n += 1
 	return n
+
+
+func _find_named(n: Node, wanted: String) -> Node:
+	if str(n.name) == wanted:
+		return n
+	for c in n.get_children():
+		var f := _find_named(c, wanted)
+		if f != null:
+			return f
+	return null
+
+
+func _find_prefix(n: Node, prefix: String) -> Node:
+	if str(n.name).begins_with(prefix) and n.has_meta("lot_id"):
+		return n
+	for c in n.get_children():
+		var f := _find_prefix(c, prefix)
+		if f != null:
+			return f
+	return null
 
 
 func _debug_point(mask: GroundCoverMask, p: Vector2) -> void:

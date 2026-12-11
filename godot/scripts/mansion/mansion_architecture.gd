@@ -435,10 +435,10 @@ func _build_ground(lv: BuildingLevel) -> void:
 	# Lawn around the house (top at Y = 0). The area under the house is soil fill.
 	# ground_cover meta feeds GroundCoverMask: grass grows on lawns, never on paths.
 	for lawn in [
-		_slab(g, "Lawn_South", -17.0, 17.0, 4.0, 22.0, -0.30, 0.0, mats.grass(Vector2(17.0, 9.0))),
-		_slab(g, "Lawn_West", -17.0, -14.0, -17.0, 4.0, -0.30, 0.0, mats.grass(Vector2(1.5, 10.5))),
-		_slab(g, "Lawn_East", 14.0, 17.0, -17.0, 4.0, -0.30, 0.0, mats.grass(Vector2(1.5, 10.5))),
-		_slab(g, "Lawn_North", -14.0, 14.0, -17.0, -14.0, -0.30, 0.0, mats.grass(Vector2(14.0, 1.5))),
+		_slab(g, "Lawn_South", -17.0, 17.0, 4.0, 22.0, -0.30, 0.0, GrassField.ground_material()),
+		_slab(g, "Lawn_West", -17.0, -14.0, -17.0, 4.0, -0.30, 0.0, GrassField.ground_material()),
+		_slab(g, "Lawn_East", 14.0, 17.0, -17.0, 4.0, -0.30, 0.0, GrassField.ground_material()),
+		_slab(g, "Lawn_North", -14.0, 14.0, -17.0, -14.0, -0.30, 0.0, GrassField.ground_material()),
 	]:
 		(lawn as Node).set_meta(GroundCoverMask.TAG, "grass")
 	for path in [
