@@ -3250,3 +3250,32 @@ Evidências: `docs/Progress/evidence/chibi-3d/`.
 | REL-1.3.0-03 | Smoke do app empacotado: backend, bridge, cliente Godot conectado, sessão com resposta salva no SQLite, saída limpa sem processos órfãos | 9/9 PASS | `smoke-desktop.mjs` |
 | REL-1.3.0-04 | Tag `v1.3.0` e GitHub Release com os três arquivos (o app instalado se atualiza pelo `latest.yml`) | Publicado | GitHub Releases de `Pisho777/AI-Mansion` |
 
+## 67. Melhorias visuais, gráficas e de UI depois da 1.3.0 (`VIS-UI`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-11 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-cyw66v` (a partir de `origin/main` `5b5fb2f`; worktree `.worktrees/visual-ui`; main intocada, sem release) |
+| Pedido | Master: "pense no que dá para melhorar visualmente, graficamente e também para nossa UI" |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| VIS-UI-01 | Rótulos flutuantes presos à cabeça. Causa real medida: no estilo nativo o `SubViewportContainer` crescia para o tamanho físico e transbordava em volta do centro, então a projeção (e o clique do construtor) saía deslocada pelo fator janela/canvas (1,25 a 1,5×); além disso o rótulo era posicionado antes da câmera andar (um quadro de atraso, até 70 px seguindo o Master). Agora o container é escalado (`fit_native_container`), o construtor converte pela transformação real do container e as placas rodam depois da câmera (`process_priority`) | Corrigido + teste | `ui-06-zoom-em-movimento.jpg`, `test_world_nameplates` |
+| VIS-UI-02 | Placa de nome única para todos (Master, Hermes, Clara, bots de sessão, marcadores de portal e placas de lote): nome + ponto colorido pulsante + estado em português (desconectado, offline, ocioso, pensando, trabalhando, pesquisando, aguardando aprovação, erro, pausada), subtítulo da sessão de perto; LOD por zoom (detalhe → nome → some), placas que colidem sobem em vez de se sobrepor, ficam dentro da tela e as de lote saem da faixa dos controles. "LOTE DISPONÍVEL" legível. Os `Label3D` antigos dos bots saíram | Feito + teste | `ui-03..05`, `ui-07-placas-lote.jpg` |
+| VIS-UI-03 | Prompt contextual com tecla desenhada: "[E] Falar com Hermes · ocioso", "Conversar com Claude · Sessão de Claude", "Interagir com <objeto>" (nome limpo do nó), "Levantar (ou WASD)"; a pílula abraça o texto e a tecla não cobre a primeira letra | Feito + teste | `ui-08-prompt-hermes.jpg` |
+| VIS-UI-04 | Chibis legíveis: sombra de contato suave sob cada personagem e luz de preenchimento noturna que só acende os personagens (camada visual 2), desligada no preset Baixo | Feito | `ui-05-perto-21_5h.jpg` |
+| VIS-UI-05 | Grade de cor por hora (contraste e saturação mais quentes no fim de tarde, mais frios à noite) e tilt-shift (DOF de câmera) só na vista ampla, no Alto e Ultra; Baixo sem efeito | Feito + teste | `ui-01`, `ui-02` |
+| VIS-UI-06 | Sebes com shader pintado (folhagem em manchas, topo iluminado, base escura) nos parterres e nos lotes | Feito + teste | `ui-01-amplo-15h.jpg` |
+| VIS-UI-07 | Central: chip de status único (ponto + palavra em português, as mesmas do mundo) na lista de agentes, no cabeçalho do agente, nos alertas da visão geral e no VN; status de tarefa traduzido; abas com ícones e `role="tab"`; estados vazios com ícone e orientação (uso, tarefas, histórico, filtro); KPIs em 4×2 sem cartão órfão; campos numéricos e caixas de seleção no tema escuro | Feito + Vitest | `central-01`, `central-02`, `central-06`, `central-10` |
+| VIS-UI-08 | HUD do Godot coerente: mesma pílula/estilo para prompt, placas e fita de controles; ferramentas de captura antes/depois (`tests/capture_visual_ui.gd`, `scripts/diagnostics/capture-central.mjs` com dados temporários) | Feito | `docs/Progress/evidence/visual-ui/` |
+
+**Desempenho (1600×900, Vulkan, Alto, vsync desligado, mesma rota de câmera; três rodadas alternadas antes/depois, média):** vista ampla 15 h 173 → 198 FPS (3.873 → 3.887 draw calls); vista ampla 21h30 182 → 203 FPS. Sem queda: o custo novo (placas, sombra de contato, luz noturna, DOF) é menor que o dos rótulos e `Label3D` antigos. A visibilidade das placas (raycasts das paredes) fica em cache por 180 ms com orçamento de 2 recálculos por quadro.
+
+**Capturas:** montagens lado a lado (antes à esquerda, depois à direita) em `docs/Progress/evidence/visual-ui/`: `ui-01-amplo-15h`, `ui-02-amplo-21_5h`, `ui-03-medio-15h`, `ui-04-perto-15h`, `ui-05-perto-21_5h`, `ui-06-zoom-em-movimento`, `ui-07-placas-lote`, `ui-08-prompt-hermes`, `central-01-overview`, `central-02-agents`, `central-06-tasks`, `central-10-system`. O "antes" foi capturado num worktree temporário em `origin/main` com o mesmo roteiro, os mesmos assets e as mesmas condições (bots de sessão simulados, backend marcado online).
+
+**Testes Godot:** 18 suítes passaram (`test_world_nameplates` 38 (nova), `test_ambient_life` 22, `test_builder_system` 43, `test_chibi_characters` 163, `test_estate_lots` 53, `test_estate_lots_restart`, `test_godot_mvp` 37, `test_graphics_rendering` 86, `test_mansion_plan` 28, `test_pets` 17, `test_session_bots` 52, `test_surface_system` 30, `test_terrain_mvp` 28, `test_ui_experience_flows` 41, `test_vegetation` 33, `test_visual_polish` 29, `test_world_levels` 56, `test_world_time` 30). As duas suítes que dependem do backend ligado não foram rodadas, como na §65.
+
+**Testes npm:** lint, Prettier, typecheck e Vitest (34 arquivos, 239 testes; novo `agent-status.test.ts`) passaram no hook de cada commit.
+
+**Limitações:** a branch é `claude/project-thread-cyw66v` (regra da sessão) e não `claude/visual-ui-polish`. Retratos da Central gerados a partir dos GLBs e bordas de pedra nos caminhos ficaram para depois. No app rodando sem empacotar, a Central mostra "Versão instalada 45.5.0" (versão do Electron); no instalado aparece a versão do app, então não mexi.
