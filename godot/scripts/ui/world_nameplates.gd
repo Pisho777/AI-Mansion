@@ -44,6 +44,8 @@ var _plates: Dictionary = {} # Node3D -> Plate
 var _last_tier: String = ""
 var _last_info_ms: int = -100000
 const INFO_INTERVAL_SEC := 0.2
+## Bottom strip kept for the controls ribbon (lot signs hide there).
+const BOTTOM_HUD_BAND := 48.0
 const SEEN_CACHE_MS := 180
 var _seen_cache: Dictionary = {} # Node3D -> [seen, msec, position]
 var _seen_budget := 2
@@ -188,6 +190,10 @@ func refresh() -> void:
 		var r := e["rect"] as Rect2
 		# Keep plates on screen: a head near the top edge still shows its name.
 		var np := Vector2(clampf(r.position.x, 4.0, maxf(4.0, screen.x - r.size.x - 4.0)), maxf(r.position.y, 4.0)).round()
+		# Lot signs give way to the controls ribbon at the bottom of the HUD.
+		if int(e["priority"]) > 0 and np.y + r.size.y > screen.y - BOTTOM_HUD_BAND:
+			pl.visible = false
+			continue
 		if pl.position != np:
 			pl.position = np
 
