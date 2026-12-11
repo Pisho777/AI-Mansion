@@ -1219,13 +1219,13 @@ func _actor_seen(actor: Node3D) -> bool:
 
 func _update_crisp_world_labels() -> void:
 	if _master_label != null:
-		_place_floating_label(_master_label, master.global_position + Vector3(0.0, 1.65, 0.0), master.visible)
+		_place_floating_label(_master_label, master.global_position + Vector3(0.0, master.visual_top_height() + 0.08, 0.0), master.visible)
 
 	if _hermes_label != null:
 		var demo_tag := " [Demo]" if hermes.is_demo_mode else ""
 		var hermes_state := "pausada" if hermes.is_paused else hermes.operational_status
 		_hermes_label.text = "Hermes (%s%s)" % [hermes_state, demo_tag]
-		_place_floating_label(_hermes_label, hermes.global_position + Vector3(0.0, 1.65, 0.0), hermes.visible and hermes.is_level_visible and _actor_seen(hermes))
+		_place_floating_label(_hermes_label, hermes.global_position + Vector3(0.0, hermes.visual_top_height() + 0.08, 0.0), hermes.visible and hermes.is_level_visible and _actor_seen(hermes))
 
 	if _clara_label != null:
 		_place_floating_label(_clara_label, clara_sim.global_position + Vector3(0.0, 1.65, 0.0), clara_sim.visible and clara_sim.is_level_visible and _actor_seen(clara_sim))

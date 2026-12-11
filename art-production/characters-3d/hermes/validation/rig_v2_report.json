@@ -1,0 +1,249 @@
+{
+  "source": "D:/Github/AI MANSION/art-production/characters-3d/hermes/source/hermes_textured_lod_v1.glb",
+  "height_m": 1.25,
+  "front_detected": "-Y",
+  "tris_in": 29993,
+  "tris_out": 29980,
+  "front_profile": [
+    [
+      0.48,
+      -0.089
+    ],
+    [
+      0.49,
+      -0.092
+    ],
+    [
+      0.5,
+      -0.094
+    ],
+    [
+      0.51,
+      -0.103
+    ],
+    [
+      0.52,
+      -0.106
+    ],
+    [
+      0.53,
+      -0.106
+    ],
+    [
+      0.54,
+      -0.097
+    ],
+    [
+      0.55,
+      -0.094
+    ],
+    [
+      0.56,
+      -0.088
+    ],
+    [
+      0.57,
+      -0.088
+    ],
+    [
+      0.58,
+      -0.086
+    ],
+    [
+      0.59,
+      -0.076
+    ],
+    [
+      0.6,
+      -0.067
+    ],
+    [
+      0.61,
+      -0.045
+    ],
+    [
+      0.62,
+      -0.09
+    ],
+    [
+      0.63,
+      -0.096
+    ],
+    [
+      0.64,
+      -0.096
+    ],
+    [
+      0.65,
+      -0.096
+    ],
+    [
+      0.66,
+      -0.103
+    ],
+    [
+      0.67,
+      -0.111
+    ],
+    [
+      0.68,
+      -0.116
+    ],
+    [
+      0.69,
+      -0.117
+    ],
+    [
+      0.7,
+      -0.104
+    ],
+    [
+      0.71,
+      -0.098
+    ]
+  ],
+  "neck_z_ratio": 0.61,
+  "shoulder_x_ratio": 0.039,
+  "hand_tip_r": [
+    0.336,
+    0.03,
+    0.404
+  ],
+  "bones": 20,
+  "skinning": "heat+chibi_fixes",
+  "heat_unweighted_verts": 9,
+  "arm_radius_profile": {
+    "L": [
+      0.051,
+      0.064,
+      0.055,
+      0.073,
+      0.075,
+      0.089,
+      0.087,
+      0.079,
+      0.088,
+      0.062
+    ],
+    "R": [
+      0.046,
+      0.048,
+      0.063,
+      0.076,
+      0.084,
+      0.092,
+      0.139,
+      0.078,
+      0.089,
+      0.061
+    ]
+  },
+  "arm_culled_verts": 6133,
+  "materials": [
+    "Material_0"
+  ],
+  "clips": {
+    "idle": {
+      "frames": 90,
+      "loop": true
+    },
+    "idle_alt": {
+      "frames": 130,
+      "loop": false
+    },
+    "walk": {
+      "frames": 26,
+      "loop": true
+    },
+    "think": {
+      "frames": 90,
+      "loop": true
+    },
+    "talk": {
+      "frames": 73,
+      "loop": true
+    },
+    "wave": {
+      "frames": 54,
+      "loop": false
+    },
+    "greet": {
+      "frames": 44,
+      "loop": false
+    },
+    "apologize": {
+      "frames": 60,
+      "loop": false
+    },
+    "attention": {
+      "frames": 30,
+      "loop": false
+    },
+    "work": {
+      "frames": 41,
+      "loop": true
+    },
+    "use_tools": {
+      "frames": 34,
+      "loop": true
+    },
+    "read": {
+      "frames": 120,
+      "loop": true
+    },
+    "inspect": {
+      "frames": 90,
+      "loop": true
+    },
+    "request_approval": {
+      "frames": 60,
+      "loop": false
+    },
+    "failure": {
+      "frames": 80,
+      "loop": false
+    },
+    "celebrate": {
+      "frames": 56,
+      "loop": false
+    },
+    "surprised": {
+      "frames": 36,
+      "loop": false
+    },
+    "sleep": {
+      "frames": 120,
+      "loop": true
+    },
+    "sit": {
+      "frames": 90,
+      "loop": true
+    },
+    "stand_up": {
+      "frames": 28,
+      "loop": false
+    },
+    "drink": {
+      "frames": 90,
+      "loop": true
+    },
+    "carry": {
+      "frames": 40,
+      "loop": true
+    },
+    "stretch": {
+      "frames": 80,
+      "loop": true
+    },
+    "dance": {
+      "frames": 49,
+      "loop": true
+    },
+    "interact": {
+      "frames": 60,
+      "loop": true
+    }
+  },
+  "out": "D:\\Github\\AI MANSION\\art-production\\characters-3d\\hermes\\rig\\hermes_v2.glb",
+  "out_bytes": 8053904
+}

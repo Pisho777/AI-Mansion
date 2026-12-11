@@ -107,16 +107,14 @@ func _run_tests() -> void:
 	_assert(low < grass.get_tuft_count(), "Low quality draws fewer tufts (%d < %d)" % [low, grass.get_tuft_count()])
 
 	# VIS-GRASS: painted lawn. Ground and blades share one colour field and light model.
-	var lawn := _find_named(_main, "Lawn_South") as MeshInstance3D
-	var lawn_mat := (lawn.material_override if lawn != null and lawn.material_override != null else (lawn.get_active_material(0) if lawn != null else null)) as ShaderMaterial
-	_assert(lawn_mat != null and lawn_mat.shader.resource_path.ends_with("lawn_ground.gdshader"), "House lawn uses the painted ground shader")
+	# The lawns around the house are the lot ground since VIS-C (no separate Lawn_* slabs).
 	var lot_ground := _find_prefix(_main, "Ground_") as Node
 	var lot_mi: MeshInstance3D = null
 	if lot_ground != null:
 		for c in lot_ground.get_children():
 			if c is MeshInstance3D:
 				lot_mi = c
-	_assert(lot_mi != null and lot_mi.material_override is ShaderMaterial, "Unlocked lot ground uses the painted ground shader")
+	_assert(lot_mi != null and lot_mi.material_override is ShaderMaterial, "Lot ground (the lawn) uses the painted ground shader")
 	for g in ["grass_tuft", "lawn_ground", "meadow_flower"]:
 		var code := FileAccess.get_file_as_string("res://shaders/%s.gdshader" % g)
 		_assert(code.contains("painted_lawn.gdshaderinc") and code.contains("void light()"), "%s shares the painted palette and light model" % g)

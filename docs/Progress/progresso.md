@@ -3186,3 +3186,51 @@ Evidências: `docs/Progress/evidence/visual-e/`.
 **Assets:** nenhuma textura apagada; `grass_warm.png` deixou de ser usada pelos gramados (o chão agora é procedural), mas `MansionMaterials.grass()` continua disponível.
 
 Evidências: `docs/Progress/evidence/visual-grass/` (`comparacao-*.jpg` mostra antes à esquerda e depois à direita).
+
+## 64. Personagens chibi 3D: pipeline, cinco modelos e integração no Godot (`CHIBI-3D`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-11 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-vb5ths` (worktree separado, sem tocar no checkout da thread de visual do mundo) |
+| Pedido | "AI MANSION — 3D CHIBI CHARACTER OVERHAUL" do Master, com autonomia total |
+| Relatório técnico | `docs/arte/AI-MANSION-3D-CHIBI-CHARACTERS.md` |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| CHIBI-3D-A | Auditoria: o cliente principal do app instalado é o Godot; personagens eram sprites 80×96 (só Master e Hermes com folha própria); ferramentas locais disponíveis: Modly (Hunyuan3D 2.1, Trellis 2), Blender 5.3.1, geração de imagem pelo Antigravity CLI | Concluído | relatório §1–2 |
+| CHIBI-3D-B | Prova de qualidade em Hermes: referência → forma → redução → textura → rig → 26 animações → Godot | Validado em render e no jogo | `poses-hermes-*.jpg` |
+| CHIBI-3D-C | Master, Claude, Antigravity e Codex produzidos pelo mesmo comando (`build_character.sh`); designs originais, Claude sem o logotipo da empresa | Concluído e revisado (folhas de pose) | `referencia-*.jpg`, `poses-*-frente.jpg` |
+| CHIBI-3D-D | Esqueleto único de 20 ossos, 26 clipes compartilhados (incl. `run`), pesos bone heat com correções chibi, piscar por troca de textura | Testado (`test_chibi_characters`) | `piscar-olhos-fechados.jpg` |
+| CHIBI-3D-E | Catálogo `assets/characters3d/catalog.json`, `CharacterVisualCatalog`, `ChibiModelVisual`; `Character2DIn3D` usa o modelo e mantém o sprite oculto como compatibilidade (`--sprites`); bots de sessão usam o modelo do provedor; NPCs viram para o Master e cumprimentam | Testado: `test_chibi_characters` 159/159 | `chibi-01..04-*.jpg` |
+| CHIBI-3D-F | Regressão: `test_godot_mvp`, `test_graphics_rendering`, `test_session_bots` 52/52, `test_ui_experience_flows` 41/41, `test_world_levels`, `test_visual_polish`, `test_pets`, `test_builder_system`, `test_estate_lots`, `test_surface_system`, `test_terrain_mvp`, `test_vegetation`, `test_world_time` | Todos passam | saída dos testes |
+| CHIBI-3D-G | Desempenho com os cinco na tela: mesmas 132 draw calls, ~195 FPS (sprites 193), +150 mil triângulos, +50 MB de VRAM (texturas com compressão de VRAM) | Medido (`capture_chibi_lineup.gd`) | relatório §8 |
+| CHIBI-3D-H | Melhorias após a entrega: proteção de roupa nos pesos do braço (menos saia/casaco seguindo o braço) e rótulos de nome na altura do modelo (`visual_top_height()`, bots e `main.gd`) | Testado: `test_chibi_characters` 163/163, `test_session_bots`, `test_godot_mvp`, `test_graphics_rendering` | `chibi_rig.py`, `session_bot_npc.gd` |
+
+**Pendências registradas (não bloqueiam):** mangas largas e roupas longas ainda acompanham um pouco o braço em `wave`/`celebrate`; renderer Electron/Phaser segue com sprites; retratos VN só de Hermes; o plano (Phase 01 §2.2) ainda fala em pixel art 2D e precisa refletir a direção 3D; GLB e texturas ficam fora do Git e precisam ir no instalador.
+
+Evidências: `docs/Progress/evidence/chibi-3d/`.
+
+## 65. Integração: mundo da planta + grama pintada + personagens chibi 3D (`INT-VIS`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-11 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-1q8xt9` (grama `f9b59a1` + mundo `claude/project-thread-5sy2sk` até `be126bd` + chibi `claude/project-thread-vb5ths` até `cecc1fd`; main intocada) |
+| Pedido | Juntar as três frentes numa branch só, validar com testes e capturas reais e deixar pronta para release |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| INT-VIS-01 | Merge do mundo (Etapas C, E e móveis): os gramados soltos da casa saíram na Etapa C; o gramado agora é o chão dos lotes, que já usa o chão pintado da grama | Conflito resolvido (`mansion_architecture.gd` da Etapa C) | `int-01-*.jpg` |
+| INT-VIS-02 | Merge dos personagens chibi 3D: `main.gd` ficou com os rótulos na altura do modelo (`visual_top_height() + 0.08`); assets `characters3d` (gitignored) copiados do worktree do chibi | Sem conflito de código | `int-02-*.jpg`, `int-03-*.jpg` |
+| INT-VIS-03 | Grama sobre a geometria nova: 88.125 tufos e 3.321 flores; os personagens abrem a grama ao redor | Testado e capturado | `int-03-perto-estados.jpg` |
+| INT-VIS-04 | Captura real com mansão, grama e os cinco personagens às 15 h, 18,2 h e 21,5 h (`tests/capture_integration.gd`) | 153 FPS na vista ampla (3.869 draw calls, 2,47 M primitivas), 183 FPS à noite | `docs/Progress/evidence/integracao/` |
+
+**Testes Godot:** 17 suítes passaram (`test_ambient_life` 22, `test_builder_system` 43, `test_chibi_characters` 163, `test_estate_lots` 53, `test_estate_lots_restart`, `test_godot_mvp` 37, `test_graphics_rendering` 86, `test_mansion_plan` 28, `test_pets` 17, `test_session_bots` 52, `test_surface_system` 30, `test_terrain_mvp` 28, `test_ui_experience_flows` 41, `test_vegetation` 34, `test_visual_polish` 22, `test_world_levels` 56, `test_world_time` 30). `test_environment_agent_integration` e `test_godot_backend_integration` dependem do backend ligado e falham sem ele, como antes; o caminho real Godot + bridge é coberto pelo teste npm `bridge-and-runtime`, que passou. `test_vegetation` foi ajustado: o gramado da casa agora é o chão do lote.
+
+**Testes npm:** lint, Prettier, typecheck e Vitest (33 arquivos) passaram no hook de commit.
+
+**Observação (já existia antes das três frentes):** os rótulos flutuantes "Master" e "Hermes" aparecem deslocados do personagem em algumas distâncias de câmera; está igual nas capturas antigas da Etapa B e do chibi, então não é regressão desta integração.
+
