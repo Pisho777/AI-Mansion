@@ -12,7 +12,7 @@ import { useMansionStore, type AgentDetailSubtabId } from '../../store/useMansio
 import { PALETTE_PRESETS } from '../../visual/character-visuals';
 import { CharacterPortrait } from '../CharacterPortrait';
 import { VNOverlay } from '../VNOverlay';
-import { Badge, Button, EmptyState, FormField, PanelCard, TabsBar } from '../ui';
+import { Badge, Button, EmptyState, FormField, PanelCard, StatusChip, TabsBar } from '../ui';
 
 interface AgentDetailPageProps {
   character: Character;
@@ -450,7 +450,7 @@ export const AgentDetailPage: React.FC<AgentDetailPageProps> = ({ character, onN
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <strong style={{ fontSize: 16 }}>{character.name}</strong>
-                <Badge tone={linkedAdapter?.healthy ? 'success' : 'danger'}>{liveStatus}</Badge>
+                <StatusChip status={liveStatus} connected={linkedAdapter?.healthy ?? false} />
                 <Badge tone="gold">{character.agentId}</Badge>
                 {character.modelId && <Badge tone="info">{character.modelId}</Badge>}
               </div>
@@ -969,7 +969,11 @@ export const AgentDetailPage: React.FC<AgentDetailPageProps> = ({ character, onN
         {agentDetailSubtab === 'usage' && (
           <PanelCard title={t.central.agents.subtabs.usage}>
             {agentUsageRecords.length === 0 ? (
-              <EmptyState title={t.common.noResults} />
+              <EmptyState
+                icon="chart"
+                title="Sem consumo registrado para este agente"
+                subtitle="As chamadas de IA feitas por este agente aparecem aqui com tokens e custo."
+              />
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {agentUsageRecords.slice(0, 25).map(rec => (
@@ -1009,7 +1013,11 @@ export const AgentDetailPage: React.FC<AgentDetailPageProps> = ({ character, onN
         {agentDetailSubtab === 'tasks' && (
           <PanelCard title={t.central.agents.subtabs.tasks}>
             {agentTasks.length === 0 ? (
-              <EmptyState title={t.common.noResults} />
+              <EmptyState
+                icon="tasks"
+                title="Nenhuma tarefa atribuída"
+                subtitle="Crie uma tarefa direta ou um objetivo na aba Tarefas e escolha este agente."
+              />
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {agentTasks.map(tk => (
@@ -1054,7 +1062,11 @@ export const AgentDetailPage: React.FC<AgentDetailPageProps> = ({ character, onN
           <PanelCard title={t.central.agents.subtabs.history}>
             {orchestrationExecutions.filter(ex => ex.agentId === character.agentId).length === 0 &&
             agentLogs.length === 0 ? (
-              <EmptyState title={t.common.noResults} />
+              <EmptyState
+                icon="conversations"
+                title="Histórico vazio"
+                subtitle="Execuções e registros deste agente aparecem aqui depois da primeira conversa ou tarefa."
+              />
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {orchestrationExecutions

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useMansionStore, type CentralTabId } from '../../store/useMansionStore';
-import { Badge, Breadcrumbs, Button, TabsBar } from '../ui';
+import { Badge, Breadcrumbs, Button, TabsBar, type TabOption } from '../ui';
 import { AgentChatPage } from './AgentChatPage';
 import { AgentsPage } from './AgentsPage';
 import { AISettingsPage } from './AISettingsPage';
@@ -44,17 +44,17 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
 
   if (!centralOpen && !fullscreen) return null;
 
-  const tabs: Array<{ id: CentralTabId; label: string; badge?: number }> = [
-    { id: 'overview', label: t.central.tabs.overview },
-    { id: 'agents', label: t.central.tabs.agents, badge: characters.length },
-    { id: 'conversations', label: t.central.tabs.conversations },
-    { id: 'team', label: t.central.tabs.team },
-    { id: 'organization', label: t.central.tabs.organization },
-    { id: 'tasks', label: t.central.tabs.tasks, badge: tasks.length },
-    { id: 'store', label: t.central.tabs.store },
-    { id: 'ai_settings', label: t.central.tabs.aiSettings },
-    { id: 'permissions', label: t.central.tabs.permissions },
-    { id: 'system', label: t.central.tabs.system },
+  const tabs: Array<TabOption<CentralTabId>> = [
+    { id: 'overview', label: t.central.tabs.overview, icon: 'overview' },
+    { id: 'agents', label: t.central.tabs.agents, badge: characters.length, icon: 'agents' },
+    { id: 'conversations', label: t.central.tabs.conversations, icon: 'conversations' },
+    { id: 'team', label: t.central.tabs.team, icon: 'team' },
+    { id: 'organization', label: t.central.tabs.organization, icon: 'organization' },
+    { id: 'tasks', label: t.central.tabs.tasks, badge: tasks.length, icon: 'tasks' },
+    { id: 'store', label: t.central.tabs.store, icon: 'store' },
+    { id: 'ai_settings', label: t.central.tabs.aiSettings, icon: 'ai' },
+    { id: 'permissions', label: t.central.tabs.permissions, icon: 'permissions' },
+    { id: 'system', label: t.central.tabs.system, icon: 'system' },
   ];
 
   const selectedChar = characters.find(c => c.id === centralAgentId);

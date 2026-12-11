@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useMansionStore } from '../../store/useMansionStore';
-import { Badge, BarMetric, Button, EmptyState, PanelCard, StatCard } from '../ui';
+import { Badge, BarMetric, Button, EmptyState, PanelCard, StatCard, StatusChip } from '../ui';
 
 interface OverviewPageProps {
   onNotification: (msg: string, type: 'info' | 'success' | 'warning' | 'error') => void;
@@ -133,7 +133,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNotification }) =>
           }
         >
           {failedTasks.length === 0 && unhealthyAgents.length === 0 ? (
-            <EmptyState title={t.central.overview.noRecentErrors} />
+            <EmptyState icon="check" title={t.central.overview.noRecentErrors} />
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {unhealthyAgents.map(a => (
@@ -153,7 +153,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNotification }) =>
                   <div>
                     <div style={{ fontSize: 12.5, fontWeight: 700 }}>{a.name}</div>
                     <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                      Status: {agentStatuses[a.id] ?? a.status}
+                      <StatusChip status={agentStatuses[a.id] ?? a.status} connected={false} />
                     </div>
                   </div>
                   <Button
@@ -190,7 +190,10 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNotification }) =>
                 >
                   <div style={{ fontSize: 12.5, fontWeight: 600 }}>{task.title}</div>
                   <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                    {task.status} • {task.assignee ?? 'sem agente'}
+                    {t.central.tasks.statuses[
+                      task.status as keyof typeof t.central.tasks.statuses
+                    ] ?? task.status}{' '}
+                    • {task.assignee ?? 'sem agente'}
                   </div>
                 </div>
               ))}
@@ -208,7 +211,11 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNotification }) =>
           }
         >
           {!usageSummary || usageSummary.byProvider.length === 0 ? (
-            <EmptyState title={t.common.noResults} />
+            <EmptyState
+              icon="chart"
+              title="Nenhum uso registrado ainda"
+              subtitle="Quando uma IA responder pela Central ou pelo mundo, o consumo por provedor aparece aqui."
+            />
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {usageSummary.byProvider.slice(0, 6).map(bucket => (

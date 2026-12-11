@@ -7,6 +7,7 @@ import type {
   OperationalAgentSummary,
   ProviderConfigRecord,
 } from '@shared/types';
+import { agentStatusLabel } from '../ui/agent-status';
 
 /** Display order requested by the Master: local runtimes, CLIs, then cloud APIs. */
 export const PROVIDER_ORDER = [
@@ -84,22 +85,9 @@ export function sessionStatusTone(status: string, connected: boolean): StatusTon
   }
 }
 
-const STATUS_LABELS: Record<string, string> = {
-  idle: 'pronto',
-  thinking: 'pensando',
-  working: 'trabalhando',
-  researching: 'pesquisando',
-  waiting_response: 'aguardando resposta',
-  waiting_approval: 'aguardando sua aprovação',
-  finalizing: 'finalizando',
-  error: 'erro',
-  disconnected: 'desconectado',
-  offline: 'offline',
-  initializing: 'iniciando',
-};
-
+/** Same Portuguese words as the world nameplates (see `ui/agent-status.ts`). */
 export function sessionStatusLabel(status: string): string {
-  return STATUS_LABELS[status] ?? status;
+  return agentStatusLabel(status);
 }
 
 /** Replaces the bot by `sessionId` (events are full views, not deltas) and keeps the order. */
