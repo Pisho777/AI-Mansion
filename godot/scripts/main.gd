@@ -460,8 +460,19 @@ func _on_prompt_changed(text: String) -> void:
 	if _prompt_keycap != null:
 		_prompt_keycap.text = str(parts["key"])
 		_prompt_keycap.visible = _prompt_keycap.text != ""
-		prompt_label.add_theme_stylebox_override("normal", MansionUIStyle.prompt(48 if _prompt_keycap.visible else 16))
+	_layout_prompt()
 	_refresh_prompt_visibility()
+
+## Pill hugs the current text (it never keeps the width of a longer earlier prompt) and
+## leaves room on the left for the keycap when there is one.
+func _layout_prompt() -> void:
+	if prompt_label == null:
+		return
+	var with_key := _prompt_keycap != null and _prompt_keycap.visible
+	prompt_label.add_theme_stylebox_override("normal", MansionUIStyle.prompt(48 if with_key else 16))
+	var w := prompt_label.get_minimum_size().x
+	prompt_label.offset_left = -w * 0.5
+	prompt_label.offset_right = w * 0.5
 
 ## "[E] Falar com Hermes" -> {key: "E", text: "Falar com Hermes"} (VIS-UI-03): the key is
 ## drawn as a keycap. "[E] / WASD: Levantar" keeps its tail as text.
@@ -1185,13 +1196,12 @@ func _apply_fantasy_hud_style() -> void:
 		hint_lbl.add_theme_constant_override("outline_size", 0)
 		hint_lbl.add_theme_font_size_override("font_size", 14)
 	if prompt_label != null:
-		prompt_label.add_theme_stylebox_override("normal", MansionUIStyle.prompt())
+		prompt_label.add_theme_stylebox_override("normal", MansionUIStyle.prompt(48 if (_prompt_keycap != null and _prompt_keycap.visible) else 16))
 		prompt_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.80))
 		prompt_label.add_theme_constant_override("outline_size", 0)
 		prompt_label.add_theme_font_size_override("font_size", 17)
 		# Hug the text: the pill grows from the center for longer prompts.
-		prompt_label.offset_left = -80.0
-		prompt_label.offset_right = 80.0
+		_layout_prompt.call_deferred()
 		if _prompt_keycap == null:
 			_prompt_keycap = Label.new()
 			_prompt_keycap.name = "Keycap"

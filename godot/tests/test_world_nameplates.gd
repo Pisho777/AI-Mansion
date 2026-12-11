@@ -196,6 +196,21 @@ func _run() -> void:
 	dummy.free()
 	_assert(claude.get_interact_prompt().begins_with("[E] Conversar com Claude"), "Bot prompt: Conversar com <nome>")
 
+	# Prompt pill: keycap never covers the text, and the pill shrinks back for a shorter prompt.
+	main._on_prompt_changed("[E] Conversar com Antigravity · pesquisando · Sessão de Antigravity")
+	await process_frame
+	var long_w: float = main.prompt_label.size.x
+	main._on_prompt_changed("[E] Falar com Hermes · ocioso")
+	await process_frame
+	await process_frame
+	var pl: Label = main.prompt_label
+	var key: Label = main._prompt_keycap
+	var text_left: float = pl.get_theme_stylebox("normal").content_margin_left
+	_assert(key.visible and key.position.x + key.size.x + 4.0 <= text_left, "Keycap sits left of the prompt text (key ends %.0f, text starts %.0f)" % [key.position.x + key.size.x, text_left])
+	_assert(pl.size.x < long_w and absf(pl.size.x - pl.get_minimum_size().x) < 1.0, "Prompt pill hugs the shorter text (%.0f -> %.0f)" % [long_w, pl.size.x])
+	_assert(absf(pl.offset_left + pl.offset_right) < 1.0, "Prompt pill stays centered")
+	main._on_prompt_changed("")
+
 	print("NAMEPLATES: %d passed, %d failed" % [_passes, _failures.size()])
 	if _failures.is_empty():
 		print("ALL WORLD NAMEPLATE TESTS PASSED!")
