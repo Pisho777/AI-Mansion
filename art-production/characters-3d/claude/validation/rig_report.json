@@ -1,0 +1,253 @@
+{
+  "source": "D:/Github/AI MANSION/art-production/characters-3d/claude/source/claude_textured_lod_v1.glb",
+  "height_m": 1.25,
+  "front_detected": "-Y",
+  "tris_in": 29995,
+  "tris_out": 29980,
+  "front_profile": [
+    [
+      0.48,
+      -0.09
+    ],
+    [
+      0.49,
+      -0.09
+    ],
+    [
+      0.5,
+      -0.087
+    ],
+    [
+      0.51,
+      -0.085
+    ],
+    [
+      0.52,
+      -0.087
+    ],
+    [
+      0.53,
+      -0.084
+    ],
+    [
+      0.54,
+      -0.082
+    ],
+    [
+      0.55,
+      -0.076
+    ],
+    [
+      0.56,
+      -0.07
+    ],
+    [
+      0.57,
+      -0.064
+    ],
+    [
+      0.58,
+      -0.054
+    ],
+    [
+      0.59,
+      -0.039
+    ],
+    [
+      0.6,
+      -0.034
+    ],
+    [
+      0.61,
+      -0.021
+    ],
+    [
+      0.62,
+      -0.011
+    ],
+    [
+      0.63,
+      -0.095
+    ],
+    [
+      0.64,
+      -0.1
+    ],
+    [
+      0.65,
+      -0.105
+    ],
+    [
+      0.66,
+      -0.109
+    ],
+    [
+      0.67,
+      -0.113
+    ],
+    [
+      0.68,
+      -0.116
+    ],
+    [
+      0.69,
+      -0.118
+    ],
+    [
+      0.7,
+      -0.123
+    ],
+    [
+      0.71,
+      -0.123
+    ]
+  ],
+  "neck_z_ratio": 0.62,
+  "shoulder_x_ratio": 0.099,
+  "hand_tip_r": [
+    0.339,
+    0.044,
+    0.412
+  ],
+  "bones": 20,
+  "skinning": "heat+chibi_fixes",
+  "heat_unweighted_verts": 8,
+  "arm_radius_profile": {
+    "L": [
+      0.045,
+      0.054,
+      0.032,
+      0.054,
+      0.055,
+      0.05,
+      0.067,
+      0.059,
+      0.065,
+      0.052
+    ],
+    "R": [
+      0.043,
+      0.073,
+      0.044,
+      0.054,
+      0.073,
+      0.087,
+      0.1,
+      0.094,
+      0.099,
+      0.053
+    ]
+  },
+  "arm_culled_verts": 3332,
+  "materials": [
+    "Material_0"
+  ],
+  "clips": {
+    "idle": {
+      "frames": 90,
+      "loop": true
+    },
+    "idle_alt": {
+      "frames": 130,
+      "loop": false
+    },
+    "walk": {
+      "frames": 26,
+      "loop": true
+    },
+    "run": {
+      "frames": 18,
+      "loop": true
+    },
+    "think": {
+      "frames": 90,
+      "loop": true
+    },
+    "talk": {
+      "frames": 73,
+      "loop": true
+    },
+    "wave": {
+      "frames": 54,
+      "loop": false
+    },
+    "greet": {
+      "frames": 44,
+      "loop": false
+    },
+    "apologize": {
+      "frames": 60,
+      "loop": false
+    },
+    "attention": {
+      "frames": 30,
+      "loop": false
+    },
+    "work": {
+      "frames": 41,
+      "loop": true
+    },
+    "use_tools": {
+      "frames": 34,
+      "loop": true
+    },
+    "read": {
+      "frames": 120,
+      "loop": true
+    },
+    "inspect": {
+      "frames": 90,
+      "loop": true
+    },
+    "request_approval": {
+      "frames": 60,
+      "loop": false
+    },
+    "failure": {
+      "frames": 80,
+      "loop": false
+    },
+    "celebrate": {
+      "frames": 56,
+      "loop": false
+    },
+    "surprised": {
+      "frames": 36,
+      "loop": false
+    },
+    "sleep": {
+      "frames": 120,
+      "loop": true
+    },
+    "sit": {
+      "frames": 90,
+      "loop": true
+    },
+    "stand_up": {
+      "frames": 28,
+      "loop": false
+    },
+    "drink": {
+      "frames": 90,
+      "loop": true
+    },
+    "carry": {
+      "frames": 40,
+      "loop": true
+    },
+    "stretch": {
+      "frames": 80,
+      "loop": true
+    },
+    "dance": {
+      "frames": 49,
+      "loop": true
+    },
+    "interact": {
+      "frames": 60,
+      "loop": true
+    }
+  },
+  "out": "D:\\Github\\AI MANSION\\art-production\\characters-3d\\claude\\rig\\claude.glb",
+  "out_bytes": 7590716
+}

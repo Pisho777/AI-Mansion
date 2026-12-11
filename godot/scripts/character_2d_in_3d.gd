@@ -16,6 +16,23 @@ const EXPECTED_ROWS := 41
 @export var metadata_path: String = "res://assets/characters/master/master.json"
 @export var sprite_pixel_size: float = 0.016
 @export var idle_taunt_delay: float = 14.0
+## Visual identity used to pick a 3D chibi model (defaults to character_id).
+## Subclasses set it when the body id differs from the character it shows (session bots).
+@export var visual_character_id: String = ""
+## Agent kind (session providerKind) used as a secondary lookup for the 3D model.
+@export var visual_agent_kind: String = ""
+## Tint used when the catalog falls back to a generic model for an unknown character.
+@export var visual_fallback_tint: Color = Color(0.86, 0.9, 1.0)
+
+const CharacterVisualCatalogScript := preload("res://scripts/characters/character_visual_catalog.gd")
+const ChibiModelVisualScript := preload("res://scripts/characters/chibi_model_visual.gd")
+## Global switch: `--sprites` on the command line keeps the legacy sprite sheets.
+static var force_sprites: bool = OS.get_cmdline_user_args().has("--sprites") or OS.get_cmdline_args().has("--sprites")
+
+## "chibi3d" when a 3D model draws this character, "sprite" otherwise.
+var visual_mode: String = "sprite"
+var chibi_visual: ChibiModelVisual = null
+var visual_is_fallback: bool = false
 
 var anim_sprite: AnimatedSprite3D
 var facing: String = "south" # 8-way: north, northeast, east, southeast, south, southwest, west, northwest
@@ -47,6 +64,9 @@ func _setup_collision() -> void:
 	add_child(col)
 
 func _setup_visuals() -> void:
+	# The sprite sheet is always built: it is the compatibility path (--sprites, missing
+	# models) and keeps SpriteFrames/metadata available; when the 3D chibi model draws the
+	# character the sprite stays hidden and is never played.
 	if not has_node("AnimatedSprite3D"):
 		anim_sprite = AnimatedSprite3D.new()
 		anim_sprite.name = "AnimatedSprite3D"
@@ -68,23 +88,65 @@ func _setup_visuals() -> void:
 
 	_load_from_metadata(metadata_path)
 
+	if _try_setup_chibi():
+		anim_sprite.visible = false
+		anim_sprite.stop()
+		_add_shadow_disc(0.24, 0.32)
+		return
+
 	# Dynamic 3D ground shadow disc (never baked into sprite)
-	if not has_node("ShadowDisc"):
-		var shadow := MeshInstance3D.new()
-		shadow.name = "ShadowDisc"
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.28
-		cyl.bottom_radius = 0.28
-		cyl.height = 0.01
-		cyl.radial_segments = 12
-		shadow.mesh = cyl
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.04, 0.03, 0.08, 0.45)
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		shadow.material_override = mat
-		shadow.position = Vector3(0.0, 0.012, 0.0)
-		add_child(shadow)
+	_add_shadow_disc(0.28, 0.45)
+
+
+func _add_shadow_disc(radius: float, alpha: float) -> void:
+	if has_node("ShadowDisc"):
+		return
+	var shadow := MeshInstance3D.new()
+	shadow.name = "ShadowDisc"
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = radius
+	cyl.bottom_radius = radius
+	cyl.height = 0.01
+	cyl.radial_segments = 16
+	shadow.mesh = cyl
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.04, 0.03, 0.08, alpha)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shadow.material_override = mat
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shadow.position = Vector3(0.0, 0.012, 0.0)
+	add_child(shadow)
+
+
+## 3D chibi representation (catalog godot/assets/characters3d/catalog.json).
+## Returns false to keep the sprite sheet: catalog missing, model missing or --sprites.
+func _try_setup_chibi() -> bool:
+	if force_sprites:
+		return false
+	var key := visual_character_id if visual_character_id != "" else character_id
+	var res: Dictionary = CharacterVisualCatalogScript.resolve(key, visual_agent_kind)
+	if res.is_empty():
+		return false
+	var vis := ChibiModelVisualScript.new() as ChibiModelVisual
+	visual_is_fallback = bool(res.get("fallback", false))
+	var t := visual_fallback_tint if visual_is_fallback else Color.WHITE
+	if not vis.setup(str(res["id"]), res["profile"], self, t):
+		vis.free()
+		return false
+	add_child(vis)
+	chibi_visual = vis
+	visual_mode = "chibi3d"
+	vis.clip_finished.connect(func(_logical: String) -> void: _on_animation_finished())
+	play_named_animation("idle_south", true)
+	return true
+
+
+## True when the current representation can play this logical animation.
+func has_visual_animation(anim_id: String) -> bool:
+	if chibi_visual != null:
+		return chibi_visual.has_clip(anim_id)
+	return anim_sprite != null and anim_sprite.sprite_frames != null and anim_sprite.sprite_frames.has_animation(anim_id)
 
 ## Level visibility (SmartWallSystem): hides only the visuals, never the body,
 ## so simulation, navigation and collisions keep running on hidden levels.
@@ -95,8 +157,10 @@ func set_level_visible(show: bool) -> void:
 	if show == is_level_visible:
 		return
 	is_level_visible = show
+	if chibi_visual != null:
+		chibi_visual.set_level_visible(show)
 	if anim_sprite != null:
-		anim_sprite.visible = show
+		anim_sprite.visible = show and chibi_visual == null
 	var sd := get_node_or_null("ShadowDisc") as Node3D
 	if sd != null:
 		sd.visible = show
@@ -104,6 +168,11 @@ func set_level_visible(show: bool) -> void:
 ## X-ray silhouette when architecture hides the character from the camera: the sprite
 ## is drawn on top with a cool tint instead of opening walls or roofs.
 func set_xray(enabled: bool) -> void:
+	if chibi_visual != null:
+		if enabled != is_xray:
+			is_xray = enabled
+			chibi_visual.set_xray(enabled)
+		return
 	if enabled == is_xray or anim_sprite == null:
 		return
 	is_xray = enabled
@@ -184,7 +253,7 @@ func _load_from_metadata(json_path: String) -> void:
 func _process(delta: float) -> void:
 	if current_anim_id.begins_with("idle_") and current_anim_id != "idle_taunt" and not _is_locked_transition:
 		_idle_elapsed += delta
-		if _idle_elapsed >= idle_taunt_delay and animations_meta.has("idle_taunt"):
+		if _idle_elapsed >= idle_taunt_delay and (animations_meta.has("idle_taunt") or (chibi_visual != null and chibi_visual.has_clip("idle_taunt"))):
 			_idle_elapsed = 0.0
 			play_named_animation("idle_taunt")
 	else:
@@ -196,6 +265,9 @@ func play_directional_animation(moving: bool) -> void:
 		play_named_animation(candidate)
 
 func play_named_animation(anim_id: String, force: bool = false) -> void:
+	if chibi_visual != null:
+		_play_chibi(anim_id, force)
+		return
 	if anim_sprite == null or anim_sprite.sprite_frames == null:
 		return
 	if _is_locked_transition and not force:
@@ -218,10 +290,33 @@ func play_named_animation(anim_id: String, force: bool = false) -> void:
 	anim_sprite.flip_h = false # Never mirror horizontally per spec!
 	anim_sprite.play(anim_id)
 
+func _play_chibi(anim_id: String, force: bool) -> void:
+	if _is_locked_transition and not force:
+		return
+	if not chibi_visual.has_clip(anim_id):
+		return
+	if not force and current_anim_id == anim_id:
+		return
+	var clip := CharacterVisualCatalogScript.clip_for(anim_id)
+	var atype := "loop" if CharacterVisualCatalogScript.clip_loops(clip) else "one_shot"
+	if clip == "stand_up":
+		atype = "transition"
+	if atype == "one_shot" and current_anim_type == "loop":
+		_return_anim_id = current_anim_id
+	elif atype == "transition":
+		_is_locked_transition = true
+		_transition_target_state = "idle"
+	current_anim_id = anim_id
+	current_anim_type = atype
+	chibi_visual.play(anim_id, force)
+
+
 func play_state_animation(state_name: String) -> void:
 	behavioral_state = state_name
 	if state_name == "idle":
 		play_named_animation("idle_%s" % facing)
+	elif chibi_visual != null and chibi_visual.has_clip(state_name):
+		play_named_animation(state_name)
 	elif animations_meta.has(state_name):
 		play_named_animation(state_name)
 	else:
@@ -235,3 +330,23 @@ func _on_animation_finished() -> void:
 	elif current_anim_type == "one_shot":
 		current_anim_type = "loop"
 		play_named_animation(_return_anim_id if _return_anim_id != "" else "idle_%s" % facing, true)
+
+
+## Real-input reactions (3D only): the Master walked up to this character or pressed [E].
+## They never replace an operational animation: a busy agent only turns its head/body.
+func on_master_approached(master: Node3D) -> void:
+	if chibi_visual == null or master == null:
+		return
+	chibi_visual.face_world_vector(master.global_position - global_position)
+	if _is_locked_transition or not current_anim_id.begins_with("idle"):
+		return
+	play_named_animation("attention", true)
+
+
+func greet_master(master: Node3D) -> void:
+	if chibi_visual == null or master == null:
+		return
+	chibi_visual.face_world_vector(master.global_position - global_position)
+	if _is_locked_transition or not current_anim_id.begins_with("idle"):
+		return
+	play_named_animation("greeting", true)

@@ -265,6 +265,8 @@ func get_interact_prompt() -> String:
 	return "[E] Interagir — %s (%s)" % [display_name, operational_status]
 
 func interact(_master: Node) -> void:
+	if _master is Node3D:
+		greet_master(_master as Node3D)
 	agent_interacted.emit(self)
 
 func _on_click_area_input(_cam: Node, event: InputEvent, _pos: Vector3, _normal: Vector3, _idx: int) -> void:

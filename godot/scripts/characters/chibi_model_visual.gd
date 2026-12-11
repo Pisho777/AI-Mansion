@@ -1,0 +1,298 @@
+class_name ChibiModelVisual
+extends Node3D
+
+## Renders one 3D chibi character (GLB from the chibi pipeline) for a Character2DIn3D body.
+## Only presentation lives here: which clip plays, how the model turns, materials,
+## blinking, x-ray and level visibility. State decisions stay in the owner scripts,
+## which keep calling play_named_animation() with the same logical ids the sprite
+## system used, so no gameplay code depends on the representation.
+
+signal clip_finished(logical_id: String)
+
+const Catalog := preload("res://scripts/characters/character_visual_catalog.gd")
+## Screen-relative sprite directions -> yaw offset from "toward the camera" (degrees).
+const DIR_YAW := {
+	"south": 0.0, "southeast": 45.0, "east": 90.0, "northeast": 135.0,
+	"north": 180.0, "northwest": -135.0, "west": -90.0, "southwest": -45.0,
+}
+const CAMERA_YAW_DEG := 45.0 # IsometricCameraRig.ISO_YAW_DEG
+
+var character_key: String = ""
+var profile: Dictionary = {}
+var model_root: Node3D
+var anim_player: AnimationPlayer
+var meshes: Array[MeshInstance3D] = []
+var current_logical: String = ""
+var current_clip: String = ""
+var tint: Color = Color.WHITE
+var turn_speed: float = 10.0
+
+var _body: CharacterBody3D
+var _target_yaw: float = deg_to_rad(CAMERA_YAW_DEG)
+var _base_materials: Dictionary = {} # MeshInstance3D -> Array of materials (before x-ray)
+var _xray_mat: StandardMaterial3D
+var _locomotion: bool = false
+var _blend: float = 0.2
+
+
+func setup(key: String, prof: Dictionary, body: CharacterBody3D, tint_color: Color = Color.WHITE) -> bool:
+	character_key = key
+	profile = prof
+	_body = body
+	tint = tint_color
+	name = "ChibiModel"
+	_blend = float(Catalog.setting("blend_time", 0.2))
+	var ps := Catalog.load_scene(str(prof.get("model", "")))
+	if ps == null:
+		return false
+	model_root = ps.instantiate() as Node3D
+	if model_root == null:
+		return false
+	model_root.name = "Model"
+	add_child(model_root)
+	anim_player = _find_anim_player(model_root)
+	_collect_meshes(model_root)
+	_configure_animations()
+	_apply_look()
+	rotation.y = _target_yaw
+	if anim_player != null and not anim_player.animation_finished.is_connected(_on_anim_finished):
+		anim_player.animation_finished.connect(_on_anim_finished)
+	return true
+
+
+func _find_anim_player(n: Node) -> AnimationPlayer:
+	if n is AnimationPlayer:
+		return n
+	for c in n.get_children():
+		var r := _find_anim_player(c)
+		if r != null:
+			return r
+	return null
+
+
+func _collect_meshes(n: Node) -> void:
+	if n is MeshInstance3D:
+		meshes.append(n)
+	for c in n.get_children():
+		_collect_meshes(c)
+
+
+func _configure_animations() -> void:
+	if anim_player == null:
+		return
+	for lib_name in anim_player.get_animation_library_list():
+		var lib := anim_player.get_animation_library(lib_name)
+		for an in lib.get_animation_list():
+			var a := lib.get_animation(an)
+			var clip := _bare(an)
+			a.loop_mode = Animation.LOOP_LINEAR if Catalog.clip_loops(clip) else Animation.LOOP_NONE
+
+
+## Godot may prefix imported names (e.g. "Armature|idle"); compare on the bare name.
+static func _bare(anim_name: String) -> String:
+	var n := anim_name
+	var bar := n.rfind("|")
+	if bar >= 0:
+		n = n.substr(bar + 1)
+	return n
+
+
+func _anim_name_for_clip(clip: String) -> String:
+	if anim_player == null:
+		return ""
+	if anim_player.has_animation(clip):
+		return clip
+	for an in anim_player.get_animation_list():
+		if _bare(an) == clip:
+			return an
+	return ""
+
+
+func has_clip(logical: String) -> bool:
+	return _anim_name_for_clip(Catalog.clip_for(logical)) != ""
+
+
+## Plays a logical animation id. Returns false when the model has no matching clip.
+func play(logical: String, force: bool = false) -> bool:
+	var clip := Catalog.clip_for(logical)
+	var an := _anim_name_for_clip(clip)
+	if an == "":
+		return false
+	_apply_direction_suffix(logical)
+	_locomotion = clip == "walk" or clip == "run"
+	if _locomotion:
+		an = _pick_locomotion_clip()
+	if not force and current_clip == an and anim_player.is_playing():
+		current_logical = logical
+		return true
+	current_logical = logical
+	current_clip = an
+	anim_player.speed_scale = 1.0
+	anim_player.play(an, _blend)
+	if force:
+		anim_player.seek(0.0, true)
+	return true
+
+
+func _pick_locomotion_clip() -> String:
+	var spd := _horizontal_speed()
+	var run_threshold := float(Catalog.setting("run_threshold", 2.2))
+	var run_an := _anim_name_for_clip("run")
+	if spd >= run_threshold and run_an != "":
+		return run_an
+	return _anim_name_for_clip("walk")
+
+
+func _horizontal_speed() -> float:
+	if _body == null:
+		return 0.0
+	return Vector2(_body.velocity.x, _body.velocity.z).length()
+
+
+func _apply_direction_suffix(logical: String) -> void:
+	for dir in DIR_YAW.keys():
+		if logical.ends_with("_" + dir):
+			face_screen_direction(dir)
+			return
+
+
+## Sprite facing strings are screen-relative ("south" = toward the camera).
+func face_screen_direction(dir: String) -> void:
+	if DIR_YAW.has(dir):
+		_target_yaw = deg_to_rad(CAMERA_YAW_DEG + float(DIR_YAW[dir]))
+
+
+func face_world_vector(v: Vector3) -> void:
+	if Vector2(v.x, v.z).length_squared() > 0.0001:
+		_target_yaw = atan2(v.x, v.z)
+
+
+func _process(delta: float) -> void:
+	if _body != null:
+		var hv := Vector3(_body.velocity.x, 0.0, _body.velocity.z)
+		if hv.length() > 0.2:
+			face_world_vector(hv)
+	rotation.y = lerp_angle(rotation.y, _target_yaw, clampf(turn_speed * delta, 0.0, 1.0))
+	if _locomotion and anim_player != null:
+		var spd := _horizontal_speed()
+		var want := _pick_locomotion_clip()
+		if want != current_clip and want != "":
+			current_clip = want
+			anim_player.play(want, 0.15)
+		var ref := float(Catalog.setting("run_reference_speed", 1.9)) if _bare(current_clip) == "run" else float(Catalog.setting("walk_reference_speed", 0.75))
+		anim_player.speed_scale = clampf(spd / maxf(ref, 0.01), 0.7, 2.2) if spd > 0.1 else 1.0
+	_update_blink(delta)
+
+
+func _on_anim_finished(anim_name: StringName) -> void:
+	if str(anim_name) == current_clip:
+		clip_finished.emit(current_logical)
+
+
+# ------------------------------------------------------------------ look / materials
+func _apply_look() -> void:
+	for mi in meshes:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		var mats: Array = []
+		var count := mi.mesh.get_surface_count() if mi.mesh != null else 0
+		for i in range(count):
+			var src := mi.get_active_material(i)
+			var m: Material = src
+			if src is StandardMaterial3D:
+				var sm := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+				# Stylized, soft and matte: avoids the plastic look of AI bakes.
+				sm.metallic = 0.0
+				sm.metallic_texture = null
+				sm.roughness = 0.82
+				sm.roughness_texture = null
+				sm.metallic_specular = 0.3
+				sm.rim_enabled = true
+				sm.rim = 0.28
+				sm.rim_tint = 0.55
+				sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+				if tint != Color.WHITE:
+					sm.albedo_color = sm.albedo_color * tint
+				m = sm
+				mi.set_surface_override_material(i, sm)
+			mats.append(m)
+		_base_materials[mi] = mats
+
+
+func set_level_visible(show: bool) -> void:
+	visible = show
+
+
+func set_xray(enabled: bool) -> void:
+	if _xray_mat == null:
+		_xray_mat = StandardMaterial3D.new()
+		_xray_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_xray_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_xray_mat.no_depth_test = true
+		_xray_mat.albedo_color = Color(0.62, 0.78, 1.0, 0.55)
+		_xray_mat.render_priority = 10
+	for mi in meshes:
+		mi.material_overlay = _xray_mat if enabled else null
+
+
+# ------------------------------------------------------------------ blinking
+## Eyes are painted in the baked texture, so a blink swaps in an eyes-closed albedo when
+## the character folder ships one (<id>_eyes_closed.png, made by the pipeline). Without
+## it the model simply does not blink (documented limitation).
+var _blink_tex: Texture2D
+var _open_tex: Dictionary = {} # StandardMaterial3D -> Texture2D
+var _blink_timer: float = 2.5
+var _blink_hold: float = 0.0
+var _blink_ready: bool = false
+var _blink_checked: bool = false
+
+
+func _ensure_blink() -> void:
+	if _blink_checked:
+		return
+	_blink_checked = true
+	var model_path := str(profile.get("model", ""))
+	var p := model_path.get_base_dir().path_join("%s_eyes_closed.png" % character_key)
+	if not ResourceLoader.exists(p):
+		return
+	_blink_tex = load(p) as Texture2D
+	if _blink_tex == null:
+		return
+	for mi in meshes:
+		var count := mi.mesh.get_surface_count() if mi.mesh != null else 0
+		for i in range(count):
+			var sm := mi.get_surface_override_material(i) as StandardMaterial3D
+			if sm != null and sm.albedo_texture != null:
+				_open_tex[sm] = sm.albedo_texture
+	_blink_ready = not _open_tex.is_empty()
+
+
+func _update_blink(delta: float) -> void:
+	_ensure_blink()
+	if not _blink_ready:
+		return
+	if _blink_hold > 0.0:
+		_blink_hold -= delta
+		if _blink_hold <= 0.0:
+			_set_eyes_closed(false)
+		return
+	# eyes stay closed while sleeping
+	if Catalog.clip_for(current_logical) == "sleep":
+		_set_eyes_closed(true)
+		return
+	_blink_timer -= delta
+	if _blink_timer <= 0.0:
+		_set_eyes_closed(true)
+		_blink_hold = 0.12
+		_blink_timer = randf_range(2.2, 5.5)
+		if randf() < 0.15:
+			_blink_timer = 0.25 # occasional double blink
+
+
+func _set_eyes_closed(closed: bool) -> void:
+	for sm in _open_tex.keys():
+		(sm as StandardMaterial3D).albedo_texture = _blink_tex if closed else _open_tex[sm]
+
+
+func is_blink_supported() -> bool:
+	_ensure_blink()
+	return _blink_ready

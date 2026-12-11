@@ -76,6 +76,11 @@ func setup(view: Dictionary) -> void:
 	palette_index = palette_index_for(session_id)
 	tint = PALETTE[palette_index]
 	metadata_path = metadata_for_character(str(view.get("characterId", "")))
+	# 3D chibi lookup: the conversation's character first, then its provider kind;
+	# unknown ones fall back to a tinted generic model (never passes for a real agent).
+	visual_character_id = str(view.get("characterId", ""))
+	visual_agent_kind = str(view.get("providerKind", "")) if view.get("providerKind") != null else ""
+	visual_fallback_tint = tint
 	name = "SessionBot_%s" % session_id.validate_node_name()
 	session = view.duplicate(true)
 
@@ -213,6 +218,8 @@ func get_interact_prompt() -> String:
 
 
 func interact(_master: Node) -> void:
+	if _master is Node3D:
+		greet_master(_master as Node3D)
 	bot_interacted.emit(self)
 
 

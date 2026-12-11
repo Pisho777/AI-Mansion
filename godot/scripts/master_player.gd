@@ -145,6 +145,8 @@ func _update_proximity() -> void:
 			else:
 				best_prompt = "[E] Interagir"
 
+	if best_node != _nearby_target and best_node != null and best_node.has_method("on_master_approached"):
+		best_node.call("on_master_approached", self)
 	_nearby_target = best_node
 	if best_prompt != _last_prompt:
 		_last_prompt = best_prompt
