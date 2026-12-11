@@ -59,6 +59,7 @@ func _ready() -> void:
 	super._ready()
 	add_to_group("interactables")
 	add_to_group("ai_agents")
+	add_to_group(WorldNameplates.GROUP)
 	_setup_nav_and_click()
 	_setup_health_probe()
 	_sync_spatial_location()
@@ -261,8 +262,21 @@ func toggle_demo_work() -> void:
 	else:
 		set_operational_state("working", "demonstração_visual", true)
 
+## Status key shown to the player: pausing wins over the backend state.
+func get_display_status() -> String:
+	return "paused" if is_paused else operational_status
+
 func get_interact_prompt() -> String:
-	return "[E] Interagir — %s (%s)" % [display_name, operational_status]
+	return "[E] Falar com %s · %s" % [display_name, AgentStatusText.label(get_display_status())]
+
+func get_nameplate_info() -> Dictionary:
+	var info := super.get_nameplate_info()
+	var st := get_display_status()
+	info["state"] = st
+	info["state_label"] = AgentStatusText.label(st) + (" · demo" if is_demo_mode else "")
+	if active_tool != "" and st in ["working", "researching"]:
+		info["state_label"] = "%s (%s)" % [info["state_label"], active_tool]
+	return info
 
 func interact(_master: Node) -> void:
 	if _master is Node3D:

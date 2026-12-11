@@ -245,6 +245,10 @@ func apply_render_style(
 		sub_vc.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		sub_vc.stretch = true
 		sub_vc.stretch_shrink = clampi(pixel_scale, 2, 4)
+		sub_vc.scale = Vector2.ONE
+		sub_vc.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		sub_vc.grow_vertical = Control.GROW_DIRECTION_BOTH
+		sub_vc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		# Mantém escala limpa sem sobrescrever pixels abaixo do fator escolhido
 		sub_viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 		sub_viewport.scaling_3d_scale = 1.0
@@ -258,6 +262,7 @@ func apply_render_style(
 		var phys_size := get_effective_native_viewport_size(root_window, sub_vc)
 		if sub_viewport.size != phys_size:
 			sub_viewport.size = phys_size
+		fit_native_container(sub_vc, sub_viewport)
 		sub_viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 		sub_viewport.scaling_3d_scale = render_scale if quality_preset == QUALITY_CUSTOM else 1.0
 		if native_display != null:
@@ -271,6 +276,27 @@ func sync_native_viewport_size(root_window: Window, sub_vc: SubViewportContainer
 	var phys_size := get_effective_native_viewport_size(root_window, sub_vc)
 	if sub_viewport.size != phys_size:
 		sub_viewport.size = phys_size
+	fit_native_container(sub_vc, sub_viewport)
+
+## Native style (VIS-UI-01): the SubViewport renders at physical pixels, so a container
+## with stretch off grows to that size (1600x900 inside a 1280x720 canvas) and used to
+## overflow the screen around its centre. Input forwarding (clicks on Hermes), the
+## builder cursor and the floating labels all mapped through that oversized rectangle
+## and missed by window/canvas away from the screen centre. Scaling the container down
+## to the canvas makes its transform the true screen <-> SubViewport mapping.
+static func fit_native_container(sub_vc: SubViewportContainer, sub_viewport: SubViewport) -> void:
+	if sub_vc == null or sub_viewport == null or sub_vc.stretch:
+		return
+	var canvas := sub_vc.get_parent_area_size()
+	var vs := Vector2(sub_viewport.size)
+	if canvas.x <= 0.0 or canvas.y <= 0.0 or vs.x <= 0.0 or vs.y <= 0.0:
+		return
+	sub_vc.grow_horizontal = Control.GROW_DIRECTION_END
+	sub_vc.grow_vertical = Control.GROW_DIRECTION_END
+	sub_vc.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	sub_vc.position = Vector2.ZERO
+	sub_vc.size = vs
+	sub_vc.scale = Vector2(canvas.x / vs.x, canvas.y / vs.y)
 
 func get_effective_native_viewport_size(root_window: Window, sub_vc: SubViewportContainer) -> Vector2i:
 	if root_window != null and root_window.size.x >= 320 and root_window.size.y >= 180:

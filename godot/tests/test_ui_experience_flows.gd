@@ -94,7 +94,7 @@ func _run_tests() -> void:
 	var hermes: AIAgentNPC = main.hermes
 	master.global_position = hermes.global_position + Vector3(0.4, 0.0, 0.2)
 	master.call("_update_proximity")
-	_assert(master._last_prompt.contains("[E] Interagir") and master._last_prompt.contains("Hermes"), "Proximity near Hermes yields contextual [E] Interagir — Hermes")
+	_assert(master._last_prompt.begins_with("[E] Falar com Hermes"), "Proximity near Hermes yields the contextual prompt [E] Falar com Hermes (%s)" % master._last_prompt)
 
 	# Impossible interactable (light without linked_light) must be skipped cleanly
 	var dummy_light := WorldInteractable.new()

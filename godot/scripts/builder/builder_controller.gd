@@ -336,7 +336,9 @@ func cancel_current_action() -> void:
 func _screen_to_subviewport(screen_pos: Vector2) -> Vector2:
 	if _sub_vc == null or _sub_vp == null:
 		return screen_pos
-	var local := screen_pos - _sub_vc.position
+	# Through the container's full transform: in the native style it is scaled down to
+	# the canvas (GraphicsSettings.fit_native_container), so position alone is not enough.
+	var local := _sub_vc.get_global_transform_with_canvas().affine_inverse() * screen_pos
 	if _sub_vc.size.x <= 0.0 or _sub_vc.size.y <= 0.0:
 		return local / float(maxi(1, _sub_vc.stretch_shrink))
 	var ratio_x := float(_sub_vp.size.x) / _sub_vc.size.x

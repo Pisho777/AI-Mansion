@@ -59,10 +59,9 @@ var _last_light_apply_ms: int = -100000
 var day_night_cycle_enabled: bool = true
 var audio_enabled: bool = true
 
-var _master_label: Label
-var _hermes_label: Label
-var _clara_label: Label
-var _portal_labels: Dictionary = {}
+## HUD nameplates for agents, the Master, lot signs and portal markers (VIS-UI-01/02).
+var nameplates: WorldNameplates
+var _prompt_keycap: Label
 
 var _ambient_player: AudioStreamPlayer
 var _sfx_player: AudioStreamPlayer
@@ -101,6 +100,7 @@ func _ready() -> void:
 
 	inspector_panel.visible = false
 	prompt_label.visible = false
+	prompt_label.text = ""
 	get_tree().set_auto_accept_quit(false)
 	smart_walls = SmartWallSystem.new()
 	smart_walls.name = "SmartWallSystem"
@@ -207,7 +207,6 @@ func _process(delta: float) -> void:
 	_refresh_hermes_badge()
 	_update_room_indicator()
 	_update_smart_walls(false)
-	_update_crisp_world_labels()
 	if interaction_ring != null:
 		var t := master.get_nearby_target() as Node3D
 		var builder_on := builder_controller != null and builder_controller.is_active
@@ -432,6 +431,7 @@ func _apply_day_night_lighting() -> void:
 			else:
 				ol.light_energy = base_e * lerpf(0.9, 1.25, night)
 	MansionMaterials.apply_night_glow(night)
+	Character2DIn3D.night_readability = night
 	if garden_ambience != null and is_instance_valid(garden_ambience):
 		garden_ambience.set_night(night)
 
@@ -455,8 +455,29 @@ func _on_anchor_activated(anchor_pos: Vector3, facing_dir: String, anim_name: St
 	master.enter_furniture_anchor(anchor_pos, facing_dir, anim_name)
 
 func _on_prompt_changed(text: String) -> void:
-	prompt_label.text = text
+	var parts := split_prompt(text)
+	prompt_label.text = str(parts["text"])
+	if _prompt_keycap != null:
+		_prompt_keycap.text = str(parts["key"])
+		_prompt_keycap.visible = _prompt_keycap.text != ""
+		prompt_label.add_theme_stylebox_override("normal", MansionUIStyle.prompt(48 if _prompt_keycap.visible else 16))
 	_refresh_prompt_visibility()
+
+## "[E] Falar com Hermes" -> {key: "E", text: "Falar com Hermes"} (VIS-UI-03): the key is
+## drawn as a keycap. "[E] / WASD: Levantar" keeps its tail as text.
+static func split_prompt(text: String) -> Dictionary:
+	var t := text.strip_edges()
+	if t.begins_with("["):
+		var close := t.find("]")
+		if close > 1 and close <= 8:
+			var rest := t.substr(close + 1).strip_edges()
+			if rest.begins_with("/"):
+				rest = rest.trim_prefix("/").strip_edges()
+				var colon := rest.find(":")
+				if colon > 0:
+					rest = "%s (ou %s)" % [rest.substr(colon + 1).strip_edges(), rest.substr(0, colon).strip_edges()]
+			return {"key": t.substr(1, close - 1), "text": rest}
+	return {"key": "", "text": t}
 
 func _refresh_prompt_visibility() -> void:
 	if prompt_label == null:
@@ -594,6 +615,7 @@ func apply_graphics_settings(apply_window_geometry: bool = true, persist: bool =
 		grass_field.set_quality(graphics_settings.quality_preset)
 	if garden_ambience != null and is_instance_valid(garden_ambience):
 		garden_ambience.set_quality(graphics_settings.quality_preset)
+	Character2DIn3D.readability_lights_enabled = graphics_settings.quality_preset != GraphicsSettingsScript.QUALITY_LOW
 	if persist:
 		graphics_settings.save_to_disk()
 	if graphics_panel != null:
@@ -796,19 +818,19 @@ func _setup_wall_button() -> void:
 func _refresh_hermes_badge() -> void:
 	var demo_tag := " [Demo]" if hermes.is_demo_mode else ""
 	if hermes.is_demo_mode:
-		hermes_badge.text = "Hermes: %s%s" % [hermes.operational_status, demo_tag]
+		hermes_badge.text = "Hermes: %s%s" % [AgentStatusText.label(hermes.operational_status), demo_tag]
 		return
 	if backend_client == null or not backend_client.is_backend_connected:
-		hermes_badge.text = "Hermes: disconnected (backend offline)"
+		hermes_badge.text = "Hermes: desconectado (backend offline)"
 		return
 	if not hermes.is_agent_connected:
-		hermes_badge.text = "Hermes: disconnected"
+		hermes_badge.text = "Hermes: desconectado"
 		return
 	if hermes.is_paused:
 		hermes_badge.text = "Hermes: pausada pelo Master"
 		return
 	var tool_suffix := " (%s)" % hermes.active_tool if hermes.active_tool != "" else ""
-	hermes_badge.text = "Hermes: %s%s" % [hermes.operational_status, tool_suffix]
+	hermes_badge.text = "Hermes: %s%s" % [AgentStatusText.label(hermes.operational_status), tool_suffix]
 
 func _setup_backend_and_chat_ui() -> void:
 	backend_client = BackendClientScript.new()
@@ -1162,91 +1184,63 @@ func _apply_fantasy_hud_style() -> void:
 		hint_lbl.add_theme_font_size_override("font_size", 14)
 	if prompt_label != null:
 		prompt_label.add_theme_stylebox_override("normal", MansionUIStyle.prompt())
-		prompt_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.58))
+		prompt_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.80))
 		prompt_label.add_theme_constant_override("outline_size", 0)
+		prompt_label.add_theme_font_size_override("font_size", 17)
 		# Hug the text: the pill grows from the center for longer prompts.
 		prompt_label.offset_left = -80.0
 		prompt_label.offset_right = 80.0
+		if _prompt_keycap == null:
+			_prompt_keycap = Label.new()
+			_prompt_keycap.name = "Keycap"
+			_prompt_keycap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_prompt_keycap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_prompt_keycap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			_prompt_keycap.add_theme_stylebox_override("normal", MansionUIStyle.keycap())
+			_prompt_keycap.add_theme_color_override("font_color", MansionUIStyle.INK)
+			_prompt_keycap.add_theme_font_size_override("font_size", 14)
+			_prompt_keycap.custom_minimum_size = Vector2(26, 24)
+			_prompt_keycap.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+			_prompt_keycap.position = Vector2(12, 0)
+			_prompt_keycap.visible = false
+			prompt_label.add_child(_prompt_keycap)
+			prompt_label.resized.connect(func() -> void:
+				if _prompt_keycap != null:
+					_prompt_keycap.position = Vector2(12.0, (prompt_label.size.y - _prompt_keycap.size.y) * 0.5)
+			)
 	for b in [cam_button, time_button, audio_button, wall_button, chat_button, graphics_button]:
 		if b != null:
 			MansionUIStyle.apply_gold_button(b as Button)
 
 func _setup_crisp_world_labels() -> void:
-	_master_label = _make_floating_label("Master", Color(1.0, 0.86, 0.28))
-	_hermes_label = _make_floating_label("Hermes", Color(1.0, 0.50, 0.68))
-	_clara_label = _make_floating_label("Clara [Simulação]", Color(0.55, 0.88, 1.0))
+	nameplates = WorldNameplates.new()
+	world_labels_layer.add_child(nameplates)
+	nameplates.setup(cam_rig, sub_viewport, world_display_rect, _actor_seen)
 
-func _make_floating_label(text: String, font_color: Color) -> Label:
-	var lbl := Label.new()
-	lbl.text = text
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 14)
-	lbl.add_theme_color_override("font_color", font_color)
-	lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.04, 0.12, 0.95))
-	lbl.add_theme_constant_override("outline_size", 4)
-	lbl.add_theme_stylebox_override("normal", MansionUIStyle.nameplate(font_color))
-	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	world_labels_layer.add_child(lbl)
-	return lbl
+## Rectangle (HUD canvas) where the 3D world image is drawn: the full-resolution
+## TextureRect in the native style, the stretched container in the pixelated one.
+func world_display_rect() -> Rect2:
+	if native_display != null and native_display.visible:
+		return native_display.get_global_rect()
+	var xf := sub_vc.get_global_transform_with_canvas()
+	return Rect2(xf.origin, sub_vc.size * xf.get_scale())
 
 func _project_to_hud(world_pos: Vector3) -> Vector2:
-	var cam := cam_rig.camera
-	if cam == null or sub_viewport.size.x <= 0 or sub_viewport.size.y <= 0:
+	if nameplates == null:
 		return Vector2(-9999, -9999)
-	if cam.is_position_behind(world_pos):
-		return Vector2(-9999, -9999)
-	var vp_pos := cam.unproject_position(world_pos)
-	var scale_x := sub_vc.size.x / float(sub_viewport.size.x)
-	var scale_y := sub_vc.size.y / float(sub_viewport.size.y)
-	return Vector2(vp_pos.x * scale_x, vp_pos.y * scale_y) + sub_vc.position
-
-func _place_floating_label(lbl: Label, world_pos: Vector3, is_vis: bool) -> void:
-	if not is_vis:
-		lbl.visible = false
-		return
-	var screen_pos := _project_to_hud(world_pos)
-	if screen_pos.x < -500:
-		lbl.visible = false
-		return
-	lbl.visible = true
-	var sz := lbl.get_minimum_size()
-	lbl.position = screen_pos - Vector2(sz.x * 0.5, sz.y + 4.0)
+	var p: Variant = nameplates.project(world_pos)
+	return p as Vector2 if p != null else Vector2(-9999, -9999)
 
 ## Name tags only for agents the camera can see: an agent inside the house no longer
 ## shows its tag floating over the roof when viewed from the garden (VIS-AFK-03).
 func _actor_seen(actor: Node3D) -> bool:
 	return smart_walls == null or smart_walls.is_actor_seen(actor)
 
+## Places the nameplates now (they also update themselves every frame, after every
+## other _process, so the camera of the frame being drawn is used).
 func _update_crisp_world_labels() -> void:
-	if _master_label != null:
-		_place_floating_label(_master_label, master.global_position + Vector3(0.0, master.visual_top_height() + 0.08, 0.0), master.visible)
-
-	if _hermes_label != null:
-		var demo_tag := " [Demo]" if hermes.is_demo_mode else ""
-		var hermes_state := "pausada" if hermes.is_paused else hermes.operational_status
-		_hermes_label.text = "Hermes (%s%s)" % [hermes_state, demo_tag]
-		_place_floating_label(_hermes_label, hermes.global_position + Vector3(0.0, hermes.visual_top_height() + 0.08, 0.0), hermes.visible and hermes.is_level_visible and _actor_seen(hermes))
-
-	if _clara_label != null:
-		_place_floating_label(_clara_label, clara_sim.global_position + Vector3(0.0, 1.65, 0.0), clara_sim.visible and clara_sim.is_level_visible and _actor_seen(clara_sim))
-
-	var active_markers := get_tree().get_nodes_in_group("portal_markers")
-	for key in _portal_labels.keys():
-		if not is_instance_valid(key):
-			var old_lbl := _portal_labels[key] as Label
-			if is_instance_valid(old_lbl):
-				old_lbl.queue_free()
-			_portal_labels.erase(key)
-
-	for m in active_markers:
-		if not is_instance_valid(m) or not (m is Node3D):
-			continue
-		var m3d := m as Node3D
-		if not _portal_labels.has(m3d):
-			var text := str(m3d.get_meta("label_text", "[E]"))
-			_portal_labels[m3d] = _make_floating_label(text, Color(1.0, 0.85, 0.25))
-		var p_lbl := _portal_labels[m3d] as Label
-		_place_floating_label(p_lbl, m3d.global_position, m3d.is_visible_in_tree())
+	if nameplates != null:
+		nameplates.refresh()
 
 # --- Persistence ---
 
@@ -1809,7 +1803,7 @@ func _run_atmosphere_screenshot_tour(out_dir: String) -> void:
 		_update_smart_walls(true)
 		await get_tree().create_timer(0.8).timeout
 		_capture_png(out_dir.path_join("atm-%04.1fh.png" % hour))
-		print("ATM_TOUR hour=%.1f sun_energy=%.2f clara_tag=%s" % [hour, sun_light.light_energy, str(_clara_label.visible)])
+		print("ATM_TOUR hour=%.1f sun_energy=%.2f clara_tag=%s" % [hour, sun_light.light_energy, str(nameplates.get_plate(clara_sim) != null and nameplates.get_plate(clara_sim).visible)])
 	# Performance sample with the garden, lots and vegetation in view.
 	await get_tree().create_timer(2.0).timeout
 	print("ATM_TOUR perf fps=%d draw_calls=%d objects=%d primitives=%d" % [

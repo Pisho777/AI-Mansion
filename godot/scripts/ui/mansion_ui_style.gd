@@ -54,9 +54,31 @@ static func nameplate(accent: Color) -> StyleBoxFlat:
 	return sb
 
 
+## Small parchment board floating over a "Lote disponível" sign (VIS-UI-02).
+static func sign_plate() -> StyleBoxFlat:
+	var sb := _base(PARCHMENT, 7, 9, 3)
+	sb.border_color = PARCHMENT_EDGE
+	sb.set_border_width_all(1)
+	sb.border_width_bottom = 2
+	sb.shadow_color = Color(0.10, 0.06, 0.12, 0.30)
+	sb.shadow_size = 3
+	sb.shadow_offset = Vector2(0, 2)
+	return sb
+
+
+## Keycap for the interaction prompt ("E", "F"...).
+static func keycap() -> StyleBoxFlat:
+	var sb := _base(Color(1.0, 0.93, 0.74), 6, 7, 1)
+	sb.border_color = GOLD_DEEP
+	sb.set_border_width_all(1)
+	sb.border_width_bottom = 3
+	return sb
+
+
 ## Interaction prompt ("[E] Interagir").
-static func prompt() -> StyleBoxFlat:
-	var sb := _base(Color(0.12, 0.09, 0.18, 0.86), 16, 16, 5)
+static func prompt(pad_left: int = 16) -> StyleBoxFlat:
+	var sb := _base(Color(0.12, 0.09, 0.18, 0.88), 16, 16, 6)
+	sb.content_margin_left = pad_left
 	sb.border_color = GOLD
 	sb.set_border_width_all(2)
 	sb.shadow_color = SHADOW

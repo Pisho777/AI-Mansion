@@ -131,7 +131,9 @@ func _run_tests() -> void:
 		cam_rig.set_mode_by_name("free", false)
 		cam_rig.focus_world_point(Vector3(2.0, 0.5, 3.0), 8.0)
 		await process_frame
-		var screen_center := sub_vc.position + sub_vc.size * 0.5
+		# The native container is scaled to the canvas (VIS-UI-01), so the screen centre is
+		# the canvas centre, not position + size / 2 of the container.
+		var screen_center := main.get_viewport().get_visible_rect().size * 0.5
 		var vp_center := builder_ctrl._screen_to_subviewport(screen_center)
 		var hit := SnapAndValidator.raycast_floor_plane(cam_rig.camera, vp_center, 0)
 		var hit_pt: Vector3 = hit.get("point", Vector3(999, 999, 999))

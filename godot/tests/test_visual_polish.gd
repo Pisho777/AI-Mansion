@@ -119,8 +119,11 @@ func _run_tests() -> void:
 	clara.global_position = Vector3(3.0, 0.0, 20.0)
 	await physics_frame
 	_assert(_walls.is_actor_seen(clara), "Clara in the garden is seen")
+	var cam_rig := _main.get("cam_rig") as IsometricCameraRig
+	cam_rig.focus_world_point(clara.global_position, 7.0)
 	_main.call("_update_crisp_world_labels")
-	var tag := _main.get("_clara_label") as Label
+	var plates := _main.get("nameplates") as WorldNameplates
+	var tag := plates.get_plate(clara)
 	_assert(tag != null and tag.visible, "Clara's tag shows when she is in the open")
 
 	# VIS-NAT-01: vegetation from assets/models/nature replaces the blocky trees.

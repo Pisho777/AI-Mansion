@@ -92,31 +92,85 @@ func _setup_visuals() -> void:
 		anim_sprite.visible = false
 		anim_sprite.stop()
 		_add_shadow_disc(0.24, 0.32)
+		_add_readability_light()
 		return
 
 	# Dynamic 3D ground shadow disc (never baked into sprite)
 	_add_shadow_disc(0.28, 0.45)
+	anim_sprite.layers |= 1 << (CHARACTER_LAYER - 1)
+	_add_readability_light()
 
 
+## Soft contact shadow (VIS-UI-04): a flat quad with a radial falloff instead of the
+## hard-edged dark cylinder, so the feet sit in the grass at noon and at night.
 func _add_shadow_disc(radius: float, alpha: float) -> void:
 	if has_node("ShadowDisc"):
 		return
 	var shadow := MeshInstance3D.new()
 	shadow.name = "ShadowDisc"
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = radius
-	cyl.bottom_radius = radius
-	cyl.height = 0.01
-	cyl.radial_segments = 16
-	shadow.mesh = cyl
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.04, 0.03, 0.08, alpha)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	shadow.material_override = mat
+	var quad := QuadMesh.new()
+	quad.orientation = PlaneMesh.FACE_Y
+	quad.size = Vector2(radius, radius) * 2.0 * CONTACT_SHADOW_SPREAD
+	shadow.mesh = quad
+	shadow.material_override = _contact_shadow_material(alpha)
 	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	shadow.position = Vector3(0.0, 0.012, 0.0)
+	shadow.position = Vector3(0.0, 0.02, 0.0)
 	add_child(shadow)
+
+
+const CONTACT_SHADOW_SPREAD := 1.7
+static var _shadow_materials: Dictionary = {}
+
+static func _contact_shadow_material(alpha: float) -> ShaderMaterial:
+	var key := snappedf(alpha, 0.01)
+	if _shadow_materials.has(key):
+		return _shadow_materials[key] as ShaderMaterial
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/contact_shadow.gdshader")
+	# The quad is wider than the old disc, so the core is darker and the rim fades out.
+	mat.set_shader_parameter("strength", clampf(alpha * 1.55, 0.0, 0.85))
+	_shadow_materials[key] = mat
+	return mat
+
+
+# ------------------------------------------------------------------ night readability
+## 0 (day) .. 1 (night), set by main from the world clock. Drives a small fill light
+## that only touches characters (visual layer 2), so they do not vanish into the dark
+## lawn at night (VIS-UI-04). Off on the Low preset.
+static var night_readability: float = 0.0
+static var readability_lights_enabled: bool = true
+const CHARACTER_LAYER := 2
+const READABILITY_ENERGY := 1.15
+var _readability_light: OmniLight3D = null
+var _readability_applied := -1.0
+
+
+func _add_readability_light() -> void:
+	if _readability_light != null:
+		return
+	_readability_light = OmniLight3D.new()
+	_readability_light.name = "ReadabilityLight"
+	# In front of the character on the camera side (the iso camera looks from +X+Y+Z).
+	_readability_light.position = Vector3(0.75, 1.55, 0.75)
+	_readability_light.omni_range = 2.6
+	_readability_light.omni_attenuation = 0.8
+	_readability_light.light_color = Color(0.86, 0.88, 1.0)
+	_readability_light.light_specular = 0.15
+	_readability_light.shadow_enabled = false
+	_readability_light.light_cull_mask = 1 << (CHARACTER_LAYER - 1)
+	_readability_light.visible = false
+	add_child(_readability_light)
+
+
+func _update_readability_light() -> void:
+	if _readability_light == null:
+		return
+	var n := night_readability if readability_lights_enabled and is_level_visible else 0.0
+	if absf(n - _readability_applied) < 0.01:
+		return
+	_readability_applied = n
+	_readability_light.visible = n > 0.02
+	_readability_light.light_energy = READABILITY_ENERGY * n
 
 
 ## 3D chibi representation (catalog godot/assets/characters3d/catalog.json).
@@ -140,6 +194,17 @@ func _try_setup_chibi() -> bool:
 	vis.clip_finished.connect(func(_logical: String) -> void: _on_animation_finished())
 	play_named_animation("idle_south", true)
 	return true
+
+
+## HUD nameplate data (WorldNameplates, VIS-UI-02). Only nodes in the
+## "nameplate_actors" group get a plate; subclasses override this with their state.
+func get_nameplate_info() -> Dictionary:
+	return {
+		"name": display_name,
+		"kind": "agent",
+		"accent": AgentStatusText.accent_for(visual_character_id if visual_character_id != "" else character_id),
+		"height": visual_top_height() + 0.05,
+	}
 
 
 ## Height of the top of the drawn character (metres above the feet): nameplates and
@@ -259,6 +324,7 @@ func _load_from_metadata(json_path: String) -> void:
 	play_named_animation("idle_south")
 
 func _process(delta: float) -> void:
+	_update_readability_light()
 	if current_anim_id.begins_with("idle_") and current_anim_id != "idle_taunt" and not _is_locked_transition:
 		_idle_elapsed += delta
 		if _idle_elapsed >= idle_taunt_delay and (animations_meta.has("idle_taunt") or (chibi_visual != null and chibi_visual.has_clip("idle_taunt"))):

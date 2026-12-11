@@ -8,6 +8,15 @@ var lot_id: String = ""
 var lot_world: Node = null
 
 
+func _ready() -> void:
+	super._ready()
+	add_to_group(WorldNameplates.GROUP)
+
+
+func get_nameplate_info() -> Dictionary:
+	return {"name": title, "kind": "sign", "height": 1.62}
+
+
 func is_interaction_possible() -> bool:
 	return lot_world != null and not lot_id.is_empty()
 

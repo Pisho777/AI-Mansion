@@ -416,17 +416,8 @@ func _build_sign(lot: EstateLot, edge: Dictionary) -> void:
 	board.position = Vector3(0.0, 1.25, 0.0)
 	board.material_override = _plain_mat("sign_board", Color(0.93, 0.80, 0.52), 0.35)
 	sign.add_child(board)
-
-	var label := Label3D.new()
-	label.text = "LOTE DISPONÍVEL\n%s" % lot.display_name
-	label.font_size = 40
-	label.outline_size = 10
-	label.pixel_size = 0.006
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.modulate = Color(1.0, 0.93, 0.70)
-	label.position = Vector3(0.0, 1.95, 0.0)
-	label.no_depth_test = false
-	sign.add_child(label)
+	# The "LOTE DISPONÍVEL" text is a HUD plate (EstateLotSign.get_nameplate_info):
+	# readable at every zoom and never cut by the fence, unlike the old Label3D.
 
 
 # ------------------------------------------------------------------------------

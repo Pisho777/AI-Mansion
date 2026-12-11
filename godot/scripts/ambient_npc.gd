@@ -27,6 +27,7 @@ func _ready() -> void:
 	metadata_path = "res://assets/characters/hermes/hermes.json"
 	super._ready()
 	add_to_group("ambient_npcs")
+	add_to_group(WorldNameplates.GROUP)
 
 	nav_agent = NavigationAgent3D.new()
 	nav_agent.path_desired_distance = 0.45
@@ -34,6 +35,13 @@ func _ready() -> void:
 	add_child(nav_agent)
 
 	call_deferred("_start_next_waypoint")
+
+func get_nameplate_info() -> Dictionary:
+	var info := super.get_nameplate_info()
+	info["name"] = "Clara"
+	info["state"] = "simulated"
+	info["subtitle"] = "personagem de ambiente"
+	return info
 
 func _start_next_waypoint() -> void:
 	if not visible or waypoints.is_empty():

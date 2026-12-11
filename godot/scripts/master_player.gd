@@ -28,6 +28,13 @@ func _ready() -> void:
 	floor_snap_length = 0.25
 	super._ready()
 	add_to_group("master_player")
+	add_to_group(WorldNameplates.GROUP)
+
+func get_nameplate_info() -> Dictionary:
+	var info := super.get_nameplate_info()
+	info["kind"] = "player"
+	info["priority"] = -1
+	return info
 
 func enter_furniture_anchor(world_pos: Vector3, dir: String, anim_name: String) -> void:
 	if not is_using_anchor:
@@ -140,10 +147,7 @@ func _update_proximity() -> void:
 		if best_node == null or effective_dist < best_dist:
 			best_dist = effective_dist
 			best_node = n3d
-			if n3d.has_method("get_interact_prompt"):
-				best_prompt = str(n3d.call("get_interact_prompt"))
-			else:
-				best_prompt = "[E] Interagir"
+			best_prompt = interact_prompt_for(n3d)
 
 	if best_node != _nearby_target and best_node != null and best_node.has_method("on_master_approached"):
 		best_node.call("on_master_approached", self)
@@ -151,6 +155,31 @@ func _update_proximity() -> void:
 	if best_prompt != _last_prompt:
 		_last_prompt = best_prompt
 		nearby_prompt_changed.emit(best_prompt)
+
+## Prompt for a target (VIS-UI-03): its own get_interact_prompt(), otherwise a
+## fallback that still names the object ("[E] Interagir com Estante"), never a bare
+## "[E] Interagir".
+static func interact_prompt_for(target: Node) -> String:
+	if target == null:
+		return ""
+	if target.has_method("get_interact_prompt"):
+		var p := str(target.call("get_interact_prompt")).strip_edges()
+		if p != "":
+			return p
+	return "[E] Interagir com %s" % object_display_name(target)
+
+static func object_display_name(target: Node) -> String:
+	for prop in ["display_name", "title"]:
+		if prop in target:
+			var v := str(target.get(prop)).strip_edges()
+			if v != "" and v != "Objeto" and v != "Character":
+				return v
+	# "Anchor_LivingSofa" / "garden_bench_2" -> "Living Sofa" / "Garden Bench".
+	var raw := str(target.name)
+	for prefix in ["Anchor_", "Light_", "Portal_", "Info_"]:
+		raw = raw.trim_prefix(prefix)
+	raw = raw.rstrip("0123456789_")
+	return raw.capitalize() if raw != "" else "objeto"
 
 ## What the Master would interact with on [E] right now (null if nothing).
 func get_nearby_target() -> Node:
