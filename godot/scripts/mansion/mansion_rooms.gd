@@ -147,7 +147,7 @@ func _info(parent: Node3D, node_name: String, title: String, detail: String, pos
 # ================================================================ térreo
 
 func _populate_grand_hall(parent: Node3D) -> void:
-	## Double-height Salão Principal: twin flights rise from z 3.0 to the gallery at
+	## Double-height Salão Principal: twin flights rise from z 2.4 to the gallery at
 	## z -2.5; the centre lane between them stays clear.
 	var g := _room(parent, "Room_GrandHall")
 	_spawn_glb(g, "GrandChandelier", "decor_chandelier_grand.glb", Vector3(0.0, 6.2, 0.6), 0.0, Vector3(1.25, 1.25, 1.25))

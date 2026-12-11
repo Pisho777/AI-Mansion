@@ -3250,3 +3250,19 @@ Evidências: `docs/Progress/evidence/chibi-3d/`.
 | REL-1.3.0-03 | Smoke do app empacotado: backend, bridge, cliente Godot conectado, sessão com resposta salva no SQLite, saída limpa sem processos órfãos | 9/9 PASS | `smoke-desktop.mjs` |
 | REL-1.3.0-04 | Tag `v1.3.0` e GitHub Release com os três arquivos (o app instalado se atualiza pelo `latest.yml`) | Publicado | GitHub Releases de `Pisho777/AI-Mansion` |
 
+
+## 67. Escada do Salão bloqueada pela parede (`STAIR-ACCESS-01`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-11 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-y4ngpj` (a partir de `main` 1.3.0) |
+| Pedido | Master: "a escada esta presa em uma parede não consigo acessar o segundo andar conserte" |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| STAIR-ACCESS-01-01 | Causa: o pé das escadas gêmeas ficava em z 3.0, a 0,87 m da parede sul do Salão (z 4.0), e o colisor do corrimão (caixa inclinada) avançava além do primeiro degrau. O vão livre entre corrimão e parede (~0,5 m) era menor que a cápsula do Master (0,52 m): só se subia entrando exatamente pelo meio, vindo de baixo | Reproduzido | `tests/test_grand_stair_access.gd` (8/8 falhavam) |
+| STAIR-ACCESS-01-02 | Escadas começam em z 2.4 (percurso 4,9 m, ~39°, topo na galeria inalterado): patamar de 1,4 m diante da parede | Feito | `mansion_plan.gd` |
+| STAIR-ACCESS-01-03 | Colisor de corrimão vira prisma com pontas verticais (não passa mais do pé da escada) | Feito | `mansion_architecture.gd` `_balustrade` |
+| STAIR-ACCESS-01-04 | Testes: acesso pelo Hall de Entrada, pelo Salão, em diagonal e descida, nas duas escadas 8/8; world_levels, godot_mvp, mansion_plan, builder_system, session_bots passam | PASS | `evidence/stair-access/` |
