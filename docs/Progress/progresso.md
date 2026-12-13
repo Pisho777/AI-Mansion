@@ -3250,3 +3250,40 @@ Evidências: `docs/Progress/evidence/chibi-3d/`.
 | REL-1.3.0-03 | Smoke do app empacotado: backend, bridge, cliente Godot conectado, sessão com resposta salva no SQLite, saída limpa sem processos órfãos | 9/9 PASS | `smoke-desktop.mjs` |
 | REL-1.3.0-04 | Tag `v1.3.0` e GitHub Release com os três arquivos (o app instalado se atualiza pelo `latest.yml`) | Publicado | GitHub Releases de `Pisho777/AI-Mansion` |
 
+
+## 67. Escada do Salão bloqueada pela parede (`STAIR-ACCESS-01`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-11 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-y4ngpj` (a partir de `main` 1.3.0) |
+| Pedido | Master: "a escada esta presa em uma parede não consigo acessar o segundo andar conserte" |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| STAIR-ACCESS-01-01 | Causa: o pé das escadas gêmeas ficava em z 3.0, a 0,87 m da parede sul do Salão (z 4.0), e o colisor do corrimão (caixa inclinada) avançava além do primeiro degrau. O vão livre entre corrimão e parede (~0,5 m) era menor que a cápsula do Master (0,52 m): só se subia entrando exatamente pelo meio, vindo de baixo | Reproduzido | `tests/test_grand_stair_access.gd` (8/8 falhavam) |
+| STAIR-ACCESS-01-02 | Escadas começam em z 2.4 (percurso 4,9 m, ~39°, topo na galeria inalterado): patamar de 1,4 m diante da parede | Feito | `mansion_plan.gd` |
+| STAIR-ACCESS-01-03 | Colisor de corrimão vira prisma com pontas verticais (não passa mais do pé da escada) | Feito | `mansion_architecture.gd` `_balustrade` |
+| STAIR-ACCESS-01-04 | Testes: acesso pelo Hall de Entrada, pelo Salão, em diagonal e descida, nas duas escadas 8/8; world_levels, godot_mvp, mansion_plan, builder_system, session_bots passam | PASS | `evidence/stair-access/` |
+
+## 68. Pets com aparência própria: criador de personagens v1 (`PET-LOOK`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-11 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-ornwzy` (a partir de `claude/project-thread-y4ngpj`: `main` 1.3.0 + escada) |
+| Pedido | Master: pets com estilos e modelos próprios, cão e gato, skins personalizáveis (cores e roupas), primeiro teste de um sistema de criação de personagens (modelo base por espécie, roupas/skins, acessórios) |
+| Relatório | `docs/arte/AI-MANSION-PETS-CHARACTER-CREATOR.md` |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| PET-LOOK-01 | Modelos chibi 3D de cão e gato gerados do zero por script no Blender (metaballs + primitivas), 23 ossos, máscaras de pelagem, 6 clipes (`idle`, `walk`, `run`, `sit`, `sleep`, `happy`) e 10 peças ajustadas a cada espécie | Feito | `scripts/art/pets3d/`, `evidence/pets-3d/pets-07..10` |
+| PET-LOOK-02 | Catálogo de aparência data-driven (bases, canais de cor, 5 padrões, paletas, visuais prontos, slots e peças com `fits`) e `CharacterAppearance` saneado | Feito | `godot/assets/appearance/catalog.json`, `scripts/appearance/` |
+| PET-LOOK-03 | Shader de pelagem (bicolor, tigrado, manchas, siamês) com padrão preso à pose de repouso; aplicador genérico por nomes de malha/material | Feito | `shaders/pet_coat.gdshader`, `appearance_applier.gd` |
+| PET-LOOK-04 | Pets no mundo usam o modelo da espécie: andar/correr pela velocidade, sentar (novo), dormir com olhos fechados, feliz perto do Master, piscar; colisão e velocidades por espécie; reserva em primitivas sem o GLB | Feito | `pet_model_visual.gd`, `mansion_pet.gd`, `pets-01..03`, `pets-06` |
+| PET-LOOK-05 | Aparência salva por pet (`pets.json` v2), saves antigos migrados; adotar até 6 pets e remover | Feito | `pet_manager.gd` |
+| PET-LOOK-06 | Editor [P]: lista de pets, prévia 3D giratória com as animações, nome, espécie, visuais prontos, padrão, cores, uma peça por slot com cor, sortear, desfazer | Feito | `pet_customizer_panel.gd`, `pets-04..05` |
+| PET-LOOK-07 | Testes: `test_pet_appearance` 221/221 (novo); regressão Godot abaixo | PASS | `godot/tests/` |
+| PET-LOOK-08 | Regressão Godot (19 testes): pet_appearance, pets, godot_mvp, graphics_rendering, ui_experience_flows 41/41, chibi_characters 163/163, world_levels, visual_polish, session_bots 52/52, builder_system, estate_lots (+restart), surface_system, terrain_mvp, vegetation, world_time, mansion_plan, grand_stair_access, ambient_life: todos passam | PASS | log local |

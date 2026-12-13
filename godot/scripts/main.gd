@@ -18,6 +18,7 @@ const LocalizationScript := preload("res://scripts/i18n/localization_manager.gd"
 
 const STATE_PATH := "user://godot_state.json"
 const PetManagerScript := preload("res://scripts/pets/pet_manager.gd")
+const PetCustomizerPanelScript := preload("res://scripts/ui/pet_customizer_panel.gd")
 
 @onready var native_display: TextureRect = get_node_or_null("NativeViewportDisplay") as TextureRect
 @onready var sub_vc: SubViewportContainer = $SubViewportContainer
@@ -29,6 +30,7 @@ const PetManagerScript := preload("res://scripts/pets/pet_manager.gd")
 @onready var hermes: AIAgentNPC = $SubViewportContainer/SubViewport/World3D/HermesAgent
 @onready var clara_sim: AmbientSimNPC = $SubViewportContainer/SubViewport/World3D/ClaraSimAgent
 var pet_manager: PetManager = null
+var pet_panel: PetCustomizerPanel = null
 ## One world bot per active backend conversation (contrato-sessoes-workflows.md).
 ## Hermes keeps its fixed AIAgentNPC node and is adopted as the bot of its first session.
 var bot_manager: BotNPCManager = null
@@ -355,6 +357,29 @@ func _setup_pets() -> void:
 	pet_manager.setup(hermes.get_parent() as Node3D, master)
 	for pet in pet_manager.pets:
 		smart_walls.register_actor(pet)
+	pet_manager.pets_changed.connect(func() -> void:
+		for p in pet_manager.pets:
+			if is_instance_valid(p):
+				smart_walls.register_actor(p)
+	)
+	pet_panel = PetCustomizerPanelScript.new()
+	$HUD.add_child(pet_panel)
+	pet_panel.bind(pet_manager)
+	pet_panel.panel_visibility_changed.connect(func(_is_open: bool) -> void:
+		_sync_master_input_state()
+	)
+
+
+## Opens the pet look editor on the pet closest to the Master ([P]).
+func open_pet_customizer() -> void:
+	if pet_panel == null or pet_manager == null or pet_manager.pets.is_empty():
+		return
+	inspector_panel.visible = false
+	if graphics_panel != null and graphics_panel.visible:
+		graphics_panel.close_panel()
+	if conversation_panel != null and conversation_panel.visible:
+		conversation_panel.close_panel()
+	pet_panel.open_panel(pet_manager.nearest_pet(master.global_position))
 
 func _connect_world_interactables(node: Node) -> void:
 	for child in node.get_children():
@@ -467,6 +492,7 @@ func _refresh_prompt_visibility() -> void:
 		or (conversation_panel != null and conversation_panel.visible)
 		or (pause_menu != null and pause_menu.visible)
 		or (command_center_overlay != null and command_center_overlay.visible)
+		or (pet_panel != null and pet_panel.visible)
 	)
 	prompt_label.visible = (prompt_label.text != "") and (not builder_active) and (not modal_open)
 
@@ -637,7 +663,7 @@ func _sync_master_input_state() -> void:
 	var builder_blocking := builder_controller != null and builder_controller.is_active
 	var graphics_blocking := graphics_panel != null and graphics_panel.visible
 	var pause_blocking := pause_menu != null and pause_menu.visible
-	var central_blocking := command_center_overlay != null and command_center_overlay.visible
+	var central_blocking := (command_center_overlay != null and command_center_overlay.visible) or (pet_panel != null and pet_panel.visible)
 	var inspector_blocking := inspector_panel != null and inspector_panel.visible
 	var free_world := (
 		not chat_blocking
@@ -1036,6 +1062,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					graphics_panel.close_panel()
 				if conversation_panel != null and conversation_panel.visible:
 					conversation_panel.close_panel()
+				if pet_panel != null and pet_panel.visible:
+					pet_panel.close_panel()
 				if command_center_overlay != null:
 					command_center_overlay.toggle_central()
 				get_viewport().set_input_as_handled()
@@ -1070,6 +1098,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif key.keycode == KEY_G and master.input_enabled:
 				_on_toggle_graphics_pressed()
+				get_viewport().set_input_as_handled()
+			elif key.keycode == KEY_P and master.input_enabled and pet_panel != null:
+				open_pet_customizer()
 				get_viewport().set_input_as_handled()
 			elif key.keycode == KEY_C and master.input_enabled and conversation_panel != null:
 				_on_open_chat_pressed()
