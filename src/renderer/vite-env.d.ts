@@ -382,6 +382,19 @@ declare global {
             checkedAt: number;
           }>
         >;
+        getToolPaths: () => Promise<{ ffmpegDir: string; artcraftDir: string }>;
+        setToolPaths: (input: {
+          ffmpegDir?: string;
+          artcraftDir?: string;
+        }) => Promise<{ ffmpegDir: string; artcraftDir: string }>;
+        missingPipelineRoles: (channelId: string) => Promise<string[]>;
+        createPipeline: (channelId: string, name?: string) => Promise<WorkflowDefinition>;
+        startProduction: (
+          channelId: string,
+          name: string,
+          objective: string,
+          workflowId: string
+        ) => Promise<ProjectRunStartResult>;
         listKnowledge: (channelId: string) => Promise<ChannelKnowledgeEntry[]>;
         saveKnowledge: (
           channelId: string,

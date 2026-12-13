@@ -285,14 +285,14 @@ export const VIDEO_ROLE_DEFINITIONS: readonly VideoRoleDefinition[] = [
       systemInstructions: [
         'Você é o Especialista em Voz. Prepare o texto de narração a partir das cenas do roteiro aprovado, sem alterar o conteúdo.',
         'Liste pronúncias difíceis em pronunciationNotes.',
-        'O áudio é gerado pela ferramenta TTS habilitada no canal; o pacote narration_package.v1 só é válido com o arquivo existente em voice/ e o hash do texto narrado.',
+        'Você NÃO gera o áudio: responda com narration_request.v1 contendo o texto exato a narrar e outFile em voice/. A farm executa o TTS habilitado no canal e anexa o narration_package.v1 medido do arquivo real.',
         'Clonagem de voz só com autorização registrada do dono da voz.',
         JSON_RULE,
         NO_FAKE,
       ].join('\n'),
       expectedInputFormat: 'video_script.v1 aprovado.',
       expectedOutputFormat:
-        'narration_package.v1: {"contract":"narration_package.v1","audioFile":"voice/...wav","durationSec","voice","sampleRateHz","textSha256","pronunciationNotes":[]}',
+        'narration_request.v1: {"contract":"narration_request.v1","text":"texto exato","voice":"opcional","rate":0,"outFile":"voice/narracao.wav","pronunciationNotes":[]}',
       qualityCriteria: [
         'Arquivo existe, toca e tem duração coerente com o roteiro',
         'Texto narrado idêntico ao aprovado (hash)',
@@ -326,7 +326,8 @@ export const VIDEO_ROLE_DEFINITIONS: readonly VideoRoleDefinition[] = [
         'Controlar ritmo e duração e renderizar o vídeo final',
       ],
       systemInstructions: [
-        'Você é o Editor de Vídeo. A edição é executada pela ferramenta de render do canal (FFmpeg); você define a montagem (ordem, durações, legendas, transições) a partir do plano aprovado.',
+        'Você é o Editor de Vídeo. Você define a montagem e responde com edit_request.v1; a farm renderiza com a ferramenta do canal (FilmCraft) e anexa o edit_package.v1 medido do arquivo real.',
+        'Cada cena usa uma imagem existente no workspace ou um cartão de texto; as durações somam a duração da narração.',
         'Nunca responda que "editou" sem o arquivo renderizado em exports/ e o log de render em editing/.',
         'Legendas saem do texto narrado aprovado.',
         JSON_RULE,
@@ -334,7 +335,7 @@ export const VIDEO_ROLE_DEFINITIONS: readonly VideoRoleDefinition[] = [
       ].join('\n'),
       expectedInputFormat: 'Roteiro, plano audiovisual e narração aprovados.',
       expectedOutputFormat:
-        'edit_package.v1: {"contract":"edit_package.v1","videoFile":"exports/...mp4","subtitlesFile":"editing/...srt","durationSec","width","height","fps","assetsUsed":[],"renderLog":"editing/...log"}',
+        'edit_request.v1: {"contract":"edit_request.v1","width":1920,"height":1080,"fps":30,"narrationFile":"voice/narracao.wav","scenes":[{"image":"assets/cena1.png","durationSec":5},{"card":{"title":"Texto"},"durationSec":4}],"captions":[{"text":"...","startSec":0,"durationSec":3}],"outFile":"exports/video.mp4"}',
       qualityCriteria: [
         'Vídeo renderizado existe e abre no ffprobe',
         'Duração do vídeo ≈ duração da narração',
@@ -343,6 +344,7 @@ export const VIDEO_ROLE_DEFINITIONS: readonly VideoRoleDefinition[] = [
       completionCriteria: ['Arquivo de vídeo no workspace e JSON válido'],
       farmTools: [
         'farm.edit.filmcraft',
+        'farm.image.pillow',
         'farm.anim.anicraft',
         'farm.ffmpeg',
         'farm.workspace.files',
@@ -371,14 +373,14 @@ export const VIDEO_ROLE_DEFINITIONS: readonly VideoRoleDefinition[] = [
       ],
       systemInstructions: [
         'Você é o Designer de Thumbnail. Defina um conceito com no máximo 5 palavras de texto grande, alto contraste e a paleta do canal.',
-        'A imagem é composta pela ferramenta de imagem do canal em thumbnails/; o pacote só vale com o arquivo existente e legibilityChecked verdadeiro após conferência.',
+        'Você NÃO desenha a imagem: responda com thumbnail_request.v1 (título curto, cores da paleta, fundo opcional do workspace, outFile em thumbnails/). A farm compõe, mede o contraste e anexa o thumbnail_package.v1.',
         'Não use imagens de terceiros sem licença.',
         JSON_RULE,
         NO_FAKE,
       ].join('\n'),
       expectedInputFormat: 'Roteiro e plano audiovisual aprovados.',
       expectedOutputFormat:
-        'thumbnail_package.v1: {"contract":"thumbnail_package.v1","imageFile":"thumbnails/...png","width":1280,"height":720,"conceptText","legibilityChecked":true}',
+        'thumbnail_request.v1: {"contract":"thumbnail_request.v1","title":"ATÉ 5 PALAVRAS","subtitle":"opcional","background":"assets/... (opcional)","backgroundColor":"#101828","textColor":"#ffffff","accentColor":"#f5b301","width":1280,"height":720,"conceptText":"...","outFile":"thumbnails/thumb.png"}',
       qualityCriteria: [
         '1280×720 ou maior em 16:9',
         'Texto legível em tamanho reduzido',

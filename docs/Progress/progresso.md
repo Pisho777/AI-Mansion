@@ -3309,3 +3309,26 @@ Próximo: Etapa D (template de pipeline com revisões limitadas), Etapa E (adapt
 | FARM-E0c | Nano Banana pelo navegador no catálogo (`farm.image.nanobanana.web`), atribuído ao Diretor criativo e ao Designer de thumbnail; regras: login só pelo Master, parar em CAPTCHA/verificação, limite diário | implementado (adaptador pendente) | `tool-catalog.ts`, plano §4.1 |
 | FARM-C1 | Papéis atualizados: Editor usa FilmCraft/AniCraft, Voz usa SoundCraft, Thumbnail usa FigCraft/PhotoCraft | testado com mock | `video-roles.test.ts` |
 | FARM-X1 | Geração de imagem por IA | bloqueado por dependência externa | adaptador do navegador a construir; precisa do login do Master no perfil dedicado |
+
+## 69. Farm: pipeline de produção e camada de mídia (`FARM-D`, `FARM-E`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-13 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-j8ki7y` |
+| Pedido | Master: "prossiga" (Etapas D e E após a aprovação da ADR-013) |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| FARM-D1 | Template do pipeline de vídeo por cargo: pesquisa → revisão → roteiro → revisão → direção criativa → narração, thumbnail e SEO → edição → QA final; revisões limitadas; publicação fica com o Master | testado com mock | `production-pipeline.test.ts` teste 6 |
+| FARM-D2 | Produção só começa com a equipe completa do canal; tarefas criadas no canal com agentes do próprio canal | testado com mock | idem |
+| FARM-E1 | Contratos de pedido (`narration_request.v1`, `edit_request.v1`, `thumbnail_request.v1`): a IA pede, a farm executa e devolve o pacote medido do arquivo real | testado com mock | `production-pipeline.test.ts` testes 1–5 |
+| FARM-E2 | Gancho no orquestrador: pedido válido vira execução real; ferramenta não habilitada, caminho fora do workspace ou falha da ferramenta voltam como falha de validação (revisão) | testado com mock | testes 1–3 |
+| FARM-E3 | Narração SAPI pt-BR (texto por arquivo, sem interpolação na linha de comando), duração e taxa lidas do WAV, hash do texto | testado com ferramenta real | `production-media.live.test.ts`: 10,8 s, Microsoft Maria |
+| FARM-E4 | Edição FilmCraft: cenas com imagem ou cartão de texto, legendas queimadas e `.srt`, loudness −14 LUFS, numeração de itens conferida após o render, log em `editing/` | testado com ferramenta real | MP4 1280x720 H.264/AAC de 10,8 s |
+| FARM-E5 | Thumbnail Pillow com medição de contraste WCAG (mínimo 4,5:1) | testado com ferramenta real | contraste 10,04:1 |
+| FARM-E6 | Pastas das ferramentas configuráveis no app (`farm:tools:setPaths`, `<config>/farm-tools.json`; variáveis de ambiente têm prioridade) e IPC de produção (`createPipeline`, `startProduction`) | implementado | `src/main/index.ts` |
+| FARM-X1 | Geração de imagem por IA (Nano Banana no navegador) | bloqueado por dependência externa | adaptador em construção; login do Master no perfil dedicado |
+
+Verificação: typecheck, lint e formatação limpos; `npm test`: 262 passaram, 8 pulados (testes reais sob variável de ambiente).

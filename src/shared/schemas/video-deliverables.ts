@@ -125,6 +125,137 @@ export const audiovisualPlanSchema = z.object({
   musicNotes: z.string().max(1000).optional(),
 });
 
+// ---------------------------------------------------------------------------
+// Tool requests (FARM-E): an agent never claims to have produced a file. It emits one of these
+// requests; the farm media layer executes the real tool inside the channel workspace and answers
+// with the matching *_package contract built from the actual file.
+// ---------------------------------------------------------------------------
+
+const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Cor no formato #rrggbb');
+
+export const narrationRequestSchema = z.object({
+  contract: z.literal('narration_request.v1'),
+  /** Exact narration text (approved script); hashed into the package */
+  text: text(20_000),
+  voice: z.string().trim().max(120).optional(),
+  /** SAPI rate, -10..10 */
+  rate: z.number().int().min(-10).max(10).default(0),
+  outFile: workspaceRelativePathSchema.refine(p => /\.wav$/i.test(p), {
+    message: 'A narração é gravada em .wav',
+  }),
+  pronunciationNotes: z.array(text(300)).max(50).default([]),
+});
+
+export const editRequestSchema = z.object({
+  contract: z.literal('edit_request.v1'),
+  width: z.number().int().min(144).max(3840).default(1920),
+  height: z.number().int().min(144).max(2160).default(1080),
+  fps: z.number().positive().max(60).default(30),
+  narrationFile: workspaceRelativePathSchema,
+  scenes: z
+    .array(
+      z
+        .object({
+          /** Existing image in the workspace (generated or licensed asset) */
+          image: workspaceRelativePathSchema.optional(),
+          /** Or a text card rendered by the farm (requires farm.image.pillow) */
+          card: z
+            .object({
+              title: text(60),
+              subtitle: z.string().trim().max(80).optional(),
+              backgroundColor: hexColor.default('#101828'),
+              textColor: hexColor.default('#ffffff'),
+              accentColor: hexColor.default('#f5b301'),
+            })
+            .optional(),
+          durationSec: z.number().min(0.5).max(600),
+        })
+        .refine(s => Boolean(s.image) !== Boolean(s.card), {
+          message: 'Cada cena tem exatamente uma imagem ou um cartão',
+        })
+    )
+    .min(1)
+    .max(120),
+  captions: z
+    .array(
+      z.object({
+        text: text(300),
+        startSec: z.number().min(0),
+        durationSec: z.number().min(0.3).max(30),
+      })
+    )
+    .max(2000)
+    .default([]),
+  burnCaptions: z.boolean().default(true),
+  loudnessLufs: z.number().min(-30).max(-5).default(-14),
+  outFile: workspaceRelativePathSchema.refine(p => /\.mp4$/i.test(p), {
+    message: 'O vídeo final é exportado em .mp4',
+  }),
+});
+
+export const thumbnailRequestSchema = z.object({
+  contract: z.literal('thumbnail_request.v1'),
+  title: text(60),
+  subtitle: z.string().trim().max(80).optional(),
+  background: workspaceRelativePathSchema.optional(),
+  backgroundColor: hexColor.default('#101828'),
+  textColor: hexColor.default('#ffffff'),
+  accentColor: hexColor.default('#f5b301'),
+  width: z.number().int().min(640).max(3840).default(1280),
+  height: z.number().int().min(360).max(2160).default(720),
+  conceptText: text(500),
+  outFile: workspaceRelativePathSchema.refine(p => /\.(png|jpg|jpeg)$/i.test(p), {
+    message: 'A thumbnail é exportada em .png ou .jpg',
+  }),
+});
+
+export const FARM_TOOL_REQUEST_CONTRACTS = {
+  'narration_request.v1': narrationRequestSchema,
+  'edit_request.v1': editRequestSchema,
+  'thumbnail_request.v1': thumbnailRequestSchema,
+} as const;
+
+export type FarmToolRequestContractId = keyof typeof FARM_TOOL_REQUEST_CONTRACTS;
+export type NarrationRequest = z.infer<typeof narrationRequestSchema>;
+export type EditRequest = z.infer<typeof editRequestSchema>;
+export type ThumbnailRequest = z.infer<typeof thumbnailRequestSchema>;
+
+/** Find a tool request in an agent's answer, if it contains one. */
+export function parseFarmToolRequest(
+  raw: string
+):
+  | { found: false }
+  | { found: true; ok: true; contract: FarmToolRequestContractId; value: unknown }
+  | { found: true; ok: false; contract: FarmToolRequestContractId; error: string } {
+  const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const candidate = (fenced?.[1] ?? raw).trim();
+  const start = candidate.indexOf('{');
+  const end = candidate.lastIndexOf('}');
+  if (start < 0 || end <= start) return { found: false };
+  let json: unknown;
+  try {
+    json = JSON.parse(candidate.slice(start, end + 1));
+  } catch {
+    return { found: false };
+  }
+  const contract = (json as { contract?: unknown }).contract;
+  if (typeof contract !== 'string' || !(contract in FARM_TOOL_REQUEST_CONTRACTS)) {
+    return { found: false };
+  }
+  const id = contract as FarmToolRequestContractId;
+  const result = FARM_TOOL_REQUEST_CONTRACTS[id].safeParse(json);
+  if (!result.success) {
+    const issue = result.error.issues[0];
+    return {
+      found: true,
+      ok: false,
+      contract: id,
+      error: `${issue && issue.path.length > 0 ? issue.path.join('.') : 'raiz'}: ${issue?.message ?? 'inválido'}`,
+    };
+  }
+  return { found: true, ok: true, contract: id, value: result.data };
+}
+
 export const narrationPackageSchema = z.object({
   contract: z.literal('narration_package.v1'),
   audioFile: workspaceRelativePathSchema,

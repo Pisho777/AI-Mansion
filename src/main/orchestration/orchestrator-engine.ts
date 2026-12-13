@@ -61,6 +61,19 @@ import {
 } from './task-graph';
 import { runPostDeliveryValidations } from './validation-runner';
 
+export interface DeliverableProcessorResult {
+  status: 'passed' | 'failed';
+  notes: string;
+  /** Text appended to the task output when the tool succeeded (e.g. the produced package) */
+  appendOutput?: string;
+}
+
+export type DeliverableProcessor = (params: {
+  task: Task;
+  output: string;
+  signal: AbortSignal;
+}) => Promise<DeliverableProcessorResult | null>;
+
 export interface OrchestratorEngineOptions {
   registry: AdapterRegistry;
   database: MansionDatabase;
@@ -76,6 +89,11 @@ export interface OrchestratorEngineOptions {
    * instead of the global roots, and global tasks can never be narrowed into it.
    */
   channelWorkspacesRoot?: string;
+  /**
+   * FARM-E hook: runs after a channel task's validations with the agent's answer. Returns null
+   * when the answer holds no tool request.
+   */
+  deliverableProcessor?: DeliverableProcessor;
   additionalProtectedPaths?: string[];
   projectRoot?: string;
   maxConcurrentExecutions?: number;
@@ -117,6 +135,7 @@ export class OrchestratorEngine {
   private readonly logger?: StructuredLogger;
   private readonly allowedRoots: string[];
   private readonly channelWorkspacesRoot?: string;
+  private readonly deliverableProcessor?: DeliverableProcessor;
   private readonly additionalProtectedPaths: string[];
   private readonly projectRoot?: string;
   private readonly maxConcurrentExecutions: number;
@@ -144,6 +163,7 @@ export class OrchestratorEngine {
     this.logger = options.logger;
     this.allowedRoots = options.allowedRoots ?? [];
     this.channelWorkspacesRoot = options.channelWorkspacesRoot;
+    this.deliverableProcessor = options.deliverableProcessor;
     this.additionalProtectedPaths = options.additionalProtectedPaths ?? [];
     this.projectRoot = options.projectRoot;
     this.maxConcurrentExecutions = options.maxConcurrentExecutions ?? 2;
@@ -1163,6 +1183,35 @@ export class OrchestratorEngine {
             logger: this.logger,
             signal: valAbort.signal,
           });
+          // FARM-E: a channel task may ask the farm media layer to run a real tool. Its result
+          // joins the validation evidence, so a failed tool sends the task back for revision.
+          if (task.channelId && this.deliverableProcessor && !valAbort.signal.aborted) {
+            const processed = await this.deliverableProcessor({
+              task,
+              output: accumulatedText,
+              signal: valAbort.signal,
+            }).catch((err: unknown) => ({
+              status: 'failed' as const,
+              notes: err instanceof Error ? err.message : String(err),
+            }));
+            if (processed) {
+              if (processed.status === 'passed' && processed.appendOutput) {
+                accumulatedText = `${accumulatedText}\n\n${processed.appendOutput}`;
+              }
+              validationSummary = {
+                ...validationSummary,
+                status: processed.status === 'failed' ? 'failed' : validationSummary.status,
+                requiredCount: validationSummary.requiredCount + 1,
+                passedCount:
+                  validationSummary.passedCount + (processed.status === 'passed' ? 1 : 0),
+                failedCount:
+                  validationSummary.failedCount + (processed.status === 'failed' ? 1 : 0),
+                notes: [validationSummary.notes, `Ferramenta da farm: ${processed.notes}`]
+                  .filter(Boolean)
+                  .join('\n'),
+              };
+            }
+          }
         } finally {
           validationAborted = valAbort.signal.aborted;
           this.activeRuns.delete(task.id);

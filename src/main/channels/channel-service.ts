@@ -20,11 +20,13 @@ import type {
   OrganizationalAgentProfile,
   Project,
   Task,
+  WorkflowDefinition,
 } from '@shared/types';
 import { NotFoundError, ValidationError } from '@shared/utils';
 import type { MansionDatabase } from '../persistence/database';
 import type { OrganizationService } from '../orchestration/organization-service';
 import { FARM_TOOL_CATALOG, getFarmTool } from '../farm-tools/tool-catalog';
+import { buildVideoPipelineWorkflow } from '../farm/video-pipeline';
 import { ChannelScopeError } from './channel-scope';
 import type { ChannelWorkspaceManager } from './channel-workspace';
 
@@ -319,6 +321,57 @@ export class ChannelService {
       deliverables: this.db.org.listDeliverableVersions({ channelId: channel.id }),
       knowledge: this.db.channels.listKnowledge(channel.id),
     };
+  }
+
+  // --------------------------------------------------------------------------
+  // Production (FARM-D)
+  // --------------------------------------------------------------------------
+
+  /** Pipeline roles that have no active agent in the channel yet. */
+  missingPipelineRoles(channelId: string): string[] {
+    const team = this.listTeam(channelId).filter(p => p.active);
+    const workflow = buildVideoPipelineWorkflow(channelId);
+    const needed = Array.from(new Set(workflow.steps.map(s => s.roleId as string)));
+    return needed.filter(roleId => !team.some(p => p.roleId === roleId));
+  }
+
+  /** Create the channel's production workflow from the farm template. */
+  createProductionPipeline(channelId: string, name?: string): WorkflowDefinition {
+    const channel = this.db.channels.requireChannel(channelId);
+    if (channel.status === 'archived') {
+      throw new ChannelScopeError(`Canal "${channel.name}" arquivado.`, { channelId });
+    }
+    const wf = this.org.saveWorkflow(buildVideoPipelineWorkflow(channelId, { name }));
+    this.audit('channel_pipeline_created', channelId, { workflowId: wf.id });
+    return wf;
+  }
+
+  /** Create a production (project) in the channel; the orchestrator starts it. */
+  createProductionProject(
+    channelId: string,
+    input: { name: string; objective: string; workflowId: string }
+  ): Project {
+    const channel = this.db.channels.requireChannel(channelId);
+    if (channel.status !== 'active') {
+      throw new ChannelScopeError(`Canal "${channel.name}" não está ativo.`, { channelId });
+    }
+    const missing = this.missingPipelineRoles(channelId);
+    if (missing.length > 0) {
+      throw new ValidationError(
+        `A equipe do canal não tem agentes para: ${missing
+          .map(id => this.db.org.getRole(id)?.name ?? id)
+          .join(', ')}`
+      );
+    }
+    const project = this.org.saveProject({
+      channelId,
+      name: input.name,
+      objective: input.objective,
+      workflowId: input.workflowId,
+      status: 'active',
+    });
+    this.audit('channel_production_created', channelId, { projectId: project.id });
+    return project;
   }
 
   /** Tool catalog with the channel's grant state (for the Channel Manager screen). */

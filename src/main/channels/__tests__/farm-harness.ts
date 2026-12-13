@@ -26,6 +26,8 @@ import { OrchestratorEngine } from '../../orchestration/orchestrator-engine';
 import { OrganizationService } from '../../orchestration/organization-service';
 import { ChannelService } from '../channel-service';
 import { ChannelWorkspaceManager } from '../channel-workspace';
+import { createFarmDeliverableProcessor } from '../../farm/deliverable-processor';
+import { FarmMediaService, type MediaRunner } from '../../farm/media-service';
 
 export interface RecordedCall {
   adapterId: AdapterId;
@@ -152,11 +154,18 @@ export interface FarmHarness {
   orchestrator: OrchestratorEngine;
   workspaces: ChannelWorkspaceManager;
   channels: ChannelService;
+  media: FarmMediaService;
   reopen(): void;
   dispose(): Promise<void>;
 }
 
-export function createFarmHarness(): FarmHarness {
+export interface FarmHarnessOptions {
+  /** Runner for the media tools (scripted in unit tests, real in live tests) */
+  mediaRunner?: MediaRunner;
+  toolPaths?: () => { artcraftDir?: string; ffmpegDir?: string };
+}
+
+export function createFarmHarness(options: FarmHarnessOptions = {}): FarmHarness {
   const baseTmp = join(process.cwd(), '.tmp-vitest-farm');
   mkdirSync(baseTmp, { recursive: true });
   const tempRoot = mkdtempSync(join(baseTmp, 'run-'));
@@ -196,6 +205,13 @@ export function createFarmHarness(): FarmHarness {
       allowedRoots: [tempRoot],
       channelWorkspacesRoot: workspaces.root,
     });
+    const channels = new ChannelService({ database: db, workspaces, organizationService: org });
+    const media = new FarmMediaService({
+      database: db,
+      workspaces,
+      runner: options.mediaRunner,
+      toolPaths: options.toolPaths,
+    });
     const orchestrator = new OrchestratorEngine({
       registry,
       database: db,
@@ -205,6 +221,7 @@ export function createFarmHarness(): FarmHarness {
       handoffManager: new HandoffManager(db),
       allowedRoots: [tempRoot],
       channelWorkspacesRoot: workspaces.root,
+      deliverableProcessor: createFarmDeliverableProcessor({ channels, media }),
       projectRoot: tempRoot,
       maxConcurrentExecutions: 6,
     });
@@ -213,7 +230,8 @@ export function createFarmHarness(): FarmHarness {
       registry,
       org,
       orchestrator,
-      channels: new ChannelService({ database: db, workspaces, organizationService: org }),
+      channels,
+      media,
     });
   };
   build();

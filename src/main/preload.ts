@@ -316,6 +316,15 @@ contextBridge.exposeInMainWorld('aiMansion', {
       config?: Record<string, string | number | boolean>
     ) => ipc.invoke('farm:tools:setGrant', { channelId, toolId, enabled, config }),
     probeTools: () => ipc.invoke('farm:tools:probe'),
+    getToolPaths: () => ipc.invoke('farm:tools:getPaths'),
+    setToolPaths: (input: { ffmpegDir?: string; artcraftDir?: string }) =>
+      ipc.invoke('farm:tools:setPaths', input),
+    missingPipelineRoles: (channelId: string) =>
+      ipc.invoke('farm:production:missingRoles', channelId),
+    createPipeline: (channelId: string, name?: string) =>
+      ipc.invoke('farm:production:createPipeline', { channelId, name }),
+    startProduction: (channelId: string, name: string, objective: string, workflowId: string) =>
+      ipc.invoke('farm:production:start', { channelId, name, objective, workflowId }),
     listKnowledge: (channelId: string) => ipc.invoke('farm:knowledge:list', channelId),
     saveKnowledge: (channelId: string, input: ChannelKnowledgeInput) =>
       ipc.invoke('farm:knowledge:save', { channelId, input }),

@@ -1197,7 +1197,7 @@ export class MansionDatabase {
   listAuditLogs(limit = 100): AuditLogRecord[] {
     const rows = this.db
       .prepare(
-        `SELECT id, trace_id, component, action, agent_id, payload_json, timestamp
+        `SELECT id, trace_id, component, action, agent_id, channel_id, payload_json, timestamp
          FROM audit_logs
          ORDER BY timestamp DESC
          LIMIT ?`
@@ -1208,6 +1208,7 @@ export class MansionDatabase {
       component: string;
       action: string;
       agent_id: string | null;
+      channel_id: string | null;
       payload_json: string | null;
       timestamp: number;
     }>;
@@ -1218,6 +1219,7 @@ export class MansionDatabase {
       component: r.component,
       action: r.action,
       agentId: r.agent_id ?? undefined,
+      channelId: r.channel_id ?? undefined,
       payload: r.payload_json ? (JSON.parse(r.payload_json) as unknown) : undefined,
       timestamp: r.timestamp,
     }));

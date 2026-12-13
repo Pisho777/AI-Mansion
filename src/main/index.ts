@@ -78,6 +78,9 @@ import { ChannelService } from './channels/channel-service';
 import { ChannelWorkspaceManager } from './channels/channel-workspace';
 import { seedVideoProductionRoles } from './farm/video-roles';
 import { probeFarmTools } from './farm-tools/tool-probe';
+import { FarmMediaService } from './farm/media-service';
+import { createFarmDeliverableProcessor } from './farm/deliverable-processor';
+import { FarmToolPathsStore, type FarmToolPaths } from './farm/tool-paths';
 import { PersonalityService } from './orchestration/personality-service';
 import { ScheduleManager } from './orchestration/schedule-manager';
 import { ApprovalManager } from './security/approval-manager';
@@ -118,6 +121,7 @@ let preferencesService: PreferencesService;
 let handoffManager: HandoffManager;
 let orchestratorEngine: OrchestratorEngine;
 let channelService: ChannelService;
+let farmToolPaths: FarmToolPathsStore;
 let scheduleManager: ScheduleManager | null = null;
 let agentIPCHandlers: AgentIPCHandlers;
 let mansionRuntime: MansionRuntime | null = null;
@@ -1072,7 +1076,37 @@ function registerFarmIPCHandlers(): void {
         payload.config
       )
   );
-  ipcMain.handle('farm:tools:probe', () => probeFarmTools());
+  ipcMain.handle('farm:tools:probe', () => {
+    const paths = farmToolPaths.get();
+    return probeFarmTools({
+      ffmpegDir: paths.ffmpegDir,
+      artcraftDir: paths.artcraftDir,
+    });
+  });
+  ipcMain.handle('farm:tools:getPaths', () => farmToolPaths.get());
+  ipcMain.handle('farm:tools:setPaths', (_e, input: Partial<FarmToolPaths>) =>
+    farmToolPaths.save(input)
+  );
+  ipcMain.handle('farm:production:missingRoles', (_e, channelId: string) =>
+    channelService.missingPipelineRoles(channelId)
+  );
+  ipcMain.handle(
+    'farm:production:createPipeline',
+    (_e, payload: { channelId: string; name?: string }) => {
+      const wf = channelService.createProductionPipeline(payload.channelId, payload.name);
+      emitOrganizationUpdated(`Pipeline "${wf.name}" criado no canal`);
+      return wf;
+    }
+  );
+  ipcMain.handle(
+    'farm:production:start',
+    (_e, payload: { channelId: string; name: string; objective: string; workflowId: string }) => {
+      const project = channelService.createProductionProject(payload.channelId, payload);
+      const run = orchestratorEngine.startProjectWorkflow({ projectId: project.id });
+      emitOrganizationUpdated(`Produção "${project.name}" iniciada`);
+      return run;
+    }
+  );
   ipcMain.handle('farm:knowledge:list', (_e, channelId: string) =>
     channelService.listKnowledge(channelId)
   );
@@ -1949,10 +1983,21 @@ function startBackgroundServices(): void {
     allowedRoots: [appPaths.workspaceRoot],
     channelWorkspacesRoot,
   });
+  const channelWorkspaces = new ChannelWorkspaceManager(channelWorkspacesRoot);
   channelService = new ChannelService({
     database,
-    workspaces: new ChannelWorkspaceManager(channelWorkspacesRoot),
+    workspaces: channelWorkspaces,
     organizationService,
+  });
+  farmToolPaths = new FarmToolPathsStore(appPaths.configDir);
+  const farmMedia = new FarmMediaService({
+    database,
+    workspaces: channelWorkspaces,
+    toolPaths: () => farmToolPaths.get(),
+  });
+  const farmDeliverableProcessor = createFarmDeliverableProcessor({
+    channels: channelService,
+    media: farmMedia,
   });
   try {
     const seeded = seedVideoProductionRoles(organizationService);
@@ -1974,6 +2019,7 @@ function startBackgroundServices(): void {
     logger: logger.child('orchestrator'),
     allowedRoots: [appPaths.workspaceRoot],
     channelWorkspacesRoot,
+    deliverableProcessor: farmDeliverableProcessor,
     projectRoot: appPaths.workspaceRoot,
     onAgentEvent: event => {
       eventBus.emitEvent(event);
