@@ -317,6 +317,8 @@ contextBridge.exposeInMainWorld('aiMansion', {
     ) => ipc.invoke('farm:tools:setGrant', { channelId, toolId, enabled, config }),
     probeTools: () => ipc.invoke('farm:tools:probe'),
     getToolPaths: () => ipc.invoke('farm:tools:getPaths'),
+    openImageLogin: () => ipc.invoke('farm:image:openLogin'),
+    imageStatus: () => ipc.invoke('farm:image:status'),
     setToolPaths: (input: { ffmpegDir?: string; artcraftDir?: string }) =>
       ipc.invoke('farm:tools:setPaths', input),
     missingPipelineRoles: (channelId: string) =>

@@ -10,7 +10,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import type { EditRequest, NarrationRequest, ThumbnailRequest } from '@shared/schemas';
+import type {
+  EditRequest,
+  ImageRequest,
+  NarrationRequest,
+  ThumbnailRequest,
+} from '@shared/schemas';
+import type { NanoBananaWebTool } from './nanobanana-web';
 import { ValidationError } from '@shared/utils';
 import type { MansionDatabase } from '../persistence/database';
 import { ChannelScopeError } from '../channels/channel-scope';
@@ -73,6 +79,8 @@ export interface FarmMediaServiceOptions {
   toolPaths?: () => { artcraftDir?: string; ffmpegDir?: string };
   pythonCommand?: string;
   runner?: MediaRunner;
+  /** Image generator (Nano Banana through the browser); created on first use */
+  imageTool?: () => NanoBananaWebTool;
   platform?: NodeJS.Platform;
 }
 
@@ -96,6 +104,11 @@ export interface EditPackage {
   fps: number;
   assetsUsed: string[];
   renderLog: string;
+}
+
+export interface ImagePackage {
+  contract: 'image_package.v1';
+  images: Array<{ file: string; sha256: string; mime: string; prompt: string }>;
 }
 
 export interface ThumbnailPackage {
@@ -221,6 +234,9 @@ export class FarmMediaService {
   private readonly python: string;
   private readonly run: MediaRunner;
   private readonly platform: NodeJS.Platform;
+  private readonly imageToolFactory?: () => NanoBananaWebTool;
+  /** One browser profile: image generations run one at a time across channels. */
+  private imageQueue: Promise<unknown> = Promise.resolve();
 
   constructor(options: FarmMediaServiceOptions) {
     this.db = options.database;
@@ -229,6 +245,7 @@ export class FarmMediaService {
     this.python = options.pythonCommand ?? 'python';
     this.run = options.runner ?? defaultMediaRunner;
     this.platform = options.platform ?? process.platform;
+    this.imageToolFactory = options.imageTool;
   }
 
   private requireTool(channelId: string, toolId: string): void {
@@ -528,6 +545,70 @@ export class FarmMediaService {
     } catch {
       return null;
     }
+  }
+
+  // --------------------------------------------------------------------------
+  // Image generation (Nano Banana through the browser)
+  // --------------------------------------------------------------------------
+
+  async generateImages(
+    channelId: string,
+    request: ImageRequest,
+    signal?: AbortSignal
+  ): Promise<ImagePackage> {
+    const toolId = 'farm.image.nanobanana.web';
+    this.requireTool(channelId, toolId);
+    const factory = this.imageToolFactory;
+    if (!factory) {
+      throw new ValidationError('Gerador de imagens pelo navegador não configurado neste app.');
+    }
+    const grant = this.db.channels.listToolGrants(channelId).find(g => g.toolId === toolId);
+    const perDay =
+      typeof grant?.config.maxImagesPerDay === 'number' ? grant.config.maxImagesPerDay : 20;
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const used = this.db.countChannelAuditActions(
+      channelId,
+      'image_generated',
+      startOfDay.getTime()
+    );
+    if (used + request.images.length > perDay) {
+      throw new ValidationError(
+        `Limite diário de imagens do canal: ${used}/${perDay} usadas; pedido de ${request.images.length}.`
+      );
+    }
+    const outs = request.images.map(img => this.prepareOut(channelId, img.outFile));
+
+    const job = this.imageQueue.then(async () => {
+      const tool = factory();
+      const images: ImagePackage['images'] = [];
+      for (const [i, img] of request.images.entries()) {
+        const out = outs[i] as string;
+        const generated = await tool.generate(img, out, signal);
+        const file = this.rel(channelId, out);
+        writeFileSync(
+          `${out}.source.json`,
+          JSON.stringify(
+            {
+              source: 'Nano Banana (Gemini web) via perfil dedicado do AI MANSION',
+              prompt: img.prompt,
+              aspectRatio: img.aspectRatio,
+              generatedAt: new Date(generated.generatedAt).toISOString(),
+              sha256: generated.sha256,
+              license: 'Gerada por IA; uso conforme os termos do Google',
+            },
+            null,
+            2
+          ),
+          'utf8'
+        );
+        this.audit(channelId, 'image_generated', { file, sha256: generated.sha256 });
+        images.push({ file, sha256: generated.sha256, mime: generated.mime, prompt: img.prompt });
+      }
+      return { contract: 'image_package.v1' as const, images };
+    });
+    this.imageQueue = job.catch(() => undefined);
+    return job;
   }
 
   // --------------------------------------------------------------------------

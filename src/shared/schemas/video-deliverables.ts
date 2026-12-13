@@ -209,16 +209,35 @@ export const thumbnailRequestSchema = z.object({
   }),
 });
 
+export const imageRequestSchema = z.object({
+  contract: z.literal('image_request.v1'),
+  images: z
+    .array(
+      z.object({
+        /** Prompt sent to the image generator; no real people, logos or copyrighted characters */
+        prompt: text(2000),
+        aspectRatio: z.enum(['16:9', '9:16', '1:1', '4:3']).default('16:9'),
+        outFile: workspaceRelativePathSchema.refine(p => /\.(png|jpg|jpeg|webp)$/i.test(p), {
+          message: 'Imagem em .png, .jpg ou .webp',
+        }),
+      })
+    )
+    .min(1)
+    .max(12),
+});
+
 export const FARM_TOOL_REQUEST_CONTRACTS = {
   'narration_request.v1': narrationRequestSchema,
   'edit_request.v1': editRequestSchema,
   'thumbnail_request.v1': thumbnailRequestSchema,
+  'image_request.v1': imageRequestSchema,
 } as const;
 
 export type FarmToolRequestContractId = keyof typeof FARM_TOOL_REQUEST_CONTRACTS;
 export type NarrationRequest = z.infer<typeof narrationRequestSchema>;
 export type EditRequest = z.infer<typeof editRequestSchema>;
 export type ThumbnailRequest = z.infer<typeof thumbnailRequestSchema>;
+export type ImageRequest = z.infer<typeof imageRequestSchema>;
 
 /** Find a tool request in an agent's answer, if it contains one. */
 export function parseFarmToolRequest(

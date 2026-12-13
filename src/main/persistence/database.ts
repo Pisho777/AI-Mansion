@@ -1161,6 +1161,16 @@ export class MansionDatabase {
     return out;
   }
 
+  /** How many times a channel recorded an action since a timestamp (farm daily limits). */
+  countChannelAuditActions(channelId: string, action: string, since: number): number {
+    const row = this.db
+      .prepare(
+        'SELECT COUNT(*) AS n FROM audit_logs WHERE channel_id = ? AND action = ? AND timestamp >= ?'
+      )
+      .get(channelId, action, since) as { n: number };
+    return row.n;
+  }
+
   /** Audit entries filtered by action names (approval / permission history). */
   listAuditLogsByActions(actions: string[], limit = 200, agentId?: string): AuditLogRecord[] {
     if (actions.length === 0) return [];

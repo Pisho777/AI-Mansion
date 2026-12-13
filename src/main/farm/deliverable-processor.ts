@@ -9,6 +9,7 @@ import {
   parseFarmToolRequest,
   type EditRequest,
   type FarmToolRequestContractId,
+  type ImageRequest,
   type NarrationRequest,
   type ThumbnailRequest,
 } from '@shared/schemas';
@@ -21,6 +22,7 @@ export const TOOL_FOR_REQUEST: Record<FarmToolRequestContractId, string> = {
   'narration_request.v1': 'farm.tts.sapi',
   'edit_request.v1': 'farm.edit.filmcraft',
   'thumbnail_request.v1': 'farm.image.pillow',
+  'image_request.v1': 'farm.image.nanobanana.web',
 };
 
 export function createFarmDeliverableProcessor(deps: {
@@ -56,6 +58,9 @@ export function createFarmDeliverableProcessor(deps: {
         break;
       case 'edit_request.v1':
         pkg = await deps.media.renderEdit(task.channelId, parsed.value as EditRequest, signal);
+        break;
+      case 'image_request.v1':
+        pkg = await deps.media.generateImages(task.channelId, parsed.value as ImageRequest, signal);
         break;
       case 'thumbnail_request.v1':
         pkg = await deps.media.composeThumbnail(

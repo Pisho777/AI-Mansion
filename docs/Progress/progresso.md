@@ -3283,7 +3283,9 @@ Legenda de estado: **implementado** / **testado com mock** / **testado com ferra
 | FARM-B13 | Correção: a mesma tarefa podia ser executada duas vezes em paralelo (status `running` só era gravado depois de awaits). Guarda `launchingTasks` | testado com mock | testes 10 e 11 (reproduziam a corrida) |
 | FARM-C1 | 10 papéis (orquestrador de canal, pesquisador, roteirista, revisor, diretor criativo, voz, editor, thumbnail, SEO, QA) com prompts em português, critérios de qualidade/conclusão, roteamento com limite de revisões; semeados na inicialização sem sobrescrever | testado com mock | `video-roles.test.ts` |
 | FARM-C2 | Contratos versionados dos entregáveis (`research_briefing.v1` … `publication_record.v1`), caminhos só relativos ao workspace | testado com mock | `video-roles.test.ts` |
-| FARM-X1 | Gerador de imagem/vídeo por IA | bloqueado por dependência externa | nenhum instalado; escolher serviço exige licença/custo aprovados pelo Master |
+| FARM-E7 | Nano Banana pelo navegador: Chrome instalado com perfil dedicado do AI MANSION (`<userData>/farm-browser/nanobanana`), login feito pelo Master (`farm:image:openLogin`), pedido `image_request.v1`; para em login, CAPTCHA ou limite da conta; limite diário por canal (padrão 20, `maxImagesPerDay` na permissão); uma geração por vez; imagem salva no workspace do canal com `.source.json` (prompt, data, origem, sha256). Sem dependência nova (CDP com WebSocket nativo do Node) | testado com mock | `nanobanana-web.test.ts` (5 testes) |
+| FARM-E7b | Driver real: abre o Gemini no perfil dedicado e reconhece "sem login" sem digitar nada | testado com ferramenta real | `nanobanana-chrome.live.test.ts`: estado `signed_out` num perfil novo |
+| FARM-E7c | Geração real de imagem | bloqueado por dependência externa | aguarda o Master entrar na conta Google no perfil dedicado |
 | FARM-X2 | Publicação no YouTube (OAuth) | bloqueado por dependência externa | precisa de credencial do Master; publicação sempre com aprovação humana |
 | FARM-X3 | Transcrição (Whisper) | bloqueado por dependência externa | não instalado |
 | FARM-X4 | Claude Code como runtime de agentes | bloqueado por dependência externa | CLI sem login nesta máquina |
@@ -3331,4 +3333,4 @@ Próximo: Etapa D (template de pipeline com revisões limitadas), Etapa E (adapt
 | FARM-E6 | Pastas das ferramentas configuráveis no app (`farm:tools:setPaths`, `<config>/farm-tools.json`; variáveis de ambiente têm prioridade) e IPC de produção (`createPipeline`, `startProduction`) | implementado | `src/main/index.ts` |
 | FARM-X1 | Geração de imagem por IA (Nano Banana no navegador) | bloqueado por dependência externa | adaptador em construção; login do Master no perfil dedicado |
 
-Verificação: typecheck, lint e formatação limpos; `npm test`: 262 passaram, 8 pulados (testes reais sob variável de ambiente).
+Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 9 pulados (testes reais sob variável de ambiente).

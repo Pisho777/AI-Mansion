@@ -383,6 +383,9 @@ declare global {
           }>
         >;
         getToolPaths: () => Promise<{ ffmpegDir: string; artcraftDir: string }>;
+        /** Opens the dedicated Chrome profile for the Master to sign in to Google; resolves on close */
+        openImageLogin: () => Promise<{ closed: boolean }>;
+        imageStatus: () => Promise<{ state: 'ready' | 'signed_out' | 'challenge' | 'unknown' }>;
         setToolPaths: (input: {
           ffmpegDir?: string;
           artcraftDir?: string;

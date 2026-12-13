@@ -79,6 +79,8 @@ import { ChannelWorkspaceManager } from './channels/channel-workspace';
 import { seedVideoProductionRoles } from './farm/video-roles';
 import { probeFarmTools } from './farm-tools/tool-probe';
 import { FarmMediaService } from './farm/media-service';
+import { ChromeCdpDriver, findChrome } from './farm/chrome-cdp-driver';
+import { NanoBananaWebTool } from './farm/nanobanana-web';
 import { createFarmDeliverableProcessor } from './farm/deliverable-processor';
 import { FarmToolPathsStore, type FarmToolPaths } from './farm/tool-paths';
 import { PersonalityService } from './orchestration/personality-service';
@@ -122,6 +124,9 @@ let handoffManager: HandoffManager;
 let orchestratorEngine: OrchestratorEngine;
 let channelService: ChannelService;
 let farmToolPaths: FarmToolPathsStore;
+/** Dedicated Chrome profile for Nano Banana; the Master signs in himself (FARM-E7). */
+let nanoBananaProfileDir = '';
+let nanoBananaDriver: ChromeCdpDriver | null = null;
 let scheduleManager: ScheduleManager | null = null;
 let agentIPCHandlers: AgentIPCHandlers;
 let mansionRuntime: MansionRuntime | null = null;
@@ -1084,6 +1089,18 @@ function registerFarmIPCHandlers(): void {
     });
   });
   ipcMain.handle('farm:tools:getPaths', () => farmToolPaths.get());
+  ipcMain.handle('farm:image:openLogin', async () => {
+    if (!findChrome()) throw new Error('Chrome ou Edge não encontrado nesta máquina.');
+    // The automation browser must be closed so the Master's window owns the profile.
+    await nanoBananaDriver?.close();
+    nanoBananaDriver = null;
+    await new ChromeCdpDriver({ profileDir: nanoBananaProfileDir }).openLoginWindow();
+    return { closed: true };
+  });
+  ipcMain.handle('farm:image:status', async () => {
+    nanoBananaDriver ??= new ChromeCdpDriver({ profileDir: nanoBananaProfileDir });
+    return { state: await new NanoBananaWebTool({ driver: nanoBananaDriver }).status() };
+  });
   ipcMain.handle('farm:tools:setPaths', (_e, input: Partial<FarmToolPaths>) =>
     farmToolPaths.save(input)
   );
@@ -1990,10 +2007,15 @@ function startBackgroundServices(): void {
     organizationService,
   });
   farmToolPaths = new FarmToolPathsStore(appPaths.configDir);
+  nanoBananaProfileDir = join(appPaths.userData, 'farm-browser', 'nanobanana');
   const farmMedia = new FarmMediaService({
     database,
     workspaces: channelWorkspaces,
     toolPaths: () => farmToolPaths.get(),
+    imageTool: () => {
+      nanoBananaDriver ??= new ChromeCdpDriver({ profileDir: nanoBananaProfileDir });
+      return new NanoBananaWebTool({ driver: nanoBananaDriver });
+    },
   });
   const farmDeliverableProcessor = createFarmDeliverableProcessor({
     channels: channelService,
@@ -2553,6 +2575,8 @@ Seus dados não foram alterados. ` +
 async function shutdownBackgroundServices(): Promise<void> {
   if (preparedForUpdate) return;
   maybe(updateService)?.stop();
+  await nanoBananaDriver?.close().catch(() => undefined);
+  nanoBananaDriver = null;
   if (centralWindow && !centralWindow.isDestroyed()) {
     centralWindow.destroy();
     centralWindow = null;
