@@ -141,13 +141,16 @@ describe('Sonda de ferramentas (mock do executor)', () => {
       if (args.includes('-c')) return { code: 1, stdout: '', stderr: 'No module named PIL' };
       return { code: 1, stdout: '', stderr: '' };
     };
-    const res = await probeFarmTools({ runner, platform: 'linux' });
+    // Empty dirs keep the mock independent of AI_MANSION_* variables on the machine.
+    const res = await probeFarmTools({ runner, platform: 'linux', ffmpegDir: '', artcraftDir: '' });
     const by = new Map(res.map(r => [r.toolId, r]));
     expect(by.get('farm.ffmpeg')).toMatchObject({ state: 'available', version: '9.0.1' });
     expect(by.get('farm.tts.sapi')?.state).toBe('unsupported_platform');
     expect(by.get('farm.image.pillow')?.state).toBe('missing');
     expect(by.get('farm.publish.youtube')?.state).toBe('needs_credential');
     expect(by.get('farm.image.ai')?.state).toBe('not_configured');
+    expect(by.get('farm.image.nanobanana.web')?.state).toBe('needs_credential');
+    expect(by.get('farm.edit.filmcraft')?.state).toBe('not_configured');
     expect(
       res
         .filter(r => r.state === 'available')

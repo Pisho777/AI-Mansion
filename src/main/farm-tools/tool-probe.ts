@@ -56,6 +56,8 @@ export interface FarmToolProbeOptions {
   /** Folder with ffmpeg.exe/ffprobe.exe; defaults to AI_MANSION_FFMPEG_DIR, then PATH */
   ffmpegDir?: string;
   pythonCommand?: string;
+  /** ArtCraft "Instalados" folder; defaults to AI_MANSION_ARTCRAFT_DIR */
+  artcraftDir?: string;
   runner?: ProbeRunner;
   platform?: NodeJS.Platform;
 }
@@ -180,6 +182,64 @@ export async function probeFarmTools(
     );
   }
 
+  // ArtCraft suite (local CLIs, MIT/Apache-2.0)
+  {
+    const artcraftDir = options.artcraftDir ?? process.env.AI_MANSION_ARTCRAFT_DIR;
+    const suite: Array<{ toolId: string; folder: string; exe: string }> = [
+      { toolId: 'farm.edit.filmcraft', folder: 'FilmCraft', exe: 'filmcraft-cli' },
+      { toolId: 'farm.audio.soundcraft', folder: 'SoundCraft', exe: 'soundcraft-cli' },
+      { toolId: 'farm.image.photocraft', folder: 'PhotoCraft', exe: 'photocraft-cli' },
+      { toolId: 'farm.design.figcraft', folder: 'FigCraft', exe: 'figcraft-cli' },
+      { toolId: 'farm.anim.anicraft', folder: 'AniCraft', exe: 'anicraft-cli' },
+    ];
+    for (const tool of suite) {
+      if (!artcraftDir) {
+        results.push({
+          toolId: tool.toolId,
+          state: 'not_configured',
+          detail: 'Defina AI_MANSION_ARTCRAFT_DIR com a pasta "Instalados" do ArtCraft',
+          checkedAt: now,
+        });
+        continue;
+      }
+      const exe = join(
+        artcraftDir,
+        tool.folder,
+        platform === 'win32' ? `${tool.exe}.exe` : tool.exe
+      );
+      if (!existsSync(exe)) {
+        results.push({
+          toolId: tool.toolId,
+          state: 'missing',
+          path: exe,
+          detail: `${tool.exe} não encontrado`,
+          checkedAt: now,
+        });
+        continue;
+      }
+      const r = await run(exe, ['--version'], 15000).catch(() => null);
+      const version = r?.stdout.match(/(\d+\.\d+\.\d+)/)?.[1];
+      results.push(
+        r && r.code === 0 && version
+          ? {
+              toolId: tool.toolId,
+              state: 'available',
+              version,
+              path: exe,
+              detail: `${tool.exe} responde`,
+              checkedAt: now,
+            }
+          : {
+              toolId: tool.toolId,
+              state: 'error',
+              path: exe,
+              detail: `${tool.exe} não respondeu a --version`,
+              checkedAt: now,
+            }
+      );
+    }
+  }
+
   // Tools that depend on accounts or on the Master's choice: report honestly, no probe.
   results.push(
     {
@@ -203,7 +263,15 @@ export async function probeFarmTools(
     {
       toolId: 'farm.image.ai',
       state: 'not_configured',
-      detail: 'Nenhum gerador escolhido/autorizado pelo Master',
+      detail:
+        'Sem chave da Gemini API; a geração de imagem usa o navegador (farm.image.nanobanana.web)',
+      checkedAt: now,
+    },
+    {
+      toolId: 'farm.image.nanobanana.web',
+      state: 'needs_credential',
+      detail:
+        'Autorizado pelo Master; falta o adaptador de navegador e o login dele no perfil dedicado do AI MANSION',
       checkedAt: now,
     },
     {

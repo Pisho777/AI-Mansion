@@ -3291,3 +3291,21 @@ Legenda de estado: **implementado** / **testado com mock** / **testado com ferra
 Verificação: `npm run typecheck`, `npm run lint` e `npm run format:check` limpos; `npm test` completo passa (canais 16/16, papéis 6/6, demais suítes sem regressão). Na worktree nova foi preciso copiar os assets ignorados pelo git e rodar o import headless do Godot antes.
 
 Próximo: Etapa D (template de pipeline com revisões limitadas), Etapa E (adaptadores FFmpeg, SAPI e Pillow), Etapa F (telas Farm Overview e Channel Manager na Central).
+
+## 68. Farm: ADR-013 aprovada, suíte ArtCraft e Nano Banana (`FARM`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-13 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-j8ki7y` |
+| Pedido | Master: "ADR-013 aprovada, para gerar imagens, a IA pode abrir o navegador e usar o nanobanana e fazer o download da imagem gerada… temos o D:\Progamas\Artcraft… as IA podem usar essas também" |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| FARM-A4 | ADR-013 aprovada pelo Master | validado em ambiente real | `status: accepted` no ADR |
+| FARM-E0a | Suíte ArtCraft auditada: FilmCraft 0.20.1, SoundCraft 0.20.1, PhotoCraft 0.23.1, FigCraft 0.18.1, AniCraft 0.2.1 no catálogo e na sonda (`AI_MANSION_ARTCRAFT_DIR`) | testado com ferramenta real | `tool-probe.live.test.ts` |
+| FARM-E0b | Edição real com FilmCraft: narração SAPI pt-BR + imagem Pillow → MP4 H.264/AAC com loudness −14 LUFS, em ~3 s | testado com ferramenta real | `tool-probe.live.test.ts` (ffprobe: h264 aac) |
+| FARM-E0c | Nano Banana pelo navegador no catálogo (`farm.image.nanobanana.web`), atribuído ao Diretor criativo e ao Designer de thumbnail; regras: login só pelo Master, parar em CAPTCHA/verificação, limite diário | implementado (adaptador pendente) | `tool-catalog.ts`, plano §4.1 |
+| FARM-C1 | Papéis atualizados: Editor usa FilmCraft/AniCraft, Voz usa SoundCraft, Thumbnail usa FigCraft/PhotoCraft | testado com mock | `video-roles.test.ts` |
+| FARM-X1 | Geração de imagem por IA | bloqueado por dependência externa | adaptador do navegador a construir; precisa do login do Master no perfil dedicado |

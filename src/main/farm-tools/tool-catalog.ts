@@ -17,12 +17,15 @@ export type FarmToolCapability =
   | 'transcription'
   | 'subtitles'
   | 'video_editing'
+  | 'audio_processing'
+  | 'animation'
   | 'image_manipulation'
   | 'file_storage'
   | 'publishing'
   | 'analytics';
 
-export type FarmToolKind = 'local_cli' | 'os_builtin' | 'local_runtime' | 'cloud_api' | 'agent';
+export type FarmToolKind =
+  'local_cli' | 'os_builtin' | 'local_runtime' | 'cloud_api' | 'browser' | 'agent';
 
 export interface FarmToolDefinition {
   id: string;
@@ -142,18 +145,44 @@ export const FARM_TOOL_CATALOG: readonly FarmToolDefinition[] = [
   },
   {
     id: 'farm.image.ai',
-    name: 'Gerador de imagem por IA (não configurado)',
+    name: 'Gemini API — imagem (Nano Banana) por chave de API',
     kind: 'cloud_api',
     capability: 'image_generation',
     alsoCovers: [],
     auth: 'api_key',
-    requirements: ['Escolha e autorização do Master (local, ex. ComfyUI, ou serviço pago)'],
-    knownLimits: ['Nenhum gerador encontrado nesta máquina em 2026-12-13'],
-    cost: 'A definir',
-    windows: 'unknown',
-    license: 'A definir',
+    requirements: ['Chave da Gemini API com faturamento, criada e autorizada pelo Master'],
+    knownLimits: [
+      'Alternativa estável ao uso pelo navegador; não configurada',
+      'Preço por imagem varia por modelo; conferir a página oficial antes de ativar',
+    ],
+    cost: 'Pago por imagem (tokens de saída)',
+    windows: 'native',
+    license: 'Termos da Gemini API',
     configKeys: ['model', 'size'],
     requiresHumanApproval: true,
+  },
+  {
+    id: 'farm.image.nanobanana.web',
+    name: 'Nano Banana pelo navegador (Gemini web)',
+    kind: 'browser',
+    capability: 'image_generation',
+    alsoCovers: ['image_manipulation'],
+    auth: 'provider_account',
+    requirements: [
+      'Perfil de navegador dedicado do AI MANSION com a conta Google do Master (login feito por ele)',
+      'Autorização do Master para a IA gerar e baixar imagens (dada em 2026-12-13)',
+    ],
+    knownLimits: [
+      'Depende da interface web, que pode mudar sem aviso',
+      'Limites diários do plano da conta; o adaptador para ao atingir o limite',
+      'Login, verificação ou CAPTCHA: o adaptador para e pede o Master, nunca contorna',
+      'Imagens geradas podem levar marca d’água/SynthID do Google',
+    ],
+    cost: 'Incluído no plano da conta Google do Master',
+    windows: 'native',
+    license: 'Termos dos apps Gemini; uso das imagens conforme a política do Google',
+    configKeys: ['aspectRatio', 'style', 'maxImagesPerDay'],
+    requiresHumanApproval: false,
   },
   {
     id: 'farm.video.ai',
@@ -183,6 +212,86 @@ export const FARM_TOOL_CATALOG: readonly FarmToolDefinition[] = [
     windows: 'supported',
     license: 'MIT (whisper.cpp)',
     configKeys: ['model'],
+    requiresHumanApproval: false,
+  },
+  {
+    id: 'farm.edit.filmcraft',
+    name: 'FilmCraft (ArtCraft) — edição e exportação de vídeo',
+    kind: 'local_cli',
+    capability: 'video_editing',
+    alsoCovers: ['subtitles', 'audio_processing'],
+    auth: 'none',
+    requirements: ['filmcraft-cli.exe (pasta do ArtCraft em AI_MANSION_ARTCRAFT_DIR)'],
+    knownLimits: [
+      'Roteiro de comandos JSONL; ids de itens são sequenciais dentro de cada projeto',
+      'Mídia offline vira quadro de aviso e o export falha (exit 1)',
+    ],
+    cost: 'Gratuito',
+    windows: 'native',
+    license: 'MIT ou Apache-2.0 (marca ArtCraft não é livre)',
+    configKeys: ['format', 'crf', 'fps', 'resolution', 'loudnessLufs'],
+    requiresHumanApproval: false,
+  },
+  {
+    id: 'farm.audio.soundcraft',
+    name: 'SoundCraft (ArtCraft) — tratamento de áudio',
+    kind: 'local_cli',
+    capability: 'audio_processing',
+    alsoCovers: [],
+    auth: 'none',
+    requirements: ['soundcraft-cli.exe (pasta do ArtCraft em AI_MANSION_ARTCRAFT_DIR)'],
+    knownLimits: ['Não sintetiza voz; trata a narração gerada pelo TTS'],
+    cost: 'Gratuito',
+    windows: 'native',
+    license: 'MIT ou Apache-2.0 (marca ArtCraft não é livre)',
+    configKeys: ['sampleRate', 'normalize'],
+    requiresHumanApproval: false,
+  },
+  {
+    id: 'farm.image.photocraft',
+    name: 'PhotoCraft (ArtCraft) — edição de imagem e PSD',
+    kind: 'local_cli',
+    capability: 'image_manipulation',
+    alsoCovers: [],
+    auth: 'none',
+    requirements: ['photocraft-cli.exe (pasta do ArtCraft em AI_MANSION_ARTCRAFT_DIR)'],
+    knownLimits: ['Não gera imagens por IA; compõe e ajusta'],
+    cost: 'Gratuito',
+    windows: 'native',
+    license: 'MIT ou Apache-2.0 (marca ArtCraft não é livre)',
+    configKeys: ['format', 'quality'],
+    requiresHumanApproval: false,
+  },
+  {
+    id: 'farm.design.figcraft',
+    name: 'FigCraft (ArtCraft) — layout de thumbnails e artes',
+    kind: 'local_cli',
+    capability: 'image_manipulation',
+    alsoCovers: [],
+    auth: 'none',
+    requirements: ['figcraft-cli.exe (pasta do ArtCraft em AI_MANSION_ARTCRAFT_DIR)'],
+    knownLimits: [
+      'Fontes do sistema variam por máquina (use --no-system-fonts para render estável)',
+    ],
+    cost: 'Gratuito',
+    windows: 'native',
+    license: 'MIT ou Apache-2.0 (marca ArtCraft não é livre)',
+    configKeys: ['format', 'scale'],
+    requiresHumanApproval: false,
+  },
+  {
+    id: 'farm.anim.anicraft',
+    name: 'AniCraft (ArtCraft) — animação 2D',
+    kind: 'local_cli',
+    capability: 'animation',
+    alsoCovers: ['video_editing'],
+    auth: 'none',
+    requirements: ['anicraft-cli.exe (pasta do ArtCraft em AI_MANSION_ARTCRAFT_DIR)'],
+    knownLimits: ['Exporta sequência PNG ou GIF; o vídeo final passa pelo FilmCraft ou FFmpeg'],
+    cost: 'Gratuito',
+    windows: 'native',
+    license: 'MIT ou Apache-2.0 (marca ArtCraft não é livre)',
+    configKeys: ['fps', 'scale'],
     requiresHumanApproval: false,
   },
   {

@@ -1,7 +1,8 @@
 ---
 title: 'Canal (Channel) como fronteira de isolamento da Video Production Farm'
 adr-number: 013
-status: proposed
+status: accepted
+approved-by: Master (2026-12-13)
 date: 2026-12-13
 authors: ['Claude Code']
 tags: ['arquitetura', 'segurança', 'backend', 'orquestração', 'farm']

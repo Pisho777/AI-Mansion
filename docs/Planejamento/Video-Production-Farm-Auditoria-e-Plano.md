@@ -83,6 +83,38 @@ Studio/Hermes/Antigravity) → narração (SAPI) → imagens compostas (Pillow) 
 (FFmpeg) → thumbnail (Pillow) → metadados (LLM). Geração de imagem/vídeo por IA, STT e publicação
 ficam como bloqueios externos documentados até o Master escolher e autorizar um serviço.
 
+### 4.1 Atualização de 2026-12-13: ArtCraft e Nano Banana
+
+O Master indicou a suíte ArtCraft (`D:\Progamas\Artcraft\Instalados`, MIT ou Apache-2.0; a marca
+ArtCraft não é livre) e autorizou a IA a gerar imagens no Nano Banana pelo navegador e baixá-las.
+
+| Ferramenta                                                                  | Versão | Uso na farm                                                  | Teste feito                                                                                                        |
+| --------------------------------------------------------------------------- | ------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| FilmCraft (`filmcraft-cli`)                                                 | 0.20.1 | edição, legendas, normalização de loudness, export H.264/AAC | **testado com ferramenta real**: narração SAPI + imagem Pillow → MP4 1280x720 h264/aac (`tool-probe.live.test.ts`) |
+| SoundCraft (`soundcraft-cli`)                                               | 0.20.1 | tratamento da narração (resample, normalização)              | `--version`                                                                                                        |
+| PhotoCraft (`photocraft-cli`)                                               | 0.23.1 | edição de imagem, PSD                                        | `--version`                                                                                                        |
+| FigCraft (`figcraft-cli`)                                                   | 0.18.1 | layout de thumbnail e artes                                  | `--version`                                                                                                        |
+| AniCraft (`anicraft-cli`)                                                   | 0.2.1  | animação 2D (PNG/GIF)                                        | `--version`                                                                                                        |
+| DeckCraft, WordCraft, PdfCraft, MaterialCraft, TextureCraft, Craft Anything | —      | não entram no pipeline de vídeo agora                        | listados                                                                                                           |
+
+Cada CLI também expõe um servidor MCP (`mcp`), com raízes de leitura e escrita configuráveis em
+vários deles. Isso permite, mais tarde, dar a ferramenta a um agente confinada ao workspace do
+canal.
+
+**Nano Banana pelo navegador** (`farm.image.nanobanana.web`): o adaptador vai abrir o Gemini web num
+perfil de navegador dedicado do AI MANSION (partição persistente do Electron, separada do navegador
+do Master), enviar o prompt do plano audiovisual, esperar a imagem e baixá-la para `assets/` do
+canal, registrando prompt, data e origem. Regras:
+
+- o login na conta Google é feito pelo Master, uma vez, nesse perfil; a IA nunca digita senha;
+- se aparecer login, verificação ou CAPTCHA, o adaptador para e avisa o Master, sem tentar
+  contornar;
+- respeita o limite diário do plano e um limite por canal (`maxImagesPerDay`);
+- a interface web pode mudar, então o adaptador valida cada passo e falha de forma explícita.
+
+Alternativa estável e paga: a Gemini API (`farm.image.ai`), com chave criada pelo Master. Os preços
+públicos variam por modelo e devem ser conferidos na página oficial antes de ativar.
+
 ## 5. Modelo de dados multi-canal (decisão em ADR-013)
 
 ```
@@ -144,8 +176,10 @@ Colunas `channel_id` (nulas = recurso global, comportamento atual preservado) em
 
 ## 8. Dependências externas (o que só o Master pode fazer)
 
-- Escolher e autorizar gerador de imagem/vídeo por IA (local ou pago) — nenhum está disponível.
+- ~~Escolher gerador de imagem~~: Nano Banana pelo navegador autorizado em 2026-12-13; falta só o
+  login do Master no perfil dedicado quando o adaptador estiver pronto. Vídeo por IA segue sem
+  escolha.
 - Criar credenciais OAuth da YouTube Data API e autorizar o canal real — necessário só para
   publicar.
 - Login do Claude Code / instalação do Codex, se quiser esses runtimes nas equipes.
-- Aprovar a ADR-013.
+- ~~Aprovar a ADR-013~~: aprovada em 2026-12-13.
