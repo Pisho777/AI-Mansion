@@ -7,6 +7,27 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.4.0] - 2026-12-13 — Pets, escada do Salão, polimento visual e Video Production Farm
+
+### Adicionado
+- **Pets com aparência própria:** cão e gato em modelos chibi 3D, pelagens personalizáveis (bicolor, tigrado, manchas, siamês), acessórios e editor [P] com prévia 3D; até 6 pets salvos com aparência.
+- **Video Production Farm (base):** canais com workspaces e memória isolados, 10 papéis de produção de vídeo com contratos de entrega, modelo de pipeline e camada de mídia (narração, edição, legendas, miniatura) com FFmpeg e ArtCraft; geração de imagens pelo Nano Banana num perfil do Chrome dedicado (login feito pelo Master). Publicação sempre exige aprovação humana.
+- **Central:** chips de status em português (os mesmos do mundo), ícones na navegação, estados vazios úteis e campos escuros.
+
+### Melhorado
+- Placas de nome presas à cabeça, um estilo único de placa para todos os agentes e prompts contextuais com tecla desenhada.
+- Grade de cor por hora, tilt-shift na visão ampla, sebes com shader pintado e sombra de contato sob os personagens.
+
+### Corrigido
+- **Escada do Salão presa na parede:** o 2º andar volta a ser acessível andando a partir do Hall de Entrada ou do Salão.
+- Rótulos "Master" e "Hermes" deslocados do personagem.
+
+### Conhecido
+- Geração real de imagens no Nano Banana só funciona depois do login do Master no perfil dedicado.
+- Instalador continua sem assinatura de código (SmartScreen).
+
+---
+
 ## [1.3.0] - 2026-12-11 — Mansão da planta, grama pintada e personagens 3D
 
 ### Adicionado
