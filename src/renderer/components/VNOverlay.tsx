@@ -25,6 +25,7 @@ import {
   resolveCharacterIdentity,
 } from '../visual/character-visuals';
 import { CharacterPortrait } from './CharacterPortrait';
+import { agentStatusLabel } from './ui/agent-status';
 import { ATTACHMENT_STATUS_META, VNInspectorModal } from './VNInspectorModal';
 import '../styles/vn-overlay.css';
 
@@ -986,7 +987,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                   {character.modelId ? ` • ${character.modelId}` : ''}
                 </span>
                 <span style={{ fontSize: 11, color: '#A0A0C0' }}>
-                  ({agentInfo?.status ?? 'desconhecido'})
+                  ({agentInfo?.status ? agentStatusLabel(agentInfo.status) : 'desconhecido'})
                 </span>
               </div>
               <div style={{ fontSize: 11, color: '#8E8EB0' }}>
@@ -1129,7 +1130,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                     ? 'Aguardando aprovação do usuário'
                     : isSending
                       ? 'Processando resposta real do agente'
-                      : `Estado: ${liveBehavior}`}
+                      : `Estado: ${agentStatusLabel(agentInfo?.status ?? 'offline')}`}
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>

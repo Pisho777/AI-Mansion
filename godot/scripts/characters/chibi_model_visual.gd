@@ -193,6 +193,8 @@ func _on_anim_finished(anim_name: StringName) -> void:
 func _apply_look() -> void:
 	for mi in meshes:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		# Also on the character layer: the night fill light only reaches characters.
+		mi.layers |= 1 << 1
 		var mats: Array = []
 		var count := mi.mesh.get_surface_count() if mi.mesh != null else 0
 		for i in range(count):

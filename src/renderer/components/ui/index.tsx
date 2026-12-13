@@ -1,4 +1,6 @@
 import React from 'react';
+import { agentStatusBadgeTone, agentStatusLabel, agentStatusTone } from './agent-status';
+import { NavIcon, type NavIconName } from './icons';
 
 export interface PanelCardProps {
   title?: React.ReactNode;
@@ -107,11 +109,39 @@ export const Badge: React.FC<{
   </span>
 );
 
+/**
+ * Agent / session status as one chip: colored dot + Portuguese word. Used everywhere the
+ * Central shows a live state, so the same status never reads "error" in one place and
+ * "erro" in another.
+ */
+export const StatusChip: React.FC<{
+  status: string;
+  connected?: boolean;
+  detail?: string;
+  style?: React.CSSProperties;
+}> = ({ status, connected = true, detail, style }) => {
+  const tone = agentStatusTone(status, connected);
+  const label = agentStatusLabel(status);
+  return (
+    <span
+      className={`mansion-badge mansion-status-chip mansion-badge--${agentStatusBadgeTone(tone)}`}
+      style={style}
+      title={detail ? `${label} · ${detail}` : label}
+      data-status={status}
+    >
+      <span className={`mansion-status-dot mansion-status-dot--${tone}`} aria-hidden="true" />
+      <span>{label}</span>
+      {detail && <span style={{ opacity: 0.75 }}>· {detail}</span>}
+    </span>
+  );
+};
+
 export interface TabOption<T extends string> {
   id: T;
   label: string;
   badge?: string | number;
   disabled?: boolean;
+  icon?: NavIconName;
 }
 
 export function TabsBar<T extends string>({
@@ -126,13 +156,15 @@ export function TabsBar<T extends string>({
   compact?: boolean;
 }): React.ReactElement {
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: compact ? 6 : 8 }}>
+    <div role="tablist" style={{ display: 'flex', flexWrap: 'wrap', gap: compact ? 6 : 8 }}>
       {tabs.map(tab => {
         const isActive = tab.id === active;
         return (
           <button
             key={tab.id}
             type="button"
+            role="tab"
+            aria-selected={isActive}
             disabled={tab.disabled}
             onClick={() => onChange(tab.id)}
             style={{
@@ -150,6 +182,7 @@ export function TabsBar<T extends string>({
               opacity: tab.disabled ? 0.45 : 1,
             }}
           >
+            {tab.icon && <NavIcon name={tab.icon} size={compact ? 13 : 15} />}
             <span>{tab.label}</span>
             {tab.badge !== undefined && (
               <span
@@ -264,19 +297,19 @@ export const EmptyState: React.FC<{
   title: string;
   subtitle?: string;
   action?: React.ReactNode;
-}> = ({ title, subtitle, action }) => (
-  <div
-    style={{
-      padding: '28px 18px',
-      textAlign: 'center',
-      border: '1px dashed var(--border-subtle)',
-      borderRadius: 'var(--radius-md)',
-      color: 'var(--text-secondary)',
-    }}
-  >
+  icon?: NavIconName;
+}> = ({ title, subtitle, action, icon }) => (
+  <div className="mansion-empty-state">
+    {icon && (
+      <div className="mansion-empty-state__icon" aria-hidden="true">
+        <NavIcon name={icon} size={20} />
+      </div>
+    )}
     <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)' }}>{title}</div>
     {subtitle && (
-      <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>{subtitle}</div>
+      <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4, lineHeight: 1.45 }}>
+        {subtitle}
+      </div>
     )}
     {action && <div style={{ marginTop: 12 }}>{action}</div>}
   </div>

@@ -91,6 +91,7 @@ func _ready() -> void:
 	add_to_group("interactables")
 	add_to_group("ai_agents")
 	add_to_group("session_bots")
+	add_to_group(WorldNameplates.GROUP)
 	if anim_sprite != null:
 		anim_sprite.modulate = tint
 	_build_nameplate()
@@ -112,6 +113,8 @@ func _build_nameplate() -> void:
 	nameplate.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	nameplate.position = Vector3(0.0, visual_top_height() + (0.14 if visual_mode == "chibi3d" else 0.0), 0.0)
 	nameplate.render_priority = 5
+	# The HUD plate (WorldNameplates) draws the name; this one only keeps the text.
+	nameplate.visible = false
 	add_child(nameplate)
 
 
@@ -214,7 +217,37 @@ func _play_state_animation() -> void:
 
 
 func get_interact_prompt() -> String:
-	return "[E] Conversar — %s (%s)" % [get_title(), get_state_label()]
+	return "[E] Conversar com %s · %s" % [get_character_name(), get_title()]
+
+
+## Status key for the HUD: backend down or session not connected win over the state.
+func get_display_status() -> String:
+	if not backend_online:
+		return "offline"
+	if not has_live_connection():
+		return "disconnected"
+	var op := str(session.get("operationalStatus", "")).strip_edges().to_lower()
+	return op if AgentStatusText.is_known(op) else visual_state
+
+
+func get_nameplate_info() -> Dictionary:
+	var info := super.get_nameplate_info()
+	var who := get_character_name()
+	var instance := str(session.get("agentId", "")).strip_edges()
+	if instance != "" and instance != who.to_lower():
+		who = "%s · %s" % [who, instance]
+	info["name"] = who
+	var st := get_display_status()
+	info["state"] = st
+	var label := AgentStatusText.label(st)
+	var tool := str(session.get("activeTool", "")) if session.get("activeTool") != null else ""
+	if st in ["working", "researching"] and tool != "":
+		label += " (%s)" % tool
+	info["state_label"] = label
+	info["subtitle"] = get_title()
+	var cid := str(session.get("characterId", ""))
+	info["accent"] = AgentStatusText.accent_for(cid, tint.lerp(Color(0.8, 0.78, 0.95), 0.5))
+	return info
 
 
 func interact(_master: Node) -> void:
@@ -225,8 +258,7 @@ func interact(_master: Node) -> void:
 
 func set_level_visible(show: bool) -> void:
 	super.set_level_visible(show)
-	if nameplate != null:
-		nameplate.visible = show
+	# The HUD plate follows is_level_visible; the Label3D stays hidden (VIS-UI-02).
 
 
 func set_xray(enabled: bool) -> void:

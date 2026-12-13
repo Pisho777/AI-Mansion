@@ -336,9 +336,10 @@
   color: var(--accent-gold-bright);
 }
 
+/* Eight overview cards: 4 × 2 (or one row of 8 when very wide), never a lonely last card. */
 .mansion-grid-kpi {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -641,5 +642,83 @@
   .mansion-status-dot--busy,
   .mansion-status-dot--approval {
     animation: none;
+  }
+}
+
+/* ── Status chip (dot + Portuguese state, same words as the world nameplates) ── */
+.mansion-status-chip {
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.mansion-status-chip .mansion-status-dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 0;
+}
+
+/* ── Empty states: icon + short guidance instead of a bare "no records" line ── */
+.mansion-empty-state {
+  padding: 24px 18px;
+  text-align: center;
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  background: rgba(11, 13, 20, 0.35);
+}
+
+.mansion-empty-state__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  margin-bottom: 10px;
+  border-radius: 50%;
+  color: var(--accent-gold-bright);
+  background: var(--accent-gold-soft);
+  border: 1px solid var(--border-gold);
+}
+
+/* ── Bare form controls inside the Central (number fields, checkboxes, radios) ── */
+.mansion-central-shell {
+  color-scheme: dark;
+}
+
+.mansion-central-shell input[type="number"]:not([class]),
+.mansion-central-shell input[type="text"]:not([class]),
+.mansion-central-shell select:not([class]) {
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.mansion-central-shell input[type="number"]:not([class]):focus,
+.mansion-central-shell input[type="text"]:not([class]):focus,
+.mansion-central-shell select:not([class]):focus {
+  border-color: var(--accent-gold);
+  box-shadow: 0 0 0 3px rgba(212, 175, 106, 0.16);
+}
+
+.mansion-central-shell input[type="checkbox"],
+.mansion-central-shell input[type="radio"],
+.mansion-central-shell input[type="range"] {
+  accent-color: var(--accent-gold);
+}
+
+@media (min-width: 1800px) {
+  .mansion-grid-kpi {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .mansion-grid-kpi {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
