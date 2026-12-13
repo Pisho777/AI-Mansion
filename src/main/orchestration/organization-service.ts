@@ -38,6 +38,7 @@ import { PathValidator } from '../security/path-validator';
 import type { PermissionManager } from '../security/permission-manager';
 import { PromptManager } from './prompt-manager';
 import { findDependencyCycle } from './task-graph';
+import { isPathInside } from '../channels/channel-scope';
 
 export interface OrganizationServiceOptions {
   database: MansionDatabase;
@@ -46,6 +47,8 @@ export interface OrganizationServiceOptions {
   pathValidator?: PathValidator;
   logger?: StructuredLogger;
   allowedRoots?: string[];
+  /** Root holding every channel workspace (ADR-013); global agents never receive paths in it. */
+  channelWorkspacesRoot?: string;
   additionalProtectedPaths?: string[];
 }
 
@@ -56,6 +59,7 @@ export class OrganizationService {
   private readonly pathValidator: PathValidator;
   private readonly logger?: StructuredLogger;
   private readonly allowedRoots: string[];
+  private readonly channelWorkspacesRoot?: string;
   private readonly additionalProtectedPaths: string[];
   readonly prompts: PromptManager;
 
@@ -66,6 +70,7 @@ export class OrganizationService {
     this.pathValidator = options.pathValidator ?? new PathValidator(options.logger);
     this.logger = options.logger;
     this.allowedRoots = options.allowedRoots ?? [];
+    this.channelWorkspacesRoot = options.channelWorkspacesRoot;
     this.additionalProtectedPaths = options.additionalProtectedPaths ?? [];
     this.prompts = new PromptManager(options.database);
   }
@@ -335,7 +340,21 @@ export class OrganizationService {
       profile.permissions.denyTools
     );
 
-    const baseRead = basePolicy?.allowRead?.length ? basePolicy.allowRead : this.allowedRoots;
+    // ADR-013: a channel agent's ceiling is its channel workspace, never the global roots; a global
+    // agent's roots never include a channel workspace.
+    const channel = profile.channelId ? this.database.channels.getChannel(profile.channelId) : null;
+    if (profile.channelId && !channel) {
+      throw new NotFoundError('Channel', profile.channelId);
+    }
+    const scopeRoots = (roots: string[]): string[] =>
+      channel
+        ? roots.filter(r => isPathInside(channel.workspaceRoot, r))
+        : this.channelWorkspacesRoot
+          ? roots.filter(r => !isPathInside(this.channelWorkspacesRoot as string, r))
+          : roots;
+    const baseRead = channel
+      ? [channel.workspaceRoot]
+      : scopeRoots(basePolicy?.allowRead?.length ? basePolicy.allowRead : this.allowedRoots);
     const deptRoots = dept?.settings.allowedWorkspaceRoots;
     const candidateRead = projectWorkspaceRoot
       ? [projectWorkspaceRoot]
@@ -345,9 +364,8 @@ export class OrganizationService {
           ? deptRoots
           : role?.permissionBaseline.allowRead;
 
-    const effectiveAllowRead = this.filterAllowedRoots(
-      candidateRead?.length ? candidateRead : baseRead,
-      baseRead
+    const effectiveAllowRead = scopeRoots(
+      this.filterAllowedRoots(candidateRead?.length ? candidateRead : baseRead, baseRead)
     );
 
     const candidateWrite = projectWorkspaceRoot
@@ -355,9 +373,13 @@ export class OrganizationService {
       : profile.permissions.allowWrite?.length
         ? profile.permissions.allowWrite
         : role?.permissionBaseline.allowWrite;
-    const baseWriteCeiling = basePolicy?.allowWrite?.length ? basePolicy.allowWrite : baseRead;
+    const baseWriteCeiling = channel
+      ? baseRead
+      : basePolicy?.allowWrite?.length
+        ? scopeRoots(basePolicy.allowWrite)
+        : baseRead;
     const effectiveAllowWrite = candidateWrite?.length
-      ? this.filterAllowedRoots(candidateWrite, baseWriteCeiling)
+      ? scopeRoots(this.filterAllowedRoots(candidateWrite, baseWriteCeiling))
       : undefined;
 
     const effectiveAllowCommands = intersectLists(
@@ -377,7 +399,9 @@ export class OrganizationService {
       denyPaths: unionLists(
         basePolicy?.denyPaths,
         role?.permissionBaseline.denyPaths,
-        profile.permissions.denyPaths
+        profile.permissions.denyPaths,
+        // A global agent whose roots contain the channel workspaces still cannot reach them.
+        !channel && this.channelWorkspacesRoot ? [this.channelWorkspacesRoot] : undefined
       ),
       allowCommands: effectiveAllowCommands,
       denyCommands: unionLists(
@@ -507,7 +531,14 @@ export class OrganizationService {
     }
 
     if (parsed.data.workspaceRoot) {
-      this.validateWorkspaceRoots([parsed.data.workspaceRoot]);
+      // Channel projects are confined to their channel workspace by the repository (ADR-013).
+      const channelRoot = parsed.data.channelId
+        ? this.database.channels.getChannel(parsed.data.channelId)?.workspaceRoot
+        : undefined;
+      this.validateWorkspaceRoots(
+        [parsed.data.workspaceRoot],
+        channelRoot ? [channelRoot] : undefined
+      );
     }
 
     const existing = parsed.data.id ? this.database.org.getProject(parsed.data.id) : null;
@@ -542,12 +573,15 @@ export class OrganizationService {
     activeProfileLoad: ReadonlyMap<string, number>;
     excludeProfileIds?: ReadonlySet<string>;
     projectMemberProfileIds?: string[];
+    /** ADR-013: only agents of this channel are eligible (undefined/null = only global agents) */
+    channelId?: string | null;
   }): {
     profile: OrganizationalAgentProfile | null;
     reason?: string;
   } {
     const { step, departmentId, activeProfileLoad, excludeProfileIds, projectMemberProfileIds } =
       params;
+    const scopeChannelId = params.channelId ?? null;
     const publicInfos = new Map(this.registry.listPublicInfo().map(info => [info.id, info]));
     const rolesById = new Map(this.database.org.listRoles(true).map(r => [r.id, r]));
 
@@ -555,6 +589,13 @@ export class OrganizationService {
       profile: OrganizationalAgentProfile,
       role: OrganizationalRole | null
     ): { eligible: boolean; reason?: string; score: number } => {
+      if ((profile.channelId ?? null) !== scopeChannelId) {
+        return {
+          eligible: false,
+          reason: `Agente "${profile.name}" pertence a ${profile.channelId ? `outro canal (${profile.channelId})` : 'escopo global'} e não pode atuar ${scopeChannelId ? `no canal ${scopeChannelId}` : 'fora de canal'}.`,
+          score: 0,
+        };
+      }
       if (!profile.active) {
         return { eligible: false, reason: `Agente "${profile.name}" está inativo.`, score: 0 };
       }
@@ -879,9 +920,18 @@ export class OrganizationService {
   // Helpers
   // ============================================================================
 
-  private validateWorkspaceRoots(roots: string[]): void {
-    const allowedCeiling = this.allowedRoots;
+  private validateWorkspaceRoots(roots: string[], ceiling?: string[]): void {
+    const allowedCeiling = ceiling ?? this.allowedRoots;
     for (const root of roots) {
+      if (
+        !ceiling &&
+        this.channelWorkspacesRoot &&
+        isPathInside(this.channelWorkspacesRoot, root)
+      ) {
+        throw new ValidationError(
+          `Diretório de trabalho rejeitado: "${root}" pertence ao workspace de um canal.`
+        );
+      }
       const check = this.pathValidator.validatePath(root, {
         allowedRoots: allowedCeiling.length > 0 ? allowedCeiling : [root],
         additionalProtectedPaths: this.additionalProtectedPaths,

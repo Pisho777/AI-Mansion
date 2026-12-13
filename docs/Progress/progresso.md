@@ -3250,3 +3250,44 @@ Evidências: `docs/Progress/evidence/chibi-3d/`.
 | REL-1.3.0-03 | Smoke do app empacotado: backend, bridge, cliente Godot conectado, sessão com resposta salva no SQLite, saída limpa sem processos órfãos | 9/9 PASS | `smoke-desktop.mjs` |
 | REL-1.3.0-04 | Tag `v1.3.0` e GitHub Release com os três arquivos (o app instalado se atualiza pelo `latest.yml`) | Publicado | GitHub Releases de `Pisho777/AI-Mansion` |
 
+
+## 67. Video Production Farm: Etapa A e base da Etapa B (`FARM`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-13 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-j8ki7y` (worktree `.worktrees/farm`, a partir de `main` 1.3.0) |
+| Pedido | Master: "AI MANSION — NOVA FASE: VIDEO PRODUCTION FARM", seção 12 (missão imediata) |
+
+Legenda de estado: **implementado** / **testado com mock** / **testado com ferramenta real** / **validado em ambiente real** / **bloqueado por dependência externa**.
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| FARM-A1 | Leitura obrigatória (arquitetura, ADR-012, orquestrador, organização, prompts, permissões, progresso) | implementado | `docs/Planejamento/Video-Production-Farm-Auditoria-e-Plano.md` |
+| FARM-A2 | Auditoria: o que reaproveitar e lacunas L1–L9 (sem entidade canal, seleção de agente global, fallback para raízes globais, histórico sem sessão misturava sessões, handoffs sem checagem, sem camada de prompt do canal, sem ferramentas de mídia, contas globais, monitoramento exibia conteúdo) | implementado | idem |
+| FARM-A3 | Auditoria das ferramentas da máquina: FFmpeg 9.0.1 em `F:\Hermes\tools\...\bin` (fora do PATH, GPL, não empacotar), SAPI pt-BR (Maria) e en-US (Zira), Python 3.14 + Pillow 13; ausentes: gerador de imagem/vídeo por IA, Whisper, Piper, ImageMagick | testado com ferramenta real | `tool-probe.live.test.ts` com `AI_MANSION_LIVE_FARM_TOOLS=1` |
+| FARM-A4 | ADR-013: isolamento por canal (tabela `channels` + `channel_id`, contas e ferramentas por canal, memória por canal, workspace com realpath, orquestrador global só com metadados) | implementado (aguarda aprovação do Master) | `docs/arquitetura/ADR/013-channel-workspace-isolation.md` |
+| FARM-B1 | Migração v10: `channels`, `channel_accounts`, `channel_tool_grants`, `channel_knowledge` e `channel_id` em agentes, workflows, projetos, tarefas, sessões, entregáveis, handoffs, revisões e auditoria | testado com mock | `channel-isolation.test.ts` teste 1 (SQLite real) |
+| FARM-B2 | Workspace por canal (`research`, `scripts`, `voice`, `assets`, `editing`, `thumbnails`, `exports`, `published`) com bloqueio de caminho absoluto, `..`, nomes reservados do Windows e junction que escapa do canal | testado com mock | teste 3 (junction real no disco) |
+| FARM-B3 | Repositório recusa referências cruzadas: supervisor, membros, workflow, dependências, handoffs, troca de canal de tarefa/agente/projeto | testado com mock | testes 6 e 8 |
+| FARM-B4 | Orquestrador: seleção de agente filtrada pelo canal, pré-checagem bloqueia canal pausado/arquivado e agente de outro canal, raízes sem fallback global, contexto de dependências e handoffs só do mesmo canal | testado com mock | testes 8 e 10 |
+| FARM-B5 | Memória e prompt do canal (camada `channel` entre global e departamento; memória fixada como dado, não instrução) e histórico de conversa por canal sem fallback | testado com mock | testes 4 e 12 |
+| FARM-B6 | Contas autorizadas por canal (mesma conta, modelos diferentes por canal); revogar recusa enquanto um agente ativo usa a conta | testado com mock | testes 5 e 8 |
+| FARM-B7 | Ferramentas por canal com default deny; agente recebe papel ∩ canal | testado com mock | teste 14 |
+| FARM-B8 | Orquestrador global só com metadados; conteúdo exige concessão do Master com motivo, auditada | testado com mock | teste 9 |
+| FARM-B9 | Duplicar agente copia configuração, nunca memória, sessão ou personagem | testado com mock | teste 7 |
+| FARM-B10 | Produção paralela em 2 canais no mesmo adaptador, cancelamento real (`cancelTurn`), persistência após reinício | testado com mock | testes 8, 11 e 13 |
+| FARM-B11 | Permissões efetivas: agente de canal limitado ao seu workspace; agente global com os workspaces de canal em `denyPaths`; projeto global não aponta para canal | testado com mock | teste 16 |
+| FARM-B12 | Ligação no app: `ChannelService`, raiz `<userData>/channel-workspaces` separada do workspace global, IPC `farm:*` e `window.aiMansion.farm` | implementado | `src/main/index.ts`, `src/main/preload.ts` (sem tela ainda: Etapa F) |
+| FARM-B13 | Correção: a mesma tarefa podia ser executada duas vezes em paralelo (status `running` só era gravado depois de awaits). Guarda `launchingTasks` | testado com mock | testes 10 e 11 (reproduziam a corrida) |
+| FARM-C1 | 10 papéis (orquestrador de canal, pesquisador, roteirista, revisor, diretor criativo, voz, editor, thumbnail, SEO, QA) com prompts em português, critérios de qualidade/conclusão, roteamento com limite de revisões; semeados na inicialização sem sobrescrever | testado com mock | `video-roles.test.ts` |
+| FARM-C2 | Contratos versionados dos entregáveis (`research_briefing.v1` … `publication_record.v1`), caminhos só relativos ao workspace | testado com mock | `video-roles.test.ts` |
+| FARM-X1 | Gerador de imagem/vídeo por IA | bloqueado por dependência externa | nenhum instalado; escolher serviço exige licença/custo aprovados pelo Master |
+| FARM-X2 | Publicação no YouTube (OAuth) | bloqueado por dependência externa | precisa de credencial do Master; publicação sempre com aprovação humana |
+| FARM-X3 | Transcrição (Whisper) | bloqueado por dependência externa | não instalado |
+| FARM-X4 | Claude Code como runtime de agentes | bloqueado por dependência externa | CLI sem login nesta máquina |
+
+Verificação: `npm run typecheck`, `npm run lint` e `npm run format:check` limpos; `npm test` completo passa (canais 16/16, papéis 6/6, demais suítes sem regressão). Na worktree nova foi preciso copiar os assets ignorados pelo git e rodar o import headless do Godot antes.
+
+Próximo: Etapa D (template de pipeline com revisões limitadas), Etapa E (adaptadores FFmpeg, SAPI e Pillow), Etapa F (telas Farm Overview e Channel Manager na Central).
