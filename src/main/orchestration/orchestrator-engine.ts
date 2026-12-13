@@ -39,6 +39,7 @@ import { NotFoundError, ValidationError, generateUUID } from '@shared/utils';
 import type { AdapterRegistry } from '../adapters';
 import type { StructuredLogger } from '../observability/structured-logger';
 import { TraceContext } from '../observability/trace-context';
+import { ChannelScopeError, isPathInside } from '../channels/channel-scope';
 import type { MansionDatabase } from '../persistence/database';
 import type { ApprovalManager } from '../security/approval-manager';
 import { PathValidator } from '../security/path-validator';
@@ -60,6 +61,19 @@ import {
 } from './task-graph';
 import { runPostDeliveryValidations } from './validation-runner';
 
+export interface DeliverableProcessorResult {
+  status: 'passed' | 'failed';
+  notes: string;
+  /** Text appended to the task output when the tool succeeded (e.g. the produced package) */
+  appendOutput?: string;
+}
+
+export type DeliverableProcessor = (params: {
+  task: Task;
+  output: string;
+  signal: AbortSignal;
+}) => Promise<DeliverableProcessorResult | null>;
+
 export interface OrchestratorEngineOptions {
   registry: AdapterRegistry;
   database: MansionDatabase;
@@ -70,6 +84,16 @@ export interface OrchestratorEngineOptions {
   handoffManager?: HandoffManager;
   logger?: StructuredLogger;
   allowedRoots?: string[];
+  /**
+   * Root that holds every channel workspace (ADR-013). Channel tasks are validated against it
+   * instead of the global roots, and global tasks can never be narrowed into it.
+   */
+  channelWorkspacesRoot?: string;
+  /**
+   * FARM-E hook: runs after a channel task's validations with the agent's answer. Returns null
+   * when the answer holds no tool request.
+   */
+  deliverableProcessor?: DeliverableProcessor;
   additionalProtectedPaths?: string[];
   projectRoot?: string;
   maxConcurrentExecutions?: number;
@@ -110,6 +134,8 @@ export class OrchestratorEngine {
   private readonly handoffManager: HandoffManager;
   private readonly logger?: StructuredLogger;
   private readonly allowedRoots: string[];
+  private readonly channelWorkspacesRoot?: string;
+  private readonly deliverableProcessor?: DeliverableProcessor;
   private readonly additionalProtectedPaths: string[];
   private readonly projectRoot?: string;
   private readonly maxConcurrentExecutions: number;
@@ -121,6 +147,7 @@ export class OrchestratorEngine {
   private readonly onCharacterActivity?: OrchestratorEngineOptions['onCharacterActivity'];
 
   private readonly activeRuns = new Map<string, ActiveRunControl>();
+  private readonly launchingTasks = new Set<string>();
   private scheduling = false;
   private stopped = false;
 
@@ -135,6 +162,8 @@ export class OrchestratorEngine {
       options.handoffManager ?? new HandoffManager(options.database, options.logger);
     this.logger = options.logger;
     this.allowedRoots = options.allowedRoots ?? [];
+    this.channelWorkspacesRoot = options.channelWorkspacesRoot;
+    this.deliverableProcessor = options.deliverableProcessor;
     this.additionalProtectedPaths = options.additionalProtectedPaths ?? [];
     this.projectRoot = options.projectRoot;
     this.maxConcurrentExecutions = options.maxConcurrentExecutions ?? 2;
@@ -265,6 +294,21 @@ export class OrchestratorEngine {
     if (!workflow.active) {
       throw new ValidationError(`Workflow "${workflow.name}" está desativado.`);
     }
+    if ((workflow.channelId ?? null) !== (project.channelId ?? null)) {
+      throw new ChannelScopeError(
+        `Workflow "${workflow.name}" (${workflow.channelId ?? 'global'}) não pode rodar no projeto "${project.name}" (${project.channelId ?? 'global'}).`,
+        { projectId: project.id, workflowId: workflow.id }
+      );
+    }
+    if (project.channelId) {
+      const channel = this.database.channels.getChannel(project.channelId);
+      if (!channel || channel.status !== 'active') {
+        throw new ChannelScopeError(
+          `Canal ${project.channelId} não está ativo; produção não iniciada.`,
+          { channelId: project.channelId }
+        );
+      }
+    }
 
     const wfVersion = this.database.org.getWorkflowVersion(workflow.id, workflow.currentVersion);
     const steps = [...(wfVersion?.steps ?? workflow.steps)].sort(
@@ -318,11 +362,19 @@ export class OrchestratorEngine {
           departmentId: project.departmentId ?? workflow.departmentId,
           activeProfileLoad: activeLoad,
           projectMemberProfileIds: project.memberProfileIds,
+          channelId: project.channelId,
         });
         resolvedProfile = selection.profile;
         availabilityReason = selection.reason;
       } else if (step.assigneeProfileId) {
         resolvedProfile = this.database.org.getAgentProfile(step.assigneeProfileId);
+        if (
+          resolvedProfile &&
+          (resolvedProfile.channelId ?? null) !== (project.channelId ?? null)
+        ) {
+          resolvedProfile = null;
+          availabilityReason = 'Agente de outro canal.';
+        }
       }
 
       const stepCriteria = Array.from(
@@ -347,6 +399,7 @@ export class OrchestratorEngine {
       const created = this.database.createTask({
         id: taskId,
         title: `${step.name} — ${project.name}`,
+        ...(project.channelId ? { channelId: project.channelId } : {}),
         description: stepInstructions,
         priority: parsed.data.priority,
         status: resolvedProfile ? 'assigned' : 'pending',
@@ -471,6 +524,18 @@ export class OrchestratorEngine {
       const targetProfile = req.targetProfileId
         ? this.database.org.getAgentProfile(req.targetProfileId)
         : null;
+      // ADR-013: a goal inherits the channel of its project; agents must belong to it.
+      const goalChannelId = req.projectId
+        ? this.database.org.getProject(req.projectId)?.channelId
+        : undefined;
+      for (const p of [supervisorProfile, targetProfile]) {
+        if (p && (p.channelId ?? null) !== (goalChannelId ?? null)) {
+          throw new ChannelScopeError(
+            `Agente "${p.name}" (${p.channelId ?? 'global'}) não pode atuar em objetivo do ${goalChannelId ? `canal ${goalChannelId}` : 'escopo global'}.`,
+            { profileId: p.id, channelId: goalChannelId }
+          );
+        }
+      }
       const supervisorId = supervisorProfile?.providerAdapterId ?? req.supervisorId ?? 'hermes';
       const supervisorAdapter = this.registry.getAdapter(supervisorId);
       const availableAgents = this.registry.listPublicInfo();
@@ -527,6 +592,7 @@ export class OrchestratorEngine {
           roleId: targetProfile?.roleId,
           supervisorProfileId: supervisorProfile?.id,
           projectId: req.projectId,
+          ...(goalChannelId ? { channelId: goalChannelId } : {}),
           creator:
             supervisorProfile !== null
               ? 'supervisor'
@@ -599,6 +665,15 @@ export class OrchestratorEngine {
     ]);
     if (cycle) {
       throw new Error(`Circular task dependency detected: ${cycle.join(' -> ')}`);
+    }
+    for (const depId of input.dependencies ?? []) {
+      const dep = allExisting.find(t => t.id === depId);
+      if (dep && (dep.channelId ?? null) !== (input.channelId ?? null)) {
+        throw new ChannelScopeError(
+          `Dependência ${depId} pertence a ${dep.channelId ?? 'escopo global'}; tarefas não dependem de outro canal.`,
+          { taskId, depId }
+        );
+      }
     }
     return this.database.createTask({
       ...input,
@@ -694,7 +769,24 @@ export class OrchestratorEngine {
   }
 
   /** Execute a single task on its assigned real agent adapter (isolated per profile/session) */
+  /**
+   * Run one task. Guarded against duplicate launches: a second call for a task that is already
+   * starting or running (e.g. a direct call racing processQueue across an await) is a no-op.
+   */
   async executeTask(taskId: string): Promise<Task | null> {
+    if (this.stopped) return null;
+    if (this.launchingTasks.has(taskId) || this.activeRuns.has(taskId)) {
+      return this.database.getTask(taskId);
+    }
+    this.launchingTasks.add(taskId);
+    try {
+      return await this.executeTaskOnce(taskId);
+    } finally {
+      this.launchingTasks.delete(taskId);
+    }
+  }
+
+  private async executeTaskOnce(taskId: string): Promise<Task | null> {
     if (this.stopped) return null;
     let task = this.database.getTask(taskId);
     if (!task) return null;
@@ -719,6 +811,13 @@ export class OrchestratorEngine {
         task,
         `Perfil organizacional "${orgProfile.name}" está desativado e não pode executar tarefas.`
       );
+    }
+
+    // ADR-013 pre-flight: a channel task runs only with an agent of the same channel, only while
+    // the channel is active, and only inside the channel workspace (fail closed).
+    const channelBlock = this.checkChannelPreflight(task, orgProfile);
+    if (channelBlock) {
+      return this.failTask(task, channelBlock);
     }
 
     const byId = new Map(this.database.listTasks().map(t => [t.id, t]));
@@ -836,6 +935,7 @@ export class OrchestratorEngine {
         taskId: task.id,
         taskTitle: task.title,
         taskInstructions: taskInstr,
+        channelId: task.channelId,
       });
     }
 
@@ -1083,6 +1183,35 @@ export class OrchestratorEngine {
             logger: this.logger,
             signal: valAbort.signal,
           });
+          // FARM-E: a channel task may ask the farm media layer to run a real tool. Its result
+          // joins the validation evidence, so a failed tool sends the task back for revision.
+          if (task.channelId && this.deliverableProcessor && !valAbort.signal.aborted) {
+            const processed = await this.deliverableProcessor({
+              task,
+              output: accumulatedText,
+              signal: valAbort.signal,
+            }).catch((err: unknown) => ({
+              status: 'failed' as const,
+              notes: err instanceof Error ? err.message : String(err),
+            }));
+            if (processed) {
+              if (processed.status === 'passed' && processed.appendOutput) {
+                accumulatedText = `${accumulatedText}\n\n${processed.appendOutput}`;
+              }
+              validationSummary = {
+                ...validationSummary,
+                status: processed.status === 'failed' ? 'failed' : validationSummary.status,
+                requiredCount: validationSummary.requiredCount + 1,
+                passedCount:
+                  validationSummary.passedCount + (processed.status === 'passed' ? 1 : 0),
+                failedCount:
+                  validationSummary.failedCount + (processed.status === 'failed' ? 1 : 0),
+                notes: [validationSummary.notes, `Ferramenta da farm: ${processed.notes}`]
+                  .filter(Boolean)
+                  .join('\n'),
+              };
+            }
+          }
         } finally {
           validationAborted = valAbort.signal.aborted;
           this.activeRuns.delete(task.id);
@@ -1337,6 +1466,12 @@ export class OrchestratorEngine {
     const profile = this.database.org.getAgentProfile(newProfileId);
     if (!profile) {
       throw new NotFoundError('OrganizationalAgentProfile', newProfileId);
+    }
+    if ((profile.channelId ?? null) !== (task.channelId ?? null)) {
+      throw new ChannelScopeError(
+        `O agente "${profile.name}" (${profile.channelId ?? 'global'}) não pode receber tarefa do ${task.channelId ? `canal ${task.channelId}` : 'escopo global'}.`,
+        { taskId, profileId: profile.id }
+      );
     }
 
     const updated = this.database.updateTask(taskId, {
@@ -1626,15 +1761,66 @@ export class OrchestratorEngine {
     return this.database.listValidationRuns(taskId);
   }
 
+  /** Returns a block reason, or null when the channel scope of the run is valid. */
+  private checkChannelPreflight(
+    task: Task,
+    orgProfile: OrganizationalAgentProfile | null
+  ): string | null {
+    if (!task.channelId) {
+      if (orgProfile?.channelId) {
+        return `Agente "${orgProfile.name}" pertence ao canal ${orgProfile.channelId} e não executa tarefas globais.`;
+      }
+      return null;
+    }
+    const channel = this.database.channels.getChannel(task.channelId);
+    if (!channel) return `Canal ${task.channelId} não existe.`;
+    if (channel.status !== 'active') return `Canal "${channel.name}" está ${channel.status}.`;
+    if (!orgProfile) {
+      return 'Tarefas de canal exigem um agente organizacional do próprio canal.';
+    }
+    if (orgProfile.channelId !== task.channelId) {
+      return `Agente "${orgProfile.name}" não pertence ao canal "${channel.name}".`;
+    }
+    const roots = this.resolveEffectiveAllowedRoots(task);
+    if (roots.length === 0 || roots.some(r => !isPathInside(channel.workspaceRoot, r))) {
+      return `Workspace do canal "${channel.name}" indisponível ou fora das raízes permitidas.`;
+    }
+    return null;
+  }
+
   private resolveEffectiveAllowedRoots(task: Task): string[] {
+    if (task.channelId) {
+      // Channel tasks never fall back to the global roots.
+      const channel = this.database.channels.getChannel(task.channelId);
+      if (!channel) return [];
+      const requested = Array.isArray(task.metadata.allowedRoots)
+        ? task.metadata.allowedRoots.filter((r): r is string => typeof r === 'string')
+        : [channel.workspaceRoot];
+      const channelRoots = this.channelWorkspacesRoot
+        ? [this.channelWorkspacesRoot]
+        : this.allowedRoots;
+      return requested.filter(
+        r =>
+          isPathInside(channel.workspaceRoot, r) &&
+          (channelRoots.length === 0 ||
+            this.pathValidator.validatePath(r, {
+              allowedRoots: channelRoots,
+              additionalProtectedPaths: this.additionalProtectedPaths,
+              allowNonExistent: false,
+            }).safe)
+      );
+    }
     if (this.allowedRoots.length === 0) {
       return [];
     }
     if (!Array.isArray(task.metadata.allowedRoots) || task.metadata.allowedRoots.length === 0) {
       return this.allowedRoots;
     }
+    const channelRoot = this.channelWorkspacesRoot;
     const narrowed = task.metadata.allowedRoots
       .filter((r): r is string => typeof r === 'string' && r.trim().length > 0)
+      // A global task never reaches into a channel workspace (ADR-013).
+      .filter(candidate => !channelRoot || !isPathInside(channelRoot, candidate))
       .filter(
         candidate =>
           this.pathValidator.validatePath(candidate, {
@@ -1649,13 +1835,17 @@ export class OrchestratorEngine {
   private buildPromptWithDependencies(task: Task): string {
     const parts = [`[Tarefa: ${task.title}]`, task.description || task.title];
 
-    const incomingHandoffs = this.database.org.listHandoffs({ toTaskId: task.id });
+    // Defense in depth (ADR-013): never inject context from another channel.
+    const incomingHandoffs = this.database.org
+      .listHandoffs({ toTaskId: task.id })
+      .filter(h => (h.channelId ?? null) === (task.channelId ?? null));
     if (incomingHandoffs.length > 0) {
       parts.push(this.handoffManager.formatHandoffContext(incomingHandoffs));
     } else if (task.dependencies.length > 0) {
       const upstreamOutputs: string[] = [];
       for (const depId of task.dependencies) {
         const dep = this.database.getTask(depId);
+        if (dep && (dep.channelId ?? null) !== (task.channelId ?? null)) continue;
         if (dep?.result?.output) {
           const filesLine =
             dep.result.files && dep.result.files.length > 0
@@ -1771,6 +1961,7 @@ export class OrchestratorEngine {
         step: stepSpec,
         departmentId: task.departmentId,
         activeProfileLoad,
+        channelId: task.channelId,
         projectMemberProfileIds: Array.isArray(task.metadata.projectMemberProfileIds)
           ? (task.metadata.projectMemberProfileIds as string[])
           : undefined,
@@ -1814,6 +2005,7 @@ export class OrchestratorEngine {
         const failurePolicy = task.metadata.onFailure as WorkflowFailurePolicy | undefined;
         if (failurePolicy === 'reassign' && task.roleId) {
           const alt = this.organizationService.selectEligibleAgentForStep({
+            channelId: task.channelId,
             step: {
               key: task.workflowStepKey ?? 'step',
               name: task.title,
@@ -1933,6 +2125,7 @@ export class OrchestratorEngine {
       this.organizationService
     ) {
       const alt = this.organizationService.selectEligibleAgentForStep({
+        channelId: task.channelId,
         step: {
           key: task.workflowStepKey ?? 'step',
           name: task.title,

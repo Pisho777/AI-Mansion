@@ -318,6 +318,8 @@ export type SessionResumeStatus =
 
 export interface ConversationSession {
   id: string;
+  /** Owning channel (ADR-013); absent = global resource */
+  channelId?: string;
   characterId: string;
   agentId: string;
   modelId: string;

@@ -3317,3 +3317,87 @@ Evidências: `docs/Progress/evidence/chibi-3d/`.
 **Testes npm:** lint, Prettier, typecheck e Vitest (34 arquivos, 239 testes; novo `agent-status.test.ts`) passaram no hook de cada commit.
 
 **Limitações:** a branch é `claude/project-thread-cyw66v` (regra da sessão) e não `claude/visual-ui-polish`. Retratos da Central gerados a partir dos GLBs e bordas de pedra nos caminhos ficaram para depois. No app rodando sem empacotar, a Central mostra "Versão instalada 45.5.0" (versão do Electron); no instalado aparece a versão do app, então não mexi.
+
+## 70. Video Production Farm: Etapa A e base da Etapa B (`FARM`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-13 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-j8ki7y` (worktree `.worktrees/farm`, a partir de `main` 1.3.0) |
+| Pedido | Master: "AI MANSION — NOVA FASE: VIDEO PRODUCTION FARM", seção 12 (missão imediata) |
+
+Legenda de estado: **implementado** / **testado com mock** / **testado com ferramenta real** / **validado em ambiente real** / **bloqueado por dependência externa**.
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| FARM-A1 | Leitura obrigatória (arquitetura, ADR-012, orquestrador, organização, prompts, permissões, progresso) | implementado | `docs/Planejamento/Video-Production-Farm-Auditoria-e-Plano.md` |
+| FARM-A2 | Auditoria: o que reaproveitar e lacunas L1–L9 (sem entidade canal, seleção de agente global, fallback para raízes globais, histórico sem sessão misturava sessões, handoffs sem checagem, sem camada de prompt do canal, sem ferramentas de mídia, contas globais, monitoramento exibia conteúdo) | implementado | idem |
+| FARM-A3 | Auditoria das ferramentas da máquina: FFmpeg 9.0.1 em `F:\Hermes\tools\...\bin` (fora do PATH, GPL, não empacotar), SAPI pt-BR (Maria) e en-US (Zira), Python 3.14 + Pillow 13; ausentes: gerador de imagem/vídeo por IA, Whisper, Piper, ImageMagick | testado com ferramenta real | `tool-probe.live.test.ts` com `AI_MANSION_LIVE_FARM_TOOLS=1` |
+| FARM-A4 | ADR-013: isolamento por canal (tabela `channels` + `channel_id`, contas e ferramentas por canal, memória por canal, workspace com realpath, orquestrador global só com metadados) | implementado (aguarda aprovação do Master) | `docs/arquitetura/ADR/013-channel-workspace-isolation.md` |
+| FARM-B1 | Migração v10: `channels`, `channel_accounts`, `channel_tool_grants`, `channel_knowledge` e `channel_id` em agentes, workflows, projetos, tarefas, sessões, entregáveis, handoffs, revisões e auditoria | testado com mock | `channel-isolation.test.ts` teste 1 (SQLite real) |
+| FARM-B2 | Workspace por canal (`research`, `scripts`, `voice`, `assets`, `editing`, `thumbnails`, `exports`, `published`) com bloqueio de caminho absoluto, `..`, nomes reservados do Windows e junction que escapa do canal | testado com mock | teste 3 (junction real no disco) |
+| FARM-B3 | Repositório recusa referências cruzadas: supervisor, membros, workflow, dependências, handoffs, troca de canal de tarefa/agente/projeto | testado com mock | testes 6 e 8 |
+| FARM-B4 | Orquestrador: seleção de agente filtrada pelo canal, pré-checagem bloqueia canal pausado/arquivado e agente de outro canal, raízes sem fallback global, contexto de dependências e handoffs só do mesmo canal | testado com mock | testes 8 e 10 |
+| FARM-B5 | Memória e prompt do canal (camada `channel` entre global e departamento; memória fixada como dado, não instrução) e histórico de conversa por canal sem fallback | testado com mock | testes 4 e 12 |
+| FARM-B6 | Contas autorizadas por canal (mesma conta, modelos diferentes por canal); revogar recusa enquanto um agente ativo usa a conta | testado com mock | testes 5 e 8 |
+| FARM-B7 | Ferramentas por canal com default deny; agente recebe papel ∩ canal | testado com mock | teste 14 |
+| FARM-B8 | Orquestrador global só com metadados; conteúdo exige concessão do Master com motivo, auditada | testado com mock | teste 9 |
+| FARM-B9 | Duplicar agente copia configuração, nunca memória, sessão ou personagem | testado com mock | teste 7 |
+| FARM-B10 | Produção paralela em 2 canais no mesmo adaptador, cancelamento real (`cancelTurn`), persistência após reinício | testado com mock | testes 8, 11 e 13 |
+| FARM-B11 | Permissões efetivas: agente de canal limitado ao seu workspace; agente global com os workspaces de canal em `denyPaths`; projeto global não aponta para canal | testado com mock | teste 16 |
+| FARM-B12 | Ligação no app: `ChannelService`, raiz `<userData>/channel-workspaces` separada do workspace global, IPC `farm:*` e `window.aiMansion.farm` | implementado | `src/main/index.ts`, `src/main/preload.ts` (sem tela ainda: Etapa F) |
+| FARM-B13 | Correção: a mesma tarefa podia ser executada duas vezes em paralelo (status `running` só era gravado depois de awaits). Guarda `launchingTasks` | testado com mock | testes 10 e 11 (reproduziam a corrida) |
+| FARM-C1 | 10 papéis (orquestrador de canal, pesquisador, roteirista, revisor, diretor criativo, voz, editor, thumbnail, SEO, QA) com prompts em português, critérios de qualidade/conclusão, roteamento com limite de revisões; semeados na inicialização sem sobrescrever | testado com mock | `video-roles.test.ts` |
+| FARM-C2 | Contratos versionados dos entregáveis (`research_briefing.v1` … `publication_record.v1`), caminhos só relativos ao workspace | testado com mock | `video-roles.test.ts` |
+| FARM-E7 | Nano Banana pelo navegador: Chrome instalado com perfil dedicado do AI MANSION (`<userData>/farm-browser/nanobanana`), login feito pelo Master (`farm:image:openLogin`), pedido `image_request.v1`; para em login, CAPTCHA ou limite da conta; limite diário por canal (padrão 20, `maxImagesPerDay` na permissão); uma geração por vez; imagem salva no workspace do canal com `.source.json` (prompt, data, origem, sha256). Sem dependência nova (CDP com WebSocket nativo do Node) | testado com mock | `nanobanana-web.test.ts` (5 testes) |
+| FARM-E7b | Driver real: abre o Gemini no perfil dedicado e reconhece "sem login" sem digitar nada | testado com ferramenta real | `nanobanana-chrome.live.test.ts`: estado `signed_out` num perfil novo |
+| FARM-E7c | Geração real de imagem | bloqueado por dependência externa | aguarda o Master entrar na conta Google no perfil dedicado |
+| FARM-X2 | Publicação no YouTube (OAuth) | bloqueado por dependência externa | precisa de credencial do Master; publicação sempre com aprovação humana |
+| FARM-X3 | Transcrição (Whisper) | bloqueado por dependência externa | não instalado |
+| FARM-X4 | Claude Code como runtime de agentes | bloqueado por dependência externa | CLI sem login nesta máquina |
+
+Verificação: `npm run typecheck`, `npm run lint` e `npm run format:check` limpos; `npm test` completo passa (canais 16/16, papéis 6/6, demais suítes sem regressão). Na worktree nova foi preciso copiar os assets ignorados pelo git e rodar o import headless do Godot antes.
+
+Próximo: Etapa D (template de pipeline com revisões limitadas), Etapa E (adaptadores FFmpeg, SAPI e Pillow), Etapa F (telas Farm Overview e Channel Manager na Central).
+
+## 71. Farm: ADR-013 aprovada, suíte ArtCraft e Nano Banana (`FARM`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-13 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-j8ki7y` |
+| Pedido | Master: "ADR-013 aprovada, para gerar imagens, a IA pode abrir o navegador e usar o nanobanana e fazer o download da imagem gerada… temos o D:\Progamas\Artcraft… as IA podem usar essas também" |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| FARM-A4 | ADR-013 aprovada pelo Master | validado em ambiente real | `status: accepted` no ADR |
+| FARM-E0a | Suíte ArtCraft auditada: FilmCraft 0.20.1, SoundCraft 0.20.1, PhotoCraft 0.23.1, FigCraft 0.18.1, AniCraft 0.2.1 no catálogo e na sonda (`AI_MANSION_ARTCRAFT_DIR`) | testado com ferramenta real | `tool-probe.live.test.ts` |
+| FARM-E0b | Edição real com FilmCraft: narração SAPI pt-BR + imagem Pillow → MP4 H.264/AAC com loudness −14 LUFS, em ~3 s | testado com ferramenta real | `tool-probe.live.test.ts` (ffprobe: h264 aac) |
+| FARM-E0c | Nano Banana pelo navegador no catálogo (`farm.image.nanobanana.web`), atribuído ao Diretor criativo e ao Designer de thumbnail; regras: login só pelo Master, parar em CAPTCHA/verificação, limite diário | implementado (adaptador pendente) | `tool-catalog.ts`, plano §4.1 |
+| FARM-C1 | Papéis atualizados: Editor usa FilmCraft/AniCraft, Voz usa SoundCraft, Thumbnail usa FigCraft/PhotoCraft | testado com mock | `video-roles.test.ts` |
+| FARM-X1 | Geração de imagem por IA | bloqueado por dependência externa | adaptador do navegador a construir; precisa do login do Master no perfil dedicado |
+
+## 72. Farm: pipeline de produção e camada de mídia (`FARM-D`, `FARM-E`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-13 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-j8ki7y` |
+| Pedido | Master: "prossiga" (Etapas D e E após a aprovação da ADR-013) |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| FARM-D1 | Template do pipeline de vídeo por cargo: pesquisa → revisão → roteiro → revisão → direção criativa → narração, thumbnail e SEO → edição → QA final; revisões limitadas; publicação fica com o Master | testado com mock | `production-pipeline.test.ts` teste 6 |
+| FARM-D2 | Produção só começa com a equipe completa do canal; tarefas criadas no canal com agentes do próprio canal | testado com mock | idem |
+| FARM-E1 | Contratos de pedido (`narration_request.v1`, `edit_request.v1`, `thumbnail_request.v1`): a IA pede, a farm executa e devolve o pacote medido do arquivo real | testado com mock | `production-pipeline.test.ts` testes 1–5 |
+| FARM-E2 | Gancho no orquestrador: pedido válido vira execução real; ferramenta não habilitada, caminho fora do workspace ou falha da ferramenta voltam como falha de validação (revisão) | testado com mock | testes 1–3 |
+| FARM-E3 | Narração SAPI pt-BR (texto por arquivo, sem interpolação na linha de comando), duração e taxa lidas do WAV, hash do texto | testado com ferramenta real | `production-media.live.test.ts`: 10,8 s, Microsoft Maria |
+| FARM-E4 | Edição FilmCraft: cenas com imagem ou cartão de texto, legendas queimadas e `.srt`, loudness −14 LUFS, numeração de itens conferida após o render, log em `editing/` | testado com ferramenta real | MP4 1280x720 H.264/AAC de 10,8 s |
+| FARM-E5 | Thumbnail Pillow com medição de contraste WCAG (mínimo 4,5:1) | testado com ferramenta real | contraste 10,04:1 |
+| FARM-E6 | Pastas das ferramentas configuráveis no app (`farm:tools:setPaths`, `<config>/farm-tools.json`; variáveis de ambiente têm prioridade) e IPC de produção (`createPipeline`, `startProduction`) | implementado | `src/main/index.ts` |
+| FARM-X1 | Geração de imagem por IA (Nano Banana no navegador) | bloqueado por dependência externa | adaptador em construção; login do Master no perfil dedicado |
+
+Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 9 pulados (testes reais sob variável de ambiente).

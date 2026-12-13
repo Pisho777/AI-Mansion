@@ -13,6 +13,9 @@ import type {
   AgentProviderBindingInput,
   AppConfig,
   CentralWindowState,
+  ChannelInput,
+  ChannelKnowledgeInput,
+  ChannelStatus,
   DepartmentInput,
   MasterReviewSubmission,
   OrganizationalAgentInput,
@@ -71,6 +74,15 @@ import { MansionDatabase, type StoredConversationMessage } from './persistence/d
 import { HandoffManager } from './orchestration/handoff-manager';
 import { OrchestratorEngine } from './orchestration/orchestrator-engine';
 import { OrganizationService } from './orchestration/organization-service';
+import { ChannelService } from './channels/channel-service';
+import { ChannelWorkspaceManager } from './channels/channel-workspace';
+import { seedVideoProductionRoles } from './farm/video-roles';
+import { probeFarmTools } from './farm-tools/tool-probe';
+import { FarmMediaService } from './farm/media-service';
+import { ChromeCdpDriver, findChrome } from './farm/chrome-cdp-driver';
+import { NanoBananaWebTool } from './farm/nanobanana-web';
+import { createFarmDeliverableProcessor } from './farm/deliverable-processor';
+import { FarmToolPathsStore, type FarmToolPaths } from './farm/tool-paths';
 import { PersonalityService } from './orchestration/personality-service';
 import { ScheduleManager } from './orchestration/schedule-manager';
 import { ApprovalManager } from './security/approval-manager';
@@ -110,6 +122,11 @@ let storeService: StoreService;
 let preferencesService: PreferencesService;
 let handoffManager: HandoffManager;
 let orchestratorEngine: OrchestratorEngine;
+let channelService: ChannelService;
+let farmToolPaths: FarmToolPathsStore;
+/** Dedicated Chrome profile for Nano Banana; the Master signs in himself (FARM-E7). */
+let nanoBananaProfileDir = '';
+let nanoBananaDriver: ChromeCdpDriver | null = null;
 let scheduleManager: ScheduleManager | null = null;
 let agentIPCHandlers: AgentIPCHandlers;
 let mansionRuntime: MansionRuntime | null = null;
@@ -811,6 +828,9 @@ function registerIPCHandlers(): void {
   // Organizational Structure, Prompts, Workflows, Projects, Reviews & Continuous Schedules
   registerOrganizationIPCHandlers();
 
+  // Video Production Farm channels (ADR-013)
+  registerFarmIPCHandlers();
+
   // Conversations & Audit Logs
   ipcMain.handle('conversation:list', handleConversationList);
   ipcMain.handle('conversation:append', handleConversationAppend);
@@ -976,6 +996,142 @@ function emitOrganizationUpdated(message = 'Estado organizacional atualizado'): 
     message,
     timestamp: Date.now(),
   });
+}
+
+function registerFarmIPCHandlers(): void {
+  ipcMain.handle('farm:channels:list', (_e, includeArchived?: boolean) =>
+    channelService.listChannels(includeArchived ?? true)
+  );
+  ipcMain.handle('farm:channels:get', (_e, channelId: string) =>
+    channelService.getChannel(channelId)
+  );
+  ipcMain.handle('farm:channels:save', (_e, input: ChannelInput) => {
+    const saved = channelService.saveChannel(input);
+    emitOrganizationUpdated(`Canal "${saved.name}" salvo`);
+    return saved;
+  });
+  ipcMain.handle(
+    'farm:channels:setStatus',
+    (_e, payload: { channelId: string; status: ChannelStatus }) =>
+      channelService.setChannelStatus(payload.channelId, payload.status)
+  );
+  ipcMain.handle('farm:overview', () => channelService.getFarmOverview());
+  ipcMain.handle(
+    'farm:channels:openContent',
+    (_e, payload: { channelId: string; reason: string }) =>
+      // The Master is the person using Central; the access is audited by the service.
+      channelService.getChannelContent({
+        channelId: payload.channelId,
+        requester: 'central',
+        reason: payload.reason,
+        grantedBy: 'master',
+      })
+  );
+  ipcMain.handle('farm:team:list', (_e, channelId: string) => channelService.listTeam(channelId));
+  ipcMain.handle(
+    'farm:team:create',
+    (_e, payload: { channelId: string; input: Omit<OrganizationalAgentInput, 'channelId'> }) => {
+      const saved = channelService.createAgent(payload.channelId, payload.input);
+      emitOrganizationUpdated(`Agente "${saved.name}" criado no canal`);
+      return saved;
+    }
+  );
+  ipcMain.handle(
+    'farm:team:duplicate',
+    (
+      _e,
+      payload: { channelId: string; profileId: string; name: string; targetChannelId?: string }
+    ) => {
+      const saved = channelService.duplicateAgent(payload.channelId, payload.profileId, {
+        name: payload.name,
+        targetChannelId: payload.targetChannelId,
+      });
+      emitOrganizationUpdated(`Agente "${saved.name}" duplicado`);
+      return saved;
+    }
+  );
+  ipcMain.handle(
+    'farm:accounts:grant',
+    (_e, payload: { channelId: string; providerConfigId: string }) =>
+      channelService.grantAccount(payload.channelId, payload.providerConfigId)
+  );
+  ipcMain.handle(
+    'farm:accounts:revoke',
+    (_e, payload: { channelId: string; providerConfigId: string }) =>
+      channelService.revokeAccount(payload.channelId, payload.providerConfigId)
+  );
+  ipcMain.handle('farm:tools:list', (_e, channelId: string) =>
+    channelService.listChannelTools(channelId)
+  );
+  ipcMain.handle(
+    'farm:tools:setGrant',
+    (
+      _e,
+      payload: {
+        channelId: string;
+        toolId: string;
+        enabled: boolean;
+        config?: Record<string, string | number | boolean>;
+      }
+    ) =>
+      channelService.setToolGrant(
+        payload.channelId,
+        payload.toolId,
+        payload.enabled,
+        payload.config
+      )
+  );
+  ipcMain.handle('farm:tools:probe', () => {
+    const paths = farmToolPaths.get();
+    return probeFarmTools({
+      ffmpegDir: paths.ffmpegDir,
+      artcraftDir: paths.artcraftDir,
+    });
+  });
+  ipcMain.handle('farm:tools:getPaths', () => farmToolPaths.get());
+  ipcMain.handle('farm:image:openLogin', async () => {
+    if (!findChrome()) throw new Error('Chrome ou Edge não encontrado nesta máquina.');
+    // The automation browser must be closed so the Master's window owns the profile.
+    await nanoBananaDriver?.close();
+    nanoBananaDriver = null;
+    await new ChromeCdpDriver({ profileDir: nanoBananaProfileDir }).openLoginWindow();
+    return { closed: true };
+  });
+  ipcMain.handle('farm:image:status', async () => {
+    nanoBananaDriver ??= new ChromeCdpDriver({ profileDir: nanoBananaProfileDir });
+    return { state: await new NanoBananaWebTool({ driver: nanoBananaDriver }).status() };
+  });
+  ipcMain.handle('farm:tools:setPaths', (_e, input: Partial<FarmToolPaths>) =>
+    farmToolPaths.save(input)
+  );
+  ipcMain.handle('farm:production:missingRoles', (_e, channelId: string) =>
+    channelService.missingPipelineRoles(channelId)
+  );
+  ipcMain.handle(
+    'farm:production:createPipeline',
+    (_e, payload: { channelId: string; name?: string }) => {
+      const wf = channelService.createProductionPipeline(payload.channelId, payload.name);
+      emitOrganizationUpdated(`Pipeline "${wf.name}" criado no canal`);
+      return wf;
+    }
+  );
+  ipcMain.handle(
+    'farm:production:start',
+    (_e, payload: { channelId: string; name: string; objective: string; workflowId: string }) => {
+      const project = channelService.createProductionProject(payload.channelId, payload);
+      const run = orchestratorEngine.startProjectWorkflow({ projectId: project.id });
+      emitOrganizationUpdated(`Produção "${project.name}" iniciada`);
+      return run;
+    }
+  );
+  ipcMain.handle('farm:knowledge:list', (_e, channelId: string) =>
+    channelService.listKnowledge(channelId)
+  );
+  ipcMain.handle(
+    'farm:knowledge:save',
+    (_e, payload: { channelId: string; input: ChannelKnowledgeInput }) =>
+      channelService.saveKnowledge(payload.channelId, payload.input)
+  );
 }
 
 function registerOrganizationIPCHandlers(): void {
@@ -1833,13 +1989,46 @@ function startBackgroundServices(): void {
     eventBus,
   });
 
+  // Video Production Farm (ADR-013): every channel workspace lives under one root, separate from
+  // the global workspace, so global agents never receive a channel folder.
+  const channelWorkspacesRoot = join(appPaths.userData, 'channel-workspaces');
   organizationService = new OrganizationService({
     database,
     registry: adapterRegistry,
     permissionManager,
     logger: logger.child('organization-service'),
     allowedRoots: [appPaths.workspaceRoot],
+    channelWorkspacesRoot,
   });
+  const channelWorkspaces = new ChannelWorkspaceManager(channelWorkspacesRoot);
+  channelService = new ChannelService({
+    database,
+    workspaces: channelWorkspaces,
+    organizationService,
+  });
+  farmToolPaths = new FarmToolPathsStore(appPaths.configDir);
+  nanoBananaProfileDir = join(appPaths.userData, 'farm-browser', 'nanobanana');
+  const farmMedia = new FarmMediaService({
+    database,
+    workspaces: channelWorkspaces,
+    toolPaths: () => farmToolPaths.get(),
+    imageTool: () => {
+      nanoBananaDriver ??= new ChromeCdpDriver({ profileDir: nanoBananaProfileDir });
+      return new NanoBananaWebTool({ driver: nanoBananaDriver });
+    },
+  });
+  const farmDeliverableProcessor = createFarmDeliverableProcessor({
+    channels: channelService,
+    media: farmMedia,
+  });
+  try {
+    const seeded = seedVideoProductionRoles(organizationService);
+    if (seeded.created.length > 0) {
+      logger.info({ action: 'video_roles_seeded', payload: { created: seeded.created.length } });
+    }
+  } catch (err) {
+    logger.error({ action: 'video_roles_seed_failed', payload: { error: String(err) } });
+  }
   handoffManager = new HandoffManager(database);
 
   orchestratorEngine = new OrchestratorEngine({
@@ -1851,6 +2040,8 @@ function startBackgroundServices(): void {
     handoffManager,
     logger: logger.child('orchestrator'),
     allowedRoots: [appPaths.workspaceRoot],
+    channelWorkspacesRoot,
+    deliverableProcessor: farmDeliverableProcessor,
     projectRoot: appPaths.workspaceRoot,
     onAgentEvent: event => {
       eventBus.emitEvent(event);
@@ -2384,6 +2575,8 @@ Seus dados não foram alterados. ` +
 async function shutdownBackgroundServices(): Promise<void> {
   if (preparedForUpdate) return;
   maybe(updateService)?.stop();
+  await nanoBananaDriver?.close().catch(() => undefined);
+  nanoBananaDriver = null;
   if (centralWindow && !centralWindow.isDestroyed()) {
     centralWindow.destroy();
     centralWindow = null;

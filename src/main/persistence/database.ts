@@ -20,6 +20,7 @@ import type {
   ValidationRunResult,
 } from '@shared/types';
 import { generateUUID, sanitizeForLogging } from '@shared/utils';
+import { ChannelScopeError } from '../channels/channel-scope';
 import {
   LATEST_SCHEMA_VERSION,
   listAppliedMigrations,
@@ -49,6 +50,7 @@ export class DatabaseIntegrityError extends Error {
 }
 import { CentralRepository } from './central-repository';
 import { OrganizationRepository } from './organization-repository';
+import { ChannelRepository } from './channel-repository';
 
 export interface StoredConversationMessage extends ConversationEntry {
   characterId: string;
@@ -61,6 +63,8 @@ export interface AuditLogRecord {
   component: string;
   action: string;
   agentId?: string;
+  /** ADR-013: channel the action belongs to (traceability without secrets) */
+  channelId?: string;
   payload?: unknown;
   timestamp: number;
 }
@@ -69,6 +73,7 @@ export class MansionDatabase {
   private readonly db: Database.Database;
   readonly org: OrganizationRepository;
   readonly central: CentralRepository;
+  readonly channels: ChannelRepository;
 
   readonly path: string;
   /** Path of the snapshot taken before migrations in this session, if any. */
@@ -113,6 +118,7 @@ export class MansionDatabase {
     }
     this.org = new OrganizationRepository(this.db);
     this.central = new CentralRepository(this.db);
+    this.channels = new ChannelRepository(this.db);
   }
 
   private migrate(): void {
@@ -412,12 +418,13 @@ export class MansionDatabase {
       acceptanceCriteria: input.acceptanceCriteria ?? [],
       result: input.result,
       metadata: input.metadata ?? {},
+      ...(input.channelId ? { channelId: input.channelId } : {}),
     };
 
     this.db
       .prepare(
-        `INSERT INTO tasks (id, title, status, assignee, data_json, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO tasks (id, title, status, assignee, data_json, created_at, updated_at, channel_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         task.id,
@@ -426,7 +433,8 @@ export class MansionDatabase {
         task.assignee ?? null,
         JSON.stringify(task),
         task.createdAt,
-        task.updatedAt
+        task.updatedAt,
+        task.channelId ?? null
       );
 
     return task;
@@ -438,10 +446,19 @@ export class MansionDatabase {
       return null;
     }
 
+    // ADR-013: a task never changes channel after creation.
+    if ('channelId' in patch && (patch.channelId ?? null) !== (existing.channelId ?? null)) {
+      throw new ChannelScopeError(`A tarefa ${id} não pode mudar de canal.`, {
+        taskId: id,
+        from: existing.channelId,
+        to: patch.channelId,
+      });
+    }
     const updated: Task = {
       ...existing,
       ...patch,
       id: existing.id,
+      channelId: existing.channelId,
       createdAt: existing.createdAt,
       updatedAt: Date.now(),
     };
@@ -573,6 +590,8 @@ export class MansionDatabase {
     externalSessionId?: string;
     status?: 'active' | 'archived';
     createdAt?: number;
+    /** ADR-013: conversation belongs to a channel; immutable after creation */
+    channelId?: string;
   }): ConversationSession {
     const now = input.createdAt ?? Date.now();
     const title = input.title?.trim() ?? 'Nova conversa';
@@ -582,8 +601,8 @@ export class MansionDatabase {
     this.db
       .prepare(
         `INSERT OR IGNORE INTO sessions
-         (id, character_id, agent_id, model_id, title, external_session_id, status, created_at, updated_at, last_message_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         (id, character_id, agent_id, model_id, title, external_session_id, status, created_at, updated_at, last_message_at, channel_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         input.id,
@@ -595,7 +614,8 @@ export class MansionDatabase {
         status,
         now,
         now,
-        now
+        now,
+        input.channelId ?? null
       );
 
     const stored = this.getSessionRecord(input.id);
@@ -618,6 +638,7 @@ export class MansionDatabase {
            s.resume_status,
            s.agent_profile_id,
            s.provider_config_id,
+           s.channel_id,
            s.status,
            s.created_at,
            s.updated_at,
@@ -637,6 +658,7 @@ export class MansionDatabase {
           resume_status: string | null;
           agent_profile_id: string | null;
           provider_config_id: string | null;
+          channel_id: string | null;
           status: string;
           created_at: number;
           updated_at: number;
@@ -656,6 +678,7 @@ export class MansionDatabase {
         resumeStatus: (row.resume_status ?? undefined) as SessionResumeStatus | undefined,
         agentProfileId: row.agent_profile_id ?? undefined,
         providerConfigId: row.provider_config_id ?? undefined,
+        ...(row.channel_id ? { channelId: row.channel_id } : {}),
         status: row.status === 'archived' ? 'archived' : 'active',
         messageCount: Number(row.message_count),
         createdAt: row.created_at,
@@ -824,6 +847,7 @@ export class MansionDatabase {
                  s.resume_status,
                  s.agent_profile_id,
                  s.provider_config_id,
+                 s.channel_id,
                  s.status,
                  s.created_at,
                  s.updated_at,
@@ -847,6 +871,7 @@ export class MansionDatabase {
                  s.resume_status,
                  s.agent_profile_id,
                  s.provider_config_id,
+                 s.channel_id,
                  s.status,
                  s.created_at,
                  s.updated_at,
@@ -867,6 +892,7 @@ export class MansionDatabase {
       resume_status: string | null;
       agent_profile_id: string | null;
       provider_config_id: string | null;
+      channel_id: string | null;
       status: string;
       created_at: number;
       updated_at: number;
@@ -884,6 +910,7 @@ export class MansionDatabase {
       resumeStatus: (row.resume_status ?? undefined) as SessionResumeStatus | undefined,
       agentProfileId: row.agent_profile_id ?? undefined,
       providerConfigId: row.provider_config_id ?? undefined,
+      ...(row.channel_id ? { channelId: row.channel_id } : {}),
       status: row.status === 'archived' ? 'archived' : 'active',
       messageCount: Number(row.message_count),
       createdAt: row.created_at,
@@ -937,6 +964,38 @@ export class MansionDatabase {
          WHERE id = ?`
       )
       .run(timestamp, timestamp, title ?? null, externalSessionId ?? null, sessionId);
+  }
+
+  /**
+   * ADR-013: history of one conversation of a channel. Refuses sessions of another channel or
+   * global sessions, and never falls back to "every session of the character".
+   */
+  getChannelConversationHistory(
+    channelId: string,
+    sessionId: string,
+    limit = 100
+  ): StoredConversationMessage[] {
+    const row = this.db
+      .prepare('SELECT character_id, channel_id FROM sessions WHERE id = ?')
+      .get(sessionId) as { character_id: string; channel_id: string | null } | undefined;
+    if (!row) return [];
+    if (row.channel_id !== channelId) {
+      throw new ChannelScopeError(`A conversa ${sessionId} não pertence ao canal ${channelId}.`, {
+        channelId,
+        sessionId,
+        sessionChannelId: row.channel_id,
+      });
+    }
+    return this.getConversationHistory(row.character_id, limit, sessionId);
+  }
+
+  /** Sessions of one channel (metadata only). */
+  listChannelSessionIds(channelId: string): string[] {
+    return (
+      this.db
+        .prepare('SELECT id FROM sessions WHERE channel_id = ? ORDER BY updated_at DESC')
+        .all(channelId) as Array<{ id: string }>
+    ).map(r => r.id);
   }
 
   getConversationHistory(
@@ -1050,14 +1109,15 @@ export class MansionDatabase {
       component: record.component,
       action: record.action,
       agentId: record.agentId,
+      ...(record.channelId ? { channelId: record.channelId } : {}),
       payload: record.payload !== undefined ? sanitizeForLogging(record.payload) : undefined,
       timestamp: record.timestamp ?? Date.now(),
     };
 
     this.db
       .prepare(
-        `INSERT INTO audit_logs (id, trace_id, component, action, agent_id, payload_json, timestamp)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO audit_logs (id, trace_id, component, action, agent_id, payload_json, timestamp, channel_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         entry.id,
@@ -1066,7 +1126,8 @@ export class MansionDatabase {
         entry.action,
         entry.agentId ?? null,
         entry.payload !== undefined ? JSON.stringify(entry.payload) : null,
-        entry.timestamp
+        entry.timestamp,
+        entry.channelId ?? null
       );
 
     return entry;
@@ -1098,6 +1159,16 @@ export class MansionDatabase {
       }
     }
     return out;
+  }
+
+  /** How many times a channel recorded an action since a timestamp (farm daily limits). */
+  countChannelAuditActions(channelId: string, action: string, since: number): number {
+    const row = this.db
+      .prepare(
+        'SELECT COUNT(*) AS n FROM audit_logs WHERE channel_id = ? AND action = ? AND timestamp >= ?'
+      )
+      .get(channelId, action, since) as { n: number };
+    return row.n;
   }
 
   /** Audit entries filtered by action names (approval / permission history). */
@@ -1136,7 +1207,7 @@ export class MansionDatabase {
   listAuditLogs(limit = 100): AuditLogRecord[] {
     const rows = this.db
       .prepare(
-        `SELECT id, trace_id, component, action, agent_id, payload_json, timestamp
+        `SELECT id, trace_id, component, action, agent_id, channel_id, payload_json, timestamp
          FROM audit_logs
          ORDER BY timestamp DESC
          LIMIT ?`
@@ -1147,6 +1218,7 @@ export class MansionDatabase {
       component: string;
       action: string;
       agent_id: string | null;
+      channel_id: string | null;
       payload_json: string | null;
       timestamp: number;
     }>;
@@ -1157,6 +1229,7 @@ export class MansionDatabase {
       component: r.component,
       action: r.action,
       agentId: r.agent_id ?? undefined,
+      channelId: r.channel_id ?? undefined,
       payload: r.payload_json ? (JSON.parse(r.payload_json) as unknown) : undefined,
       timestamp: r.timestamp,
     }));

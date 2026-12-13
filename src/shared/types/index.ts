@@ -698,6 +698,8 @@ export interface NavigationEdge {
 
 export interface Task {
   id: string;
+  /** Owning channel (ADR-013); absent = global resource */
+  channelId?: string;
   title: string;
   description: string;
   priority: 'low' | 'normal' | 'high' | 'critical';
@@ -1130,3 +1132,4 @@ export * from './bridge';
 export * from './organization';
 export * from './central';
 export * from './desktop';
+export * from './channel';

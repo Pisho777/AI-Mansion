@@ -10,6 +10,9 @@ import type {
   AgentPersonalityInput,
   AgentProviderBindingInput,
   ApprovalDecision,
+  ChannelInput,
+  ChannelKnowledgeInput,
+  ChannelStatus,
   Character,
   DepartmentInput,
   MasterReviewSubmission,
@@ -278,6 +281,55 @@ contextBridge.exposeInMainWorld('aiMansion', {
       ipc.invoke('org:schedules:setActive', { id, active }),
     deleteSchedule: (id: string) => ipc.invoke('org:schedules:delete', id),
     triggerSchedule: (id: string) => ipc.invoke('org:schedules:trigger', id),
+  },
+
+  // ========================================
+  // Video Production Farm — channels (ADR-013)
+  // ========================================
+  farm: {
+    listChannels: (includeArchived?: boolean) => ipc.invoke('farm:channels:list', includeArchived),
+    getChannel: (channelId: string) => ipc.invoke('farm:channels:get', channelId),
+    saveChannel: (input: ChannelInput) => ipc.invoke('farm:channels:save', input),
+    setChannelStatus: (channelId: string, status: ChannelStatus) =>
+      ipc.invoke('farm:channels:setStatus', { channelId, status }),
+    getOverview: () => ipc.invoke('farm:overview'),
+    openChannelContent: (channelId: string, reason: string) =>
+      ipc.invoke('farm:channels:openContent', { channelId, reason }),
+    listTeam: (channelId: string) => ipc.invoke('farm:team:list', channelId),
+    createAgent: (channelId: string, input: Omit<OrganizationalAgentInput, 'channelId'>) =>
+      ipc.invoke('farm:team:create', { channelId, input }),
+    duplicateAgent: (
+      channelId: string,
+      profileId: string,
+      name: string,
+      targetChannelId?: string
+    ) => ipc.invoke('farm:team:duplicate', { channelId, profileId, name, targetChannelId }),
+    grantAccount: (channelId: string, providerConfigId: string) =>
+      ipc.invoke('farm:accounts:grant', { channelId, providerConfigId }),
+    revokeAccount: (channelId: string, providerConfigId: string) =>
+      ipc.invoke('farm:accounts:revoke', { channelId, providerConfigId }),
+    listTools: (channelId: string) => ipc.invoke('farm:tools:list', channelId),
+    setToolGrant: (
+      channelId: string,
+      toolId: string,
+      enabled: boolean,
+      config?: Record<string, string | number | boolean>
+    ) => ipc.invoke('farm:tools:setGrant', { channelId, toolId, enabled, config }),
+    probeTools: () => ipc.invoke('farm:tools:probe'),
+    getToolPaths: () => ipc.invoke('farm:tools:getPaths'),
+    openImageLogin: () => ipc.invoke('farm:image:openLogin'),
+    imageStatus: () => ipc.invoke('farm:image:status'),
+    setToolPaths: (input: { ffmpegDir?: string; artcraftDir?: string }) =>
+      ipc.invoke('farm:tools:setPaths', input),
+    missingPipelineRoles: (channelId: string) =>
+      ipc.invoke('farm:production:missingRoles', channelId),
+    createPipeline: (channelId: string, name?: string) =>
+      ipc.invoke('farm:production:createPipeline', { channelId, name }),
+    startProduction: (channelId: string, name: string, objective: string, workflowId: string) =>
+      ipc.invoke('farm:production:start', { channelId, name, objective, workflowId }),
+    listKnowledge: (channelId: string) => ipc.invoke('farm:knowledge:list', channelId),
+    saveKnowledge: (channelId: string, input: ChannelKnowledgeInput) =>
+      ipc.invoke('farm:knowledge:save', { channelId, input }),
   },
 
   // ========================================

@@ -22,6 +22,8 @@ import type {
 import { promptRestoreInputSchema, promptSaveInputSchema } from '@shared/schemas';
 import { NotFoundError, ValidationError } from '@shared/utils';
 import type { MansionDatabase } from '../persistence/database';
+import { ChannelScopeError } from '../channels/channel-scope';
+import { buildChannelPromptLayer } from '../channels/channel-prompt';
 
 export const IMMUTABLE_SECURITY_PREAMBLE = [
   '[POLÍTICA DE SEGURANÇA IMUTÁVEL — AI MANSION]',
@@ -286,9 +288,24 @@ export class PromptManager {
     taskId?: string;
     taskTitle?: string;
     taskInstructions?: string;
+    /** ADR-013: channel of the task; must match the agent's channel */
+    channelId?: string;
   }): PromptCompositionSnapshot {
     const profile: OrganizationalAgentProfile | null = params.agentProfileId
       ? this.database.org.getAgentProfile(params.agentProfileId)
+      : null;
+    if (
+      profile &&
+      (profile.channelId ?? null) !== (params.channelId ?? profile.channelId ?? null)
+    ) {
+      throw new ChannelScopeError(
+        `O agente "${profile.name}" (${profile.channelId ?? 'global'}) não pode compor prompt para o canal ${params.channelId}.`,
+        { agentProfileId: profile.id, channelId: params.channelId }
+      );
+    }
+    const effectiveChannelId = params.channelId ?? profile?.channelId;
+    const channel = effectiveChannelId
+      ? this.database.channels.getChannel(effectiveChannelId)
       : null;
 
     const effectiveRoleId = params.roleId ?? profile?.roleId;
@@ -323,6 +340,21 @@ export class PromptManager {
         version: globalVer.version,
         contentHash: globalVer.contentHash,
         content: globalVer.content,
+      });
+    }
+
+    // 2b. Channel identity layer (ADR-013): only the task's own channel, never another one
+    if (channel) {
+      const channelContent = buildChannelPromptLayer(
+        channel,
+        this.database.channels.listKnowledge(channel.id, { pinnedOnly: true, limit: 50 })
+      );
+      layers.push({
+        level: 'channel',
+        targetId: channel.id,
+        label: `Canal: ${channel.name}`,
+        contentHash: hashPromptContent(channelContent),
+        content: channelContent,
       });
     }
 
@@ -415,6 +447,7 @@ export class PromptManager {
 
     return {
       capturedAt: Date.now(),
+      ...(channel ? { channelId: channel.id } : {}),
       agentProfileId: profile?.id,
       roleId: role?.id,
       departmentId: department?.id,
