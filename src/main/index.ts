@@ -60,6 +60,7 @@ import OllamaAdapter from './adapters/ollama-adapter';
 import { ResourceMonitor } from './adapters/local-llm-manager';
 import { isNativeAgentKind, ProviderManager } from './adapters/provider-manager';
 import { NATIVE_AGENT_KINDS, NativeAgentsService } from './native-agents/native-agents-service';
+import { NativeSessionsService } from './native-agents/native-sessions-service';
 import { PreferencesService } from './config/preferences-service';
 import { AgentIPCHandlers } from './ipc/handlers';
 import { AGENT_IPC_CHANNELS } from './ipc/channels';
@@ -122,6 +123,7 @@ let organizationService: OrganizationService;
 let personalityService: PersonalityService;
 let providerManager: ProviderManager;
 let nativeAgents: NativeAgentsService;
+let nativeSessions: NativeSessionsService;
 let storeService: StoreService;
 let preferencesService: PreferencesService;
 let handoffManager: HandoffManager;
@@ -750,6 +752,12 @@ function registerIPCHandlers(): void {
   );
   ipcMain.handle('nativeAgents:openLoginPage', (_e, kind: unknown) =>
     nativeAgents.reopenLoginPage(nativeAgentKindArg(kind))
+  );
+  ipcMain.handle('nativeAgents:sessions', (_e, kind: unknown) =>
+    nativeSessions.list(nativeAgentKindArg(kind))
+  );
+  ipcMain.handle('nativeAgents:inspectSession', (_e, kind: unknown, id: unknown) =>
+    nativeSessions.inspect(nativeAgentKindArg(kind), String(id))
   );
   ipcMain.handle('nativeAgents:cancelLogin', (_e, kind: unknown) =>
     nativeAgents.cancelLogin(nativeAgentKindArg(kind))
@@ -2194,6 +2202,9 @@ function startBackgroundServices(): void {
     connect: kind => providerManager.connectNativeAgent(kind),
     disconnect: kind => providerManager.disconnectNativeAgent(kind),
   });
+  nativeSessions = new NativeSessionsService((kind, args, cwd) =>
+    nativeAgents.launch(kind, args, cwd)
+  );
 
   void (async () => {
     await providerManager.seedFromRuntimeConfig(config);

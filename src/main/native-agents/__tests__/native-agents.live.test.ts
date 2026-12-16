@@ -1,10 +1,11 @@
 /**
- * Reads the real sign-in of the agents installed on this computer. Starts no login and opens no
- * window. Run with AI_MANSION_LIVE_NATIVE=codex,antigravity,claude
+ * Reads the real sign-in of the agents installed on this computer. Sends no message, starts
+ * no login and opens no window. Run with AI_MANSION_LIVE_NATIVE=codex,antigravity,claude
  */
 import { describe, expect, it } from 'vitest';
 import { MansionDatabase } from '../../persistence/database';
 import { NATIVE_AGENT_KINDS, NativeAgentsService } from '../native-agents-service';
+import { NativeSessionsService } from '../native-sessions-service';
 
 const requested = (process.env.AI_MANSION_LIVE_NATIVE ?? '').split(',');
 
@@ -26,9 +27,19 @@ describe('installed agents answer the status check', () => {
         expect(status.version).toMatch(/^\d/);
         expect(['signed_in', 'signed_out']).toContain(status.signIn);
         console.info(kind, status.source, status.version, status.signIn, status.plan ?? '');
+
+        const sessions = new NativeSessionsService((k, args, cwd) => service.launch(k, args, cwd));
+        const list = await sessions.list(kind);
+        const results = [];
+        for (const session of list.slice(0, 6)) {
+          const { resumable, reason, messages } = await sessions.inspect(kind, session.id);
+          results.push({ resumable, reason, messages: messages.length });
+        }
+        console.info(kind, list.length, JSON.stringify(results));
+        expect(results.some(r => r.resumable && r.messages > 0)).toBe(true);
         database.close();
       },
-      60_000
+      180_000
     );
   }
 });

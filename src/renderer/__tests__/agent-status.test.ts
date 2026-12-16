@@ -1,3 +1,4 @@
+import { filterNativeSessions } from '../components/central/NativeSessionsList';
 import { describe, expect, it } from 'vitest';
 import {
   agentStatusBadgeTone,
@@ -44,5 +45,20 @@ describe('agent status chip model', () => {
     expect(agentStatusBadgeTone('approval')).toBe('warning');
     expect(agentStatusBadgeTone('error')).toBe('danger');
     expect(agentStatusBadgeTone('offline')).toBe('neutral');
+  });
+});
+
+describe('native conversation search', () => {
+  it('matches every word against title and folder', () => {
+    const session = (title: string, cwd: string) => ({
+      kind: 'codex' as const,
+      id: title,
+      title,
+      cwd,
+      updatedAt: 0,
+    });
+    const all = [session('Corrigir login', 'D:\\Mansao'), session('Login', 'D:\\Outro')];
+    expect(filterNativeSessions(all, 'mansao LOGIN').map(s => s.title)).toEqual(['Corrigir login']);
+    expect(filterNativeSessions(all, '  ')).toHaveLength(2);
   });
 });

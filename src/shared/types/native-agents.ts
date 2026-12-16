@@ -40,3 +40,28 @@ export interface NativeLoginState {
   acceptsCode: boolean;
   message?: string;
 }
+
+/** A conversation kept by the agent itself, started in the app or anywhere else */
+export interface NativeSessionSummary {
+  kind: NativeAgentKind;
+  id: string;
+  title: string;
+  /** Folder the conversation works in */
+  cwd: string;
+  updatedAt: number;
+}
+
+export interface NativeSessionMessage {
+  role: 'user' | 'agent';
+  text: string;
+}
+
+export interface NativeSessionDetail {
+  session: NativeSessionSummary;
+  /** Most recent messages, oldest first */
+  messages: NativeSessionMessage[];
+  /** The agent itself accepted to reopen the conversation; finding its history is not enough */
+  resumable: boolean;
+  /** Why it cannot be continued */
+  reason?: string;
+}

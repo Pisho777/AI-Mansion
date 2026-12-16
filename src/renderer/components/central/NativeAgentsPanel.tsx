@@ -7,6 +7,7 @@ import type {
 } from '@shared/types';
 import { useMansionStore } from '../../store/useMansionStore';
 import { Badge, Button, PanelCard } from '../ui';
+import { NativeSessionsList } from './NativeSessionsList';
 
 const SOURCE_LABELS: Record<NativeAgentSource, string> = {
   path: 'instalado no sistema',
@@ -40,6 +41,7 @@ export const NativeAgentsPanel: React.FC<NativeAgentsPanelProps> = ({ onNotifica
   const [logins, setLogins] = useState<Partial<Record<NativeAgentKind, NativeLoginState>>>({});
   const [codes, setCodes] = useState<Partial<Record<NativeAgentKind, string>>>({});
   const [consenting, setConsenting] = useState<NativeAgentKind | null>(null);
+  const [browsing, setBrowsing] = useState<NativeAgentKind | null>(null);
   const [busy, setBusy] = useState<NativeAgentKind | null>(null);
 
   const refresh = useCallback(async () => {
@@ -154,6 +156,14 @@ export const NativeAgentsPanel: React.FC<NativeAgentsPanelProps> = ({ onNotifica
                   {agent.authorized && !signingIn && (
                     <Button
                       size="sm"
+                      onClick={() => setBrowsing(browsing === agent.kind ? null : agent.kind)}
+                    >
+                      {browsing === agent.kind ? 'Fechar conversas' : 'Ver conversas'}
+                    </Button>
+                  )}
+                  {agent.authorized && !signingIn && (
+                    <Button
+                      size="sm"
                       disabled={working}
                       onClick={() =>
                         void act(agent.kind, () => window.aiMansion.nativeAgents.revoke(agent.kind))
@@ -185,6 +195,10 @@ export const NativeAgentsPanel: React.FC<NativeAgentsPanelProps> = ({ onNotifica
                   <span style={{ fontSize: 12, color: 'var(--status-warning)' }}>
                     {agent.problem}
                   </span>
+                )}
+
+                {agent.authorized && browsing === agent.kind && (
+                  <NativeSessionsList kind={agent.kind} />
                 )}
 
                 {consenting === agent.kind && (

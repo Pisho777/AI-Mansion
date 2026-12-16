@@ -268,14 +268,19 @@ export class NativeAgentsService {
       : { signIn: 'signed_out' };
   }
 
-  private run(kind: NativeAgentKind, path: string, args: string[]): AgentProcess {
+  /** Starts an authorized agent's official program, for the services that talk to it. */
+  launch(kind: NativeAgentKind, args: string[], cwd?: string): AgentProcess {
+    return this.run(kind, this.requireExecutable(kind), args, cwd);
+  }
+
+  private run(kind: NativeAgentKind, path: string, args: string[], cwd?: string): AgentProcess {
     const env =
       kind === 'codex'
         ? createCodexProcessEnv()
         : kind === 'claude'
           ? createClaudeProcessEnv()
           : createAntigravityProcessEnv();
-    return this.spawn(path, args, env);
+    return this.spawn(path, args, env, cwd);
   }
 
   // ------------------------------------------------------------------- login

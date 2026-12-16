@@ -60,6 +60,8 @@ import type {
   NativeAgentKind,
   NativeAgentStatus,
   NativeLoginState,
+  NativeSessionDetail,
+  NativeSessionSummary,
   ProviderAuthActionResult,
   ProviderCatalogEntry,
   ProviderConfigInput,
@@ -492,6 +494,8 @@ declare global {
         login: (kind: NativeAgentKind) => Promise<NativeLoginState>;
         submitLoginCode: (kind: NativeAgentKind, code: string) => Promise<void>;
         openLoginPage: (kind: NativeAgentKind) => Promise<void>;
+        sessions: (kind: NativeAgentKind) => Promise<NativeSessionSummary[]>;
+        inspectSession: (kind: NativeAgentKind, id: string) => Promise<NativeSessionDetail>;
         cancelLogin: (kind: NativeAgentKind) => Promise<void>;
         onLoginState: (listener: (state: NativeLoginState) => void) => () => void;
       };

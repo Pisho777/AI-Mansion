@@ -7,11 +7,12 @@ export type AgentProcess = ChildProcessWithoutNullStreams;
 export type AgentSpawner = (
   executable: string,
   args: string[],
-  env: Record<string, string>
+  env: Record<string, string>,
+  cwd?: string
 ) => AgentProcess;
 
-export const spawnAgent: AgentSpawner = (executable, args, env) =>
-  spawn(executable, args, { env, shell: false, windowsHide: true, stdio: 'pipe' });
+export const spawnAgent: AgentSpawner = (executable, args, env, cwd) =>
+  spawn(executable, args, { env, cwd, shell: false, windowsHide: true, stdio: 'pipe' });
 
 /** Output and exit code of a short command; a program that cannot start or finish gives null. */
 export function collectOutput(

@@ -17,6 +17,7 @@ export interface ClaudeAuthStatusPayload {
   configDirectory?: string;
   email?: string;
   subscriptionType?: string;
+  projectsDirectory?: string;
 }
 
 export interface ClaudeProcessStreams {
@@ -193,6 +194,8 @@ export function parseClaudeAuthStatusOutput(stdout: string): ClaudeAuthStatusPay
       email: typeof parsed.email === 'string' ? parsed.email : undefined,
       subscriptionType:
         typeof parsed.subscriptionType === 'string' ? parsed.subscriptionType : undefined,
+      projectsDirectory:
+        typeof parsed.projectsDirectory === 'string' ? parsed.projectsDirectory : undefined,
     };
   } catch {
     return null;
