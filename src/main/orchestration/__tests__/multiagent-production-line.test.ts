@@ -288,6 +288,7 @@ describe('Multi-Agent Platform, Roles & Production Line End-to-End', () => {
         userDataPath: tempDir,
         safeStorage: createFakeSafeStorage(),
       });
+      db.central.setNativeAgentAuthorized('claude', true);
       const provMgr = new ProviderManager(db, registry, secrets);
       const savedClaude = await provMgr.saveProvider({
         providerKind: 'claude',

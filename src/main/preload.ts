@@ -16,6 +16,8 @@ import type {
   Character,
   DepartmentInput,
   MasterReviewSubmission,
+  NativeAgentKind,
+  NativeLoginState,
   OrganizationalAgentInput,
   OrganizationalRoleInput,
   PersonalityTemplateInput,
@@ -422,6 +424,19 @@ contextBridge.exposeInMainWorld('aiMansion', {
     refreshAll: () => ipc.invoke('provider:refreshAll'),
     authFlow: (id: string) => ipc.invoke('provider:authFlow', id),
     bindAgent: (input: AgentProviderBindingInput) => ipc.invoke('provider:bindAgent', input),
+  },
+
+  nativeAgents: {
+    list: () => ipc.invoke('nativeAgents:list'),
+    authorize: (kind: NativeAgentKind) => ipc.invoke('nativeAgents:authorize', kind),
+    revoke: (kind: NativeAgentKind) => ipc.invoke('nativeAgents:revoke', kind),
+    login: (kind: NativeAgentKind) => ipc.invoke('nativeAgents:login', kind),
+    submitLoginCode: (kind: NativeAgentKind, code: string) =>
+      ipc.invoke('nativeAgents:loginCode', kind, code),
+    openLoginPage: (kind: NativeAgentKind) => ipc.invoke('nativeAgents:openLoginPage', kind),
+    cancelLogin: (kind: NativeAgentKind) => ipc.invoke('nativeAgents:cancelLogin', kind),
+    onLoginState: (listener: (state: NativeLoginState) => void) =>
+      ipc.on('nativeAgents:loginState', (_e, data) => listener(data as NativeLoginState)),
   },
 
   agentChat: {

@@ -7,6 +7,8 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { basename, dirname, join } from 'node:path';
 import { existsSync } from 'node:fs';
 import type {
+  NativeAgentKind,
+  ProviderKind,
   PermissionProfile,
   AgentAvailability,
   AgentPersonalityInput,
@@ -56,7 +58,8 @@ import { AdapterRegistry } from './adapters';
 import LMStudioAdapter from './adapters/lmstudio-adapter';
 import OllamaAdapter from './adapters/ollama-adapter';
 import { ResourceMonitor } from './adapters/local-llm-manager';
-import { ProviderManager } from './adapters/provider-manager';
+import { isNativeAgentKind, ProviderManager } from './adapters/provider-manager';
+import { NATIVE_AGENT_KINDS, NativeAgentsService } from './native-agents/native-agents-service';
 import { PreferencesService } from './config/preferences-service';
 import { AgentIPCHandlers } from './ipc/handlers';
 import { AGENT_IPC_CHANNELS } from './ipc/channels';
@@ -118,6 +121,7 @@ let permissionManager: PermissionManager;
 let organizationService: OrganizationService;
 let personalityService: PersonalityService;
 let providerManager: ProviderManager;
+let nativeAgents: NativeAgentsService;
 let storeService: StoreService;
 let preferencesService: PreferencesService;
 let handoffManager: HandoffManager;
@@ -432,6 +436,12 @@ function broadcastToRenderers(channel: string, payload: unknown): void {
   }
 }
 
+function nativeAgentKindArg(raw: unknown): NativeAgentKind {
+  const kind = NATIVE_AGENT_KINDS.find(k => k === raw);
+  if (!kind) throw new Error('Agente desconhecido');
+  return kind;
+}
+
 function ensureCompanionCentralWindow(): BrowserWindow | null {
   if (!allowCompanionWindow || !app.isReady()) return null;
   if (centralWindow && !centralWindow.isDestroyed()) {
@@ -725,6 +735,25 @@ function registerIPCHandlers(): void {
   );
   ipcMain.handle('provider:refreshAll', () => providerManager.refreshAllProviders(usageTracker));
   ipcMain.handle('provider:authFlow', (_e, id: string) => providerManager.launchProviderAuth(id));
+  ipcMain.handle('nativeAgents:list', () => nativeAgents.list());
+  ipcMain.handle('nativeAgents:authorize', (_e, kind: unknown) =>
+    nativeAgents.authorize(nativeAgentKindArg(kind))
+  );
+  ipcMain.handle('nativeAgents:revoke', (_e, kind: unknown) =>
+    nativeAgents.revoke(nativeAgentKindArg(kind))
+  );
+  ipcMain.handle('nativeAgents:login', (_e, kind: unknown) =>
+    nativeAgents.startLogin(nativeAgentKindArg(kind))
+  );
+  ipcMain.handle('nativeAgents:loginCode', (_e, kind: unknown, code: unknown) =>
+    nativeAgents.submitLoginCode(nativeAgentKindArg(kind), typeof code === 'string' ? code : '')
+  );
+  ipcMain.handle('nativeAgents:openLoginPage', (_e, kind: unknown) =>
+    nativeAgents.reopenLoginPage(nativeAgentKindArg(kind))
+  );
+  ipcMain.handle('nativeAgents:cancelLogin', (_e, kind: unknown) =>
+    nativeAgents.cancelLogin(nativeAgentKindArg(kind))
+  );
   ipcMain.handle('provider:bindAgent', (_e, input: AgentProviderBindingInput) =>
     providerManager.bindAgentToProvider(input)
   );
@@ -1651,6 +1680,15 @@ async function handleAgentReconnect(
   id: string
 ): Promise<{ success: boolean; healthy?: boolean; error?: string }> {
   try {
+    const account = database.central.listProviderConfigs().find(row => row.adapterId === id);
+    if (account && isNativeAgentKind(account.providerKind)) {
+      const result = await providerManager.testProvider(account.id);
+      return {
+        success: result.ok,
+        healthy: result.ok,
+        error: result.ok ? undefined : result.details,
+      };
+    }
     const agentCfg = (
       config.agents as Record<string, AppConfig['agents'][keyof AppConfig['agents']] | undefined>
     )[id];
@@ -2149,6 +2187,13 @@ function startBackgroundServices(): void {
     },
     { defaultWorkingDirectory: appPaths.workspaceRoot }
   );
+  nativeAgents = new NativeAgentsService({
+    database,
+    openExternal: url => shell.openExternal(url),
+    onLogin: state => broadcastToRenderers('nativeAgents:loginState', state),
+    connect: kind => providerManager.connectNativeAgent(kind),
+    disconnect: kind => providerManager.disconnectNativeAgent(kind),
+  });
 
   void (async () => {
     await providerManager.seedFromRuntimeConfig(config);
@@ -2159,7 +2204,10 @@ function startBackgroundServices(): void {
     const dbConfigs = await providerManager.getEnabledAdapterConfigs().catch(() => []);
     const mergedById = new Map<string, (typeof config.agents)[string]>();
     for (const cfg of Object.values(config.agents)) {
-      mergedById.set(cfg.id, cfg);
+      // Native agents come only from the database, which knows whether the user authorized them.
+      if (!isNativeAgentKind(cfg.providerKind ?? (cfg.id as ProviderKind))) {
+        mergedById.set(cfg.id, cfg);
+      }
     }
     for (const cfg of dbConfigs) {
       mergedById.set(cfg.id, cfg);
@@ -2581,6 +2629,7 @@ Seus dados não foram alterados. ` +
 async function shutdownBackgroundServices(): Promise<void> {
   if (preparedForUpdate) return;
   maybe(updateService)?.stop();
+  maybe(nativeAgents)?.dispose();
   await nanoBananaDriver?.close().catch(() => undefined);
   nanoBananaDriver = null;
   if (centralWindow && !centralWindow.isDestroyed()) {

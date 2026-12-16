@@ -1,0 +1,42 @@
+/**
+ * Native agents — AI MANSION
+ * Agents that run on the user's own subscription through their official program and sign-in.
+ */
+
+export type NativeAgentKind = 'claude' | 'codex' | 'antigravity';
+
+/** Where the program was found */
+export type NativeAgentSource =
+  'path' | 'installer' | 'winget' | 'npm' | 'desktop_app' | 'vscode' | 'configured';
+
+export interface NativeAgentStatus {
+  kind: NativeAgentKind;
+  name: string;
+  installed: boolean;
+  source?: NativeAgentSource;
+  path?: string;
+  version?: string;
+  /** The user allowed AI MANSION to use this agent. Nothing but its presence is read before that. */
+  authorized: boolean;
+  /** What the integration reads and runs, shown before the user authorizes it */
+  access: string[];
+  signIn: 'signed_in' | 'signed_out' | 'unknown';
+  /** Account and plan as reported by the agent itself */
+  account?: string;
+  plan?: string;
+  /** Installed, authorized, signed in and answering */
+  ready: boolean;
+  problem?: string;
+  /** Accounts registered in the app that share this one sign-in of the Windows user */
+  registrations: number;
+}
+
+export interface NativeLoginState {
+  kind: NativeAgentKind;
+  phase: 'starting' | 'waiting' | 'done' | 'failed' | 'cancelled';
+  /** Official sign-in page, already opened in the default browser */
+  url?: string;
+  /** The page may show a code that has to be pasted back */
+  acceptsCode: boolean;
+  message?: string;
+}

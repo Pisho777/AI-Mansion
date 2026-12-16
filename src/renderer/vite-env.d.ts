@@ -57,6 +57,9 @@ import type {
   PromptSaveInput,
   PromptScope,
   PromptVersion,
+  NativeAgentKind,
+  NativeAgentStatus,
+  NativeLoginState,
   ProviderAuthActionResult,
   ProviderCatalogEntry,
   ProviderConfigInput,
@@ -481,6 +484,16 @@ declare global {
         refreshAll: () => Promise<ProviderConfigRecord[]>;
         authFlow: (id: string) => Promise<ProviderAuthActionResult>;
         bindAgent: (input: AgentProviderBindingInput) => Promise<{ ok: boolean }>;
+      };
+      nativeAgents: {
+        list: () => Promise<NativeAgentStatus[]>;
+        authorize: (kind: NativeAgentKind) => Promise<NativeAgentStatus>;
+        revoke: (kind: NativeAgentKind) => Promise<NativeAgentStatus>;
+        login: (kind: NativeAgentKind) => Promise<NativeLoginState>;
+        submitLoginCode: (kind: NativeAgentKind, code: string) => Promise<void>;
+        openLoginPage: (kind: NativeAgentKind) => Promise<void>;
+        cancelLogin: (kind: NativeAgentKind) => Promise<void>;
+        onLoginState: (listener: (state: NativeLoginState) => void) => () => void;
       };
       agentChat: {
         agents: () => Promise<OperationalAgentSummary[]>;

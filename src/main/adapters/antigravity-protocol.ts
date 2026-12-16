@@ -6,10 +6,10 @@
 
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { createInterface, type Interface as ReadlineInterface } from 'node:readline';
 import type { AdapterModelInfo } from '@shared/types';
 import { AdapterError } from '@shared/utils';
+import { findAgentExecutable } from '../native-agents/executable-discovery';
 
 export const ANTIGRAVITY_PROTOCOL_VERSION = 1;
 
@@ -152,40 +152,8 @@ export function resolveAntigravityExecutable(
     return trimmed;
   }
 
-  const exeName = process.platform === 'win32' ? 'agy.exe' : 'agy';
-  const pathEnv = process.env.PATH ?? '';
-  const pathEntries = pathEnv.split(process.platform === 'win32' ? ';' : ':').filter(Boolean);
-  for (const dir of pathEntries) {
-    const candidate = join(dir, exeName);
-    if (existsSync(candidate)) {
-      return candidate;
-    }
-  }
-
-  const extraDirs: string[] = [];
-  if (process.platform === 'win32') {
-    if (process.env.LOCALAPPDATA) {
-      extraDirs.push(join(process.env.LOCALAPPDATA, 'agy', 'bin'));
-    }
-    if (process.env.USERPROFILE) {
-      extraDirs.push(join(process.env.USERPROFILE, '.local', 'bin'));
-      extraDirs.push(join(process.env.USERPROFILE, 'AppData', 'Local', 'agy', 'bin'));
-    }
-  } else {
-    const home = process.env.HOME;
-    if (home) {
-      extraDirs.push(join(home, '.local', 'bin'));
-      extraDirs.push(join(home, '.agy', 'bin'));
-    }
-    extraDirs.push('/usr/local/bin');
-  }
-
-  for (const dir of extraDirs) {
-    const candidate = join(dir, exeName);
-    if (existsSync(candidate)) {
-      return candidate;
-    }
-  }
+  const found = findAgentExecutable('antigravity');
+  if (found) return found.path;
 
   throw new AdapterError(
     'Antigravity CLI executable (agy) not found on PATH or standard install locations',

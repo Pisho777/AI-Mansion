@@ -178,7 +178,7 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
 
     if (!this.authenticated) {
       const msg =
-        'Claude Code CLI não autenticado. Execute `claude auth login` no terminal ou cadastre uma ANTHROPIC_API_KEY em Configurações de IA.';
+        'Claude Code não autenticado. Entre na sua conta em Configurações de IA › Visão Geral.';
       this.lastError = { code: 'AUTH_ERROR', message: msg };
       this.setStatus('error');
       throw new AdapterError(msg, this._id, 'AUTH_ERROR', false);
@@ -249,10 +249,10 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
       errorMessage: this.authenticated
         ? undefined
         : (this.lastError.message ??
-          'Autenticação necessária. Execute `claude auth login` ou configure ANTHROPIC_API_KEY.'),
+          'Claude Code não autenticado. Entre na sua conta em Configurações de IA › Visão Geral.'),
       hint: this.authenticated
         ? undefined
-        : 'Execute `claude auth login` no terminal ou insira uma API key nas Configurações de IA.',
+        : 'Entre na sua conta em Configurações de IA › Visão Geral.',
       checkedAt,
     };
   }

@@ -10,7 +10,8 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
-import type { ExternalAppAvailability } from '@shared/types';
+import type { ExternalAppAvailability, NativeAgentKind } from '@shared/types';
+import { findAgentExecutable } from '../native-agents/executable-discovery';
 
 export type ExternalAppId = ExternalAppAvailability['appId'];
 
@@ -69,23 +70,19 @@ export function externalAppLocations(
     paths.find((p): p is string => Boolean(p) && exists(p as string)) ?? null;
 
   const home = env.USERPROFILE ?? env.HOME ?? '';
-  const roaming = env.APPDATA ?? '';
   const programFiles = env.ProgramFiles ?? 'C:\\Program Files';
+
+  // The same search the adapters use, so this page never disagrees with what actually runs.
+  const agent = (kind: NativeAgentKind) => findAgentExecutable(kind, env, exists)?.path ?? null;
 
   return {
     hermes: null,
-    codex:
-      firstExisting(ctx.codexBinaryPath) ??
-      findOnPath(['codex.cmd', 'codex.exe', 'codex'], env, exists) ??
-      firstExisting(
-        roaming ? join(roaming, 'npm', 'codex.cmd') : null,
-        local ? join(local, 'Programs', 'codex', 'codex.exe') : null
-      ),
+    codex: firstExisting(ctx.codexBinaryPath) ?? agent('codex'),
     antigravity:
       firstExisting(
         ctx.antigravityBinaryPath,
         join(local, 'Programs', 'antigravity', 'Antigravity.exe')
-      ) ?? findOnPath(['agy.cmd', 'agy.exe'], env, exists),
+      ) ?? agent('antigravity'),
     lmstudio: firstExisting(
       join(local, 'Programs', 'LM Studio', 'LM Studio.exe'),
       join(local, 'Programs', 'lm-studio', 'LM Studio.exe'),
@@ -99,15 +96,7 @@ export function externalAppLocations(
         join(local, 'Programs', 'Ollama', 'ollama app.exe'),
         join(local, 'Programs', 'Ollama', 'ollama.exe')
       ) ?? findOnPath(['ollama.exe'], env, exists),
-    claude:
-      firstExisting(ctx.claudeBinaryPath) ??
-      findOnPath(['claude.cmd', 'claude.exe', 'claude'], env, exists) ??
-      // Same extra locations the Claude Code adapter probes (native installer).
-      firstExisting(
-        home ? join(home, '.local', 'bin', 'claude.exe') : null,
-        local ? join(local, 'Programs', 'claude', 'claude.exe') : null,
-        local ? join(local, 'AnthropicClaude', 'claude.exe') : null
-      ),
+    claude: firstExisting(ctx.claudeBinaryPath) ?? agent('claude'),
   };
 }
 
@@ -141,7 +130,7 @@ export async function detectExternalApps(
       installed: Boolean(loc.codex),
       location: loc.codex,
       canOpen: Boolean(loc.codex),
-      detail: loc.codex ? `Encontrado em ${loc.codex}` : 'codex não encontrado no PATH',
+      detail: loc.codex ? `Encontrado em ${loc.codex}` : 'Codex não encontrado',
     },
     {
       appId: 'antigravity',
@@ -157,7 +146,7 @@ export async function detectExternalApps(
       installed: Boolean(loc.claude),
       location: loc.claude,
       canOpen: Boolean(loc.claude),
-      detail: loc.claude ? `Encontrado em ${loc.claude}` : 'claude não encontrado no PATH',
+      detail: loc.claude ? `Encontrado em ${loc.claude}` : 'Claude Code não encontrado',
     },
     {
       appId: 'ollama',

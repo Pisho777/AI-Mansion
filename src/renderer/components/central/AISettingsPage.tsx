@@ -13,6 +13,7 @@ import type {
 } from '@shared/types';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useMansionStore } from '../../store/useMansionStore';
+import { NativeAgentsPanel } from './NativeAgentsPanel';
 import { Badge, BarMetric, Button, EmptyState, FormField, PanelCard, TabsBar } from '../ui';
 
 interface AISettingsPageProps {
@@ -240,6 +241,11 @@ export const AISettingsPage: React.FC<AISettingsPageProps> = ({ onNotification }
   };
 
   const handleAuthFlow = async (id: string) => {
+    const kind = providers.find(p => p.id === id)?.providerKind;
+    if (kind === 'claude' || kind === 'codex' || kind === 'antigravity') {
+      setAiSettingsSubtab('overview');
+      return;
+    }
     try {
       const res = await launchProviderAuth(id);
       onNotification(res.message, res.ok ? 'success' : 'info');
@@ -436,6 +442,7 @@ export const AISettingsPage: React.FC<AISettingsPageProps> = ({ onNotification }
       {/* ================================================================ */}
       {/* 1. PAINEL DE INTELIGÊNCIA ARTIFICIAL (VISÃO GERAL)              */}
       {/* ================================================================ */}
+      {aiSettingsSubtab === 'overview' && <NativeAgentsPanel onNotification={onNotification} />}
       {aiSettingsSubtab === 'overview' && (
         <PanelCard
           title="Painel de Inteligência Artificial"

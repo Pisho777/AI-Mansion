@@ -882,4 +882,32 @@ export class CentralRepository {
       .run(JSON.stringify(prefs), prefs.updatedAt);
     return prefs;
   }
+
+  // Native agents the user allowed the app to use: { claude: <authorized at>, … }
+
+  isNativeAgentAuthorized(kind: string): boolean {
+    return this.nativeAgentAuthorizations()[kind] !== undefined;
+  }
+
+  setNativeAgentAuthorized(kind: string, authorized: boolean): void {
+    const current = this.nativeAgentAuthorizations();
+    if (authorized) current[kind] ??= Date.now();
+    else delete current[kind];
+    this.db
+      .prepare(
+        `INSERT INTO app_preferences (key, value_json, updated_at)
+         VALUES ('native_agent_authorizations', ?, ?)
+         ON CONFLICT(key) DO UPDATE SET
+           value_json = excluded.value_json,
+           updated_at = excluded.updated_at`
+      )
+      .run(JSON.stringify(current), Date.now());
+  }
+
+  private nativeAgentAuthorizations(): Record<string, number> {
+    const row = this.db
+      .prepare('SELECT value_json FROM app_preferences WHERE key = ?')
+      .get('native_agent_authorizations') as { value_json: string } | undefined;
+    return row ? (JSON.parse(row.value_json) as Record<string, number>) : {};
+  }
 }

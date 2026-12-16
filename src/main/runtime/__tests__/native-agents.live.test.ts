@@ -39,6 +39,9 @@ async function boot(dir: string, kind: string) {
       decryptString: buf => buf.toString('utf8'),
     },
   });
+  for (const native of ['claude', 'codex', 'antigravity']) {
+    database.central.setNativeAgentAuthorized(native, true);
+  }
   const providers = new ProviderManager(database, registry, secrets, undefined, {
     defaultWorkingDirectory: dir,
   });

@@ -19,6 +19,7 @@ import type {
   ProviderConfigRecord,
   ProviderConnectionState,
   ProviderDependentsInfo,
+  NativeAgentKind,
   ProviderKind,
   ProviderModelDescriptor,
   ProviderQuotaSnapshot,
@@ -112,8 +113,7 @@ export function buildExtendedCapabilities(
       supportsApiKey: true,
       supportsEndpointUrl: false,
       contextWindow: 200000,
-      rateLimitNote:
-        'Autenticação via Claude Code CLI (claude auth login) ou ANTHROPIC_API_KEY via SecretsManager',
+      rateLimitNote: 'Login oficial do Claude Code; chave de API apenas como alternativa',
     },
     ollama: {
       streaming: true,
@@ -283,9 +283,7 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     supportsModelDiscovery: true,
     supportsSubscriptionQuota: false,
     supportsApiUsage: true,
-    loginCommandHint: 'claude auth login',
-    installHint:
-      'Instale o CLI oficial Claude Code e autentique com `claude auth login` ou informe uma ANTHROPIC_API_KEY.',
+    installHint: 'Autorize e entre na conta em Configurações de IA › Visão Geral.',
   },
   {
     kind: 'antigravity',
@@ -317,8 +315,7 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     supportsModelDiscovery: true,
     supportsSubscriptionQuota: false,
     supportsApiUsage: true,
-    loginCommandHint: 'codex login',
-    installHint: 'Instale o Codex CLI e execute `codex login` no terminal.',
+    installHint: 'Autorize e entre na conta em Configurações de IA › Visão Geral.',
   },
   {
     kind: 'ollama',
@@ -440,6 +437,17 @@ function defaultAuthMethodForKind(kind: ProviderKind, hasSecret: boolean): Provi
   return 'none';
 }
 
+const NATIVE_AGENT_NAMES: Partial<Record<ProviderKind, string>> = {
+  claude: 'Claude Code',
+  codex: 'Codex',
+  antigravity: 'Antigravity',
+};
+
+/** Agents that run through a program on the user's computer, which the user must authorize. */
+export function isNativeAgentKind(kind: ProviderKind | undefined): kind is NativeAgentKind {
+  return kind !== undefined && kind in NATIVE_AGENT_NAMES;
+}
+
 function computeConnectionState(
   row: StoredProviderConfigRow,
   runtimeInfo: AdapterPublicInfo | undefined,
@@ -552,7 +560,7 @@ export class ProviderManager {
             name: agentCfg.name || 'Claude Code CLI',
             enabled: agentCfg.enabled,
             binaryPath: agentCfg.claude?.binaryPath ?? '',
-            defaultModel: agentCfg.claude?.defaultModel ?? 'claude-sonnet-4-6',
+            defaultModel: agentCfg.claude?.defaultModel ?? '',
             settings: {
               permissionMode: agentCfg.claude?.permissionMode ?? 'default',
             },
@@ -664,7 +672,7 @@ export class ProviderManager {
         name: 'Claude Code CLI',
         enabled: true,
         binaryPath: '',
-        defaultModel: 'claude-sonnet-4-6',
+        defaultModel: '',
         settings: { permissionMode: 'default' },
         secretRef: 'claude_api_key',
       });
@@ -743,13 +751,10 @@ export class ProviderManager {
       const diag = runtimeInfo?.diagnostics ?? row.diagnostics ?? null;
       const models = this.database.central.listProviderModels(row.id);
       const quotaSnapshot = this.database.central.getProviderQuotaSnapshot(row.id);
-      const connectionState = computeConnectionState(
-        row,
-        runtimeInfo,
-        diag,
-        quotaSnapshot,
-        hasSecret
-      );
+      const connectionState =
+        row.enabled && !this.mayRun(row)
+          ? 'not_configured'
+          : computeConnectionState(row, runtimeInfo, diag, quotaSnapshot, hasSecret);
       const healthy = runtimeInfo
         ? runtimeInfo.healthy
         : CLOUD_API_KINDS.has(row.providerKind)
@@ -983,6 +988,17 @@ export class ProviderManager {
     }
 
     const now = Date.now();
+
+    if (!this.mayRun(row)) {
+      return {
+        providerId: row.id,
+        adapterId: row.adapterId,
+        ok: false,
+        status: 'disconnected',
+        details: `Autorize o uso do ${NATIVE_AGENT_NAMES[row.providerKind]} em Configurações de IA › Visão Geral.`,
+        testedAt: now,
+      };
+    }
 
     const adapterCfg = await this.buildAdapterConfig({ ...row, enabled: true });
     try {
@@ -1274,6 +1290,18 @@ export class ProviderManager {
     const catalog = PROVIDER_CATALOG.find(c => c.kind === row.providerKind);
     const authMethod =
       row.authMethod ?? defaultAuthMethodForKind(row.providerKind, Boolean(row.secretKeyRef));
+    if (isNativeAgentKind(row.providerKind)) {
+      const ok = (await this.testProvider(id)).ok;
+      return {
+        providerId: id,
+        ok,
+        authMethod,
+        status: ok ? 'authenticated' : 'action_required',
+        message: ok
+          ? `${row.name} já está autenticado e operacional.`
+          : `Autorize e entre na conta do ${NATIVE_AGENT_NAMES[row.providerKind]} em Configurações de IA › Visão Geral.`,
+      };
+    }
     const test = await this.testProvider(id);
     if (test.ok || test.authStatus === 'authenticated') {
       return {
@@ -1370,7 +1398,42 @@ export class ProviderManager {
     return (data.data ?? []).filter(m => Boolean(m.id)).map(m => ({ id: m.id!, name: m.id! }));
   }
 
-  private async buildAdapterConfig(row: StoredProviderConfigRow): Promise<AdapterConfig> {
+  /** Programs on the user's computer run only after the user authorizes that agent. */
+  private mayRun(row: StoredProviderConfigRow): boolean {
+    return (
+      !isNativeAgentKind(row.providerKind) ||
+      this.database.central.isNativeAgentAuthorized(row.providerKind)
+    );
+  }
+
+  /** Sets up and validates every account of an authorized agent; returns the problem, if any. */
+  async connectNativeAgent(kind: NativeAgentKind): Promise<string | null> {
+    await this.seedFromRuntimeConfig({ agents: {} } as AppConfig);
+    const rows = this.database.central.listProviderConfigs().filter(r => r.providerKind === kind);
+    let active = rows.filter(row => row.enabled);
+    if (active.length === 0 && rows[0]) {
+      const first = { ...rows[0], enabled: true, updatedAt: Date.now() };
+      this.database.central.saveProviderConfig(first);
+      active = [first];
+    }
+    let problem: string | null = null;
+    for (const row of active) {
+      const result = await this.testProvider(row.id);
+      if (!result.ok) problem ??= result.details;
+    }
+    return problem;
+  }
+
+  /** Stops every running instance of an agent whose authorization was withdrawn. */
+  async disconnectNativeAgent(kind: NativeAgentKind): Promise<void> {
+    const rows = this.database.central.listProviderConfigs().filter(r => r.providerKind === kind);
+    for (const row of rows) {
+      await this.registry.initialize([await this.buildAdapterConfig({ ...row, enabled: false })]);
+    }
+  }
+
+  private async buildAdapterConfig(stored: StoredProviderConfigRow): Promise<AdapterConfig> {
+    const row = { ...stored, enabled: stored.enabled && this.mayRun(stored) };
     const secret = row.secretKeyRef
       ? ((await this.secretsManager.retrieve(row.secretKeyRef).catch(() => null)) ?? '')
       : '';

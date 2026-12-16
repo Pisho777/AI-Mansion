@@ -211,7 +211,7 @@ export default class AntigravityAdapter implements AgentAdapter {
         this.lastError = {
           code: 'AUTH_ERROR',
           message:
-            'Antigravity CLI não autenticado. Execute `agy login` ou faça login no app Antigravity.',
+            'Antigravity não autenticado. Entre na sua conta em Configurações de IA › Visão Geral.',
         };
       } else {
         this.lastError = { code, message: sanitizeErrorMessage(msg) };
@@ -279,7 +279,7 @@ export default class AntigravityAdapter implements AgentAdapter {
         authStatus: 'unauthenticated',
         errorCode: 'AUTH_ERROR',
         errorMessage: this.lastError.message,
-        hint: 'Execute `agy login` ou autentique no aplicativo Google Antigravity.',
+        hint: 'Entre na sua conta em Configurações de IA › Visão Geral.',
         checkedAt,
       };
     }
@@ -298,7 +298,7 @@ export default class AntigravityAdapter implements AgentAdapter {
       errorMessage: ready ? undefined : (this.lastError.message ?? 'Servidor ACP não iniciado'),
       hint: this.authenticated
         ? undefined
-        : 'Execute `agy login` para autenticar sua conta Google.',
+        : 'Entre na sua conta em Configurações de IA › Visão Geral.',
       checkedAt,
     };
   }

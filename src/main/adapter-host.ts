@@ -98,6 +98,9 @@ function createSanitizedWorkerEnv(
   if (kind === 'codex') {
     safeKeys.push('CODEX_HOME');
   }
+  if (kind === 'claude') {
+    safeKeys.push('CLAUDE_CONFIG_DIR');
+  }
   const env: Record<string, string> = {
     ADAPTER_ID: adapterId,
   };

@@ -56,6 +56,9 @@ describe.skipIf(!LIVE)('ADR-012 live: two different agents in one orchestrated f
     const approvals = new ApprovalManager();
     const permissions = new PermissionManager({ approvalManager: approvals });
     const secrets = new SecretsManager({ userDataPath: dir, safeStorage: fakeSafeStorage() });
+    for (const native of ['claude', 'codex', 'antigravity']) {
+      db.central.setNativeAgentAuthorized(native, true);
+    }
     const providers = new ProviderManager(db, registry, secrets);
     const org = new OrganizationService({
       database: db,
