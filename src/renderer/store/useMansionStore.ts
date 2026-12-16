@@ -291,7 +291,7 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
   centralTab: 'overview',
   centralAgentId: null,
   agentDetailSubtab: 'conversation',
-  aiSettingsSubtab: 'providers',
+  aiSettingsSubtab: 'overview',
   centralBackStack: [],
   pauseOpen: false,
   pauseSection: 'menu',
