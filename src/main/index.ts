@@ -777,13 +777,17 @@ function registerIPCHandlers(): void {
   ipcMain.handle('nativeAgents:inspectSession', (_e, kind: unknown, id: unknown) =>
     nativeSessions.inspect(nativeAgentKindArg(kind), String(id))
   );
-  ipcMain.handle('nativeAgents:continueSession', async (_e, rawKind: unknown, id: unknown) => {
-    const kind = nativeAgentKindArg(rawKind);
-    return (
-      nativeAdoption.find(kind, String(id)) ??
-      nativeAdoption.adopt(await nativeSessions.inspect(kind, String(id)))
-    );
-  });
+  ipcMain.handle(
+    'nativeAgents:continueSession',
+    async (_e, rawKind: unknown, id: unknown, copy: unknown) => {
+      const kind = nativeAgentKindArg(rawKind);
+      if (copy === true) return nativeAdoption.adopt(await nativeSessions.copy(kind, String(id)));
+      return (
+        nativeAdoption.find(kind, String(id)) ??
+        nativeAdoption.adopt(await nativeSessions.inspect(kind, String(id)))
+      );
+    }
+  );
   ipcMain.handle('nativeAgents:cancelLogin', (_e, kind: unknown) =>
     nativeAgents.cancelLogin(nativeAgentKindArg(kind))
   );

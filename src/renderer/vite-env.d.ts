@@ -499,7 +499,11 @@ declare global {
         quota: (kind: NativeAgentKind) => Promise<NativeQuotaWindow[]>;
         sessions: (kind: NativeAgentKind) => Promise<NativeSessionSummary[]>;
         inspectSession: (kind: NativeAgentKind, id: string) => Promise<NativeSessionDetail>;
-        continueSession: (kind: NativeAgentKind, id: string) => Promise<ConversationSession>;
+        continueSession: (
+          kind: NativeAgentKind,
+          id: string,
+          copy?: boolean
+        ) => Promise<ConversationSession>;
         cancelLogin: (kind: NativeAgentKind) => Promise<void>;
         onLoginState: (listener: (state: NativeLoginState) => void) => () => void;
       };

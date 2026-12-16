@@ -16,7 +16,7 @@ import { ValidationError } from '@shared/utils';
 import { AntigravityJsonRpcTransport } from '../adapters/antigravity-protocol';
 import { parseClaudeAuthStatusOutput } from '../adapters/claude-code-protocol';
 import { collectOutput, type AgentProcess } from './agent-process';
-import { listClaudeTranscripts, readClaudeMessages } from './claude-transcripts';
+import { listClaudeTranscripts, readClaudeTranscript } from './claude-transcripts';
 import { openCodexClient, type CodexClient } from './codex-client';
 
 /** Starts the official program of an agent the user authorized */
@@ -102,23 +102,66 @@ export class NativeSessionsService {
           .request('session/load', { sessionId: id, cwd: session.cwd, mcpServers: [] })
           .then(() => true)
           .catch(() => false);
-        return this.detail(session, acpMessages(updates), () => Promise.resolve(loaded));
+        // The size comes shortly after the answer, and some conversations never report it.
+        const size = () => updates.filter(u => u.sessionUpdate === 'usage_update').at(-1)?.used;
+        for (let i = 0; loaded && size() === undefined && i < 20; i++) {
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        return this.detail(session, acpMessages(updates), () => Promise.resolve(loaded), size());
       });
     }
     const transcript = pick(await this.listClaude());
     const { file, ...session } = transcript;
-    return this.detail(session, await readClaudeMessages(file), () =>
-      this.claudeCanResume(session)
-    );
+    const { messages, contextTokens } = await readClaudeTranscript(file);
+    return this.detail(session, messages, () => this.claudeCanResume(session), contextTokens);
+  }
+
+  /**
+   * Copies a conversation inside the agent, so the original can stay open in another program.
+   * Claude Code only makes the copy together with the first message, so it is not offered there.
+   */
+  async copy(kind: NativeAgentKind, id: string): Promise<NativeSessionDetail> {
+    if (kind === 'claude') throw new ValidationError('O Claude Code não oferece cópia pelo app.');
+    const original = await this.inspect(kind, id);
+    if (!original.resumable) throw new ValidationError(original.reason ?? GONE);
+    const { cwd, title } = original.session;
+    const copyId =
+      kind === 'codex'
+        ? await this.withCodex(async client => {
+            const { thread } = await client.request<{ thread: CodexThread }>('thread/fork', {
+              threadId: id,
+              excludeTurns: true,
+            });
+            return thread.id;
+          })
+        : await this.withAntigravity(async acp => {
+            const copy = await acp.request<{ sessionId: string }>('session/fork', {
+              sessionId: id,
+              cwd,
+              mcpServers: [],
+            });
+            return copy.sessionId;
+          });
+    return {
+      ...original,
+      session: {
+        ...original.session,
+        id: copyId,
+        title: oneLine(`Cópia de ${title}`),
+        updatedAt: Date.now(),
+      },
+    };
   }
 
   private async detail(
     session: NativeSessionSummary,
     messages: NativeSessionMessage[],
-    canResume: () => Promise<boolean>
+    canResume: () => Promise<boolean>,
+    contextTokens?: number
   ): Promise<NativeSessionDetail> {
     const base = {
       session: { ...session, title: oneLine(session.title) },
+      ...(contextTokens ? { contextTokens } : {}),
       messages: messages
         .slice(-MAX_MESSAGES)
         .map(m => ({ ...m, text: m.text.slice(0, MAX_MESSAGE_CHARS) })),
@@ -270,6 +313,8 @@ function codexMessages(thread: CodexThread): NativeSessionMessage[] {
 interface AcpUpdate {
   sessionUpdate?: string;
   messageId?: string;
+  /** Tokens in context, on usage_update */
+  used?: number;
   content?: { type?: string; text?: string };
 }
 

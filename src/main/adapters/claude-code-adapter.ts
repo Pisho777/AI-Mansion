@@ -34,6 +34,8 @@ import {
   type ClaudeCliRunner,
   type ClaudeProcessSpawner,
   type ClaudeProcessStreams,
+  toTokenUsage,
+  type ClaudeUsage,
 } from './claude-code-protocol';
 import {
   buildHistoryHandoff,
@@ -106,22 +108,6 @@ interface ActiveClaudeTurn {
   cancelled: boolean;
   events: TypedAgentEvent[];
   waiter: (() => void) | null;
-}
-
-interface ClaudeUsage {
-  input_tokens?: number;
-  output_tokens?: number;
-  cache_read_input_tokens?: number;
-  cache_creation_input_tokens?: number;
-}
-
-function toTokenUsage(raw: ClaudeUsage): TokenUsage {
-  const promptTokens =
-    (raw.input_tokens ?? 0) +
-    (raw.cache_read_input_tokens ?? 0) +
-    (raw.cache_creation_input_tokens ?? 0);
-  const completionTokens = raw.output_tokens ?? 0;
-  return { promptTokens, completionTokens, totalTokens: promptTokens + completionTokens };
 }
 
 export interface ClaudeCodeAdapterOptions {

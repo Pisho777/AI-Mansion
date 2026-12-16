@@ -7,6 +7,7 @@
 import { open, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { NativeSessionMessage, NativeSessionSummary } from '@shared/types';
+import { toTokenUsage, type ClaudeUsage } from '../adapters/claude-code-protocol';
 
 export interface ClaudeTranscript extends NativeSessionSummary {
   file: string;
@@ -20,7 +21,7 @@ interface TranscriptLine {
   isSidechain?: boolean;
   customTitle?: string;
   aiTitle?: string;
-  message?: { content?: string | Array<{ type?: string; text?: string }> };
+  message?: { content?: string | Array<{ type?: string; text?: string }>; usage?: ClaudeUsage };
 }
 
 /** Titles are repeated along the file, so its two ends are enough for the list. */
@@ -126,8 +127,19 @@ export async function listClaudeTranscripts(
   return found.sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-export async function readClaudeMessages(file: string): Promise<NativeSessionMessage[]> {
-  return parseLines(await readEnds(file, 0, MESSAGES_BYTES))
-    .map(toMessage)
-    .filter((message): message is NativeSessionMessage => message !== null);
+export async function readClaudeTranscript(
+  file: string
+): Promise<{ messages: NativeSessionMessage[]; contextTokens?: number }> {
+  const lines = parseLines(await readEnds(file, 0, MESSAGES_BYTES));
+  const usage = lines
+    .filter(line => line.type === 'assistant' && line.isSidechain !== true)
+    .map(line => line.message?.usage)
+    .filter(Boolean)
+    .at(-1);
+  return {
+    messages: lines
+      .map(toMessage)
+      .filter((message): message is NativeSessionMessage => message !== null),
+    contextTokens: usage ? toTokenUsage(usage).totalTokens : undefined,
+  };
 }

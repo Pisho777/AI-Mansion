@@ -27,7 +27,7 @@ else if (args[0] === 'app-server') onLine(({ id, method, params }) => {
   if (method === 'thread/list') send({ id, result: params.cursor ? { data: [thread(LOST, null)], nextCursor: null } : { data: [thread(KNOWN, 'Minha conversa')], nextCursor: 'c2' } });
   if (method === 'thread/read') send({ id, result: { thread: { ...thread(params.threadId), turns: [{ items: [
     { type: 'userMessage', content: [{ type: 'text', text: 'oi' }] }, { type: 'reasoning' }, { type: 'agentMessage', text: 'olá' } ] }] } } });
-  if (method === 'thread/fork') send(params.threadId === KNOWN && params.excludeTurns ? { id, result: { thread: thread('fork') } } : { id, error: { code: -32600, message: 'no rollout found' } });
+  if (method === 'thread/fork') send(params.threadId === KNOWN && params.excludeTurns ? { id, result: { thread: thread(params.ephemeral ? 'check' : 'copia') } } : { id, error: { code: -32600, message: 'no rollout found' } });
 });
 else if (args[0] === 'acp') onLine(({ id, method, params }) => {
   const out = m => send({ jsonrpc: '2.0', ...m });
@@ -42,7 +42,9 @@ else if (args[0] === 'acp') onLine(({ id, method, params }) => {
     update({ sessionUpdate: 'agent_message_chunk', messageId: 'a', content: { type: 'text', text: 'ol' } });
     update({ sessionUpdate: 'agent_message_chunk', messageId: 'a', content: { type: 'text', text: 'á' } });
     out({ id, result: {} });
+    setTimeout(() => update({ sessionUpdate: 'usage_update', used: 12506, size: 1048576 }), 50);
   }
+  if (method === 'session/fork') out(params.sessionId === KNOWN ? { id, result: { sessionId: 'copia' } } : { id, error: { code: -32002, message: 'Session not found' } });
 });
 else if (args.includes('--resume')) {
   if (args[args.indexOf('--resume') + 1] !== KNOWN) { send({ type: 'result', startup_failure_reason: 'resume_target_not_found' }); process.exit(1); }
@@ -165,6 +167,32 @@ describe.runIf(process.platform === 'win32')('conversations kept by the agents',
       expect(detail.reason).toBeTruthy();
     }
   );
+
+  it('tells how big the conversation is before it is continued, when known', async () => {
+    expect((await service.inspect('antigravity', KNOWN)).contextTokens).toBe(12506);
+    expect((await service.inspect('codex', KNOWN)).contextTokens).toBeUndefined();
+    const call = (input_tokens: number, extra: object = {}) => ({
+      ...turn('assistant', [{ type: 'text', text: 'oi' }], extra),
+      message: {
+        content: [],
+        usage: { input_tokens, cache_read_input_tokens: 1000, output_tokens: 5 },
+      },
+    });
+    transcript(KNOWN, [turn('user', 'oi'), call(1), call(20), call(9, { isSidechain: true })]);
+    expect((await service.inspect('claude', KNOWN)).contextTokens).toBe(1025);
+  });
+
+  it.each(['codex', 'antigravity'] as const)('copies a %s conversation', async kind => {
+    const copy = await service.copy(kind, KNOWN);
+    expect(copy).toMatchObject({ resumable: true, session: { id: 'copia', cwd: folder } });
+    expect(copy.session.title).toMatch(/^Cópia de /);
+    expect(copy.messages).toHaveLength(2);
+    await expect(service.copy(kind, LOST)).rejects.toThrow();
+  });
+
+  it('does not offer a copy the agent was not proven to make', async () => {
+    await expect(service.copy('claude', KNOWN)).rejects.toThrow(/cópia/);
+  });
 
   it('explains when the folder of the conversation is gone', async () => {
     rmSync(folder, { recursive: true });

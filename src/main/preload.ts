@@ -439,8 +439,8 @@ contextBridge.exposeInMainWorld('aiMansion', {
     sessions: (kind: NativeAgentKind) => ipc.invoke('nativeAgents:sessions', kind),
     inspectSession: (kind: NativeAgentKind, id: string) =>
       ipc.invoke('nativeAgents:inspectSession', kind, id),
-    continueSession: (kind: NativeAgentKind, id: string) =>
-      ipc.invoke('nativeAgents:continueSession', kind, id),
+    continueSession: (kind: NativeAgentKind, id: string, copy = false) =>
+      ipc.invoke('nativeAgents:continueSession', kind, id, copy),
     cancelLogin: (kind: NativeAgentKind) => ipc.invoke('nativeAgents:cancelLogin', kind),
     onLoginState: (listener: (state: NativeLoginState) => void) =>
       ipc.on('nativeAgents:loginState', (_e, data) => listener(data as NativeLoginState)),

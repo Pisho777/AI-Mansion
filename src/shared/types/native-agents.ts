@@ -64,6 +64,8 @@ export interface NativeSessionDetail {
   messages: NativeSessionMessage[];
   /** The agent itself accepted to reopen the conversation; finding its history is not enough */
   resumable: boolean;
+  /** Tokens the agent reads again on the next message, when it is known before continuing */
+  contextTokens?: number;
   /** Why it cannot be continued */
   reason?: string;
 }

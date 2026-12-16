@@ -4,6 +4,7 @@ import { useMansionStore } from '../../store/useMansionStore';
 import { Badge, Button } from '../ui';
 
 const PAGE = 20;
+const LONG_CONVERSATION_TOKENS = 100_000;
 const noteStyle: React.CSSProperties = { fontSize: 12, color: 'var(--text-secondary)' };
 
 export function filterNativeSessions(
@@ -53,10 +54,10 @@ export const NativeSessionsList: React.FC<{ kind: NativeAgentKind }> = ({ kind }
     };
   }, [kind, openId]);
 
-  const continueHere = async (id: string) => {
+  const continueHere = async (id: string, copy: boolean) => {
     setContinuing(true);
     try {
-      const session = await window.aiMansion.nativeAgents.continueSession(kind, id);
+      const session = await window.aiMansion.nativeAgents.continueSession(kind, id, copy);
       openConversation(session.id, session.characterId);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -123,19 +124,42 @@ export const NativeSessionsList: React.FC<{ kind: NativeAgentKind }> = ({ kind }
                       </Badge>{' '}
                       {detail.reason && <span style={noteStyle}>{detail.reason}</span>}
                     </div>
+                    {detail.resumable && detail.contextTokens !== undefined && (
+                      <span
+                        style={
+                          detail.contextTokens >= LONG_CONVERSATION_TOKENS
+                            ? { ...noteStyle, color: 'var(--status-warning)' }
+                            : noteStyle
+                        }
+                      >
+                        {`Tamanho: cerca de ${Math.max(1, Math.round(detail.contextTokens / 1000))} mil tokens, que o agente relê na próxima mensagem.`}
+                        {detail.contextTokens >= LONG_CONVERSATION_TOKENS &&
+                          ' É uma conversa longa e vai gastar bastante da sua cota.'}
+                      </span>
+                    )}
                     {detail.resumable && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <Button
                           size="sm"
                           variant="primary"
                           disabled={continuing}
-                          onClick={() => void continueHere(session.id)}
+                          onClick={() => void continueHere(session.id, false)}
                         >
                           Continuar na mansão
                         </Button>
+                        {kind !== 'claude' && (
+                          <Button
+                            size="sm"
+                            disabled={continuing}
+                            onClick={() => void continueHere(session.id, true)}
+                          >
+                            Continuar em cópia
+                          </Button>
+                        )}
                         <span style={noteStyle}>
                           O agente vai trabalhar nesta mesma pasta. Se a conversa estiver aberta em
-                          outro programa, feche lá antes.
+                          outro programa, feche lá antes
+                          {kind === 'claude' ? '.' : ' ou continue em cópia.'}
                         </span>
                       </div>
                     )}

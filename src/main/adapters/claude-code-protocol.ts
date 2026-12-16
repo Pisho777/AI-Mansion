@@ -6,7 +6,7 @@
 
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import type { AdapterModelInfo } from '@shared/types';
+import type { AdapterModelInfo, TokenUsage } from '@shared/types';
 import { AdapterError } from '@shared/utils';
 import { findAgentExecutable } from '../native-agents/executable-discovery';
 
@@ -200,4 +200,21 @@ export function parseClaudeAuthStatusOutput(stdout: string): ClaudeAuthStatusPay
   } catch {
     return null;
   }
+}
+
+/** Token counts of one call, as Claude Code reports and stores them */
+export interface ClaudeUsage {
+  input_tokens?: number;
+  output_tokens?: number;
+  cache_read_input_tokens?: number;
+  cache_creation_input_tokens?: number;
+}
+
+export function toTokenUsage(raw: ClaudeUsage): TokenUsage {
+  const promptTokens =
+    (raw.input_tokens ?? 0) +
+    (raw.cache_read_input_tokens ?? 0) +
+    (raw.cache_creation_input_tokens ?? 0);
+  const completionTokens = raw.output_tokens ?? 0;
+  return { promptTokens, completionTokens, totalTokens: promptTokens + completionTokens };
 }
