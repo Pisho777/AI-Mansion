@@ -60,6 +60,7 @@ import type {
   NativeAgentKind,
   NativeAgentStatus,
   NativeLoginState,
+  NativeQuotaWindow,
   NativeSessionDetail,
   NativeSessionSummary,
   ProviderAuthActionResult,
@@ -494,6 +495,7 @@ declare global {
         login: (kind: NativeAgentKind) => Promise<NativeLoginState>;
         submitLoginCode: (kind: NativeAgentKind, code: string) => Promise<void>;
         openLoginPage: (kind: NativeAgentKind) => Promise<void>;
+        quota: (kind: NativeAgentKind) => Promise<NativeQuotaWindow[]>;
         sessions: (kind: NativeAgentKind) => Promise<NativeSessionSummary[]>;
         inspectSession: (kind: NativeAgentKind, id: string) => Promise<NativeSessionDetail>;
         continueSession: (kind: NativeAgentKind, id: string) => Promise<ConversationSession>;

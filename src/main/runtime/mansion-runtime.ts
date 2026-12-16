@@ -11,6 +11,7 @@ import {
   resolveEffectiveBinding,
 } from './agent-binding';
 import {
+  type ContextUsage,
   ACTIVE_SESSIONS_LIMIT,
   BRIDGE_PROTOCOL_VERSION,
   type ActiveSessionView,
@@ -121,6 +122,7 @@ interface ActiveTurnState {
   startedAt: number;
   lastPersistAt: number;
   settled: boolean;
+  context?: ContextUsage;
 }
 
 /** Provider account fields needed to label a live session (never the secret). */
@@ -1985,6 +1987,7 @@ export class MansionRuntime {
       metadata: {
         runId: turn.runId,
         completedAt: Date.now(),
+        ...(turn.context ? { context: turn.context } : {}),
         ...(this.startedOver(turn) ? { nativeSessionRestarted: true } : {}),
       },
     });
@@ -2261,6 +2264,7 @@ export class MansionRuntime {
       }
 
       case 'message_complete': {
+        if (turn) turn.context = event.payload.context;
         if (turn && event.payload.text.length > 0) {
           turn.buffer = event.payload.text;
           this.database.updateConversationEntry(turn.characterId, turn.assistantMessageId, {

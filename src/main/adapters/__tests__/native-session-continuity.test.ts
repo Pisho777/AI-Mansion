@@ -236,7 +236,26 @@ describe('Claude Code native session', () => {
           if (msg.type === 'user') {
             spawned.prompts.push((msg.message as { content: string }).content);
             p.send({ type: 'system', subtype: 'init', session_id: id });
-            p.send({ type: 'result', is_error: false, session_id: id, result: 'ok' });
+            const call = (input_tokens: number, extra: Json = {}) =>
+              p.send({
+                type: 'assistant',
+                message: {
+                  usage: { input_tokens, cache_read_input_tokens: 100, output_tokens: 5 },
+                },
+                ...extra,
+              });
+            call(10);
+            call(20);
+            call(900, { parent_tool_use_id: 'subagent' });
+            p.send({
+              type: 'result',
+              is_error: false,
+              session_id: id,
+              result: 'ok',
+              // Totals of the whole turn: several calls, so more than the context holds.
+              usage: { input_tokens: 930, cache_read_input_tokens: 300, output_tokens: 15 },
+              modelUsage: { 'claude-x': { contextWindow: 1000 } },
+            });
           }
         });
         if (isMissing) {
@@ -286,6 +305,16 @@ describe('Claude Code native session', () => {
     ]);
     expect(spawns.map(s => s.cwd)).toEqual([folder, folder]);
     expect(adapter.getResumeState('s1')).toEqual({ claudeSessionId: nativeId, nativeCwd: folder });
+    await adapter.shutdown();
+  });
+
+  it('reports how full the context is after the last call, not the sum of the turn', async () => {
+    const { adapter } = await start();
+    await adapter.createSession(session());
+    const events = await runTurn(adapter, 'um');
+    expect(events.find(e => e.type === 'message_complete')?.payload).toMatchObject({
+      context: { used: 125, size: 1000 },
+    });
     await adapter.shutdown();
   });
 
@@ -359,6 +388,14 @@ describe('Antigravity native session', () => {
             if (known.has(String(params.sessionId))) reply({});
             else fail(-32603, 'Failed to read session');
           } else if (method === 'session/prompt') {
+            proc.send({
+              jsonrpc: '2.0',
+              method: 'session/update',
+              params: {
+                sessionId: params.sessionId,
+                update: { sessionUpdate: 'usage_update', used: 12506, size: 1048576 },
+              },
+            });
             reply({ stopReason: 'end_turn' });
           } else if (msg.id !== undefined) {
             reply({});
@@ -391,6 +428,16 @@ describe('Antigravity native session', () => {
     expect(adapter.getResumeState('s1')).toEqual({
       acpSessionId: params('session/prompt')[0]?.sessionId,
       nativeCwd: folder,
+    });
+    await adapter.shutdown();
+  });
+
+  it('reports how full the context is', async () => {
+    const { adapter } = await start();
+    await adapter.createSession(session());
+    const events = await runTurn(adapter, 'oi');
+    expect(events.find(e => e.type === 'message_complete')?.payload).toMatchObject({
+      context: { used: 12506, size: 1048576 },
     });
     await adapter.shutdown();
   });

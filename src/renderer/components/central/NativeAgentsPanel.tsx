@@ -4,9 +4,11 @@ import type {
   NativeAgentSource,
   NativeAgentStatus,
   NativeLoginState,
+  NativeQuotaWindow,
 } from '@shared/types';
 import { useMansionStore } from '../../store/useMansionStore';
 import { Badge, Button, PanelCard } from '../ui';
+import { describeQuota } from './native-usage-model';
 import { NativeSessionsList } from './NativeSessionsList';
 
 const SOURCE_LABELS: Record<NativeAgentSource, string> = {
@@ -40,12 +42,22 @@ export const NativeAgentsPanel: React.FC<NativeAgentsPanelProps> = ({ onNotifica
   const [agents, setAgents] = useState<NativeAgentStatus[] | null>(null);
   const [logins, setLogins] = useState<Partial<Record<NativeAgentKind, NativeLoginState>>>({});
   const [codes, setCodes] = useState<Partial<Record<NativeAgentKind, string>>>({});
+  const [quotas, setQuotas] = useState<Partial<Record<NativeAgentKind, NativeQuotaWindow[]>>>({});
   const [consenting, setConsenting] = useState<NativeAgentKind | null>(null);
   const [browsing, setBrowsing] = useState<NativeAgentKind | null>(null);
   const [busy, setBusy] = useState<NativeAgentKind | null>(null);
 
   const refresh = useCallback(async () => {
-    setAgents(await window.aiMansion.nativeAgents.list());
+    const found = await window.aiMansion.nativeAgents.list();
+    setAgents(found);
+    // Takes a few seconds and is only informative, so the panel does not wait for it.
+    for (const { kind, authorized, signIn } of found) {
+      if (!authorized || signIn !== 'signed_in') continue;
+      window.aiMansion.nativeAgents
+        .quota(kind)
+        .then(quota => setQuotas(prev => ({ ...prev, [kind]: quota })))
+        .catch(() => undefined);
+    }
     await refreshProviders();
   }, [refreshProviders]);
 
@@ -186,6 +198,16 @@ export const NativeAgentsPanel: React.FC<NativeAgentsPanelProps> = ({ onNotifica
                       .join(' · ')}
                   </span>
                 )}
+                {agent.authorized &&
+                  agent.signIn === 'signed_in' &&
+                  quotas[agent.kind]?.map(describeQuota).map(({ text, warning }) => (
+                    <span
+                      key={text}
+                      style={warning ? { ...noteStyle, color: 'var(--status-warning)' } : noteStyle}
+                    >
+                      {text}
+                    </span>
+                  ))}
                 {agent.authorized && agent.registrations > 1 && (
                   <span style={noteStyle}>
                     {agent.registrations} cadastros do app usam este mesmo login e a mesma cota.

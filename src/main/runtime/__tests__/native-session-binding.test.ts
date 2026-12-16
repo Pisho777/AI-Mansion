@@ -7,7 +7,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { NativeSessionDetail, SessionConfig } from '@shared/types';
+import type {
+  MessageOptions,
+  NativeSessionDetail,
+  SessionConfig,
+  TypedAgentEvent,
+} from '@shared/types';
 import { AdapterRegistry } from '../../adapters';
 import MockAdapter from '../../adapters/mock-adapter';
 import { EventBus } from '../../events/event-bus';
@@ -25,6 +30,33 @@ class NativeAgent extends MockAdapter {
   readonly bound: SessionConfig[] = [];
   readonly native = new Map<string, string>();
   forgetStored = false;
+  context?: { used: number; size: number };
+
+  override async sendMessage(
+    sessionId: string,
+    message: string,
+    options?: MessageOptions
+  ): Promise<AsyncIterable<TypedAgentEvent>> {
+    const events = await super.sendMessage(sessionId, message, options);
+    const { context } = this;
+    return (async function* () {
+      for await (const event of events) {
+        // Same order as the real agents: the execution ends before the turn does.
+        if (event.type === 'turn_complete') {
+          yield {
+            type: 'execution:completed',
+            payload: { runId: 'r', sessionId, status: 'success', adapterId: 'mock' },
+            source: 'mock',
+            timestamp: Date.now(),
+            sessionId,
+          };
+        }
+        yield event.type === 'message_complete'
+          ? { ...event, payload: { ...event.payload, context } }
+          : event;
+      }
+    })();
+  }
 
   override async createSession(config: SessionConfig): Promise<string> {
     this.bound.push(config);
@@ -214,6 +246,13 @@ describe('MansionRuntime native sessions', () => {
     agent.forgetStored = true;
     await say(id, 'perdida');
     expect(restarted()).toBe(true);
+  });
+
+  it('keeps with the answer how full the context was', async () => {
+    const { id } = await runtime.createSession({ characterId: 'mock' });
+    agent.context = { used: 90, size: 100 };
+    await say(id, 'oi');
+    expect(runtime.getSessionMessages(id).at(-1)?.metadata?.context).toEqual(agent.context);
   });
 
   it('never hands the previous agent session to the new one, even after a failed turn', async () => {

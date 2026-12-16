@@ -16,6 +16,7 @@ import type {
   HealthCheckResult,
   MessageOptions,
   SessionConfig,
+  ContextUsage,
   TokenUsage,
   TypedAgentEvent,
 } from '@shared/types';
@@ -68,6 +69,7 @@ interface CodexTurnContext {
   turnId: string;
   accumulatedText: string;
   lastUsage?: TokenUsage;
+  context?: ContextUsage;
   completed: boolean;
   events: TypedAgentEvent[];
   waiter: (() => void) | null;
@@ -791,6 +793,8 @@ export default class CodexAdapter implements AgentAdapter {
             completionTokens: last.outputTokens,
             totalTokens: last.totalTokens,
           };
+          const size = usagePayload.tokenUsage?.modelContextWindow;
+          if (size) ctx.context = { used: last.totalTokens, size };
         }
         return;
       }
@@ -851,6 +855,7 @@ export default class CodexAdapter implements AgentAdapter {
         payload: {
           text: ctx.accumulatedText,
           usage: ctx.lastUsage,
+          context: ctx.context,
         },
         source: this.id,
         timestamp: now,

@@ -1,3 +1,4 @@
+import { describeContext, describeQuota } from '../components/central/native-usage-model';
 import { filterNativeSessions } from '../components/central/NativeSessionsList';
 import { describe, expect, it } from 'vitest';
 import {
@@ -60,5 +61,27 @@ describe('native conversation search', () => {
     const all = [session('Corrigir login', 'D:\\Mansao'), session('Login', 'D:\\Outro')];
     expect(filterNativeSessions(all, 'mansao LOGIN').map(s => s.title)).toEqual(['Corrigir login']);
     expect(filterNativeSessions(all, '  ')).toHaveLength(2);
+  });
+});
+
+describe('native usage warnings', () => {
+  it('warns about a limit from 80% on', () => {
+    expect(describeQuota({ usedPercent: 80, windowMinutes: 1440 })).toEqual({
+      text: '24 horas: 80% usado',
+      warning: true,
+    });
+    const weekly = describeQuota({ group: 'Gemini', usedPercent: 79, windowMinutes: 10080 });
+    expect(weekly).toEqual({ text: 'Gemini, Semana: 79% usado', warning: false });
+  });
+
+  it('uses the newest answer that reported its context', () => {
+    const context = (used: number) => ({
+      metadata: { context: { used, size: 1000 } },
+    });
+    expect(describeContext([context(100), context(850), {}])).toEqual({
+      percent: 85,
+      warning: true,
+    });
+    expect(describeContext([{ metadata: {} }])).toBeNull();
   });
 });

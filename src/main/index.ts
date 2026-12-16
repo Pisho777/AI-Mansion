@@ -60,6 +60,7 @@ import OllamaAdapter from './adapters/ollama-adapter';
 import { ResourceMonitor } from './adapters/local-llm-manager';
 import { isNativeAgentKind, ProviderManager } from './adapters/provider-manager';
 import { NATIVE_AGENT_KINDS, NativeAgentsService } from './native-agents/native-agents-service';
+import { readNativeQuota } from './native-agents/native-quota';
 import { NativeSessionAdoption } from './native-agents/native-session-adoption';
 import { NativeSessionsService } from './native-agents/native-sessions-service';
 import { PreferencesService } from './config/preferences-service';
@@ -754,6 +755,9 @@ function registerIPCHandlers(): void {
   );
   ipcMain.handle('nativeAgents:openLoginPage', (_e, kind: unknown) =>
     nativeAgents.reopenLoginPage(nativeAgentKindArg(kind))
+  );
+  ipcMain.handle('nativeAgents:quota', (_e, kind: unknown) =>
+    readNativeQuota(nativeAgentKindArg(kind), (k, args) => nativeAgents.launch(k, args))
   );
   ipcMain.handle('nativeAgents:sessions', (_e, kind: unknown) =>
     nativeSessions.list(nativeAgentKindArg(kind))

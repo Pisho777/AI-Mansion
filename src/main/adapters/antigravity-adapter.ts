@@ -16,6 +16,7 @@ import type {
   HealthCheckResult,
   MessageOptions,
   SessionConfig,
+  ContextUsage,
   TokenUsage,
   TypedAgentEvent,
 } from '@shared/types';
@@ -95,6 +96,7 @@ interface ActiveTurnContext {
   runId: string;
   accumulatedText: string;
   latestUsage?: TokenUsage;
+  contextUsage?: ContextUsage;
   completed: boolean;
   cancelled: boolean;
   events: TypedAgentEvent[];
@@ -514,7 +516,7 @@ export default class AntigravityAdapter implements AgentAdapter {
         } else {
           this.enqueueAndEmit(context, {
             type: 'message_complete',
-            payload: { text: context.accumulatedText, usage },
+            payload: { text: context.accumulatedText, usage, context: context.contextUsage },
             source: this._id,
             timestamp: Date.now(),
             sessionId,
@@ -1067,6 +1069,10 @@ export default class AntigravityAdapter implements AgentAdapter {
     }
 
     if (kind === 'usage_update') {
+      const { used, size } = update as { used?: unknown; size?: unknown };
+      if (typeof used === 'number' && typeof size === 'number' && size > 0) {
+        ctx.contextUsage = { used, size };
+      }
       const usageRaw =
         (update.usage as AntigravityUsage | undefined) ?? (update as AntigravityUsage);
       const parsed = normalizeAcpUsage(usageRaw);

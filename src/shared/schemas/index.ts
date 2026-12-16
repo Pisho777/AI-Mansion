@@ -90,6 +90,7 @@ export const typedAgentEventSchema = z.discriminatedUnion('type', [
     type: z.literal('message_complete'),
     payload: z.object({
       text: z.string(),
+      context: z.object({ used: z.number(), size: z.number() }).optional(),
       usage: z
         .object({ promptTokens: z.number(), completionTokens: z.number(), totalTokens: z.number() })
         .optional(),

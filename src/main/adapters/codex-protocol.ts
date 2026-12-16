@@ -107,6 +107,7 @@ export interface CodexTokenUsageNotification {
   tokenUsage: {
     total: CodexTokenUsageBreakdown;
     last: CodexTokenUsageBreakdown;
+    modelContextWindow?: number | null;
   };
 }
 

@@ -77,7 +77,7 @@ export type TypedAgentEvent =
     }
   | {
       type: 'message_complete';
-      payload: { text: string; usage?: TokenUsage };
+      payload: { text: string; usage?: TokenUsage; context?: ContextUsage };
       source: AdapterId;
       timestamp: number;
       sessionId?: string;
@@ -153,7 +153,10 @@ export type TypedAgentEvent =
     }
   | {
       type: 'turn_complete';
-      payload: { status: 'completed' | 'failed' | 'cancelled'; usage?: TokenUsage };
+      payload: {
+        status: 'completed' | 'failed' | 'cancelled';
+        usage?: TokenUsage;
+      };
       source: AdapterId;
       timestamp: number;
       sessionId?: string;
@@ -306,6 +309,12 @@ export interface TokenUsage {
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
+}
+
+/** How full the conversation's context window was after the last call, as the agent reports it */
+export interface ContextUsage {
+  used: number;
+  size: number;
 }
 
 /** Configuration for creating a session with an agent */

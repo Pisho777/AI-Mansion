@@ -17,6 +17,7 @@ import type {
   HealthCheckResult,
   MessageOptions,
   SessionConfig,
+  ContextUsage,
   TokenUsage,
   TypedAgentEvent,
 } from '@shared/types';
@@ -98,11 +99,29 @@ interface ActiveClaudeTurn {
   child: ClaudeProcessStreams;
   accumulatedText: string;
   sawStreamDeltas: boolean;
+  /** Tokens in context after the last call of the main conversation */
+  contextTokens?: number;
   emittedToolStarts: Set<string>;
   completed: boolean;
   cancelled: boolean;
   events: TypedAgentEvent[];
   waiter: (() => void) | null;
+}
+
+interface ClaudeUsage {
+  input_tokens?: number;
+  output_tokens?: number;
+  cache_read_input_tokens?: number;
+  cache_creation_input_tokens?: number;
+}
+
+function toTokenUsage(raw: ClaudeUsage): TokenUsage {
+  const promptTokens =
+    (raw.input_tokens ?? 0) +
+    (raw.cache_read_input_tokens ?? 0) +
+    (raw.cache_creation_input_tokens ?? 0);
+  const completionTokens = raw.output_tokens ?? 0;
+  return { promptTokens, completionTokens, totalTokens: promptTokens + completionTokens };
 }
 
 export interface ClaudeCodeAdapterOptions {
@@ -793,7 +812,11 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
   }
 
   private handleAssistantMessage(ctx: ActiveClaudeTurn, msg: Record<string, unknown>): void {
-    const inner = msg.message as { content?: Array<Record<string, unknown>> } | undefined;
+    const inner = msg.message as
+      { content?: Array<Record<string, unknown>>; usage?: ClaudeUsage } | undefined;
+    if (inner?.usage && !msg.parent_tool_use_id) {
+      ctx.contextTokens = toTokenUsage(inner.usage).totalTokens;
+    }
     const blocks = inner?.content ?? [];
     for (const block of blocks) {
       if (block.type === 'text' && typeof block.text === 'string' && !ctx.sawStreamDeltas) {
@@ -913,29 +936,14 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
       session.claudeSessionId = msg.session_id;
     }
 
-    const rawUsage = msg.usage as
-      | {
-          input_tokens?: number;
-          output_tokens?: number;
-          cache_read_input_tokens?: number;
-          cache_creation_input_tokens?: number;
-        }
-      | undefined;
-
-    const usage: TokenUsage | undefined = rawUsage
-      ? {
-          promptTokens:
-            (rawUsage.input_tokens ?? 0) +
-            (rawUsage.cache_read_input_tokens ?? 0) +
-            (rawUsage.cache_creation_input_tokens ?? 0),
-          completionTokens: rawUsage.output_tokens ?? 0,
-          totalTokens:
-            (rawUsage.input_tokens ?? 0) +
-            (rawUsage.cache_read_input_tokens ?? 0) +
-            (rawUsage.cache_creation_input_tokens ?? 0) +
-            (rawUsage.output_tokens ?? 0),
-        }
-      : undefined;
+    const rawUsage = msg.usage as ClaudeUsage | undefined;
+    const usage = rawUsage ? toTokenUsage(rawUsage) : undefined;
+    const windows = Object.values(
+      (msg.modelUsage as Record<string, { contextWindow?: number }> | undefined) ?? {}
+    ).map(model => model.contextWindow ?? 0);
+    const size = Math.max(0, ...windows);
+    const context: ContextUsage | undefined =
+      ctx.contextTokens && size > 0 ? { used: ctx.contextTokens, size } : undefined;
 
     if (ctx.cancelled) {
       this.cancelFinishTurn(ctx, usage);
@@ -969,7 +977,7 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
 
     this.enqueueAndEmit(ctx, {
       type: 'message_complete',
-      payload: { text: finalText, usage },
+      payload: { text: finalText, usage, context },
       source: this._id,
       timestamp: Date.now(),
       sessionId: ctx.mansionSessionId,

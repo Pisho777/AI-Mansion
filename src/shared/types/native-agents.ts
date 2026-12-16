@@ -65,3 +65,12 @@ export interface NativeSessionDetail {
   /** Why it cannot be continued */
   reason?: string;
 }
+
+/** One limit of the subscription, as the agent reports it */
+export interface NativeQuotaWindow {
+  /** Models that share this limit, when the agent has more than one group */
+  group?: string;
+  usedPercent: number;
+  windowMinutes?: number;
+  resetsAt?: number;
+}
