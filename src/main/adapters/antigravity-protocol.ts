@@ -26,6 +26,7 @@ export interface AntigravityInitializeResult {
   agentCapabilities?: {
     loadSession?: boolean;
     sessionCapabilities?: Record<string, unknown>;
+    _meta?: { antigravity?: { systemPrompt?: { append?: boolean } } };
     [key: string]: unknown;
   };
   agentInfo?: {

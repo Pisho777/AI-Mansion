@@ -5,9 +5,11 @@
  */
 
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import type {
   AdapterApprovalDecision,
   AdapterConfig,
+  AdapterModelInfo,
   AgentAdapter,
   AgentCapabilities,
   AgentStatus,
@@ -25,6 +27,7 @@ import {
   createCodexProcessEnv,
   resolveCodexExecutable,
   type CodexInitializeResult,
+  type CodexModelInfo,
   type CodexModelListResult,
   type CodexProcessSpawner,
   type CodexProcessStreams,
@@ -37,6 +40,13 @@ import {
   type CodexTurn,
   type CodexTurnStartResult,
 } from './codex-protocol';
+import {
+  buildHistoryHandoff,
+  metadataString,
+  needsFreshNativeSession,
+  resolveNativeCwd,
+  withHistoryHandoff,
+} from './native-session-common';
 
 interface CodexSessionRecord {
   sessionId: string;
@@ -45,7 +55,9 @@ interface CodexSessionRecord {
   codexSessionId: string;
   model?: string;
   instructions?: string;
-  cwd?: string;
+  cwd: string;
+  /** Stored history to hand over with the next message (new native sessions only) */
+  handoff?: string;
   activeTurnId?: string;
 }
 
@@ -107,6 +119,7 @@ export default class CodexAdapter implements AgentAdapter {
   private shuttingDown = false;
   private status: AgentStatus = 'offline';
   private serverUserAgent: string | undefined;
+  private knownModels: CodexModelInfo[] = [];
 
   private readonly listeners = new Set<(event: TypedAgentEvent) => void>();
   private readonly sessions = new Map<string, CodexSessionRecord>();
@@ -156,9 +169,8 @@ export default class CodexAdapter implements AgentAdapter {
 
     const start = Date.now();
     try {
-      const models = await this.transport.request<CodexModelListResult>('model/list', {});
+      const modelsCount = (await this.fetchModels()).length;
       const latencyMs = Date.now() - start;
-      const modelsCount = Array.isArray(models.data) ? models.data.length : 0;
       this.logger?.debug({
         action: 'codex_health_ok',
         agentId: this.id,
@@ -195,38 +207,59 @@ export default class CodexAdapter implements AgentAdapter {
 
   getResumeState(sessionId: string): Record<string, string> | null {
     const session = this.sessions.get(sessionId);
-    return session?.codexThreadId ? { codexThreadId: session.codexThreadId } : null;
+    return session?.codexThreadId
+      ? { codexThreadId: session.codexThreadId, nativeCwd: session.cwd }
+      : null;
+  }
+
+  async listModels(): Promise<AdapterModelInfo[]> {
+    return (await this.fetchModels()).map(m => ({ id: m.id, name: m.displayName ?? m.id }));
   }
 
   async createSession(config: SessionConfig): Promise<string> {
     await this.ensureConnected();
 
+    const model = await this.resolveModel(config.model ?? this.config?.codex?.defaultModel);
+    const existing = this.sessions.get(config.sessionId);
+    if (existing && !needsFreshNativeSession(config, existing.cwd)) {
+      existing.model = model;
+      return existing.sessionId;
+    }
+
+    const storedCwd = metadataString(config, 'nativeCwd');
     const resumeThreadId =
-      typeof config.metadata?.codexThreadId === 'string' && config.metadata.codexThreadId.trim()
-        ? config.metadata.codexThreadId.trim()
-        : undefined;
+      existing !== undefined || needsFreshNativeSession(config, storedCwd)
+        ? undefined
+        : metadataString(config, 'codexThreadId');
 
-    const approvalPolicy = this.config?.codex?.approvalPolicy ?? 'on-request';
-    const sandbox = this.config?.codex?.sandbox ?? 'workspace-write';
-    const cwd = this.config?.codex?.cwd ?? process.cwd();
-
-    const threadResult = resumeThreadId
-      ? await this.transport!.request<CodexThreadStartResult>('thread/resume', {
-          threadId: resumeThreadId,
-          model: config.model ?? this.config?.codex?.defaultModel ?? null,
-          cwd,
-          approvalPolicy,
-          sandbox,
-          baseInstructions: config.instructions ?? null,
-        })
-      : await this.transport!.request<CodexThreadStartResult>('thread/start', {
-          model: config.model ?? this.config?.codex?.defaultModel ?? null,
-          cwd,
-          approvalPolicy,
-          sandbox,
-          baseInstructions: config.instructions ?? null,
-          ephemeral: false,
+    let cwd = resolveNativeCwd(config, this.config?.codex?.cwd, this.id);
+    let threadResult: CodexThreadStartResult | null = null;
+    if (resumeThreadId) {
+      const resumeCwd = storedCwd && existsSync(storedCwd) ? storedCwd : cwd;
+      try {
+        threadResult = await this.resumeThread(resumeThreadId, resumeCwd, model);
+        cwd = resumeCwd;
+      } catch (error) {
+        // Only an answer from Codex means the thread is gone; timeouts and crashes must surface.
+        if (!(error instanceof AdapterError) || !error.code.startsWith('RPC_ERROR_')) throw error;
+        this.logger?.warn({
+          action: 'codex_thread_not_resumable',
+          agentId: this.id,
+          sessionId: config.sessionId,
+          payload: { codexThreadId: resumeThreadId, error: error.message },
         });
+      }
+    }
+    const resumed = threadResult !== null;
+    threadResult ??= await this.transport!.request<CodexThreadStartResult>('thread/start', {
+      model: model ?? null,
+      cwd,
+      approvalPolicy: this.config?.codex?.approvalPolicy ?? 'on-request',
+      sandbox: this.config?.codex?.sandbox ?? 'workspace-write',
+      // Adds to Codex's own base prompt instead of replacing it; Codex stores it with the thread.
+      developerInstructions: config.instructions ?? null,
+      ephemeral: false,
+    });
 
     const codexThreadId = threadResult.thread.id;
     const codexSessionId = threadResult.thread.sessionId;
@@ -235,16 +268,18 @@ export default class CodexAdapter implements AgentAdapter {
       characterId: config.characterId,
       codexThreadId,
       codexSessionId,
-      model: config.model ?? this.config?.codex?.defaultModel,
+      model,
       instructions: config.instructions,
       cwd,
+      handoff: resumed ? undefined : buildHistoryHandoff(config),
     };
 
+    if (existing) this.threadToSession.delete(existing.codexThreadId);
     this.sessions.set(config.sessionId, record);
     this.threadToSession.set(codexThreadId, config.sessionId);
 
     this.logger?.info({
-      action: resumeThreadId ? 'codex_thread_resumed' : 'codex_thread_started',
+      action: resumed ? 'codex_thread_resumed' : 'codex_thread_started',
       agentId: this.id,
       sessionId: config.sessionId,
       payload: { codexThreadId, codexSessionId, model: threadResult.model },
@@ -272,7 +307,7 @@ export default class CodexAdapter implements AgentAdapter {
       input: [
         {
           type: 'text',
-          text: message,
+          text: withHistoryHandoff(message, activeSession.handoff),
           text_elements: [],
         },
         ...(options?.attachments ?? []).map(att => ({
@@ -284,6 +319,7 @@ export default class CodexAdapter implements AgentAdapter {
       model: activeSession.model ?? null,
     });
 
+    activeSession.handoff = undefined;
     const turnId = turnResponse.turn.id;
     activeSession.activeTurnId = turnId;
     const turnKey = makeTurnKey(activeSession.codexThreadId, turnId);
@@ -502,18 +538,50 @@ export default class CodexAdapter implements AgentAdapter {
     const wasDisconnected = !this.initialized || !this.transport || !this.child;
     await this.ensureConnected();
     if (wasDisconnected) {
-      const resumed = await this.transport!.request<CodexThreadStartResult>('thread/resume', {
-        threadId: session.codexThreadId,
-        model: session.model ?? this.config?.codex?.defaultModel ?? null,
-        cwd: session.cwd ?? process.cwd(),
-        approvalPolicy: this.config?.codex?.approvalPolicy ?? 'on-request',
-        sandbox: this.config?.codex?.sandbox ?? 'workspace-write',
-        excludeTurns: true,
-      });
+      const resumed = await this.resumeThread(session.codexThreadId, session.cwd, session.model);
       session.codexThreadId = resumed.thread.id;
       session.codexSessionId = resumed.thread.sessionId;
       this.threadToSession.set(session.codexThreadId, session.sessionId);
     }
+  }
+
+  /** Codex keeps the thread's instructions and history, so neither is sent again. */
+  private resumeThread(
+    threadId: string,
+    cwd: string,
+    model: string | undefined
+  ): Promise<CodexThreadStartResult> {
+    return this.transport!.request<CodexThreadStartResult>('thread/resume', {
+      threadId,
+      model: model ?? null,
+      cwd,
+      approvalPolicy: this.config?.codex?.approvalPolicy ?? 'on-request',
+      sandbox: this.config?.codex?.sandbox ?? 'workspace-write',
+      excludeTurns: true,
+    });
+  }
+
+  private async fetchModels(): Promise<CodexModelInfo[]> {
+    await this.ensureConnected();
+    const result = await this.transport!.request<CodexModelListResult>('model/list', {});
+    this.knownModels = Array.isArray(result.data) ? result.data : [];
+    return this.knownModels;
+  }
+
+  /** The offered models depend on the signed-in plan; an unavailable one falls back to the default. */
+  private async resolveModel(wanted: string | undefined): Promise<string | undefined> {
+    if (!wanted) return undefined;
+    const models =
+      this.knownModels.length > 0 ? this.knownModels : await this.fetchModels().catch(() => []);
+    if (models.length === 0 || models.some(m => m.id === wanted || m.model === wanted)) {
+      return wanted;
+    }
+    this.logger?.warn({
+      action: 'codex_model_unavailable',
+      agentId: this.id,
+      payload: { wanted, available: models.map(m => m.id) },
+    });
+    return undefined;
   }
 
   private handleProcessFailure(reason: string): void {

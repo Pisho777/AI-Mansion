@@ -33,6 +33,7 @@ const createSessionInputSchema = z.object({
   characterId: nonEmptyStringSchema,
   model: z.string().optional(),
   instructions: z.string().optional(),
+  cwd: nonEmptyStringSchema.optional(),
   tools: z.array(z.string()).optional(),
   permissions: permissionSetSchema.optional(),
   metadata: z.record(z.unknown()).optional(),

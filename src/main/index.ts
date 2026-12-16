@@ -1527,7 +1527,7 @@ async function handleConfigureCodex(
       providerKind: 'codex',
       name: 'OpenAI Codex CLI',
       binaryPath: payload.binaryPath?.trim() ?? '',
-      defaultModel: trimmedModel && trimmedModel.length > 0 ? trimmedModel : 'gpt-5-codex',
+      defaultModel: trimmedModel ?? '',
       enabled: payload.enabled,
       settings: {
         codexHome: payload.codexHome?.trim() ?? '',
@@ -2134,15 +2134,21 @@ function startBackgroundServices(): void {
     resManifestPath: appPaths.godotResManifest,
   });
   preferencesService = new PreferencesService(database);
-  providerManager = new ProviderManager(database, adapterRegistry, secretsManager, async cfg => {
-    const safeCopy: typeof cfg = {
-      ...cfg,
-      hermes: cfg.hermes ? { ...cfg.hermes, apiKey: '' } : undefined,
-      claude: cfg.claude ? { ...cfg.claude, apiKey: '' } : undefined,
-    };
-    config.agents[cfg.id] = safeCopy;
-    await writeConfig(config);
-  });
+  providerManager = new ProviderManager(
+    database,
+    adapterRegistry,
+    secretsManager,
+    async cfg => {
+      const safeCopy: typeof cfg = {
+        ...cfg,
+        hermes: cfg.hermes ? { ...cfg.hermes, apiKey: '' } : undefined,
+        claude: cfg.claude ? { ...cfg.claude, apiKey: '' } : undefined,
+      };
+      config.agents[cfg.id] = safeCopy;
+      await writeConfig(config);
+    },
+    { defaultWorkingDirectory: appPaths.workspaceRoot }
+  );
 
   void (async () => {
     await providerManager.seedFromRuntimeConfig(config);

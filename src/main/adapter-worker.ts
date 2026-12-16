@@ -44,7 +44,8 @@ export type WorkerResponseMessage =
   | { type: 'response'; requestId: string; result?: unknown; error?: string }
   | { type: 'stream_event'; requestId: string; event: TypedAgentEvent }
   | { type: 'stream_end'; requestId: string }
-  | { type: 'adapter_event'; event: TypedAgentEvent };
+  | { type: 'adapter_event'; event: TypedAgentEvent }
+  | { type: 'resume_state'; sessionId: string; state: Record<string, string> | null };
 
 export interface ParentPortLike {
   postMessage(message: WorkerResponseMessage): void;
@@ -108,7 +109,20 @@ export function createWorkerMessageHandler(
   adapter: AgentAdapter,
   postMessage: (msg: WorkerResponseMessage) => void
 ): (raw: unknown) => Promise<void> {
+  // The host answers getResumeState synchronously, so every change is pushed ahead of the message
+  // that could make the runtime read it (session created, turn settled).
+  const lastResumeState = new Map<string, string>();
+  const publishResumeState = (sessionId: string | undefined): void => {
+    if (!sessionId || typeof adapter.getResumeState !== 'function') return;
+    const state = adapter.getResumeState(sessionId);
+    const serialized = JSON.stringify(state);
+    if (lastResumeState.get(sessionId) === serialized) return;
+    lastResumeState.set(sessionId, serialized);
+    postMessage({ type: 'resume_state', sessionId, state });
+  };
+
   adapter.onEvent(event => {
+    publishResumeState(event.sessionId);
     postMessage({ type: 'adapter_event', event });
   });
 
@@ -184,6 +198,7 @@ export function createWorkerMessageHandler(
         }
         case 'createSession': {
           const sessionId = await adapter.createSession(payload as SessionConfig);
+          publishResumeState(sessionId);
           postMessage({ type: 'response', requestId, result: sessionId });
           break;
         }
@@ -200,6 +215,7 @@ export function createWorkerMessageHandler(
               const enrichedEvent: TypedAgentEvent = traceId
                 ? { ...event, correlationId: event.correlationId ?? traceId }
                 : event;
+              publishResumeState(sessionId);
               postMessage({ type: 'stream_event', requestId, event: enrichedEvent });
             }
           } catch (streamError) {
@@ -221,6 +237,7 @@ export function createWorkerMessageHandler(
               },
             });
           } finally {
+            publishResumeState(sessionId);
             postMessage({ type: 'stream_end', requestId });
           }
           break;

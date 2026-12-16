@@ -8,6 +8,7 @@
  * - Timeout, disconnect, cancellation, reassignment, and deliverable QA review
  */
 
+import { existsSync } from 'node:fs';
 import type {
   AdapterId,
   DeliverableVersion,
@@ -1020,6 +1021,7 @@ export class OrchestratorEngine {
         characterId: orgProfile?.characterId ?? orgProfile?.id ?? assignedAgent,
         model: orgProfile?.modelId,
         instructions: composedInstructions,
+        cwd: this.resolveTaskCwd(task, orgProfile),
         tools: orgProfile?.tools,
       });
       control.sessionId = sessionId;
@@ -1786,6 +1788,22 @@ export class OrchestratorEngine {
       return `Workspace do canal "${channel.name}" indisponível ou fora das raízes permitidas.`;
     }
     return null;
+  }
+
+  /** Folder the agent runs in: the task's or the agent's own when allowed, else the first root. */
+  private resolveTaskCwd(
+    task: Task,
+    profile: OrganizationalAgentProfile | null | undefined
+  ): string | undefined {
+    const roots = this.resolveEffectiveAllowedRoots(task);
+    const allowed = [task.metadata.workingDirectory, profile?.workingDirectory].find(
+      (dir): dir is string =>
+        typeof dir === 'string' &&
+        dir.trim().length > 0 &&
+        existsSync(dir) &&
+        roots.some(root => isPathInside(root, dir))
+    );
+    return allowed ?? roots[0];
   }
 
   private resolveEffectiveAllowedRoots(task: Task): string[] {

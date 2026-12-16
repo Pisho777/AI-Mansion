@@ -4,6 +4,7 @@
  * Supports real streaming, thought chunks, tool calls, HITL approvals, cancellation, and token usage.
  */
 
+import { existsSync } from 'node:fs';
 import type {
   AdapterApprovalDecision,
   AdapterConfig,
@@ -39,6 +40,13 @@ import {
   type AntigravitySessionNewResult,
   type AntigravityUsage,
 } from './antigravity-protocol';
+import {
+  buildHistoryHandoff,
+  metadataString,
+  needsFreshNativeSession,
+  resolveNativeCwd,
+  withHistoryHandoff,
+} from './native-session-common';
 
 const DEFAULT_ANTIGRAVITY_CAPABILITIES: AgentCapabilities = {
   streaming: true,
@@ -59,6 +67,8 @@ interface AntigravitySessionRecord {
   model?: string;
   instructions?: string;
   instructionsApplied: boolean;
+  /** Stored history to hand over with the next message (new native sessions only) */
+  handoff?: string;
   activeTurnId?: string;
   cancelled: boolean;
 }
@@ -119,6 +129,8 @@ export default class AntigravityAdapter implements AgentAdapter {
   private child: AntigravityProcessStreams | null = null;
   private transport: AntigravityJsonRpcTransport | null = null;
   private initialized = false;
+  private supportsResume = false;
+  private supportsPromptAppend = false;
   private shuttingDown = false;
   private status: AgentStatus = 'offline';
   private cachedModels: AdapterModelInfo[] = [];
@@ -199,7 +211,7 @@ export default class AntigravityAdapter implements AgentAdapter {
         this.lastError = {
           code: 'AUTH_ERROR',
           message:
-            'Antigravity CLI não autenticado. Execute `agy auth login` ou faça login no app Antigravity.',
+            'Antigravity CLI não autenticado. Execute `agy login` ou faça login no app Antigravity.',
         };
       } else {
         this.lastError = { code, message: sanitizeErrorMessage(msg) };
@@ -267,7 +279,7 @@ export default class AntigravityAdapter implements AgentAdapter {
         authStatus: 'unauthenticated',
         errorCode: 'AUTH_ERROR',
         errorMessage: this.lastError.message,
-        hint: 'Execute `agy auth login` ou autentique no aplicativo Google Antigravity.',
+        hint: 'Execute `agy login` ou autentique no aplicativo Google Antigravity.',
         checkedAt,
       };
     }
@@ -286,7 +298,7 @@ export default class AntigravityAdapter implements AgentAdapter {
       errorMessage: ready ? undefined : (this.lastError.message ?? 'Servidor ACP não iniciado'),
       hint: this.authenticated
         ? undefined
-        : 'Execute `agy auth login` para autenticar sua conta Google.',
+        : 'Execute `agy login` para autenticar sua conta Google.',
       checkedAt,
     };
   }
@@ -317,26 +329,45 @@ export default class AntigravityAdapter implements AgentAdapter {
     return [];
   }
 
+  getResumeState(sessionId: string): Record<string, string> | null {
+    const session = this.sessions.get(sessionId);
+    return session ? { acpSessionId: session.acpSessionId, nativeCwd: session.cwd } : null;
+  }
+
   async createSession(config: SessionConfig): Promise<string> {
     if (!this.config || !this.initialized) {
       throw new AdapterError('AntigravityAdapter is not initialized', this._id, 'NOT_INITIALIZED');
     }
 
     const existing = this.sessions.get(config.sessionId);
-    if (existing) {
+    const desiredModel = config.model ?? this.config.antigravity?.defaultModel;
+    if (existing && !needsFreshNativeSession(config, existing.cwd)) {
+      if (desiredModel && desiredModel !== existing.model) {
+        await this.ensureConnectedAndLoadSession(existing);
+        await this.trySetConfigOption(existing.acpSessionId, 'model', desiredModel);
+        existing.model = desiredModel;
+      }
       return existing.mansionSessionId;
     }
 
     await this.ensureConnected();
 
-    const cwd = this.config.antigravity?.cwd ?? process.cwd();
-    const res = await this.transport!.request<AntigravitySessionNewResult>('session/new', {
-      cwd,
-      mcpServers: [],
-    });
+    const storedCwd = metadataString(config, 'nativeCwd');
+    const storedId =
+      existing !== undefined || needsFreshNativeSession(config, storedCwd)
+        ? undefined
+        : metadataString(config, 'acpSessionId');
+    let cwd = resolveNativeCwd(config, this.config.antigravity?.cwd, this._id);
+    let res: AntigravitySessionNewResult | null = null;
+    if (storedId) {
+      const resumeCwd = storedCwd && existsSync(storedCwd) ? storedCwd : cwd;
+      res = await this.reopenSession(storedId, resumeCwd);
+      if (res) cwd = resumeCwd;
+    }
+    const resumed = res !== null;
+    res ??= await this.openSession(cwd, config.instructions);
     this.absorbModelsFromSessionResult(res);
 
-    const desiredModel = config.model ?? this.config.antigravity?.defaultModel;
     if (desiredModel && desiredModel !== res.models?.currentModelId) {
       await this.trySetConfigOption(res.sessionId, 'model', desiredModel);
     }
@@ -357,10 +388,12 @@ export default class AntigravityAdapter implements AgentAdapter {
       cwd,
       model: desiredModel ?? res.models?.currentModelId,
       instructions: config.instructions,
-      instructionsApplied: false,
+      instructionsApplied: resumed || this.supportsPromptAppend,
+      handoff: resumed ? undefined : buildHistoryHandoff(config),
       cancelled: false,
     };
 
+    if (existing) this.acpToMansionSession.delete(existing.acpSessionId);
     this.sessions.set(config.sessionId, record);
     this.acpToMansionSession.set(res.sessionId, config.sessionId);
 
@@ -424,13 +457,14 @@ export default class AntigravityAdapter implements AgentAdapter {
       reliability: 'confirmed',
     });
 
-    let effectivePrompt = message;
+    let effectivePrompt = withHistoryHandoff(message, session.handoff);
+    session.handoff = undefined;
     if (
       session.instructions &&
       !session.instructionsApplied &&
       session.instructions.trim().length > 0
     ) {
-      effectivePrompt = `[Instruções do Sistema]\n${session.instructions.trim()}\n\n[Solicitação]\n${message}`;
+      effectivePrompt = `[Instruções do Sistema]\n${session.instructions.trim()}\n\n[Solicitação]\n${effectivePrompt}`;
       session.instructionsApplied = true;
     }
 
@@ -790,6 +824,8 @@ export default class AntigravityAdapter implements AgentAdapter {
       ...DEFAULT_ANTIGRAVITY_CAPABILITIES,
       sessionPersistence: Boolean(caps?.loadSession ?? true),
     };
+    this.supportsResume = Boolean(caps?.sessionCapabilities?.resume);
+    this.supportsPromptAppend = caps?._meta?.antigravity?.systemPrompt?.append === true;
     this.initialized = true;
   }
 
@@ -848,25 +884,50 @@ export default class AntigravityAdapter implements AgentAdapter {
     const wasReconnected = !this.initialized || !this.transport || !this.child;
     await this.ensureConnected();
     if (wasReconnected) {
-      try {
-        await this.transport!.request('session/load', {
-          sessionId: session.acpSessionId,
-          cwd: session.cwd,
-        });
-      } catch {
-        // Fallback to a fresh ACP session if runtime lost the previous session state
-        const recreated = await this.transport!.request<AntigravitySessionNewResult>(
-          'session/new',
-          {
-            cwd: session.cwd,
-            mcpServers: [],
-          }
-        );
-        this.acpToMansionSession.delete(session.acpSessionId);
-        session.acpSessionId = recreated.sessionId;
-        session.instructionsApplied = false;
-        this.acpToMansionSession.set(recreated.sessionId, session.mansionSessionId);
-      }
+      if (await this.reopenSession(session.acpSessionId, session.cwd)) return;
+      const recreated = await this.openSession(session.cwd, session.instructions);
+      this.acpToMansionSession.delete(session.acpSessionId);
+      session.acpSessionId = recreated.sessionId;
+      session.instructionsApplied = this.supportsPromptAppend;
+      this.acpToMansionSession.set(recreated.sessionId, session.mansionSessionId);
+    }
+  }
+
+  private openSession(cwd: string, instructions?: string): Promise<AntigravitySessionNewResult> {
+    const append = instructions?.trim();
+    return this.transport!.request<AntigravitySessionNewResult>('session/new', {
+      cwd,
+      mcpServers: [],
+      ...(append && this.supportsPromptAppend
+        ? { _meta: { antigravity: { systemPrompt: { append } } } }
+        : {}),
+    });
+  }
+
+  /**
+   * Reopens a stored session, or returns null when Antigravity answers that it cannot.
+   * Timeouts, crashes and sign-in errors are thrown: they do not mean the session is gone.
+   */
+  private async reopenSession(
+    acpSessionId: string,
+    cwd: string
+  ): Promise<AntigravitySessionNewResult | null> {
+    // session/load replays the whole transcript to the client; session/resume does not.
+    const method = this.supportsResume ? 'session/resume' : 'session/load';
+    try {
+      const res = await this.transport!.request<Partial<AntigravitySessionNewResult> | null>(
+        method,
+        { sessionId: acpSessionId, cwd, mcpServers: [] }
+      );
+      return { ...res, sessionId: acpSessionId };
+    } catch (error) {
+      if (!(error instanceof AdapterError) || !error.code.startsWith('ACP_RPC_')) throw error;
+      this.logger?.warn({
+        action: 'antigravity_session_not_resumable',
+        agentId: this._id,
+        payload: { acpSessionId, error: sanitizeErrorMessage(error.message) },
+      });
+      return null;
     }
   }
 
@@ -882,8 +943,17 @@ export default class AntigravityAdapter implements AgentAdapter {
         { sessionId: acpSessionId, configId, value },
         5000
       );
-    } catch {
-      // Optional config setter may not apply to every model/mode
+    } catch (error) {
+      // Not every model accepts every option; the session keeps its current value.
+      this.logger?.warn({
+        action: 'antigravity_option_rejected',
+        agentId: this._id,
+        payload: {
+          configId,
+          value,
+          error: sanitizeErrorMessage(error instanceof Error ? error.message : String(error)),
+        },
+      });
     }
   }
 

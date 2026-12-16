@@ -314,6 +314,8 @@ export interface SessionConfig {
   characterId: string;
   model?: string;
   instructions?: string;
+  /** Agent working folder; when omitted the adapter uses the account default. */
+  cwd?: string;
   tools?: string[];
   permissions?: PermissionSet;
   metadata?: Record<string, unknown>;
