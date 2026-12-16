@@ -7,6 +7,25 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.5.0] - 2026-12-16 — Claude Code, Codex e Antigravity dentro da mansão
+
+### Adicionado
+- **Seus agentes (Configurações de IA):** o app encontra o Claude Code, o Codex e o Antigravity instalados, pede a sua autorização e faz o login pela página oficial de cada um. Senhas e tokens não são lidos.
+- **Suas conversas:** veja, busque e continue na mansão conversas do Codex e do Antigravity criadas fora do app, também em cópia. A lista do Claude Code aparece depois do login.
+- **Cota e contexto:** limites da assinatura (Codex e Antigravity), tamanho da conversa antes de continuar (Claude Code e Antigravity) e aviso quando o contexto está enchendo.
+- **Instalar um agente que falta** pelo winget, sempre com confirmação.
+
+### Corrigido
+- As conversas com agentes nativos continuam depois de reiniciar o app e de trocar o modelo. Se o agente precisar recomeçar, a tela avisa.
+- O app abre mesmo em um computador sem a pasta Documentos.
+
+### Conhecido
+- Claude Code: login completo e continuação de conversas ainda não foram validados com uma conta real.
+- Instalação pelo winget: testada só em simulação.
+- Instalador continua sem assinatura de código (SmartScreen).
+
+---
+
 ## [1.4.0] - 2026-12-13 — Pets, escada do Salão, polimento visual e Video Production Farm
 
 ### Adicionado
