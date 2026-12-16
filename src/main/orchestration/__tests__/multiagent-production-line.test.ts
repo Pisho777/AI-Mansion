@@ -730,7 +730,10 @@ describe('Multi-Agent Platform, Roles & Production Line End-to-End', () => {
     expect(db.getTask(step2.id)?.status).toBe('completed');
   });
 
-  it.runIf(hasLiveAuthenticatedAgy())(
+  // Spends the account's quota and leaves a conversation in its history: only on request.
+  it.runIf(
+    process.env.AI_MANSION_LIVE_NATIVE?.includes('antigravity') && hasLiveAuthenticatedAgy()
+  )(
     'executes a real live Antigravity -> Handoff -> Reviewer multi-agent workflow',
     async () => {
       const realAgy = new AntigravityAdapter();

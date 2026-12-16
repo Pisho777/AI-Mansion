@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ConversationSession, OperationalAgentSummary } from '@shared/types';
+import { useMansionStore } from '../../store/useMansionStore';
 import { Badge, Button, EmptyState, PanelCard } from '../ui';
 import { ConversationsSidePanel, useLiveConversations } from './ConversationsSidePanel';
 import {
@@ -95,6 +96,15 @@ export const AgentChatPage: React.FC<AgentChatPageProps> = ({ onNotification }) 
     setCharacterId(charId);
     setSessionId(id);
   };
+
+  const requested = useMansionStore(s => s.requestedConversation);
+  const clearRequested = useMansionStore(s => s.clearRequestedConversation);
+  useEffect(() => {
+    if (!requested) return;
+    setCharacterId(requested.characterId);
+    setSessionId(requested.sessionId);
+    clearRequested();
+  }, [requested, clearRequested]);
 
   const handleSwitchAgent = async (agentProfileId: string) => {
     if (!sessionId) return;
@@ -270,6 +280,14 @@ export const AgentChatPage: React.FC<AgentChatPageProps> = ({ onNotification }) 
                                 : m.status}
                           </Badge>
                         )}
+                      </div>
+                    )}
+                    {m.metadata?.nativeSessionRestarted === true && (
+                      <div
+                        style={{ fontSize: 12, color: 'var(--status-warning)', marginBottom: 4 }}
+                      >
+                        O agente não conseguiu reabrir a sessão anterior e recomeçou com um resumo
+                        das últimas mensagens. Detalhes mais antigos podem ter se perdido.
                       </div>
                     )}
                     {m.content || (m.status === 'streaming' ? '…' : '')}

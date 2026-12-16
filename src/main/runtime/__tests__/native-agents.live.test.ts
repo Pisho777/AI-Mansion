@@ -10,11 +10,15 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { NativeAgentKind } from '@shared/types';
 import { AdapterRegistry } from '../../adapters';
 import { ProviderManager } from '../../adapters/provider-manager';
 import { EventBus } from '../../events/event-bus';
 import { AgentIPCHandlers } from '../../ipc/handlers';
 import { StructuredLogger } from '../../observability/structured-logger';
+import { NativeAgentsService } from '../../native-agents/native-agents-service';
+import { NativeSessionAdoption } from '../../native-agents/native-session-adoption';
+import { NativeSessionsService } from '../../native-agents/native-sessions-service';
 import { OrganizationService } from '../../orchestration/organization-service';
 import { OrchestratorEngine } from '../../orchestration/orchestrator-engine';
 import { MansionDatabase } from '../../persistence/database';
@@ -143,6 +147,56 @@ describe.runIf(AGENTS.length > 0)('native agents, live', () => {
       expect(third).toContain('4417');
       expect(app.database.getSessionProviderState(id)).toEqual(native);
       console.info(kind, { first, second, third, other, native });
+      await app.close();
+    },
+    300_000
+  );
+
+  it.each(AGENTS)(
+    '%s continues a conversation this app never saw',
+    async kind => {
+      dir = mkdtempSync(join(tmpdir(), `mansion-live-${kind}-`));
+      const elsewhere = await boot(dir, kind);
+      const made = elsewhere.org.saveAgentProfile({ name: 'Fora', providerAdapterId: kind });
+      const outside = await elsewhere.runtime.createSession({
+        characterId: 'hermes',
+        agentProfileId: made.id,
+      });
+      await elsewhere.say(outside.id, 'Guarde o número 5523. Responda apenas: ok');
+      const native = elsewhere.database.getSessionProviderState(outside.id)!;
+      await elsewhere.close();
+
+      const otherDir = mkdtempSync(join(dir, 'outro-app-'));
+      const app = await boot(otherDir, kind);
+      const agents = new NativeAgentsService({
+        database: app.database,
+        openExternal: () => Promise.reject(new Error('no page may open here')),
+        onLogin: () => undefined,
+        connect: () => Promise.resolve(null),
+        disconnect: () => Promise.resolve(),
+      });
+      const sessions = new NativeSessionsService((k, args, cwd) => agents.launch(k, args, cwd));
+      const adoption = new NativeSessionAdoption({
+        database: app.database,
+        org: app.org,
+        createSession: input => app.runtime.createSession(input),
+      });
+      const id = Object.entries(native).find(([key]) => key !== 'nativeCwd')![1];
+      const detail = await sessions.inspect(kind as NativeAgentKind, id);
+      const conversation = await adoption.adopt(detail);
+      // The copied messages must not be what answers: only the native session may know.
+      app.database['db']
+        .prepare('DELETE FROM conversations WHERE session_id = ?')
+        .run(conversation.id);
+      const answer = await app.say(
+        conversation.id,
+        'Qual número eu pedi para guardar? Só o número.'
+      );
+      console.info(kind, detail, answer);
+      expect(detail.messages.some(m => m.text.includes('5523'))).toBe(true);
+      expect(answer).toContain('5523');
+      const after = app.database.getSessionProviderState(conversation.id)!;
+      expect(Object.values(after)).toContain(id);
       await app.close();
     },
     300_000

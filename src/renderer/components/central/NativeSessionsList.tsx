@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { NativeAgentKind, NativeSessionDetail, NativeSessionSummary } from '@shared/types';
+import { useMansionStore } from '../../store/useMansionStore';
 import { Badge, Button } from '../ui';
 
 const PAGE = 20;
@@ -19,6 +20,8 @@ export function filterNativeSessions(
 /** Conversations the agent already keeps on this computer; opening one only reads it. */
 export const NativeSessionsList: React.FC<{ kind: NativeAgentKind }> = ({ kind }) => {
   const [sessions, setSessions] = useState<NativeSessionSummary[] | null>(null);
+  const openConversation = useMansionStore(s => s.openConversation);
+  const [continuing, setContinuing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [shown, setShown] = useState(PAGE);
@@ -38,6 +41,7 @@ export const NativeSessionsList: React.FC<{ kind: NativeAgentKind }> = ({ kind }
 
   useEffect(() => {
     setDetail(null);
+    setError(null);
     if (!openId) return;
     let current = true;
     window.aiMansion.nativeAgents
@@ -49,7 +53,20 @@ export const NativeSessionsList: React.FC<{ kind: NativeAgentKind }> = ({ kind }
     };
   }, [kind, openId]);
 
-  if (error) return <span style={{ ...noteStyle, color: 'var(--status-warning)' }}>{error}</span>;
+  const continueHere = async (id: string) => {
+    setContinuing(true);
+    try {
+      const session = await window.aiMansion.nativeAgents.continueSession(kind, id);
+      openConversation(session.id, session.characterId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setContinuing(false);
+    }
+  };
+
+  if (error && !sessions)
+    return <span style={{ ...noteStyle, color: 'var(--status-warning)' }}>{error}</span>;
   if (!sessions) return <span style={noteStyle}>Buscando suas conversas…</span>;
   if (sessions.length === 0) return <span style={noteStyle}>Nenhuma conversa encontrada.</span>;
 
@@ -66,6 +83,7 @@ export const NativeSessionsList: React.FC<{ kind: NativeAgentKind }> = ({ kind }
           setShown(PAGE);
         }}
       />
+      {error && <span style={{ ...noteStyle, color: 'var(--status-warning)' }}>{error}</span>}
       {matches.slice(0, shown).map(session => {
         const open = openId === session.id;
         return (
@@ -105,6 +123,22 @@ export const NativeSessionsList: React.FC<{ kind: NativeAgentKind }> = ({ kind }
                       </Badge>{' '}
                       {detail.reason && <span style={noteStyle}>{detail.reason}</span>}
                     </div>
+                    {detail.resumable && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          disabled={continuing}
+                          onClick={() => void continueHere(session.id)}
+                        >
+                          Continuar na mansão
+                        </Button>
+                        <span style={noteStyle}>
+                          O agente vai trabalhar nesta mesma pasta. Se a conversa estiver aberta em
+                          outro programa, feche lá antes.
+                        </span>
+                      </div>
+                    )}
                     <div
                       style={{
                         display: 'flex',

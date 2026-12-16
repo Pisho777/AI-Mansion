@@ -130,6 +130,8 @@ interface MansionStoreState {
   companionMode: boolean;
   centralOpen: boolean;
   centralTab: CentralTabId;
+  /** Conversation the chat page should show when it opens */
+  requestedConversation: { sessionId: string; characterId: string } | null;
   centralAgentId: string | null;
   agentDetailSubtab: AgentDetailSubtabId;
   aiSettingsSubtab: AISettingsSubtabId;
@@ -161,6 +163,8 @@ interface MansionStoreState {
   toggleCentral: () => void;
   navigateCentralBack: () => void;
   setCentralTab: (tab: CentralTabId, pushHistory?: boolean) => void;
+  openConversation: (sessionId: string, characterId: string) => void;
+  clearRequestedConversation: () => void;
   selectCentralAgent: (agentId: string | null, subtab?: AgentDetailSubtabId) => void;
   setAgentDetailSubtab: (subtab: AgentDetailSubtabId) => void;
   setAiSettingsSubtab: (subtab: AISettingsSubtabId) => void;
@@ -289,6 +293,7 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
   companionMode: false,
   centralOpen: false,
   centralTab: 'overview',
+  requestedConversation: null,
   centralAgentId: null,
   agentDetailSubtab: 'conversation',
   aiSettingsSubtab: 'overview',
@@ -382,6 +387,12 @@ export const useMansionStore = create<MansionStoreState>((set, get) => ({
         centralBackStack: stack,
       };
     }),
+
+  openConversation: (sessionId, characterId) => {
+    set({ requestedConversation: { sessionId, characterId } });
+    get().openCentral('conversations');
+  },
+  clearRequestedConversation: () => set({ requestedConversation: null }),
 
   setCentralTab: (tab, pushHistory = true) =>
     set(state => {

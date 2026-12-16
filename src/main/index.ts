@@ -60,6 +60,7 @@ import OllamaAdapter from './adapters/ollama-adapter';
 import { ResourceMonitor } from './adapters/local-llm-manager';
 import { isNativeAgentKind, ProviderManager } from './adapters/provider-manager';
 import { NATIVE_AGENT_KINDS, NativeAgentsService } from './native-agents/native-agents-service';
+import { NativeSessionAdoption } from './native-agents/native-session-adoption';
 import { NativeSessionsService } from './native-agents/native-sessions-service';
 import { PreferencesService } from './config/preferences-service';
 import { AgentIPCHandlers } from './ipc/handlers';
@@ -124,6 +125,7 @@ let personalityService: PersonalityService;
 let providerManager: ProviderManager;
 let nativeAgents: NativeAgentsService;
 let nativeSessions: NativeSessionsService;
+let nativeAdoption: NativeSessionAdoption;
 let storeService: StoreService;
 let preferencesService: PreferencesService;
 let handoffManager: HandoffManager;
@@ -759,6 +761,13 @@ function registerIPCHandlers(): void {
   ipcMain.handle('nativeAgents:inspectSession', (_e, kind: unknown, id: unknown) =>
     nativeSessions.inspect(nativeAgentKindArg(kind), String(id))
   );
+  ipcMain.handle('nativeAgents:continueSession', async (_e, rawKind: unknown, id: unknown) => {
+    const kind = nativeAgentKindArg(rawKind);
+    return (
+      nativeAdoption.find(kind, String(id)) ??
+      nativeAdoption.adopt(await nativeSessions.inspect(kind, String(id)))
+    );
+  });
   ipcMain.handle('nativeAgents:cancelLogin', (_e, kind: unknown) =>
     nativeAgents.cancelLogin(nativeAgentKindArg(kind))
   );
@@ -2205,6 +2214,14 @@ function startBackgroundServices(): void {
   nativeSessions = new NativeSessionsService((kind, args, cwd) =>
     nativeAgents.launch(kind, args, cwd)
   );
+  nativeAdoption = new NativeSessionAdoption({
+    database,
+    org: { saveAgentProfile: input => organizationService.saveAgentProfile(input) },
+    createSession: input => {
+      if (!mansionRuntime) throw new Error('Runtime ainda não iniciado');
+      return mansionRuntime.createSession(input);
+    },
+  });
 
   void (async () => {
     await providerManager.seedFromRuntimeConfig(config);

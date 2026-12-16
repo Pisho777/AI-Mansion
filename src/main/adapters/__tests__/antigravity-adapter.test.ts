@@ -379,7 +379,8 @@ describe('Google Antigravity ACP Adapter', () => {
     await host.shutdown();
   });
 
-  it.runIf(hasInstalledLiveAgy())(
+  // Spends the account's quota and leaves a conversation in its history: only on request.
+  it.runIf(process.env.AI_MANSION_LIVE_NATIVE?.includes('antigravity') && hasInstalledLiveAgy())(
     'executes a real end-to-end turn with live authenticated Google Antigravity CLI',
     async () => {
       const adapter = new AntigravityAdapter();

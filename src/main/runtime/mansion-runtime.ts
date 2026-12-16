@@ -1935,6 +1935,14 @@ export class MansionRuntime {
     }
   }
 
+  /** The agent could not reopen its session and answered from the history kept by the app. */
+  private startedOver(turn: ActiveTurnState): boolean {
+    const before = this.database.getSessionProviderState(turn.sessionId);
+    const now = this.registry.getAdapter(turn.agentId)?.getResumeState?.(turn.sessionId);
+    if (!before || !now) return false;
+    return Object.entries(before).some(([key, value]) => key !== 'nativeCwd' && now[key] !== value);
+  }
+
   private persistResumeState(sessionId: string, agentId: string): void {
     try {
       const adapter = this.registry.getAdapter(agentId);
@@ -1977,6 +1985,7 @@ export class MansionRuntime {
       metadata: {
         runId: turn.runId,
         completedAt: Date.now(),
+        ...(this.startedOver(turn) ? { nativeSessionRestarted: true } : {}),
       },
     });
     this.database.touchSessionRecord(turn.sessionId, Date.now());

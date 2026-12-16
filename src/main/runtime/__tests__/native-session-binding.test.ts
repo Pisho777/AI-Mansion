@@ -7,12 +7,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SessionConfig } from '@shared/types';
+import type { NativeSessionDetail, SessionConfig } from '@shared/types';
 import { AdapterRegistry } from '../../adapters';
 import MockAdapter from '../../adapters/mock-adapter';
 import { EventBus } from '../../events/event-bus';
 import { AgentIPCHandlers } from '../../ipc/handlers';
 import { StructuredLogger } from '../../observability/structured-logger';
+import { NativeSessionAdoption } from '../../native-agents/native-session-adoption';
 import { OrganizationService } from '../../orchestration/organization-service';
 import { OrchestratorEngine } from '../../orchestration/orchestrator-engine';
 import { MansionDatabase } from '../../persistence/database';
@@ -27,7 +28,7 @@ class NativeAgent extends MockAdapter {
 
   override async createSession(config: SessionConfig): Promise<string> {
     this.bound.push(config);
-    const stored = config.metadata?.threadId;
+    const stored = config.metadata?.codexThreadId;
     const keep = !config.metadata?.freshNativeSession && typeof stored === 'string';
     if (keep && !this.forgetStored) this.native.set(config.sessionId, stored);
     else this.native.set(config.sessionId, `native-${this.bound.length}`);
@@ -35,8 +36,8 @@ class NativeAgent extends MockAdapter {
   }
 
   getResumeState(sessionId: string): Record<string, string> | null {
-    const threadId = this.native.get(sessionId);
-    return threadId ? { threadId } : null;
+    const codexThreadId = this.native.get(sessionId);
+    return codexThreadId ? { codexThreadId } : null;
   }
 
   hasSession(sessionId: string): boolean {
@@ -122,15 +123,15 @@ describe('MansionRuntime native sessions', () => {
   it('keeps the native session when only the model changes', async () => {
     const { id } = await runtime.createSession({ characterId: 'mock' });
     await say(id, 'oi', 'modelo-a');
-    const before = agent.getResumeState(id)?.threadId;
+    const before = agent.getResumeState(id)?.codexThreadId;
     await say(id, 'e agora?', 'modelo-b');
 
     expect(agent.bound.at(-1)).toMatchObject({
       model: 'modelo-b',
-      metadata: { threadId: before },
+      metadata: { codexThreadId: before },
     });
     expect(agent.bound.at(-1)?.metadata).not.toHaveProperty('freshNativeSession');
-    expect(agent.getResumeState(id)?.threadId).toBe(before);
+    expect(agent.getResumeState(id)?.codexThreadId).toBe(before);
   });
 
   it('asks for a fresh native session, with history, when another agent takes over', async () => {
@@ -146,7 +147,7 @@ describe('MansionRuntime native sessions', () => {
 
     const config = agent.bound.at(-1);
     expect(config?.metadata).toMatchObject({ freshNativeSession: true });
-    expect(config?.metadata).not.toHaveProperty('threadId');
+    expect(config?.metadata).not.toHaveProperty('codexThreadId');
     expect(config?.metadata?.priorHistory).toHaveLength(2);
     expect(config?.cwd).toBe(dir);
   });
@@ -154,12 +155,12 @@ describe('MansionRuntime native sessions', () => {
   it('binds again when the agent process lost the session', async () => {
     const { id } = await runtime.createSession({ characterId: 'mock' });
     await say(id, 'oi');
-    const before = agent.getResumeState(id)?.threadId;
+    const before = agent.getResumeState(id)?.codexThreadId;
     agent.native.clear();
     await say(id, 'e agora?');
 
-    expect(agent.bound.at(-1)?.metadata).toMatchObject({ threadId: before });
-    expect(agent.getResumeState(id)?.threadId).toBe(before);
+    expect(agent.bound.at(-1)?.metadata).toMatchObject({ codexThreadId: before });
+    expect(agent.getResumeState(id)?.codexThreadId).toBe(before);
   });
 
   it('only reports a resumed session when the agent really reopened it', async () => {
@@ -198,5 +199,136 @@ describe('MansionRuntime native sessions', () => {
     });
     await say(id, 'oi');
     expect(agent.bound.at(-1)?.instructions).toContain('Revise com rigor.');
+  });
+
+  it('says in the conversation when the agent had to start over', async () => {
+    const { id } = await runtime.createSession({ characterId: 'mock' });
+    const restarted = () =>
+      runtime.getSessionMessages(id).at(-1)?.metadata?.nativeSessionRestarted === true;
+    await say(id, 'oi');
+    expect(restarted()).toBe(false);
+    agent.native.clear();
+    await say(id, 'retomada');
+    expect(restarted()).toBe(false);
+    agent.native.clear();
+    agent.forgetStored = true;
+    await say(id, 'perdida');
+    expect(restarted()).toBe(true);
+  });
+
+  it('never hands the previous agent session to the new one, even after a failed turn', async () => {
+    const { id } = await runtime.createSession({ characterId: 'mock' });
+    await say(id, 'oi');
+    database.setSessionBinding(id, { agentId: 'another-account' });
+    vi.spyOn(agent, 'createSession').mockRejectedValueOnce(new Error('fora do ar'));
+    await runtime.sendConversationMessage(id, { content: 'e agora?' }).catch(() => undefined);
+    await say(id, 'de novo');
+    expect(agent.bound.at(-1)?.metadata).not.toHaveProperty('codexThreadId');
+    expect(runtime.getSessionMessages(id).at(-1)?.metadata?.nativeSessionRestarted).toBeFalsy();
+  });
+
+  it('starts a new native session after the user picks another agent', async () => {
+    const { id } = await runtime.createSession({ characterId: 'mock' });
+    await say(id, 'oi');
+    const other = new OrganizationService({ database, registry }).saveAgentProfile({
+      name: 'Outro agente',
+      providerAdapterId: 'mock',
+    });
+    runtime.setSessionAgent(id, other.id);
+    await say(id, 'e agora?');
+    expect(agent.bound.at(-1)?.metadata).not.toHaveProperty('codexThreadId');
+    expect(agent.bound.at(-1)?.metadata?.priorHistory).toHaveLength(2);
+  });
+
+  describe('continuing a conversation started outside', () => {
+    let adoption: NativeSessionAdoption;
+    let detail: NativeSessionDetail;
+
+    beforeEach(() => {
+      const now = Date.now();
+      database.central.saveProviderConfig({
+        id: 'conta-codex',
+        name: 'Codex',
+        providerKind: 'codex',
+        adapterId: 'mock',
+        enabled: true,
+        defaultModel: '',
+        settings: {},
+        createdAt: now,
+        updatedAt: now,
+      });
+      adoption = new NativeSessionAdoption({
+        database,
+        org: new OrganizationService({ database, registry }),
+        createSession: input => runtime.createSession(input),
+      });
+      detail = {
+        session: {
+          kind: 'codex',
+          id: 'de-fora',
+          title: 'Corrigir login',
+          cwd: dir,
+          updatedAt: 1000,
+        },
+        messages: [
+          { role: 'user', text: 'arrume o login' },
+          { role: 'agent', text: 'arrumado' },
+        ],
+        resumable: true,
+      };
+    });
+
+    it('shows its messages and sends the next one to the same native session', async () => {
+      const session = await adoption.adopt(detail);
+      expect(session.title).toBe('Corrigir login');
+      expect(runtime.getSessionMessages(session.id).map(m => [m.role, m.content])).toEqual([
+        ['user', 'arrume o login'],
+        ['assistant', 'arrumado'],
+      ]);
+      await say(session.id, 'e o logout?');
+      expect(agent.bound.at(-1)?.metadata).toMatchObject({
+        codexThreadId: 'de-fora',
+        nativeCwd: dir,
+      });
+      expect(agent.getResumeState(session.id)?.codexThreadId).toBe('de-fora');
+    });
+
+    it('never opens one native session in two conversations', async () => {
+      const [first, second] = await Promise.all([adoption.adopt(detail), adoption.adopt(detail)]);
+      expect(second.id).toBe(first.id);
+      expect((await adoption.adopt(detail)).id).toBe(first.id);
+      expect(adoption.find('codex', 'de-fora')?.id).toBe(first.id);
+      expect(adoption.find('codex', 'de-for')).toBeNull();
+
+      const own = await runtime.createSession({ characterId: 'mock' });
+      await say(own.id, 'oi');
+      const native = agent.getResumeState(own.id)!.codexThreadId!;
+      expect(adoption.find('codex', native)?.id).toBe(own.id);
+    });
+
+    it('answers with a plain agent, leaving the ones the user configured alone', async () => {
+      const org = new OrganizationService({ database, registry });
+      const custom = org.saveAgentProfile({
+        name: 'Revisora',
+        providerAdapterId: 'mock',
+        providerConfigId: 'conta-codex',
+        systemPrompt: 'Revise com rigor.',
+      });
+      const first = await adoption.adopt(detail);
+      const second = await adoption.adopt({
+        ...detail,
+        session: { ...detail.session, id: 'outra-de-fora' },
+      });
+      expect(first.agentProfileId).toBeTruthy();
+      expect(first.agentProfileId).not.toBe(custom.id);
+      expect(second.agentProfileId).toBe(first.agentProfileId);
+    });
+
+    it('refuses a conversation the agent cannot reopen', async () => {
+      await expect(
+        adoption.adopt({ ...detail, resumable: false, reason: 'A pasta não existe mais.' })
+      ).rejects.toThrow('A pasta não existe mais.');
+      expect(adoption.find('codex', 'de-fora')).toBeNull();
+    });
   });
 });

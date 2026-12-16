@@ -934,11 +934,16 @@ export class MansionDatabase {
   ): void {
     this.db
       .prepare(
+        // A native session belongs to the agent that opened it, so another agent never inherits it.
         `UPDATE sessions
-         SET agent_id = ?, model_id = ?, agent_profile_id = ?, provider_config_id = ?, updated_at = ?
+         SET external_session_id = CASE
+               WHEN agent_id = ? AND agent_profile_id IS ? THEN external_session_id END,
+             agent_id = ?, model_id = ?, agent_profile_id = ?, provider_config_id = ?, updated_at = ?
          WHERE id = ?`
       )
       .run(
+        binding.agentId,
+        binding.agentProfileId ?? null,
         binding.agentId,
         binding.modelId ?? '',
         binding.agentProfileId ?? null,
@@ -946,6 +951,19 @@ export class MansionDatabase {
         Date.now(),
         sessionId
       );
+  }
+
+  /** Conversation that uses a native agent session, whatever its status. */
+  findSessionByProviderState(key: string, nativeId: string): ConversationSession | null {
+    const row = this.db
+      .prepare(
+        `SELECT id FROM sessions
+         WHERE json_valid(external_session_id)
+           AND json_extract(external_session_id, '$.' || ?) = ?
+         ORDER BY last_message_at DESC LIMIT 1`
+      )
+      .get(key, nativeId) as { id: string } | undefined;
+    return row ? this.getSessionRecord(row.id) : null;
   }
 
   touchSessionRecord(
