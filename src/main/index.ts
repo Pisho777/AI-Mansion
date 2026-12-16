@@ -174,10 +174,19 @@ const MAIN_DIST_DIR = basename(__dirname) === 'chunks' ? dirname(__dirname) : __
 const RENDERER_DIR = join(MAIN_DIST_DIR, '..', 'renderer');
 const PRELOAD_PATH = join(MAIN_DIST_DIR, 'preload.js');
 
+/** Windows gives no answer when the Documents folder is missing; the app must still open. */
+function documentsFolder(): string {
+  try {
+    return app.getPath('documents');
+  } catch {
+    return join(app.getPath('home'), 'Documents');
+  }
+}
+
 const appPaths: AppPaths = resolveAppPaths({
   isPackaged: app.isPackaged,
   appDataDir: app.getPath('appData'),
-  documentsDir: app.getPath('documents'),
+  documentsDir: documentsFolder(),
   resourcesPath: process.resourcesPath,
 });
 app.setPath('userData', appPaths.userData);
@@ -755,6 +764,9 @@ function registerIPCHandlers(): void {
   );
   ipcMain.handle('nativeAgents:openLoginPage', (_e, kind: unknown) =>
     nativeAgents.reopenLoginPage(nativeAgentKindArg(kind))
+  );
+  ipcMain.handle('nativeAgents:install', (_e, kind: unknown) =>
+    nativeAgents.install(nativeAgentKindArg(kind))
   );
   ipcMain.handle('nativeAgents:quota', (_e, kind: unknown) =>
     readNativeQuota(nativeAgentKindArg(kind), (k, args) => nativeAgents.launch(k, args))

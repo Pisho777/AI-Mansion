@@ -434,6 +434,7 @@ contextBridge.exposeInMainWorld('aiMansion', {
     submitLoginCode: (kind: NativeAgentKind, code: string) =>
       ipc.invoke('nativeAgents:loginCode', kind, code),
     openLoginPage: (kind: NativeAgentKind) => ipc.invoke('nativeAgents:openLoginPage', kind),
+    install: (kind: NativeAgentKind) => ipc.invoke('nativeAgents:install', kind),
     quota: (kind: NativeAgentKind) => ipc.invoke('nativeAgents:quota', kind),
     sessions: (kind: NativeAgentKind) => ipc.invoke('nativeAgents:sessions', kind),
     inspectSession: (kind: NativeAgentKind, id: string) =>

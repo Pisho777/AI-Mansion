@@ -5,6 +5,7 @@
  * service only starts the official program and reads what it answers.
  */
 
+import { join } from 'node:path';
 import type {
   NativeAgentKind,
   NativeAgentSource,
@@ -21,7 +22,7 @@ import { createCodexProcessEnv } from '../adapters/codex-protocol';
 import type { MansionDatabase } from '../persistence/database';
 import { collectOutput, spawnAgent, type AgentProcess, type AgentSpawner } from './agent-process';
 import { openCodexClient, type CodexClient } from './codex-client';
-import { findConfiguredOrInstalled } from './executable-discovery';
+import { findConfiguredOrInstalled, WINGET_IDS } from './executable-discovery';
 
 export const NATIVE_AGENT_KINDS: NativeAgentKind[] = ['claude', 'codex', 'antigravity'];
 
@@ -38,6 +39,7 @@ const LOGIN_HOSTS: Record<NativeAgentKind, string[]> = {
   antigravity: ['accounts.google.com'],
 };
 
+const INSTALL_TIMEOUT_MS = 15 * 60_000;
 const LOGIN_TIMEOUT_MS = 10 * 60_000;
 /** How long to wait for the agent to print its page before showing the sign-in without a link */
 const LOGIN_PAGE_WAIT_MS = 15_000;
@@ -76,6 +78,36 @@ function describeAccess(kind: NativeAgentKind): string[] {
   ];
 }
 
+/** Installers need the regular Windows environment, but never the app's keys. */
+function installerEnv(): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(
+      (entry): entry is [string, string] =>
+        entry[1] !== undefined && !/key|token|secret|password/i.test(entry[0])
+    )
+  );
+}
+
+/** License texts as published in the packages' winget manifests. */
+const PACKAGE_TERMS: Record<NativeAgentKind, string> = {
+  claude: 'da Anthropic (licença proprietária)',
+  codex: 'da OpenAI (licença Apache 2.0)',
+  antigravity: 'do Google (licença proprietária, em antigravity.google/terms)',
+};
+
+function describeInstall(kind: NativeAgentKind): string[] {
+  return [
+    `Baixar e instalar o pacote oficial ${WINGET_IDS[kind]} pelo winget, o instalador da Microsoft.`,
+    ...(kind === 'codex'
+      ? [
+          'Instalar também o ripgrep e o Visual C++ da Microsoft, de que ele precisa. O Windows pode pedir a sua permissão.',
+        ]
+      : []),
+    `Aceitar, em seu nome, os termos ${PACKAGE_TERMS[kind]} e os do repositório do winget.`,
+    'Nenhum programa além desses será alterado. Depois você ainda autoriza o uso e entra na sua conta.',
+  ];
+}
+
 function officialLoginUrl(kind: NativeAgentKind, text: string): string | undefined {
   // The trailing space proves the address arrived whole.
   for (const match of text.matchAll(/(https:\/\/\S+)\s/g)) {
@@ -97,6 +129,7 @@ function isOfficialLoginUrl(kind: NativeAgentKind, raw: string): boolean {
 export class NativeAgentsService {
   private readonly spawn: AgentSpawner;
   private readonly logins = new Map<NativeAgentKind, ActiveLogin>();
+  private readonly installs = new Map<NativeAgentKind, Promise<void>>();
 
   constructor(private readonly deps: NativeAgentsDeps) {
     this.spawn = deps.spawn ?? spawnAgent;
@@ -113,6 +146,50 @@ export class NativeAgentsService {
     if (status.signIn !== 'signed_in') return status;
     const problem = await this.deps.connect(kind);
     return { ...(await this.status(kind)), ...(problem ? { problem } : {}) };
+  }
+
+  /** Installs the official winget package. Call it only after the user confirmed the notice. */
+  async install(kind: NativeAgentKind): Promise<NativeAgentStatus> {
+    if (!this.find(kind)) {
+      const running = this.installs.get(kind) ?? this.runInstall(kind);
+      this.installs.set(kind, running);
+      await running.finally(() => this.installs.delete(kind));
+    }
+    return this.status(kind);
+  }
+
+  private async runInstall(kind: NativeAgentKind): Promise<void> {
+    this.audit(kind, 'native_agent_install_started');
+    const { LOCALAPPDATA } = this.deps.env ?? process.env;
+    const winget = join(LOCALAPPDATA ?? '', 'Microsoft', 'WindowsApps', 'winget.exe');
+    const { exitCode } = await collectOutput(
+      this.spawn(
+        winget,
+        [
+          ...['install', '--id', WINGET_IDS[kind], '--exact', '--source', 'winget', '--silent'],
+          ...['--accept-package-agreements', '--accept-source-agreements'],
+          '--disable-interactivity',
+        ],
+        installerEnv()
+      ),
+      INSTALL_TIMEOUT_MS
+    );
+    const installed = this.find(kind) !== null;
+    this.audit(kind, installed ? 'native_agent_installed' : 'native_agent_install_failed');
+    if (installed) return;
+    const name = NAMES[kind];
+    if (exitCode === null) {
+      throw new ValidationError(
+        `Não foi possível usar o winget neste computador. Atualize o "Instalador de Aplicativo" na Microsoft Store e tente de novo.`
+      );
+    }
+    if (exitCode !== 0) {
+      const code = `0x${(exitCode >>> 0).toString(16).toUpperCase()}`;
+      throw new ValidationError(`O winget não conseguiu instalar o ${name} (código ${code}).`);
+    }
+    throw new ValidationError(
+      `O winget terminou, mas o ${name} não foi encontrado. Clique em "Procurar de novo".`
+    );
   }
 
   async revoke(kind: NativeAgentKind): Promise<NativeAgentStatus> {
@@ -202,6 +279,7 @@ export class NativeAgentsService {
       path: found?.path,
       authorized,
       access: describeAccess(kind),
+      ...(found ? {} : { install: describeInstall(kind) }),
       signIn: 'unknown',
       ready: false,
       registrations: rows.filter(row => !row.settings.codexHome).length,

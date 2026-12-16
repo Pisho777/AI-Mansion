@@ -100,6 +100,13 @@ export const NativeAgentsPanel: React.FC<NativeAgentsPanelProps> = ({ onNotifica
       if (status.signIn === 'signed_out') await window.aiMansion.nativeAgents.login(kind);
     });
 
+  const install = (kind: NativeAgentKind): Promise<void> =>
+    act(kind, async () => {
+      setConsenting(null);
+      await window.aiMansion.nativeAgents.install(kind);
+      onNotification('Instalado. Agora clique em Conectar.', 'success');
+    });
+
   return (
     <PanelCard
       title="Seus agentes"
@@ -138,6 +145,11 @@ export const NativeAgentsPanel: React.FC<NativeAgentsPanelProps> = ({ onNotifica
                     {signingIn ? 'Entrando na conta…' : label}
                   </Badge>
                   <span style={{ flex: 1 }} />
+                  {agent.install && consenting !== agent.kind && !working && (
+                    <Button size="sm" variant="primary" onClick={() => setConsenting(agent.kind)}>
+                      Instalar
+                    </Button>
+                  )}
                   {agent.installed && !agent.authorized && consenting !== agent.kind && (
                     <Button size="sm" variant="primary" onClick={() => setConsenting(agent.kind)}>
                       Conectar
@@ -223,11 +235,19 @@ export const NativeAgentsPanel: React.FC<NativeAgentsPanelProps> = ({ onNotifica
                   <NativeSessionsList kind={agent.kind} />
                 )}
 
+                {working && agent.install && (
+                  <span style={noteStyle}>Instalando… isso pode levar alguns minutos.</span>
+                )}
+
                 {consenting === agent.kind && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <span style={{ fontSize: 12.5 }}>Ao autorizar, o AI MANSION poderá:</span>
+                    <span style={{ fontSize: 12.5 }}>
+                      {agent.install
+                        ? 'Ao confirmar, o AI MANSION vai:'
+                        : 'Ao autorizar, o AI MANSION poderá:'}
+                    </span>
                     <ul style={{ ...noteStyle, margin: 0, paddingLeft: 18 }}>
-                      {agent.access.map(item => (
+                      {(agent.install ?? agent.access).map(item => (
                         <li key={item}>{item}</li>
                       ))}
                     </ul>
@@ -236,9 +256,11 @@ export const NativeAgentsPanel: React.FC<NativeAgentsPanelProps> = ({ onNotifica
                         size="sm"
                         variant="primary"
                         disabled={working}
-                        onClick={() => void authorize(agent.kind)}
+                        onClick={() =>
+                          void (agent.install ? install(agent.kind) : authorize(agent.kind))
+                        }
                       >
-                        Autorizar
+                        {agent.install ? 'Confirmar instalação' : 'Autorizar'}
                       </Button>
                       <Button size="sm" onClick={() => setConsenting(null)}>
                         Agora não

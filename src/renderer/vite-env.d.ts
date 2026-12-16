@@ -495,6 +495,7 @@ declare global {
         login: (kind: NativeAgentKind) => Promise<NativeLoginState>;
         submitLoginCode: (kind: NativeAgentKind, code: string) => Promise<void>;
         openLoginPage: (kind: NativeAgentKind) => Promise<void>;
+        install: (kind: NativeAgentKind) => Promise<NativeAgentStatus>;
         quota: (kind: NativeAgentKind) => Promise<NativeQuotaWindow[]>;
         sessions: (kind: NativeAgentKind) => Promise<NativeSessionSummary[]>;
         inspectSession: (kind: NativeAgentKind, id: string) => Promise<NativeSessionDetail>;

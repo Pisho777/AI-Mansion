@@ -70,6 +70,20 @@ describe.runIf(process.platform === 'win32')('agent discovery on any Windows pro
     expect(findAgentExecutable(kind, env)).toEqual({ path, source });
   });
 
+  it('never takes a helper of the winget package for the agent itself', () => {
+    const dir = join(
+      root,
+      'AppData/Local/Microsoft/WinGet/Packages/OpenAI.Codex_Microsoft.Winget.Source_8wekyb3d8bbwe'
+    );
+    place(join(dir, 'codex-command-runner.exe'));
+    place(join(dir, 'codex-windows-sandbox-setup.exe'));
+    expect(findAgentExecutable('codex', env)).toBeNull();
+    const agent = place(join(dir, 'codex-x86_64-pc-windows-msvc.exe'));
+    const later = new Date(Date.now() + 60_000);
+    utimesSync(join(dir, 'codex-windows-sandbox-setup.exe'), later, later);
+    expect(findAgentExecutable('codex', env)?.path).toBe(agent);
+  });
+
   it('prefers what the user put on PATH', () => {
     place(join(root, '.local', 'bin', 'claude.exe'));
     const path = place(join(root, 'bin', 'claude.exe'));

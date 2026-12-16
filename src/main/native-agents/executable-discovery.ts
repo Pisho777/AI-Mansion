@@ -26,6 +26,16 @@ export const WINGET_IDS: Record<NativeAgentKind, string> = {
   antigravity: 'Google.AntigravityCLI',
 };
 
+/**
+ * Names the agent itself may have in a winget package. The packages also carry helpers, such as
+ * the one that sets up the Codex sandbox, and those must never be started by the app.
+ */
+const PACKAGED_PROGRAM: Record<NativeAgentKind, RegExp> = {
+  claude: /^claude\.exe$/i,
+  codex: /^codex(-(x86_64|aarch64)-pc-windows-msvc)?\.exe$/i,
+  antigravity: /^(agy|antigravity|cli_windows_(x64|arm64))\.exe$/i,
+};
+
 function listDirs(root: string, accept: (name: string) => boolean = () => true): string[] {
   try {
     return readdirSync(root, { withFileTypes: true })
@@ -54,7 +64,7 @@ function wingetCandidates(kind: NativeAgentKind, local: string): string[] {
   ).flatMap(dir => {
     try {
       return readdirSync(dir)
-        .filter(file => file.toLowerCase().endsWith('.exe'))
+        .filter(file => PACKAGED_PROGRAM[kind].test(file))
         .map(file => join(dir, file));
     } catch {
       return [];

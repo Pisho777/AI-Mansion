@@ -15,7 +15,15 @@ const flag = path.join(home, kind + '.signed-in');
 fs.appendFileSync(path.join(home, 'calls.log'), kind + ' ' + args.join(' ') + '\\n');
 const signedIn = () => fs.existsSync(flag);
 const cmd = args.join(' ');
-if (cmd === '--version') { console.log(kind === 'claude' ? '2.1.340 (Claude Code)' : '1.2.3'); }
+if (kind === 'winget') {
+  const mode = fs.existsSync(path.join(home, 'winget.mode')) ? fs.readFileSync(path.join(home, 'winget.mode'), 'utf8') : 'ok';
+  if (mode === 'fail') { console.log('Falha no download'); process.exit(0x8a150008 | 0); }
+  if (mode === 'ok') {
+    const dir = path.join(home, 'AppData/Local/Microsoft/WinGet/Packages/Anthropic.ClaudeCode_Microsoft.Winget.Source_8wekyb3d8bbwe');
+    fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'claude.exe'), '');
+  }
+}
+else if (cmd === '--version') { console.log(kind === 'claude' ? '2.1.340 (Claude Code)' : '1.2.3'); }
 else if (cmd === 'auth status') {
   console.log(JSON.stringify(signedIn() ? { loggedIn: true, email: 'ana@example.com', subscriptionType: 'pro' } : { loggedIn: false }));
   process.exitCode = signedIn() ? 0 : 1;
@@ -55,6 +63,7 @@ describe.runIf(process.platform === 'win32')('native agents service', () => {
   let db: MansionDatabase;
   let service: NativeAgentsService;
   let logins: NativeLoginState[];
+  let wingetMissing: boolean;
   const openExternal = vi.fn(() => Promise.resolve());
   const connect = vi.fn((_kind: NativeAgentKind) => Promise.resolve<string | null>(null));
   const disconnect = vi.fn((_kind: NativeAgentKind) => Promise.resolve());
@@ -79,6 +88,7 @@ describe.runIf(process.platform === 'win32')('native agents service', () => {
     writeFileSync(script, FAKE_AGENT);
     db = new MansionDatabase(join(home, 'app.db'));
     logins = [];
+    wingetMissing = false;
     vi.clearAllMocks();
     service = new NativeAgentsService({
       database: db,
@@ -89,6 +99,10 @@ describe.runIf(process.platform === 'win32')('native agents service', () => {
         APPDATA: join(home, 'AppData', 'Roaming'),
       },
       spawn: (exe, args) => {
+        if (exe.endsWith('winget.exe')) {
+          if (wingetMissing) return spawn(join(home, 'nada.exe'), args);
+          return spawn(process.execPath, [script, 'winget', home, ...args], { windowsHide: true });
+        }
         const kind = exe.endsWith('agy.exe')
           ? 'antigravity'
           : exe.endsWith('codex.exe')
@@ -115,6 +129,50 @@ describe.runIf(process.platform === 'win32')('native agents service', () => {
     expect(all.map(a => a.kind)).toEqual(['claude', 'codex', 'antigravity']);
     expect(all.every(a => !a.installed && !a.authorized && !a.ready)).toBe(true);
     expect(all.every(a => a.access.length > 0)).toBe(true);
+  });
+
+  describe('installing a missing agent', () => {
+    const wingetCalls = () => calls().match(/^winget .*$/gm) ?? [];
+
+    it('installs the official package and finds it, still waiting for authorization', async () => {
+      expect((await status('claude')).install?.length).toBeGreaterThan(0);
+      expect(calls()).toBe('');
+      expect(await service.install('claude')).toMatchObject({
+        installed: true,
+        source: 'winget',
+        authorized: false,
+      });
+      expect(wingetCalls()).toHaveLength(1);
+      expect(wingetCalls()[0]).toContain(
+        'install --id Anthropic.ClaudeCode --exact --source winget'
+      );
+      expect((await status('claude')).install).toBeUndefined();
+    });
+
+    it('never reinstalls an agent that is already there', async () => {
+      install('claude');
+      expect((await service.install('claude')).source).toBe('installer');
+      expect(calls()).toBe('');
+    });
+
+    it('runs one installation even when asked twice', async () => {
+      await Promise.all([service.install('claude'), service.install('claude')]);
+      expect(wingetCalls()).toHaveLength(1);
+    });
+
+    it.each([
+      ['fail', /0x8A150008/],
+      ['nothing', /não foi encontrado/],
+    ])('explains an installation that did not work (%s)', async (mode, message) => {
+      writeFileSync(join(home, 'winget.mode'), mode);
+      await expect(service.install('claude')).rejects.toThrow(message);
+      expect((await status('claude')).installed).toBe(false);
+    });
+
+    it('explains a computer without winget', async () => {
+      wingetMissing = true;
+      await expect(service.install('claude')).rejects.toThrow(/Instalador de Aplicativo/);
+    });
   });
 
   it('runs nothing before the user authorizes', async () => {

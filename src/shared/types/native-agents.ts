@@ -20,6 +20,8 @@ export interface NativeAgentStatus {
   authorized: boolean;
   /** What the integration reads and runs, shown before the user authorizes it */
   access: string[];
+  /** What installing it does, shown before asking for confirmation; absent when installed */
+  install?: string[];
   signIn: 'signed_in' | 'signed_out' | 'unknown';
   /** Account and plan as reported by the agent itself */
   account?: string;
