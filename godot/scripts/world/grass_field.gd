@@ -41,7 +41,6 @@ var _surface_layer: SurfaceLayer
 var _blocks: Dictionary = {} # Vector2i -> {"node": Node3D, "sig": int, "tufts": int, "flowers": int}
 var _edges_root: Node3D
 var _grass_mat: ShaderMaterial
-var _wild_mat: ShaderMaterial
 var _flower_mat: ShaderMaterial
 var _edge_mat: ShaderMaterial
 var _rebuild_queued: bool = false
@@ -55,9 +54,10 @@ var actor_uniforms: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, 
 var wake_uniforms: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO]
 
 const FAR_LOD_ORIGIN := Vector2(0.0, 12.0)
-const FAR_LOD_DISTANCE := 26.0
-const BLOCK_VISIBILITY_END := 56.0
-const BLOCK_VISIBILITY_MARGIN := 4.0
+const LOD_BLEND_START := 40.0
+const LOD_BLEND_END := 50.0
+const BLOCK_VISIBILITY_END := 72.0
+const BLOCK_VISIBILITY_MARGIN := 6.0
 const BLOCK_EXTRA_CULL_MARGIN := 0.5
 
 ## Optional explicitly registered actors (showcase / unit tests) combined with ACTOR_GROUPS.
@@ -79,10 +79,6 @@ func _init() -> void:
 	_prev_actor_pos.resize(MAX_ACTORS)
 	_grass_mat = ShaderMaterial.new()
 	_grass_mat.shader = GRASS_SHADER
-	_wild_mat = ShaderMaterial.new()
-	_wild_mat.shader = GRASS_SHADER
-	# Wild lots outside the estate: drier, ochre tips.
-	_wild_mat.set_shader_parameter("wildness", 1.0)
 	_flower_mat = ShaderMaterial.new()
 	_flower_mat.shader = FLOWER_SHADER
 	_edge_mat = ShaderMaterial.new()
@@ -375,7 +371,6 @@ func _rebuild_block(key: Vector2i, rect: Rect2, sig: int) -> void:
 			old.queue_free()
 	var block_center := rect.get_center()
 	var block_origin_3d := Vector3(block_center.x, 0.0, block_center.y)
-	var is_far_lod := block_center.distance_to(FAR_LOD_ORIGIN) > FAR_LOD_DISTANCE
 	var holder := Node3D.new()
 	holder.name = "GrassBlock_%d_%d" % [key.x, key.y]
 	# Anchor each block at its world XZ center so visibility_range_end culls relative to
@@ -386,105 +381,221 @@ func _rebuild_block(key: Vector2i, rect: Rect2, sig: int) -> void:
 	var per_variant_custom: Dictionary = {} # vkey -> PackedColorArray
 	var flower_xf: Dictionary = {} # palette -> Array[Transform3D]
 	var flower_custom: Dictionary = {} # palette -> PackedColorArray
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(key) & 0x7fffffff
 	var spacing := 1.0 / sqrt(maxf(0.5, density))
-	var nx := int(ceil(rect.size.x / spacing))
-	var nz := int(ceil(rect.size.y / spacing))
+	var wx0 := int(floor(rect.position.x / spacing)) - 1
+	var wx1 := int(ceil(rect.end.x / spacing)) + 1
+	var wz0 := int(floor(rect.position.y / spacing)) - 1
+	var wz1 := int(ceil(rect.end.y / spacing)) + 1
 	var tufts := 0
 	var flower_n := 0
 	var positions := PackedVector3Array()
 	var sample_transforms: Array[Transform3D] = []
-	for gz in range(nz):
-		for gx in range(nx):
-			var px := rect.position.x + (float(gx) + rng.randf_range(0.05, 0.95)) * spacing
-			var pz := rect.position.y + (float(gz) + rng.randf_range(0.05, 0.95)) * spacing
-			var k := mask.kind_at(px, pz)
-			if k == GroundCoverMask.KIND_NONE:
+	var m_kind: PackedByteArray = mask.kind
+	var m_wild: PackedFloat32Array = mask.wild_blend
+	var m_dens: PackedFloat32Array = mask.density_scale
+	var m_dist: PackedFloat32Array = mask.dist
+	var m_soil: PackedFloat32Array = mask.soil_y
+	var m_ox: float = mask.origin.x
+	var m_oz: float = mask.origin.y
+	var m_w: int = mask.width
+	var m_h: int = mask.height
+	var inv_cell: float = 1.0 / GroundCoverMask.CELL
+	var rx0: float = rect.position.x
+	var rx1: float = rect.end.x
+	var rz0: float = rect.position.y
+	var rz1: float = rect.end.y
+	for wz in range(wz0, wz1 + 1):
+		for wx in range(wx0, wx1 + 1):
+			# Deterministic 32-bit LCG state derived purely from global world lattice coords (wx, wz).
+			var h_state: int = ((wx * 374761393) ^ (wz * 668265263)) & 0x7fffffff
+			h_state = ((h_state ^ (h_state >> 13)) * 1274126177) & 0x7fffffff
+			var r1: float = float(h_state & 0xffff) / 65535.0
+			h_state = (h_state * 1664525 + 1013904223) & 0x7fffffff
+			var r2: float = float(h_state & 0xffff) / 65535.0
+			var px := (float(wx) + 0.06 + r1 * 0.88) * spacing
+			var pz := (float(wz) + 0.06 + r2 * 0.88) * spacing
+			if px < rx0 or px >= rx1 or pz < rz0 or pz >= rz1:
 				continue
-			var wild := k == GroundCoverMask.KIND_WILD
-			if wild and rng.randf() > WILD_DENSITY_FACTOR:
+			var cx: int = int(floor((px - m_ox) * inv_cell))
+			var cz: int = int(floor((pz - m_oz) * inv_cell))
+			if cx < 0 or cz < 0 or cx >= m_w or cz >= m_h:
 				continue
+			var ci: int = cz * m_w + cx
+			if m_kind[ci] == GroundCoverMask.KIND_NONE:
+				continue
+			var base_wild: float = m_wild[ci]
+			var lot_dens: float = m_dens[ci]
+			var wild_t: float = base_wild
+			if base_wild > 0.001 and base_wild < 0.999:
+				wild_t = clampf(base_wild + (_noise(px * 0.28 + 11.7, pz * 0.28 - 9.3) - 0.5) * 0.45 * sin(base_wild * PI), 0.0, 1.0)
 			# Multi-frequency organic clumping: fine patches + broad meadow variation.
 			var clump := _noise(px * 0.21, pz * 0.21)
 			var macro_meadow := _noise(px * 0.065 + 7.3, pz * 0.065 - 3.1)
-			var patch_density := clampf(clump * 0.65 + macro_meadow * 0.35, 0.0, 1.0)
-			if rng.randf() > 0.70 + patch_density * 0.52:
+			var patch_density := clump * 0.65 + macro_meadow * 0.35
+			var eff_dens := lot_dens * lerpf(1.0, WILD_DENSITY_FACTOR, wild_t)
+			h_state = (h_state * 1664525 + 1013904223) & 0x7fffffff
+			var r3: float = float(h_state & 0xffff) / 65535.0
+			if r3 > clampf((0.70 + patch_density * 0.52) * minf(eff_dens, 1.0), 0.0, 1.0):
 				continue
 			# Irregular edge: the start distance wobbles along the border.
-			var d := mask.distance_at(px, pz)
+			var d: float = m_dist[ci]
 			var wobble := _noise(px * 1.3 + 17.0, pz * 1.3 - 5.0) * 0.38
 			var d_eff := d - wobble
 			if d_eff < EDGE_START:
 				continue
-			var edge_scale := lerpf(0.5, 1.0, smoothstep(EDGE_START, EDGE_FULL, d_eff))
-			var tall_field := _noise(px * 0.09 - 3.0, pz * 0.09 + 11.0)
-			var size := lerpf(0.76, 1.26, tall_field * 0.7 + patch_density * 0.3) * edge_scale * rng.randf_range(0.85, 1.15)
-			var variant := "short"
-			var roll := rng.randf()
-			if wild:
-				variant = "tall" if roll < 0.45 else ("wild" if roll < 0.8 else "short")
-				size *= 1.15
-			elif roll < 0.18 + tall_field * 0.15:
-				variant = "tall"
-			elif roll < 0.42:
-				variant = "wild"
-			# World-space random 360° yaw + subtle individual tilt (0.05..0.14 rad) and
-			# non-uniform (sx, sy, sz) scale, completely independent of camera orientation.
-			var yaw := rng.randf_range(0.0, TAU)
-			var tilt_x := rng.randf_range(0.05, 0.14) * (-1.0 if rng.randf() < 0.5 else 1.0)
-			var tilt_z := rng.randf_range(0.05, 0.14) * (-1.0 if rng.randf() < 0.5 else 1.0)
-			var sx := size * rng.randf_range(0.86, 1.14)
-			var sy := size * rng.randf_range(0.82, 1.22)
-			var sz := size * rng.randf_range(0.86, 1.14)
-			var basis := Basis.from_euler(Vector3(tilt_x, yaw, tilt_z)).scaled_local(Vector3(sx, sy, sz))
-			var soil := mask.soil_at(px, pz)
-			var world_pos := Vector3(px, soil - 0.01, pz)
-			var world_xf := Transform3D(basis, world_pos)
-			var local_xf := Transform3D(basis, world_pos - block_origin_3d)
-			# INSTANCE_CUSTOM = Color(phase_0_1, freq_jitter_0_1, color_jitter_0_1, density_weight_0_1)
-			var custom := Color(
-				rng.randf(),
-				rng.randf(),
-				rng.randf(),
-				clampf(patch_density * edge_scale, 0.0, 1.0)
+			var soil: float = m_soil[ci]
+			var primary_pos := _append_tuft_fast(
+				h_state, px, pz, soil, d_eff, wild_t, patch_density,
+				block_origin_3d, per_variant_xf, per_variant_custom, sample_transforms
 			)
-			var vkey := variant + ("_w" if wild else "")
-			if not per_variant_xf.has(vkey):
-				var arr_xf: Array[Transform3D] = []
-				per_variant_xf[vkey] = arr_xf
-				per_variant_custom[vkey] = PackedColorArray()
-			(per_variant_xf[vkey] as Array[Transform3D]).append(local_xf)
-			var c_arr: PackedColorArray = per_variant_custom[vkey]
-			c_arr.append(custom)
-			per_variant_custom[vkey] = c_arr
-			positions.append(world_pos)
-			if sample_transforms.size() < 24:
-				sample_transforms.append(world_xf)
+			h_state = (h_state * 1103515245 + 12345) & 0x7fffffff
+			positions.append(primary_pos)
 			tufts += 1
+			if eff_dens > 1.05:
+				var r_extra: float = float(h_state & 0xffff) / 65535.0
+				h_state = (h_state * 1664525 + 1013904223) & 0x7fffffff
+				if r_extra < clampf(eff_dens - 1.0, 0.0, 1.0):
+					var rx2: float = float(h_state & 0xffff) / 65535.0
+					h_state = (h_state * 1664525 + 1013904223) & 0x7fffffff
+					var rz2: float = float(h_state & 0xffff) / 65535.0
+					h_state = (h_state * 1664525 + 1013904223) & 0x7fffffff
+					var px2 := (float(wx) + 0.06 + rx2 * 0.88) * spacing
+					var pz2 := (float(wz) + 0.06 + rz2 * 0.88) * spacing
+					if px2 >= rx0 and px2 < rx1 and pz2 >= rz0 and pz2 < rz1:
+						var cx2: int = int(floor((px2 - m_ox) * inv_cell))
+						var cz2: int = int(floor((pz2 - m_oz) * inv_cell))
+						if cx2 >= 0 and cz2 >= 0 and cx2 < m_w and cz2 < m_h:
+							var ci2: int = cz2 * m_w + cx2
+							if m_kind[ci2] != GroundCoverMask.KIND_NONE:
+								var d_eff2 := m_dist[ci2] - _noise(px2 * 1.3 + 17.0, pz2 * 1.3 - 5.0) * 0.38
+								if d_eff2 >= EDGE_START:
+									var base_wild2: float = m_wild[ci2]
+									var wild_t2: float = base_wild2
+									if base_wild2 > 0.001 and base_wild2 < 0.999:
+										wild_t2 = clampf(base_wild2 + (_noise(px2 * 0.28 + 11.7, pz2 * 0.28 - 9.3) - 0.5) * 0.45 * sin(base_wild2 * PI), 0.0, 1.0)
+									var extra_pos := _append_tuft_fast(
+										h_state ^ 0x5bd1e995, px2, pz2, m_soil[ci2], d_eff2, wild_t2, patch_density,
+										block_origin_3d, per_variant_xf, per_variant_custom, sample_transforms
+									)
+									positions.append(extra_pos)
+									tufts += 1
 			# Wild flowers only inside a few soft clumps, away from edges.
 			var bloom := _noise(px * 0.13 + 40.0, pz * 0.13 - 23.0)
-			if bloom > 0.68 and d_eff > 0.6 and rng.randf() < FLOWER_RATE * (1.0 + (bloom - 0.68) * 20.0):
-				var pal := int(floor(_noise(px * 0.05 + 3.0, pz * 0.05 + 9.0) * (float(GrassTuftMesh.FLOWER_PALETTES.size()) - 0.01)))
-				var fworld_pos := Vector3(px + rng.randf_range(-0.1, 0.1), soil, pz + rng.randf_range(-0.1, 0.1))
-				var flocal_xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.2)), fworld_pos - block_origin_3d)
-				if not flower_xf.has(pal):
-					var farr_xf: Array[Transform3D] = []
-					flower_xf[pal] = farr_xf
-					flower_custom[pal] = PackedColorArray()
-				(flower_xf[pal] as Array[Transform3D]).append(flocal_xf)
-				var fc_arr: PackedColorArray = flower_custom[pal]
-				fc_arr.append(Color(0, 1, rng.randf(), 0))
-				flower_custom[pal] = fc_arr
-				flower_n += 1
+			if bloom > 0.68 and d_eff > 0.6:
+				h_state = (h_state * 1664525 + 1013904223) & 0x7fffffff
+				var rf: float = float(h_state & 0xffff) / 65535.0
+				if rf < FLOWER_RATE * (1.0 + (bloom - 0.68) * 20.0):
+					var pal := int(floor(_noise(px * 0.05 + 3.0, pz * 0.05 + 9.0) * (float(GrassTuftMesh.FLOWER_PALETTES.size()) - 0.01)))
+					h_state = (h_state * 1664525 + 1013904223) & 0x7fffffff
+					var fox: float = (float(h_state & 0xffff) / 65535.0) * 0.2 - 0.1
+					h_state = (h_state * 1664525 + 1013904223) & 0x7fffffff
+					var foz: float = (float(h_state & 0xffff) / 65535.0) * 0.2 - 0.1
+					h_state = (h_state * 1664525 + 1013904223) & 0x7fffffff
+					var fyaw: float = (float(h_state & 0xffff) / 65535.0) * TAU
+					h_state = (h_state * 1664525 + 1013904223) & 0x7fffffff
+					var fsc: float = 0.8 + (float(h_state & 0xffff) / 65535.0) * 0.4
+					h_state = (h_state * 1664525 + 1013904223) & 0x7fffffff
+					var fjit: float = float(h_state & 0xffff) / 65535.0
+					var fworld_pos := Vector3(px + fox, soil + 0.0, pz + foz)
+					var flocal_xf := Transform3D(
+						Basis(Vector3.UP, fyaw).scaled(Vector3.ONE * fsc),
+						fworld_pos - block_origin_3d
+					)
+					if not flower_xf.has(pal):
+						var farr_xf: Array[Transform3D] = []
+						flower_xf[pal] = farr_xf
+						flower_custom[pal] = PackedColorArray()
+					(flower_xf[pal] as Array[Transform3D]).append(flocal_xf)
+					var fc_arr: PackedColorArray = flower_custom[pal]
+					fc_arr.append(Color(0, 1, fjit, 0))
+					flower_custom[pal] = fc_arr
+					flower_n += 1
 	for vkey in per_variant_xf.keys():
-		var variant := str(vkey).trim_suffix("_w")
-		var wild_ground := str(vkey).ends_with("_w")
-		var tuft_mesh: ArrayMesh = GrassTuftMesh.get_tuft_lod(variant) if is_far_lod else GrassTuftMesh.get_tuft(variant)
-		_add_multimesh(holder, "Tufts_%s" % vkey, tuft_mesh, _wild_mat if wild_ground else _grass_mat, per_variant_xf[vkey], per_variant_custom[vkey])
+		var key_str := str(vkey)
+		var tuft_mesh: ArrayMesh = GrassTuftMesh.get_tuft_lod("tall") if key_str == "tall_lod" else GrassTuftMesh.get_tuft(key_str)
+		_add_multimesh(holder, "Tufts_%s" % key_str, tuft_mesh, _grass_mat, per_variant_xf[vkey], per_variant_custom[vkey])
 	for pal in flower_xf.keys():
 		_add_multimesh(holder, "Flowers_%d" % int(pal), GrassTuftMesh.get_flower(int(pal)), _flower_mat, flower_xf[pal], flower_custom[pal])
 	_blocks[key] = {"node": holder, "sig": sig, "tufts": tufts, "flowers": flower_n, "positions": positions, "sample_transforms": sample_transforms}
+
+
+func _append_tuft_fast(
+	seed_in: int,
+	px: float,
+	pz: float,
+	soil: float,
+	d_eff: float,
+	wild_t: float,
+	patch_density: float,
+	block_origin_3d: Vector3,
+	per_variant_xf: Dictionary,
+	per_variant_custom: Dictionary,
+	sample_transforms: Array[Transform3D]
+) -> Vector3:
+	var h: int = ((seed_in ^ (seed_in >> 13)) * 1274126177) & 0x7fffffff
+	var edge_scale := lerpf(0.5, 1.0, smoothstep(EDGE_START, EDGE_FULL, d_eff))
+	var tall_field := _noise(px * 0.09 - 3.0, pz * 0.09 + 11.0)
+	h = (h * 1664525 + 1013904223) & 0x7fffffff
+	var size := lerpf(0.76, 1.26, tall_field * 0.7 + patch_density * 0.3) * edge_scale * (0.85 + (float(h & 0xffff) / 65535.0) * 0.30)
+	var tall_prob := lerpf(0.18 + tall_field * 0.15, 0.45, wild_t)
+	var wild_prob := lerpf(0.42, 0.80, wild_t)
+	var variant := "short"
+	h = (h * 1664525 + 1013904223) & 0x7fffffff
+	var roll := float(h & 0xffff) / 65535.0
+	if roll < tall_prob:
+		variant = "tall"
+	elif roll < wild_prob:
+		variant = "wild"
+	size *= lerpf(1.0, 1.15, wild_t)
+	var dx_lod: float = px - FAR_LOD_ORIGIN.x
+	var dz_lod: float = pz - FAR_LOD_ORIGIN.y
+	var d2_lod: float = dx_lod * dx_lod + dz_lod * dz_lod
+	var use_lod := false
+	h = (h * 1664525 + 1013904223) & 0x7fffffff
+	if d2_lod > LOD_BLEND_START * LOD_BLEND_START:
+		var lod_prob := smoothstep(LOD_BLEND_START, LOD_BLEND_END, sqrt(d2_lod))
+		use_lod = (float(h & 0xffff) / 65535.0) < lod_prob
+	var vkey := variant
+	if use_lod:
+		vkey = "tall_lod"
+		if variant == "short":
+			size *= 0.65
+		elif variant == "wild":
+			size *= 1.22
+	h = (h * 1664525 + 1013904223) & 0x7fffffff
+	var yaw := (float(h & 0xffff) / 65535.0) * TAU
+	h = (h * 1664525 + 1013904223) & 0x7fffffff
+	var tilt_x := (0.05 + (float(h & 0xffff) / 65535.0) * 0.09) * (-1.0 if ((h >> 16) & 1) == 0 else 1.0)
+	h = (h * 1664525 + 1013904223) & 0x7fffffff
+	var tilt_z := (0.05 + (float(h & 0xffff) / 65535.0) * 0.09) * (-1.0 if ((h >> 16) & 1) == 0 else 1.0)
+	h = (h * 1664525 + 1013904223) & 0x7fffffff
+	var sx := size * (0.86 + (float(h & 0xffff) / 65535.0) * 0.28)
+	h = (h * 1664525 + 1013904223) & 0x7fffffff
+	var sy := size * (0.82 + (float(h & 0xffff) / 65535.0) * 0.40)
+	h = (h * 1664525 + 1013904223) & 0x7fffffff
+	var sz := size * (0.86 + (float(h & 0xffff) / 65535.0) * 0.28)
+	var basis := Basis.from_euler(Vector3(tilt_x, yaw, tilt_z)).scaled_local(Vector3(sx, sy, sz))
+	var world_pos := Vector3(px, soil - 0.01, pz)
+	var world_xf := Transform3D(basis, world_pos)
+	var local_xf := Transform3D(basis, world_pos - block_origin_3d)
+	h = (h * 1664525 + 1013904223) & 0x7fffffff
+	var c0 := float(h & 0xffff) / 65535.0
+	h = (h * 1664525 + 1013904223) & 0x7fffffff
+	var c1 := float(h & 0xffff) / 65535.0
+	h = (h * 1664525 + 1013904223) & 0x7fffffff
+	var c2 := float(h & 0xffff) / 65535.0
+	var custom := Color(c0, c1, c2, wild_t)
+	if not per_variant_xf.has(vkey):
+		var arr_xf: Array[Transform3D] = []
+		per_variant_xf[vkey] = arr_xf
+		per_variant_custom[vkey] = PackedColorArray()
+	(per_variant_xf[vkey] as Array[Transform3D]).append(local_xf)
+	var c_arr: PackedColorArray = per_variant_custom[vkey]
+	c_arr.append(custom)
+	per_variant_custom[vkey] = c_arr
+	if sample_transforms.size() < 24:
+		sample_transforms.append(world_xf)
+	return world_pos
 
 
 func _add_multimesh(parent: Node3D, node_name: String, mesh: Mesh, mat: Material, transforms: Array[Transform3D], customs: PackedColorArray) -> void:
@@ -557,6 +668,12 @@ static func _ring_mesh(r: Rect2, m: float) -> ArrayMesh:
 
 static func _hash(x: int, y: int) -> float:
 	var h := (x * 374761393 + y * 668265263) & 0x7fffffff
+	h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff
+	return float(h & 0xffff) / 65535.0
+
+
+static func _cell_hash(wx: int, wz: int, salt: int) -> float:
+	var h := (wx * 374761393 + wz * 668265263 + salt * 1442695041) & 0x7fffffff
 	h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff
 	return float(h & 0xffff) / 65535.0
 
