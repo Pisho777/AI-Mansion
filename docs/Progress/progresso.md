@@ -3160,8 +3160,249 @@ Evidências: `docs/Progress/evidence/visual-e/`.
 
 **Testes:** as 16 suítes do Godot passam (`test_ambient_life` agora 22/22).
 
+## 63. Grama pintada: densidade, cor de pintura e luz (`VIS-GRASS`)
 
-## 63. Implementação do Design System Mansion Noir e Migração Visual (`ADR-014`)
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-11 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-1q8xt9` (worktree próprio, a partir de `6d4b99f`) |
+| Pedido | Master pediu uma thread só para a grama: bonita, densa, com luz, sombra e cores de pintura (referência de pintura: cenários pintados à mão no estilo Studio Ghibli; de modelagem: grama estilizada de mundo aberto como Zelda Breath of the Wild) |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| VIS-GRASS-01 | Campo de cor pintado compartilhado (`painted_lawn.gdshaderinc`): manchas grandes de verde profundo, verde médio e verde-amarelado, manchas de sol amarelas, pontos secos cor de ocre e bolsões frios azul-esverdeados; pinceladas alongadas na direção do vento | Implementado | `shaders/painted_lawn.gdshaderinc` |
+| VIS-GRASS-02 | Chão pintado sob a grama (`lawn_ground.gdshader`) nos gramados da casa e nos lotes: usa o mesmo campo de cor das lâminas, um pouco mais escuro e frio, com pinceladas, toques de luz e pontos de terra; o tufo "derrete" no chão e o gramado parece contínuo | Implementado e testado | `lawn_ground.gdshader`, `mansion_architecture.gd`, `estate_lot_world.gd` |
+| VIS-GRASS-03 | Tufos mais densos e "penteados": 13 → 17 tufos/m² na Alta (6 Baixa, 11 Média, 24 Ultra), 11 a 13 lâminas por tufo, mais largas e com barriga; 80 % das lâminas inclinadas a favor do vento, o que dá o aspecto de pinceladas na mesma direção | Testado: 54.735 → 81.394 tufos, 275 MultiMesh, 0 tufo em caminho | `grass_tuft_mesh.gd`, `grass_field.gd`, `depois-*.jpg` |
+| VIS-GRASS-04 | Luz de pintura: difusa envolvida (terminador suave), sombras que viram azul frio em vez de preto, sombras de nuvens lentas que atravessam o gramado, luz do sol atravessando as pontas, faixa clara nas ondas de vento; as duas faces da lâmina usam a mesma normal (antes o verso ficava escuro e virava "estrelas" pretas) | Implementado e capturado em 6 horários | `horarios-grama.jpg` |
+| VIS-GRASS-05 | Hora do dia: a cor da luz vem do sol e da lua do `WorldClock`; o preenchimento frio e as nuvens valem só para sol e lua, as luminárias do jardim iluminam a grama com luz própria (sem quadrados acesos fora do alcance) | Corrigido e capturado (19,4 h e 21,5 h) | `horarios-grama.jpg` |
+| VIS-GRASS-06 | Vento em ondas: faixas que correm pelo gramado na direção do vento, rajadas por ruído e tremor por lâmina | Implementado | `grass_tuft.gdshader` |
+| VIS-GRASS-07 | Grama que reage aos personagens: até 4 personagens (Master primeiro, depois os mais próximos dele: agentes, bots, pets, NPCs) abrem e amassam a grama ao passar, por uniforms globais `grass_actor_0..3`; flores também | Testado | `grass_field.gd`, `project.godot`, `test_vegetation` |
+| VIS-GRASS-08 | Flores e detalhes: duas cores novas (trevo branco, papoula coral), taxa de flores maior e pontinhos amarelos nas pontas de algumas lâminas (pétalas caídas) | Implementado | `depois-perto.jpg` |
+| VIS-GRASS-09 | Desempenho: a grama não muda o FPS medido (180 FPS com grama × 179 sem, VSync desligado, câmera de jogo, Alta); 3.537 draw calls; 1,23 M primitivas (antes 0,87 M) | Medido (RTX 4070 SUPER, 1600×900; a máquina rodava outras sessões, então o número absoluto variou entre 175 e 264 FPS) | log do tour `--screenshot-vegetation` |
+
+**Testes:** `test_vegetation` (novos casos: chão pintado na casa e nos lotes, shaders com paleta e luz compartilhadas, densidade, uniform do Master, grama penteada; o caso "tufos saíram do caminho" passou a medir no centro do piso, porque com a grama mais densa um tufo pode ficar a 16 cm da borda), `test_visual_polish`, `test_surface_system`, `test_estate_lots`, `test_estate_lots_restart`, `test_world_levels`, `test_graphics_rendering`, `test_world_time`, `test_builder_system`, `test_terrain_mvp`, `test_godot_mvp`, `test_ui_experience_flows` 41/41, `test_pets` 17/17, `test_session_bots` 52/52: todos passaram.
+
+**Assets:** nenhuma textura apagada; `grass_warm.png` deixou de ser usada pelos gramados (o chão agora é procedural), mas `MansionMaterials.grass()` continua disponível.
+
+Evidências: `docs/Progress/evidence/visual-grass/` (`comparacao-*.jpg` mostra antes à esquerda e depois à direita).
+
+## 64. Personagens chibi 3D: pipeline, cinco modelos e integração no Godot (`CHIBI-3D`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-11 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-vb5ths` (worktree separado, sem tocar no checkout da thread de visual do mundo) |
+| Pedido | "AI MANSION — 3D CHIBI CHARACTER OVERHAUL" do Master, com autonomia total |
+| Relatório técnico | `docs/arte/AI-MANSION-3D-CHIBI-CHARACTERS.md` |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| CHIBI-3D-A | Auditoria: o cliente principal do app instalado é o Godot; personagens eram sprites 80×96 (só Master e Hermes com folha própria); ferramentas locais disponíveis: Modly (Hunyuan3D 2.1, Trellis 2), Blender 5.3.1, geração de imagem pelo Antigravity CLI | Concluído | relatório §1–2 |
+| CHIBI-3D-B | Prova de qualidade em Hermes: referência → forma → redução → textura → rig → 26 animações → Godot | Validado em render e no jogo | `poses-hermes-*.jpg` |
+| CHIBI-3D-C | Master, Claude, Antigravity e Codex produzidos pelo mesmo comando (`build_character.sh`); designs originais, Claude sem o logotipo da empresa | Concluído e revisado (folhas de pose) | `referencia-*.jpg`, `poses-*-frente.jpg` |
+| CHIBI-3D-D | Esqueleto único de 20 ossos, 26 clipes compartilhados (incl. `run`), pesos bone heat com correções chibi, piscar por troca de textura | Testado (`test_chibi_characters`) | `piscar-olhos-fechados.jpg` |
+| CHIBI-3D-E | Catálogo `assets/characters3d/catalog.json`, `CharacterVisualCatalog`, `ChibiModelVisual`; `Character2DIn3D` usa o modelo e mantém o sprite oculto como compatibilidade (`--sprites`); bots de sessão usam o modelo do provedor; NPCs viram para o Master e cumprimentam | Testado: `test_chibi_characters` 159/159 | `chibi-01..04-*.jpg` |
+| CHIBI-3D-F | Regressão: `test_godot_mvp`, `test_graphics_rendering`, `test_session_bots` 52/52, `test_ui_experience_flows` 41/41, `test_world_levels`, `test_visual_polish`, `test_pets`, `test_builder_system`, `test_estate_lots`, `test_surface_system`, `test_terrain_mvp`, `test_vegetation`, `test_world_time` | Todos passam | saída dos testes |
+| CHIBI-3D-G | Desempenho com os cinco na tela: mesmas 132 draw calls, ~195 FPS (sprites 193), +150 mil triângulos, +50 MB de VRAM (texturas com compressão de VRAM) | Medido (`capture_chibi_lineup.gd`) | relatório §8 |
+| CHIBI-3D-H | Melhorias após a entrega: proteção de roupa nos pesos do braço (menos saia/casaco seguindo o braço) e rótulos de nome na altura do modelo (`visual_top_height()`, bots e `main.gd`) | Testado: `test_chibi_characters` 163/163, `test_session_bots`, `test_godot_mvp`, `test_graphics_rendering` | `chibi_rig.py`, `session_bot_npc.gd` |
+
+**Pendências registradas (não bloqueiam):** mangas largas e roupas longas ainda acompanham um pouco o braço em `wave`/`celebrate`; renderer Electron/Phaser segue com sprites; retratos VN só de Hermes; o plano (Phase 01 §2.2) ainda fala em pixel art 2D e precisa refletir a direção 3D; GLB e texturas ficam fora do Git e precisam ir no instalador.
+
+Evidências: `docs/Progress/evidence/chibi-3d/`.
+
+## 65. Integração: mundo da planta + grama pintada + personagens chibi 3D (`INT-VIS`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-11 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-1q8xt9` (grama `f9b59a1` + mundo `claude/project-thread-5sy2sk` até `be126bd` + chibi `claude/project-thread-vb5ths` até `cecc1fd`; main intocada) |
+| Pedido | Juntar as três frentes numa branch só, validar com testes e capturas reais e deixar pronta para release |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| INT-VIS-01 | Merge do mundo (Etapas C, E e móveis): os gramados soltos da casa saíram na Etapa C; o gramado agora é o chão dos lotes, que já usa o chão pintado da grama | Conflito resolvido (`mansion_architecture.gd` da Etapa C) | `int-01-*.jpg` |
+| INT-VIS-02 | Merge dos personagens chibi 3D: `main.gd` ficou com os rótulos na altura do modelo (`visual_top_height() + 0.08`); assets `characters3d` (gitignored) copiados do worktree do chibi | Sem conflito de código | `int-02-*.jpg`, `int-03-*.jpg` |
+| INT-VIS-03 | Grama sobre a geometria nova: 88.125 tufos e 3.321 flores; os personagens abrem a grama ao redor | Testado e capturado | `int-03-perto-estados.jpg` |
+| INT-VIS-04 | Captura real com mansão, grama e os cinco personagens às 15 h, 18,2 h e 21,5 h (`tests/capture_integration.gd`) | 153 FPS na vista ampla (3.869 draw calls, 2,47 M primitivas), 183 FPS à noite | `docs/Progress/evidence/integracao/` |
+
+**Testes Godot:** 17 suítes passaram (`test_ambient_life` 22, `test_builder_system` 43, `test_chibi_characters` 163, `test_estate_lots` 53, `test_estate_lots_restart`, `test_godot_mvp` 37, `test_graphics_rendering` 86, `test_mansion_plan` 28, `test_pets` 17, `test_session_bots` 52, `test_surface_system` 30, `test_terrain_mvp` 28, `test_ui_experience_flows` 41, `test_vegetation` 34, `test_visual_polish` 22, `test_world_levels` 56, `test_world_time` 30). `test_environment_agent_integration` e `test_godot_backend_integration` dependem do backend ligado e falham sem ele, como antes; o caminho real Godot + bridge é coberto pelo teste npm `bridge-and-runtime`, que passou. `test_vegetation` foi ajustado: o gramado da casa agora é o chão do lote.
+
+**Testes npm:** lint, Prettier, typecheck e Vitest (33 arquivos) passaram no hook de commit.
+
+**Observação (já existia antes das três frentes):** os rótulos flutuantes "Master" e "Hermes" aparecem deslocados do personagem em algumas distâncias de câmera; está igual nas capturas antigas da Etapa B e do chibi, então não é regressão desta integração.
+
+## 66. Release 1.3.0 (`REL-1.3.0`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-11 |
+| Agente | Claude Code |
+| Branch / tag | `claude/project-thread-1q8xt9` / `v1.3.0` |
+| Pedido | Master: "Quando finalizar tudo faça uma versão de release e sobe pro github" |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| REL-1.3.0-01 | Versão 1.3.0 em `package.json` e `CHANGELOG.md` (mansão da planta, relógio do mundo, vida no jardim, grama pintada, personagens chibi 3D) | Feito | `CHANGELOG.md` |
+| REL-1.3.0-02 | Instalador completo (`npm run dist:win:full`): `AI-MANSION-Setup-1.3.0.exe` (444 MB), `.blockmap`, `latest.yml`; modelos 3D dos personagens incluídos no pacote do Godot | Gerado | `release/1.3.0/` (local) |
+| REL-1.3.0-03 | Smoke do app empacotado: backend, bridge, cliente Godot conectado, sessão com resposta salva no SQLite, saída limpa sem processos órfãos | 9/9 PASS | `smoke-desktop.mjs` |
+| REL-1.3.0-04 | Tag `v1.3.0` e GitHub Release com os três arquivos (o app instalado se atualiza pelo `latest.yml`) | Publicado | GitHub Releases de `Pisho777/AI-Mansion` |
+
+
+## 67. Escada do Salão bloqueada pela parede (`STAIR-ACCESS-01`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-11 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-y4ngpj` (a partir de `main` 1.3.0) |
+| Pedido | Master: "a escada esta presa em uma parede não consigo acessar o segundo andar conserte" |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| STAIR-ACCESS-01-01 | Causa: o pé das escadas gêmeas ficava em z 3.0, a 0,87 m da parede sul do Salão (z 4.0), e o colisor do corrimão (caixa inclinada) avançava além do primeiro degrau. O vão livre entre corrimão e parede (~0,5 m) era menor que a cápsula do Master (0,52 m): só se subia entrando exatamente pelo meio, vindo de baixo | Reproduzido | `tests/test_grand_stair_access.gd` (8/8 falhavam) |
+| STAIR-ACCESS-01-02 | Escadas começam em z 2.4 (percurso 4,9 m, ~39°, topo na galeria inalterado): patamar de 1,4 m diante da parede | Feito | `mansion_plan.gd` |
+| STAIR-ACCESS-01-03 | Colisor de corrimão vira prisma com pontas verticais (não passa mais do pé da escada) | Feito | `mansion_architecture.gd` `_balustrade` |
+| STAIR-ACCESS-01-04 | Testes: acesso pelo Hall de Entrada, pelo Salão, em diagonal e descida, nas duas escadas 8/8; world_levels, godot_mvp, mansion_plan, builder_system, session_bots passam | PASS | `evidence/stair-access/` |
+
+## 68. Pets com aparência própria: criador de personagens v1 (`PET-LOOK`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-11 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-ornwzy` (a partir de `claude/project-thread-y4ngpj`: `main` 1.3.0 + escada) |
+| Pedido | Master: pets com estilos e modelos próprios, cão e gato, skins personalizáveis (cores e roupas), primeiro teste de um sistema de criação de personagens (modelo base por espécie, roupas/skins, acessórios) |
+| Relatório | `docs/arte/AI-MANSION-PETS-CHARACTER-CREATOR.md` |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| PET-LOOK-01 | Modelos chibi 3D de cão e gato gerados do zero por script no Blender (metaballs + primitivas), 23 ossos, máscaras de pelagem, 6 clipes (`idle`, `walk`, `run`, `sit`, `sleep`, `happy`) e 10 peças ajustadas a cada espécie | Feito | `scripts/art/pets3d/`, `evidence/pets-3d/pets-07..10` |
+| PET-LOOK-02 | Catálogo de aparência data-driven (bases, canais de cor, 5 padrões, paletas, visuais prontos, slots e peças com `fits`) e `CharacterAppearance` saneado | Feito | `godot/assets/appearance/catalog.json`, `scripts/appearance/` |
+| PET-LOOK-03 | Shader de pelagem (bicolor, tigrado, manchas, siamês) com padrão preso à pose de repouso; aplicador genérico por nomes de malha/material | Feito | `shaders/pet_coat.gdshader`, `appearance_applier.gd` |
+| PET-LOOK-04 | Pets no mundo usam o modelo da espécie: andar/correr pela velocidade, sentar (novo), dormir com olhos fechados, feliz perto do Master, piscar; colisão e velocidades por espécie; reserva em primitivas sem o GLB | Feito | `pet_model_visual.gd`, `mansion_pet.gd`, `pets-01..03`, `pets-06` |
+| PET-LOOK-05 | Aparência salva por pet (`pets.json` v2), saves antigos migrados; adotar até 6 pets e remover | Feito | `pet_manager.gd` |
+| PET-LOOK-06 | Editor [P]: lista de pets, prévia 3D giratória com as animações, nome, espécie, visuais prontos, padrão, cores, uma peça por slot com cor, sortear, desfazer | Feito | `pet_customizer_panel.gd`, `pets-04..05` |
+| PET-LOOK-07 | Testes: `test_pet_appearance` 221/221 (novo); regressão Godot abaixo | PASS | `godot/tests/` |
+| PET-LOOK-08 | Regressão Godot (19 testes): pet_appearance, pets, godot_mvp, graphics_rendering, ui_experience_flows 41/41, chibi_characters 163/163, world_levels, visual_polish, session_bots 52/52, builder_system, estate_lots (+restart), surface_system, terrain_mvp, vegetation, world_time, mansion_plan, grand_stair_access, ambient_life: todos passam | PASS | log local |
+
+## 69. Melhorias visuais, gráficas e de UI depois da 1.3.0 (`VIS-UI`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-11 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-cyw66v` (a partir de `origin/main` `5b5fb2f`; worktree `.worktrees/visual-ui`; main intocada, sem release) |
+| Pedido | Master: "pense no que dá para melhorar visualmente, graficamente e também para nossa UI" |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| VIS-UI-01 | Rótulos flutuantes presos à cabeça. Causa real medida: no estilo nativo o `SubViewportContainer` crescia para o tamanho físico e transbordava em volta do centro, então a projeção (e o clique do construtor) saía deslocada pelo fator janela/canvas (1,25 a 1,5×); além disso o rótulo era posicionado antes da câmera andar (um quadro de atraso, até 70 px seguindo o Master). Agora o container é escalado (`fit_native_container`), o construtor converte pela transformação real do container e as placas rodam depois da câmera (`process_priority`) | Corrigido + teste | `ui-06-zoom-em-movimento.jpg`, `test_world_nameplates` |
+| VIS-UI-02 | Placa de nome única para todos (Master, Hermes, Clara, bots de sessão, marcadores de portal e placas de lote): nome + ponto colorido pulsante + estado em português (desconectado, offline, ocioso, pensando, trabalhando, pesquisando, aguardando aprovação, erro, pausada), subtítulo da sessão de perto; LOD por zoom (detalhe → nome → some), placas que colidem sobem em vez de se sobrepor, ficam dentro da tela e as de lote saem da faixa dos controles. "LOTE DISPONÍVEL" legível. Os `Label3D` antigos dos bots saíram | Feito + teste | `ui-03..05`, `ui-07-placas-lote.jpg` |
+| VIS-UI-03 | Prompt contextual com tecla desenhada: "[E] Falar com Hermes · ocioso", "Conversar com Claude · Sessão de Claude", "Interagir com <objeto>" (nome limpo do nó), "Levantar (ou WASD)"; a pílula abraça o texto e a tecla não cobre a primeira letra | Feito + teste | `ui-08-prompt-hermes.jpg` |
+| VIS-UI-04 | Chibis legíveis: sombra de contato suave sob cada personagem e luz de preenchimento noturna que só acende os personagens (camada visual 2), desligada no preset Baixo | Feito | `ui-05-perto-21_5h.jpg` |
+| VIS-UI-05 | Grade de cor por hora (contraste e saturação mais quentes no fim de tarde, mais frios à noite) e tilt-shift (DOF de câmera) só na vista ampla, no Alto e Ultra; Baixo sem efeito | Feito + teste | `ui-01`, `ui-02` |
+| VIS-UI-06 | Sebes com shader pintado (folhagem em manchas, topo iluminado, base escura) nos parterres e nos lotes | Feito + teste | `ui-01-amplo-15h.jpg` |
+| VIS-UI-07 | Central: chip de status único (ponto + palavra em português, as mesmas do mundo) na lista de agentes, no cabeçalho do agente, nos alertas da visão geral e no VN; status de tarefa traduzido; abas com ícones e `role="tab"`; estados vazios com ícone e orientação (uso, tarefas, histórico, filtro); KPIs em 4×2 sem cartão órfão; campos numéricos e caixas de seleção no tema escuro | Feito + Vitest | `central-01`, `central-02`, `central-06`, `central-10` |
+| VIS-UI-08 | HUD do Godot coerente: mesma pílula/estilo para prompt, placas e fita de controles; ferramentas de captura antes/depois (`tests/capture_visual_ui.gd`, `scripts/diagnostics/capture-central.mjs` com dados temporários) | Feito | `docs/Progress/evidence/visual-ui/` |
+
+**Desempenho (1600×900, Vulkan, Alto, vsync desligado, mesma rota de câmera; três rodadas alternadas antes/depois, média):** vista ampla 15 h 173 → 198 FPS (3.873 → 3.887 draw calls); vista ampla 21h30 182 → 203 FPS. Sem queda: o custo novo (placas, sombra de contato, luz noturna, DOF) é menor que o dos rótulos e `Label3D` antigos. A visibilidade das placas (raycasts das paredes) fica em cache por 180 ms com orçamento de 2 recálculos por quadro.
+
+**Capturas:** montagens lado a lado (antes à esquerda, depois à direita) em `docs/Progress/evidence/visual-ui/`: `ui-01-amplo-15h`, `ui-02-amplo-21_5h`, `ui-03-medio-15h`, `ui-04-perto-15h`, `ui-05-perto-21_5h`, `ui-06-zoom-em-movimento`, `ui-07-placas-lote`, `ui-08-prompt-hermes`, `central-01-overview`, `central-02-agents`, `central-06-tasks`, `central-10-system`. O "antes" foi capturado num worktree temporário em `origin/main` com o mesmo roteiro, os mesmos assets e as mesmas condições (bots de sessão simulados, backend marcado online).
+
+**Testes Godot:** 18 suítes passaram (`test_world_nameplates` 38 (nova), `test_ambient_life` 22, `test_builder_system` 43, `test_chibi_characters` 163, `test_estate_lots` 53, `test_estate_lots_restart`, `test_godot_mvp` 37, `test_graphics_rendering` 86, `test_mansion_plan` 28, `test_pets` 17, `test_session_bots` 52, `test_surface_system` 30, `test_terrain_mvp` 28, `test_ui_experience_flows` 41, `test_vegetation` 33, `test_visual_polish` 29, `test_world_levels` 56, `test_world_time` 30). As duas suítes que dependem do backend ligado não foram rodadas, como na §65.
+
+**Testes npm:** lint, Prettier, typecheck e Vitest (34 arquivos, 239 testes; novo `agent-status.test.ts`) passaram no hook de cada commit.
+
+**Limitações:** a branch é `claude/project-thread-cyw66v` (regra da sessão) e não `claude/visual-ui-polish`. Retratos da Central gerados a partir dos GLBs e bordas de pedra nos caminhos ficaram para depois. No app rodando sem empacotar, a Central mostra "Versão instalada 45.5.0" (versão do Electron); no instalado aparece a versão do app, então não mexi.
+
+## 70. Video Production Farm: Etapa A e base da Etapa B (`FARM`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-13 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-j8ki7y` (worktree `.worktrees/farm`, a partir de `main` 1.3.0) |
+| Pedido | Master: "AI MANSION — NOVA FASE: VIDEO PRODUCTION FARM", seção 12 (missão imediata) |
+
+Legenda de estado: **implementado** / **testado com mock** / **testado com ferramenta real** / **validado em ambiente real** / **bloqueado por dependência externa**.
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| FARM-A1 | Leitura obrigatória (arquitetura, ADR-012, orquestrador, organização, prompts, permissões, progresso) | implementado | `docs/Planejamento/Video-Production-Farm-Auditoria-e-Plano.md` |
+| FARM-A2 | Auditoria: o que reaproveitar e lacunas L1–L9 (sem entidade canal, seleção de agente global, fallback para raízes globais, histórico sem sessão misturava sessões, handoffs sem checagem, sem camada de prompt do canal, sem ferramentas de mídia, contas globais, monitoramento exibia conteúdo) | implementado | idem |
+| FARM-A3 | Auditoria das ferramentas da máquina: FFmpeg 9.0.1 em `F:\Hermes\tools\...\bin` (fora do PATH, GPL, não empacotar), SAPI pt-BR (Maria) e en-US (Zira), Python 3.14 + Pillow 13; ausentes: gerador de imagem/vídeo por IA, Whisper, Piper, ImageMagick | testado com ferramenta real | `tool-probe.live.test.ts` com `AI_MANSION_LIVE_FARM_TOOLS=1` |
+| FARM-A4 | ADR-013: isolamento por canal (tabela `channels` + `channel_id`, contas e ferramentas por canal, memória por canal, workspace com realpath, orquestrador global só com metadados) | implementado (aguarda aprovação do Master) | `docs/arquitetura/ADR/013-channel-workspace-isolation.md` |
+| FARM-B1 | Migração v10: `channels`, `channel_accounts`, `channel_tool_grants`, `channel_knowledge` e `channel_id` em agentes, workflows, projetos, tarefas, sessões, entregáveis, handoffs, revisões e auditoria | testado com mock | `channel-isolation.test.ts` teste 1 (SQLite real) |
+| FARM-B2 | Workspace por canal (`research`, `scripts`, `voice`, `assets`, `editing`, `thumbnails`, `exports`, `published`) com bloqueio de caminho absoluto, `..`, nomes reservados do Windows e junction que escapa do canal | testado com mock | teste 3 (junction real no disco) |
+| FARM-B3 | Repositório recusa referências cruzadas: supervisor, membros, workflow, dependências, handoffs, troca de canal de tarefa/agente/projeto | testado com mock | testes 6 e 8 |
+| FARM-B4 | Orquestrador: seleção de agente filtrada pelo canal, pré-checagem bloqueia canal pausado/arquivado e agente de outro canal, raízes sem fallback global, contexto de dependências e handoffs só do mesmo canal | testado com mock | testes 8 e 10 |
+| FARM-B5 | Memória e prompt do canal (camada `channel` entre global e departamento; memória fixada como dado, não instrução) e histórico de conversa por canal sem fallback | testado com mock | testes 4 e 12 |
+| FARM-B6 | Contas autorizadas por canal (mesma conta, modelos diferentes por canal); revogar recusa enquanto um agente ativo usa a conta | testado com mock | testes 5 e 8 |
+| FARM-B7 | Ferramentas por canal com default deny; agente recebe papel ∩ canal | testado com mock | teste 14 |
+| FARM-B8 | Orquestrador global só com metadados; conteúdo exige concessão do Master com motivo, auditada | testado com mock | teste 9 |
+| FARM-B9 | Duplicar agente copia configuração, nunca memória, sessão ou personagem | testado com mock | teste 7 |
+| FARM-B10 | Produção paralela em 2 canais no mesmo adaptador, cancelamento real (`cancelTurn`), persistência após reinício | testado com mock | testes 8, 11 e 13 |
+| FARM-B11 | Permissões efetivas: agente de canal limitado ao seu workspace; agente global com os workspaces de canal em `denyPaths`; projeto global não aponta para canal | testado com mock | teste 16 |
+| FARM-B12 | Ligação no app: `ChannelService`, raiz `<userData>/channel-workspaces` separada do workspace global, IPC `farm:*` e `window.aiMansion.farm` | implementado | `src/main/index.ts`, `src/main/preload.ts` (sem tela ainda: Etapa F) |
+| FARM-B13 | Correção: a mesma tarefa podia ser executada duas vezes em paralelo (status `running` só era gravado depois de awaits). Guarda `launchingTasks` | testado com mock | testes 10 e 11 (reproduziam a corrida) |
+| FARM-C1 | 10 papéis (orquestrador de canal, pesquisador, roteirista, revisor, diretor criativo, voz, editor, thumbnail, SEO, QA) com prompts em português, critérios de qualidade/conclusão, roteamento com limite de revisões; semeados na inicialização sem sobrescrever | testado com mock | `video-roles.test.ts` |
+| FARM-C2 | Contratos versionados dos entregáveis (`research_briefing.v1` … `publication_record.v1`), caminhos só relativos ao workspace | testado com mock | `video-roles.test.ts` |
+| FARM-E7 | Nano Banana pelo navegador: Chrome instalado com perfil dedicado do AI MANSION (`<userData>/farm-browser/nanobanana`), login feito pelo Master (`farm:image:openLogin`), pedido `image_request.v1`; para em login, CAPTCHA ou limite da conta; limite diário por canal (padrão 20, `maxImagesPerDay` na permissão); uma geração por vez; imagem salva no workspace do canal com `.source.json` (prompt, data, origem, sha256). Sem dependência nova (CDP com WebSocket nativo do Node) | testado com mock | `nanobanana-web.test.ts` (5 testes) |
+| FARM-E7b | Driver real: abre o Gemini no perfil dedicado e reconhece "sem login" sem digitar nada | testado com ferramenta real | `nanobanana-chrome.live.test.ts`: estado `signed_out` num perfil novo |
+| FARM-E7c | Geração real de imagem | bloqueado por dependência externa | aguarda o Master entrar na conta Google no perfil dedicado |
+| FARM-X2 | Publicação no YouTube (OAuth) | bloqueado por dependência externa | precisa de credencial do Master; publicação sempre com aprovação humana |
+| FARM-X3 | Transcrição (Whisper) | bloqueado por dependência externa | não instalado |
+| FARM-X4 | Claude Code como runtime de agentes | bloqueado por dependência externa | CLI sem login nesta máquina |
+
+Verificação: `npm run typecheck`, `npm run lint` e `npm run format:check` limpos; `npm test` completo passa (canais 16/16, papéis 6/6, demais suítes sem regressão). Na worktree nova foi preciso copiar os assets ignorados pelo git e rodar o import headless do Godot antes.
+
+Próximo: Etapa D (template de pipeline com revisões limitadas), Etapa E (adaptadores FFmpeg, SAPI e Pillow), Etapa F (telas Farm Overview e Channel Manager na Central).
+
+## 71. Farm: ADR-013 aprovada, suíte ArtCraft e Nano Banana (`FARM`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-13 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-j8ki7y` |
+| Pedido | Master: "ADR-013 aprovada, para gerar imagens, a IA pode abrir o navegador e usar o nanobanana e fazer o download da imagem gerada… temos o D:\Progamas\Artcraft… as IA podem usar essas também" |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| FARM-A4 | ADR-013 aprovada pelo Master | validado em ambiente real | `status: accepted` no ADR |
+| FARM-E0a | Suíte ArtCraft auditada: FilmCraft 0.20.1, SoundCraft 0.20.1, PhotoCraft 0.23.1, FigCraft 0.18.1, AniCraft 0.2.1 no catálogo e na sonda (`AI_MANSION_ARTCRAFT_DIR`) | testado com ferramenta real | `tool-probe.live.test.ts` |
+| FARM-E0b | Edição real com FilmCraft: narração SAPI pt-BR + imagem Pillow → MP4 H.264/AAC com loudness −14 LUFS, em ~3 s | testado com ferramenta real | `tool-probe.live.test.ts` (ffprobe: h264 aac) |
+| FARM-E0c | Nano Banana pelo navegador no catálogo (`farm.image.nanobanana.web`), atribuído ao Diretor criativo e ao Designer de thumbnail; regras: login só pelo Master, parar em CAPTCHA/verificação, limite diário | implementado (adaptador pendente) | `tool-catalog.ts`, plano §4.1 |
+| FARM-C1 | Papéis atualizados: Editor usa FilmCraft/AniCraft, Voz usa SoundCraft, Thumbnail usa FigCraft/PhotoCraft | testado com mock | `video-roles.test.ts` |
+| FARM-X1 | Geração de imagem por IA | bloqueado por dependência externa | adaptador do navegador a construir; precisa do login do Master no perfil dedicado |
+
+## 72. Farm: pipeline de produção e camada de mídia (`FARM-D`, `FARM-E`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-13 |
+| Agente | Claude Code |
+| Branch | `claude/project-thread-j8ki7y` |
+| Pedido | Master: "prossiga" (Etapas D e E após a aprovação da ADR-013) |
+
+| ID | Resultado | Estado | Evidência |
+|---|---|---|---|
+| FARM-D1 | Template do pipeline de vídeo por cargo: pesquisa → revisão → roteiro → revisão → direção criativa → narração, thumbnail e SEO → edição → QA final; revisões limitadas; publicação fica com o Master | testado com mock | `production-pipeline.test.ts` teste 6 |
+| FARM-D2 | Produção só começa com a equipe completa do canal; tarefas criadas no canal com agentes do próprio canal | testado com mock | idem |
+| FARM-E1 | Contratos de pedido (`narration_request.v1`, `edit_request.v1`, `thumbnail_request.v1`): a IA pede, a farm executa e devolve o pacote medido do arquivo real | testado com mock | `production-pipeline.test.ts` testes 1–5 |
+| FARM-E2 | Gancho no orquestrador: pedido válido vira execução real; ferramenta não habilitada, caminho fora do workspace ou falha da ferramenta voltam como falha de validação (revisão) | testado com mock | testes 1–3 |
+| FARM-E3 | Narração SAPI pt-BR (texto por arquivo, sem interpolação na linha de comando), duração e taxa lidas do WAV, hash do texto | testado com ferramenta real | `production-media.live.test.ts`: 10,8 s, Microsoft Maria |
+| FARM-E4 | Edição FilmCraft: cenas com imagem ou cartão de texto, legendas queimadas e `.srt`, loudness −14 LUFS, numeração de itens conferida após o render, log em `editing/` | testado com ferramenta real | MP4 1280x720 H.264/AAC de 10,8 s |
+| FARM-E5 | Thumbnail Pillow com medição de contraste WCAG (mínimo 4,5:1) | testado com ferramenta real | contraste 10,04:1 |
+| FARM-E6 | Pastas das ferramentas configuráveis no app (`farm:tools:setPaths`, `<config>/farm-tools.json`; variáveis de ambiente têm prioridade) e IPC de produção (`createPipeline`, `startProduction`) | implementado | `src/main/index.ts` |
+| FARM-X1 | Geração de imagem por IA (Nano Banana no navegador) | bloqueado por dependência externa | adaptador em construção; login do Master no perfil dedicado |
+
+Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 9 pulados (testes reais sob variável de ambiente).
+
+## 73. Implementação do Design System Mansion Noir e Migração Visual (`ADR-014`)
 
 | Campo | Preenchimento |
 | --- | --- |
@@ -3175,7 +3416,7 @@ Evidências: `docs/Progress/evidence/visual-e/`.
 | Pendências | Migração progressiva opcional dos painéis nativos do Godot para consumir `MansionNoirTheme` e aprovação formal da `ADR-014` pelo Master. |
 
 
-## 64. Reforma Visual Completa Mansion Noir e Análise da Release 1.5.0
+## 74. Reforma Visual Completa Mansion Noir e Análise da Release 1.5.0
 
 | Campo | Preenchimento |
 | --- | --- |
@@ -3187,3 +3428,4 @@ Evidências: `docs/Progress/evidence/visual-e/`.
 | Evidência | `docs/Progress/visual-audit-report.md`, `docs/Progress/visual-migration-report.md`, `docs/Progress/visual-validation-report.md`, `docs/Progress/visual-release-report.md`, capturas em `docs/Progress/visual-validation/`, `src/renderer/__tests__/design-system.test.ts`, `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build:renderer`, `npm.cmd test`. |
 | Validação | Multi-resolução (`1920×1080` a `760×720`) e inspeção visual em navegador real com cenário 3D ao fundo; suíte Vitest completa após a última edição. |
 | Bloqueios/Pendências | Publicação da Release corretiva `1.5.1` (recomendada em lugar de sobrescrever `1.5.0` por compatibilidade SemVer do `electron-updater`) aguarda aprovação e reconciliação de branch (`claude/project-thread-5sy2sk` ↔ `main`) pelo Master. |
+

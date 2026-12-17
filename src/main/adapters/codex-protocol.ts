@@ -5,10 +5,10 @@
  */
 
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync } from 'node:fs';
 import { createInterface, type Interface as ReadlineInterface } from 'node:readline';
 import { AdapterError } from '@shared/utils';
+import { findAgentExecutable } from '../native-agents/executable-discovery';
 
 export const CODEX_PROTOCOL_VERSION = '0.162.0-alpha.17.2';
 
@@ -107,6 +107,7 @@ export interface CodexTokenUsageNotification {
   tokenUsage: {
     total: CodexTokenUsageBreakdown;
     last: CodexTokenUsageBreakdown;
+    modelContextWindow?: number | null;
   };
 }
 
@@ -176,50 +177,8 @@ export function resolveCodexExecutable(explicitPath?: string): string {
     return trimmed;
   }
 
-  // Probe standard PATH entries
-  const pathEnv = process.env.PATH ?? '';
-  const pathEntries = pathEnv.split(process.platform === 'win32' ? ';' : ':').filter(Boolean);
-  const exeName = process.platform === 'win32' ? 'codex.exe' : 'codex';
-  for (const dir of pathEntries) {
-    const candidate = join(dir, exeName);
-    if (existsSync(candidate)) {
-      return candidate;
-    }
-  }
-
-  // Probe Windows Codex Desktop installation (%LOCALAPPDATA%\OpenAI\Codex\bin\<hash>\codex.exe)
-  if (process.platform === 'win32') {
-    const localAppData = process.env.LOCALAPPDATA;
-    if (localAppData) {
-      const codexBinRoot = join(localAppData, 'OpenAI', 'Codex', 'bin');
-      if (existsSync(codexBinRoot)) {
-        for (const sub of readdirSync(codexBinRoot)) {
-          const candidate = join(codexBinRoot, sub, 'codex.exe');
-          if (existsSync(candidate)) {
-            return candidate;
-          }
-        }
-      }
-    }
-
-    // Probe VS Code OpenAI extension binary
-    const userProfile = process.env.USERPROFILE;
-    if (userProfile) {
-      const vscodeExtRoot = join(userProfile, '.vscode', 'extensions');
-      if (existsSync(vscodeExtRoot)) {
-        const openaiExts = readdirSync(vscodeExtRoot)
-          .filter(name => name.startsWith('openai.chatgpt-'))
-          .sort()
-          .reverse();
-        for (const ext of openaiExts) {
-          const candidate = join(vscodeExtRoot, ext, 'bin', 'windows-x86_64', 'codex.exe');
-          if (existsSync(candidate)) {
-            return candidate;
-          }
-        }
-      }
-    }
-  }
+  const found = findAgentExecutable('codex');
+  if (found) return found.path;
 
   throw new AdapterError(
     'Codex CLI executable not found on PATH or standard install locations',

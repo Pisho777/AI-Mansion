@@ -27,9 +27,66 @@ import type {
   WorkflowVersion,
 } from '@shared/types';
 import { NotFoundError, ValidationError, generateUUID, sanitizeForLogging } from '@shared/utils';
+import { ChannelScopeError, isPathInside } from '../channels/channel-scope';
 
 export class OrganizationRepository {
   constructor(private readonly db: Database.Database) {}
+
+  // ============================================================================
+  // Channel scope (ADR-013): a channel resource may only reference resources of
+  // the same channel, and a global resource may only reference global resources.
+  // ============================================================================
+
+  private readChannelRow(
+    channelId: string
+  ): { id: string; status: string; workspace_root: string } | undefined {
+    return this.db
+      .prepare('SELECT id, status, workspace_root FROM channels WHERE id = ?')
+      .get(channelId) as { id: string; status: string; workspace_root: string } | undefined;
+  }
+
+  /** Channel must exist and accept new work (not archived). */
+  private assertWritableChannel(channelId: string | undefined): void {
+    if (!channelId) return;
+    const row = this.readChannelRow(channelId);
+    if (!row) throw new NotFoundError('Channel', channelId);
+    if (row.status === 'archived') {
+      throw new ChannelScopeError(`Canal "${channelId}" está arquivado e não aceita alterações.`, {
+        channelId,
+      });
+    }
+  }
+
+  private assertSameChannel(
+    scopeChannelId: string | undefined,
+    refKind: string,
+    refId: string,
+    refChannelId: string | undefined
+  ): void {
+    if ((scopeChannelId ?? null) !== (refChannelId ?? null)) {
+      throw new ChannelScopeError(
+        `${refKind} "${refId}" pertence a ${refChannelId ? `outro canal (${refChannelId})` : 'escopo global'} e não pode ser usado em ${scopeChannelId ? `canal ${scopeChannelId}` : 'recurso global'}.`,
+        { scopeChannelId, refKind, refId, refChannelId }
+      );
+    }
+  }
+
+  private assertAgentInChannel(scopeChannelId: string | undefined, profileId: string): void {
+    const ref = this.getAgentProfile(profileId);
+    if (!ref) throw new NotFoundError('OrganizationalAgentProfile', profileId);
+    this.assertSameChannel(scopeChannelId, 'Agente', profileId, ref.channelId);
+  }
+
+  /** Channel of a persisted task (null = global, undefined = task not found). */
+  taskChannelId(taskId: string): string | null | undefined {
+    const row = this.db.prepare('SELECT channel_id FROM tasks WHERE id = ?').get(taskId) as
+      { channel_id: string | null } | undefined;
+    return row ? row.channel_id : undefined;
+  }
+
+  private stampChannel(table: string, id: string, channelId: string | undefined): void {
+    this.db.prepare(`UPDATE ${table} SET channel_id = ? WHERE id = ?`).run(channelId ?? null, id);
+  }
 
   // ============================================================================
   // Departments
@@ -326,9 +383,17 @@ export class OrganizationRepository {
     departmentId?: string;
     roleId?: string;
     includeInactive?: boolean;
+    /** string = only that channel; null = only global agents; undefined = all */
+    channelId?: string | null;
   }): OrganizationalAgentProfile[] {
     const clauses: string[] = [];
     const args: unknown[] = [];
+    if (filter?.channelId === null) {
+      clauses.push('channel_id IS NULL');
+    } else if (filter?.channelId) {
+      clauses.push('channel_id = ?');
+      args.push(filter.channelId);
+    }
 
     if (!filter?.includeInactive) {
       clauses.push('active = 1');
@@ -369,12 +434,33 @@ export class OrganizationRepository {
     if (input.roleId && !this.getRole(input.roleId)) {
       throw new NotFoundError('OrganizationalRole', input.roleId);
     }
+    if (existing && (existing.channelId ?? null) !== (input.channelId ?? null)) {
+      throw new ChannelScopeError(
+        `O agente "${existing.name}" pertence a ${existing.channelId ?? 'escopo global'}; mover agentes entre canais não é permitido (duplique o agente).`,
+        { profileId: id, from: existing.channelId, to: input.channelId }
+      );
+    }
+    this.assertWritableChannel(input.channelId);
     if (input.supervisorProfileId) {
       if (input.supervisorProfileId === id) {
         throw new ValidationError('Um agente não pode supervisionar a si mesmo');
       }
       if (!this.getAgentProfile(input.supervisorProfileId)) {
         throw new NotFoundError('SupervisorAgentProfile', input.supervisorProfileId);
+      }
+      this.assertAgentInChannel(input.channelId, input.supervisorProfileId);
+    }
+    if (input.channelId && input.providerConfigId) {
+      const grant = this.db
+        .prepare(
+          'SELECT 1 AS ok FROM channel_accounts WHERE channel_id = ? AND provider_config_id = ?'
+        )
+        .get(input.channelId, input.providerConfigId);
+      if (!grant) {
+        throw new ChannelScopeError(
+          `A conta "${input.providerConfigId}" não está autorizada no canal "${input.channelId}".`,
+          { channelId: input.channelId, providerConfigId: input.providerConfigId }
+        );
       }
     }
     if (input.characterId) {
@@ -435,6 +521,7 @@ export class OrganizationRepository {
         record.createdAt,
         record.updatedAt
       );
+    this.stampChannel('organizational_agents', record.id, record.channelId);
 
     return record;
   }
@@ -592,11 +679,20 @@ export class OrganizationRepository {
   // Workflows & Versions
   // ============================================================================
 
-  listWorkflows(includeInactive = true): WorkflowDefinition[] {
-    const sql = includeInactive
-      ? 'SELECT data_json FROM workflow_definitions ORDER BY updated_at DESC'
-      : 'SELECT data_json FROM workflow_definitions WHERE active = 1 ORDER BY updated_at DESC';
-    const rows = this.db.prepare(sql).all() as Array<{ data_json: string }>;
+  /** channelId: string = only that channel; null = only global; undefined = all */
+  listWorkflows(includeInactive = true, channelId?: string | null): WorkflowDefinition[] {
+    const clauses: string[] = [];
+    const args: unknown[] = [];
+    if (!includeInactive) clauses.push('active = 1');
+    if (channelId === null) clauses.push('channel_id IS NULL');
+    else if (channelId) {
+      clauses.push('channel_id = ?');
+      args.push(channelId);
+    }
+    const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    const rows = this.db
+      .prepare(`SELECT data_json FROM workflow_definitions ${whereSql} ORDER BY updated_at DESC`)
+      .all(...args) as Array<{ data_json: string }>;
     return rows.map(r => JSON.parse(r.data_json) as WorkflowDefinition);
   }
 
@@ -650,6 +746,24 @@ export class OrganizationRepository {
       ) {
         throw new NotFoundError('SupervisorAgentProfile', input.defaultSupervisorProfileId);
       }
+      if (existing && (existing.channelId ?? null) !== (input.channelId ?? null)) {
+        throw new ChannelScopeError(
+          `Workflow "${existing.name}" pertence a ${existing.channelId ?? 'escopo global'}; clone o modelo para outro canal.`,
+          { workflowId: id, from: existing.channelId, to: input.channelId }
+        );
+      }
+      this.assertWritableChannel(input.channelId);
+      const referencedProfiles = new Set<string>();
+      if (input.defaultSupervisorProfileId)
+        referencedProfiles.add(input.defaultSupervisorProfileId);
+      for (const step of input.steps) {
+        if (step.assigneeProfileId) referencedProfiles.add(step.assigneeProfileId);
+        if (step.supervisorProfileId) referencedProfiles.add(step.supervisorProfileId);
+        for (const sub of step.substituteProfileIds ?? []) referencedProfiles.add(sub);
+      }
+      for (const profileId of referencedProfiles) {
+        this.assertAgentInChannel(input.channelId, profileId);
+      }
 
       const nextVersion = existing ? existing.currentVersion + 1 : 1;
       const stepsNormalized: WorkflowStep[] = input.steps.map(step => ({
@@ -659,6 +773,7 @@ export class OrganizationRepository {
 
       const workflow: WorkflowDefinition = {
         id,
+        ...(input.channelId ? { channelId: input.channelId } : {}),
         name: input.name.trim(),
         description: input.description,
         departmentId: input.departmentId,
@@ -704,6 +819,7 @@ export class OrganizationRepository {
           workflow.createdAt,
           workflow.updatedAt
         );
+      this.stampChannel('workflow_definitions', workflow.id, workflow.channelId);
 
       const versionId = generateUUID();
       this.db
@@ -765,13 +881,26 @@ export class OrganizationRepository {
 
   cloneWorkflowTemplate(
     templateId: string,
-    overrides?: { name?: string; departmentId?: string; isTemplate?: boolean }
+    overrides?: {
+      name?: string;
+      departmentId?: string;
+      isTemplate?: boolean;
+      /** Clone into this channel (only templates without agent-specific steps can cross scopes) */
+      channelId?: string;
+    }
   ): WorkflowDefinition {
     const source = this.getWorkflow(templateId);
     if (!source) {
       throw new NotFoundError('WorkflowDefinition', templateId);
     }
+    if (source.channelId && overrides?.channelId && source.channelId !== overrides.channelId) {
+      throw new ChannelScopeError(
+        `Workflow "${source.name}" pertence ao canal ${source.channelId} e não pode ser copiado para outro canal.`,
+        { workflowId: source.id, from: source.channelId, to: overrides.channelId }
+      );
+    }
     return this.saveWorkflow({
+      channelId: overrides?.channelId ?? source.channelId,
       name: overrides?.name?.trim() ? overrides.name.trim() : `${source.name} (Cópia)`,
       description: source.description,
       departmentId: overrides?.departmentId ?? source.departmentId,
@@ -789,9 +918,20 @@ export class OrganizationRepository {
   // Projects & Members
   // ============================================================================
 
-  listProjects(filter?: { departmentId?: string; status?: ProjectStatus }): Project[] {
+  listProjects(filter?: {
+    departmentId?: string;
+    status?: ProjectStatus;
+    /** string = only that channel; null = only global; undefined = all */
+    channelId?: string | null;
+  }): Project[] {
     const clauses: string[] = [];
     const args: unknown[] = [];
+    if (filter?.channelId === null) {
+      clauses.push('channel_id IS NULL');
+    } else if (filter?.channelId) {
+      clauses.push('channel_id = ?');
+      args.push(filter.channelId);
+    }
     if (filter?.departmentId) {
       clauses.push('department_id = ?');
       args.push(filter.departmentId);
@@ -836,8 +976,38 @@ export class OrganizationRepository {
         }
       }
 
+      // ADR-013 scope: every reference must be in the project's channel.
+      if (existing && (existing.channelId ?? null) !== (input.channelId ?? null)) {
+        throw new ChannelScopeError(
+          `Projeto "${existing.name}" pertence a ${existing.channelId ?? 'escopo global'}; não pode mudar de canal.`,
+          { projectId: id, from: existing.channelId, to: input.channelId }
+        );
+      }
+      this.assertWritableChannel(input.channelId);
+      for (const memberId of uniqueMembers) this.assertAgentInChannel(input.channelId, memberId);
+      if (input.supervisorProfileId) {
+        this.assertAgentInChannel(input.channelId, input.supervisorProfileId);
+      }
+      if (input.workflowId) {
+        const wf = this.getWorkflow(input.workflowId);
+        this.assertSameChannel(input.channelId, 'Workflow', input.workflowId, wf?.channelId);
+      }
+      let workspaceRoot = input.workspaceRoot;
+      if (input.channelId) {
+        const channelRoot = this.readChannelRow(input.channelId)?.workspace_root;
+        if (!channelRoot) throw new NotFoundError('Channel', input.channelId);
+        workspaceRoot = workspaceRoot ?? channelRoot;
+        if (!isPathInside(channelRoot, workspaceRoot)) {
+          throw new ChannelScopeError(
+            `A pasta do projeto precisa ficar dentro do workspace do canal (${channelRoot}).`,
+            { channelId: input.channelId, workspaceRoot }
+          );
+        }
+      }
+
       const project: Project = {
         ...input,
+        workspaceRoot,
         id,
         name: input.name.trim(),
         memberProfileIds: uniqueMembers,
@@ -884,6 +1054,7 @@ export class OrganizationRepository {
           project.startedAt ?? null,
           project.completedAt ?? null
         );
+      this.stampChannel('projects', project.id, project.channelId);
 
       this.db.prepare('DELETE FROM project_members WHERE project_id = ?').run(project.id);
       const insertMember = this.db.prepare(
@@ -918,9 +1089,20 @@ export class OrganizationRepository {
         };
       }
 
+      const fromChannel = this.taskChannelId(input.fromTaskId);
+      const toChannel = this.taskChannelId(input.toTaskId);
+      if (fromChannel !== undefined && toChannel !== undefined && fromChannel !== toChannel) {
+        throw new ChannelScopeError(
+          `Handoff bloqueado: a tarefa ${input.fromTaskId} (${fromChannel ?? 'global'}) não pode entregar para ${input.toTaskId} (${toChannel ?? 'global'}).`,
+          { fromTaskId: input.fromTaskId, toTaskId: input.toTaskId, fromChannel, toChannel }
+        );
+      }
+      const handoffChannel = toChannel ?? fromChannel ?? undefined;
+
       const now = Date.now();
       const handoff: TaskHandoff = {
         ...input,
+        ...(handoffChannel ? { channelId: handoffChannel } : {}),
         id: generateUUID(),
         createdAt: now,
         updatedAt: now,
@@ -952,6 +1134,7 @@ export class OrganizationRepository {
           handoff.createdAt,
           handoff.updatedAt
         );
+      this.stampChannel('task_handoffs', handoff.id, handoff.channelId);
 
       return { handoff, created: true };
     });
@@ -1048,8 +1231,11 @@ export class OrganizationRepository {
         .get(input.taskId) as { max_ver: number };
       const version = row.max_ver + 1;
 
+      // The channel always comes from the task, never from the caller.
+      const taskChannel = this.taskChannelId(input.taskId) ?? undefined;
       const record: DeliverableVersion = {
         ...input,
+        channelId: taskChannel,
         status: input.status ?? 'submitted',
         id: generateUUID(),
         version,
@@ -1077,6 +1263,7 @@ export class OrganizationRepository {
           JSON.stringify(record),
           record.createdAt
         );
+      this.stampChannel('deliverable_versions', record.id, record.channelId);
 
       // Supersede prior non-superseded versions for the same task cleanly while preserving immutable payloads
       this.db
@@ -1111,10 +1298,18 @@ export class OrganizationRepository {
     taskId?: string;
     projectId?: string;
     workflowRunId?: string;
+    /** string = only that channel; null = only global; undefined = all */
+    channelId?: string | null;
     limit?: number;
   }): DeliverableVersion[] {
     const clauses: string[] = [];
     const args: unknown[] = [];
+    if (filter?.channelId === null) {
+      clauses.push('channel_id IS NULL');
+    } else if (filter?.channelId) {
+      clauses.push('channel_id = ?');
+      args.push(filter.channelId);
+    }
     if (filter?.taskId) {
       clauses.push('task_id = ?');
       args.push(filter.taskId);
@@ -1153,8 +1348,10 @@ export class OrganizationRepository {
   // ============================================================================
 
   appendReviewDecision(input: Omit<ReviewDecision, 'id' | 'createdAt'>): ReviewDecision {
+    const taskChannel = this.taskChannelId(input.taskId) ?? undefined;
     const record: ReviewDecision = {
       ...input,
+      channelId: taskChannel,
       id: generateUUID(),
       createdAt: Date.now(),
     };
@@ -1180,6 +1377,7 @@ export class OrganizationRepository {
         JSON.stringify(record),
         record.createdAt
       );
+    this.stampChannel('review_decisions', record.id, record.channelId);
 
     return record;
   }

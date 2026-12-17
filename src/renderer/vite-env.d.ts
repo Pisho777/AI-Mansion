@@ -28,9 +28,16 @@ import type {
   AgentProviderBindingInput,
   AppPreferences,
   CentralWindowState,
+  Channel,
+  ChannelInput,
+  ChannelKnowledgeEntry,
+  ChannelKnowledgeInput,
+  ChannelStatus,
+  ChannelToolGrant,
   DeliverableVersion,
   Department,
   DepartmentInput,
+  FarmOverviewSnapshot,
   MasterReviewSubmission,
   OrganizationalAgentInput,
   OrganizationalAgentProfile,
@@ -50,6 +57,12 @@ import type {
   PromptSaveInput,
   PromptScope,
   PromptVersion,
+  NativeAgentKind,
+  NativeAgentStatus,
+  NativeLoginState,
+  NativeQuotaWindow,
+  NativeSessionDetail,
+  NativeSessionSummary,
   ProviderAuthActionResult,
   ProviderCatalogEntry,
   ProviderConfigInput,
@@ -321,6 +334,82 @@ declare global {
         deleteSchedule: (id: string) => Promise<boolean>;
         triggerSchedule: (id: string) => Promise<ScheduleExecutionRecord>;
       };
+      farm: {
+        listChannels: (includeArchived?: boolean) => Promise<Channel[]>;
+        getChannel: (channelId: string) => Promise<Channel>;
+        saveChannel: (input: ChannelInput) => Promise<Channel>;
+        setChannelStatus: (channelId: string, status: ChannelStatus) => Promise<Channel>;
+        getOverview: () => Promise<FarmOverviewSnapshot>;
+        openChannelContent: (
+          channelId: string,
+          reason: string
+        ) => Promise<{
+          channel: Channel;
+          projects: Project[];
+          tasks: Task[];
+          deliverables: DeliverableVersion[];
+          knowledge: ChannelKnowledgeEntry[];
+        }>;
+        listTeam: (channelId: string) => Promise<OrganizationalAgentProfile[]>;
+        createAgent: (
+          channelId: string,
+          input: Omit<OrganizationalAgentInput, 'channelId'>
+        ) => Promise<OrganizationalAgentProfile>;
+        duplicateAgent: (
+          channelId: string,
+          profileId: string,
+          name: string,
+          targetChannelId?: string
+        ) => Promise<OrganizationalAgentProfile>;
+        grantAccount: (channelId: string, providerConfigId: string) => Promise<void>;
+        revokeAccount: (channelId: string, providerConfigId: string) => Promise<boolean>;
+        listTools: (
+          channelId: string
+        ) => Promise<Array<{ toolId: string; name: string; capability: string; enabled: boolean }>>;
+        setToolGrant: (
+          channelId: string,
+          toolId: string,
+          enabled: boolean,
+          config?: Record<string, string | number | boolean>
+        ) => Promise<ChannelToolGrant>;
+        probeTools: () => Promise<
+          Array<{
+            toolId: string;
+            state:
+              | 'available'
+              | 'missing'
+              | 'not_configured'
+              | 'needs_credential'
+              | 'unsupported_platform'
+              | 'error';
+            version?: string;
+            path?: string;
+            detail: string;
+            checkedAt: number;
+          }>
+        >;
+        getToolPaths: () => Promise<{ ffmpegDir: string; artcraftDir: string }>;
+        /** Opens the dedicated Chrome profile for the Master to sign in to Google; resolves on close */
+        openImageLogin: () => Promise<{ closed: boolean }>;
+        imageStatus: () => Promise<{ state: 'ready' | 'signed_out' | 'challenge' | 'unknown' }>;
+        setToolPaths: (input: {
+          ffmpegDir?: string;
+          artcraftDir?: string;
+        }) => Promise<{ ffmpegDir: string; artcraftDir: string }>;
+        missingPipelineRoles: (channelId: string) => Promise<string[]>;
+        createPipeline: (channelId: string, name?: string) => Promise<WorkflowDefinition>;
+        startProduction: (
+          channelId: string,
+          name: string,
+          objective: string,
+          workflowId: string
+        ) => Promise<ProjectRunStartResult>;
+        listKnowledge: (channelId: string) => Promise<ChannelKnowledgeEntry[]>;
+        saveKnowledge: (
+          channelId: string,
+          input: ChannelKnowledgeInput
+        ) => Promise<ChannelKnowledgeEntry>;
+      };
       conversations: {
         list: (characterId: string, limit?: number, sessionId?: string) => Promise<unknown[]>;
         append: (entry: unknown) => Promise<unknown>;
@@ -398,6 +487,25 @@ declare global {
         refreshAll: () => Promise<ProviderConfigRecord[]>;
         authFlow: (id: string) => Promise<ProviderAuthActionResult>;
         bindAgent: (input: AgentProviderBindingInput) => Promise<{ ok: boolean }>;
+      };
+      nativeAgents: {
+        list: () => Promise<NativeAgentStatus[]>;
+        authorize: (kind: NativeAgentKind) => Promise<NativeAgentStatus>;
+        revoke: (kind: NativeAgentKind) => Promise<NativeAgentStatus>;
+        login: (kind: NativeAgentKind) => Promise<NativeLoginState>;
+        submitLoginCode: (kind: NativeAgentKind, code: string) => Promise<void>;
+        openLoginPage: (kind: NativeAgentKind) => Promise<void>;
+        install: (kind: NativeAgentKind) => Promise<NativeAgentStatus>;
+        quota: (kind: NativeAgentKind) => Promise<NativeQuotaWindow[]>;
+        sessions: (kind: NativeAgentKind) => Promise<NativeSessionSummary[]>;
+        inspectSession: (kind: NativeAgentKind, id: string) => Promise<NativeSessionDetail>;
+        continueSession: (
+          kind: NativeAgentKind,
+          id: string,
+          copy?: boolean
+        ) => Promise<ConversationSession>;
+        cancelLogin: (kind: NativeAgentKind) => Promise<void>;
+        onLoginState: (listener: (state: NativeLoginState) => void) => () => void;
       };
       agentChat: {
         agents: () => Promise<OperationalAgentSummary[]>;

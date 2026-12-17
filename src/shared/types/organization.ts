@@ -58,6 +58,12 @@ export interface OrganizationalRole {
   requiredSkills: string[];
   recommendedSkills: string[];
   allowedTools: string[];
+  /**
+   * Farm tools (Video Production Farm, spec §6) run by the backend tool layer for this role.
+   * Separate from `allowedTools` because they do not require the runtime to support tool calls;
+   * the agent only gets the ones its channel enabled.
+   */
+  farmTools?: string[];
   permissionBaseline: PermissionSet;
   expectedInputFormat?: string;
   expectedOutputFormat?: string;
@@ -91,6 +97,8 @@ export interface AgentExecutionLimits {
 
 export interface OrganizationalAgentProfile {
   id: string;
+  /** Owning channel (ADR-013); absent = global resource */
+  channelId?: string;
   name: string;
   description: string;
   departmentId?: string;
@@ -146,7 +154,7 @@ export interface PromptVersion {
 }
 
 export interface PromptCompositionLayer {
-  level: 'security_guard' | PromptScope | 'task';
+  level: 'security_guard' | PromptScope | 'channel' | 'task';
   targetId: string;
   label: string;
   versionId?: string;
@@ -157,6 +165,8 @@ export interface PromptCompositionLayer {
 
 export interface PromptCompositionSnapshot {
   capturedAt: number;
+  /** ADR-013: channel whose identity layer was composed */
+  channelId?: string;
   agentProfileId?: string;
   roleId?: string;
   departmentId?: string;
@@ -235,6 +245,8 @@ export interface WorkflowVersion {
 
 export interface WorkflowDefinition {
   id: string;
+  /** Owning channel (ADR-013); absent = global resource */
+  channelId?: string;
   name: string;
   description: string;
   departmentId?: string;
@@ -257,6 +269,8 @@ export type ProjectStatus =
 
 export interface Project {
   id: string;
+  /** Owning channel (ADR-013); absent = global resource */
+  channelId?: string;
   name: string;
   description: string;
   objective: string;
@@ -303,6 +317,8 @@ export type DeliverableStatus =
 
 export interface DeliverableVersion {
   id: string;
+  /** Owning channel (ADR-013); absent = global resource */
+  channelId?: string;
   projectId?: string;
   taskId: string;
   executionId?: string;
@@ -340,6 +356,8 @@ export interface HandoffUpstreamPacket {
 
 export interface TaskHandoff {
   id: string;
+  /** Owning channel (ADR-013); absent = global resource */
+  channelId?: string;
   idempotencyKey: string;
   projectId?: string;
   workflowId?: string;
@@ -400,6 +418,8 @@ export interface StructuredReviewEvaluation {
 
 export interface ReviewDecision {
   id: string;
+  /** Owning channel (ADR-013); absent = global resource */
+  channelId?: string;
   taskId: string;
   projectId?: string;
   deliverableVersionId?: string;
@@ -529,6 +549,7 @@ export interface OrganizationalRoleInput {
   requiredSkills?: string[];
   recommendedSkills?: string[];
   allowedTools?: string[];
+  farmTools?: string[];
   permissionBaseline?: PermissionSet;
   expectedInputFormat?: string;
   expectedOutputFormat?: string;
@@ -546,6 +567,7 @@ export interface OrganizationalRoleInput {
 
 export interface OrganizationalAgentInput {
   id?: string;
+  channelId?: string;
   name: string;
   description?: string;
   departmentId?: string;
@@ -608,6 +630,7 @@ export interface WorkflowStepInput {
 
 export interface WorkflowInput {
   id?: string;
+  channelId?: string;
   name: string;
   description?: string;
   departmentId?: string;
@@ -622,6 +645,7 @@ export interface WorkflowInput {
 
 export interface ProjectInput {
   id?: string;
+  channelId?: string;
   name: string;
   description?: string;
   objective: string;

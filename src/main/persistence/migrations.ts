@@ -603,6 +603,73 @@ const MIGRATIONS: MigrationDefinition[] = [
         ON sessions(agent_profile_id, updated_at DESC);
     `,
   },
+  {
+    version: 10,
+    name: 'v10_video_farm_channels',
+    // ADR-013: the channel is the isolation boundary of the Video Production Farm.
+    // Additive only: existing rows keep channel_id NULL (global resources, previous behaviour).
+    sql: `
+      CREATE TABLE IF NOT EXISTS channels (
+        id TEXT PRIMARY KEY,
+        slug TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'active',
+        workspace_root TEXT NOT NULL,
+        data_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS channel_accounts (
+        channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+        provider_config_id TEXT NOT NULL REFERENCES provider_configs(id) ON DELETE CASCADE,
+        granted_at INTEGER NOT NULL,
+        PRIMARY KEY(channel_id, provider_config_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS channel_tool_grants (
+        channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+        tool_id TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        config_json TEXT NOT NULL DEFAULT '{}',
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY(channel_id, tool_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS channel_knowledge (
+        id TEXT PRIMARY KEY,
+        channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL,
+        title TEXT NOT NULL,
+        content TEXT NOT NULL,
+        source_ref TEXT,
+        pinned INTEGER NOT NULL DEFAULT 0,
+        created_by TEXT NOT NULL DEFAULT 'master',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_channel_knowledge_channel
+        ON channel_knowledge(channel_id, pinned, updated_at DESC);
+
+      ALTER TABLE organizational_agents ADD COLUMN channel_id TEXT;
+      ALTER TABLE workflow_definitions ADD COLUMN channel_id TEXT;
+      ALTER TABLE projects ADD COLUMN channel_id TEXT;
+      ALTER TABLE tasks ADD COLUMN channel_id TEXT;
+      ALTER TABLE sessions ADD COLUMN channel_id TEXT;
+      ALTER TABLE deliverable_versions ADD COLUMN channel_id TEXT;
+      ALTER TABLE task_handoffs ADD COLUMN channel_id TEXT;
+      ALTER TABLE review_decisions ADD COLUMN channel_id TEXT;
+      ALTER TABLE audit_logs ADD COLUMN channel_id TEXT;
+
+      CREATE INDEX IF NOT EXISTS idx_org_agents_channel ON organizational_agents(channel_id, active);
+      CREATE INDEX IF NOT EXISTS idx_workflow_defs_channel ON workflow_definitions(channel_id);
+      CREATE INDEX IF NOT EXISTS idx_projects_channel ON projects(channel_id, status);
+      CREATE INDEX IF NOT EXISTS idx_tasks_channel ON tasks(channel_id, status);
+      CREATE INDEX IF NOT EXISTS idx_sessions_channel ON sessions(channel_id, updated_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_deliverables_channel ON deliverable_versions(channel_id);
+      CREATE INDEX IF NOT EXISTS idx_audit_logs_channel ON audit_logs(channel_id, timestamp DESC);
+    `,
+  },
 ];
 
 /** Highest schema version this build knows how to apply. */

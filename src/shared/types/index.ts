@@ -77,7 +77,7 @@ export type TypedAgentEvent =
     }
   | {
       type: 'message_complete';
-      payload: { text: string; usage?: TokenUsage };
+      payload: { text: string; usage?: TokenUsage; context?: ContextUsage };
       source: AdapterId;
       timestamp: number;
       sessionId?: string;
@@ -153,7 +153,10 @@ export type TypedAgentEvent =
     }
   | {
       type: 'turn_complete';
-      payload: { status: 'completed' | 'failed' | 'cancelled'; usage?: TokenUsage };
+      payload: {
+        status: 'completed' | 'failed' | 'cancelled';
+        usage?: TokenUsage;
+      };
       source: AdapterId;
       timestamp: number;
       sessionId?: string;
@@ -308,12 +311,20 @@ export interface TokenUsage {
   totalTokens: number;
 }
 
+/** How full the conversation's context window was after the last call, as the agent reports it */
+export interface ContextUsage {
+  used: number;
+  size: number;
+}
+
 /** Configuration for creating a session with an agent */
 export interface SessionConfig {
   sessionId: string;
   characterId: string;
   model?: string;
   instructions?: string;
+  /** Agent working folder; when omitted the adapter uses the account default. */
+  cwd?: string;
   tools?: string[];
   permissions?: PermissionSet;
   metadata?: Record<string, unknown>;
@@ -698,6 +709,8 @@ export interface NavigationEdge {
 
 export interface Task {
   id: string;
+  /** Owning channel (ADR-013); absent = global resource */
+  channelId?: string;
   title: string;
   description: string;
   priority: 'low' | 'normal' | 'high' | 'critical';
@@ -1130,3 +1143,5 @@ export * from './bridge';
 export * from './organization';
 export * from './central';
 export * from './desktop';
+export * from './channel';
+export * from './native-agents';

@@ -1008,6 +1008,8 @@ describe('WS Codec + LocalBridgeServer + MansionRuntime', () => {
               env: {
                 ...process.env,
                 AI_MANSION_BRIDGE_FILE: discoveryPath,
+                // Godot saves pets and position under %APPDATA%: never in the real user's folder.
+                APPDATA: join(tempDir, 'appdata'),
               },
               stdio: ['ignore', 'pipe', 'pipe'],
             }
@@ -1403,6 +1405,8 @@ describe('WS Codec + LocalBridgeServer + MansionRuntime', () => {
               env: {
                 ...process.env,
                 AI_MANSION_BRIDGE_FILE: discoveryPath,
+                // Godot saves pets and position under %APPDATA%: never in the real user's folder.
+                APPDATA: join(tempDir, 'appdata'),
               },
               stdio: ['ignore', 'pipe', 'pipe'],
             }

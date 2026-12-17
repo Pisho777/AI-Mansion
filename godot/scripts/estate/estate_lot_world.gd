@@ -161,14 +161,11 @@ func _surface_tint(lot: EstateLot) -> Color:
 	return Color.WHITE
 
 
-func _grass_mat(tint: Color) -> StandardMaterial3D:
-	var key := tint.to_html(false)
-	if _mat_cache.has(key):
-		return _mat_cache[key]
-	var mat := (_mats.grass(Vector2(6.0, 6.0)) as StandardMaterial3D).duplicate() as StandardMaterial3D
-	mat.albedo_color = tint * MansionMaterials.GRASS_TINT
-	_mat_cache[key] = mat
-	return mat
+## Painted lawn ground (VIS-GRASS), shared with the house lawns; `tint` keeps each
+## lot's character (meadow, grove, fields) and darkens locked lots.
+func _grass_mat(tint: Color) -> Material:
+	# Only a hint of the lot tint: the blades on top use the untinted palette.
+	return GrassField.ground_material(Color.WHITE.lerp(tint, 0.35))
 
 
 func _plain_mat(key: String, color: Color, emission: float = 0.0) -> StandardMaterial3D:
@@ -345,16 +342,8 @@ func _build_hedge_visual(body: Node3D, length: float, along_x: bool) -> void:
 	bm.size = Vector3(length if along_x else 0.7, 1.05, 0.7 if along_x else length)
 	mi.mesh = bm
 	mi.position = Vector3(0.0, 0.47, 0.0)
-	var key := "hedge"
-	var mat: StandardMaterial3D = _mat_cache.get(key, null)
-	if mat == null:
-		mat = _mats.get_pixel_mat("hedge_painterly.png", Vector2(maxf(1.0, length / 1.5), 1.0), Color(0.78, 0.92, 0.74), 0.95)
-		mat = mat.duplicate() as StandardMaterial3D
-		mat.uv1_triplanar = true
-		mat.uv1_scale = Vector3(0.7, 0.7, 0.7)
-		mat.texture_repeat = true
-		_mat_cache[key] = mat
-	mi.material_override = mat
+	# Painted foliage shader shared with the parterres (VIS-UI-06).
+	PaintedHedge.apply(mi, bm.size)
 	body.add_child(mi)
 
 
@@ -419,17 +408,8 @@ func _build_sign(lot: EstateLot, edge: Dictionary) -> void:
 	board.position = Vector3(0.0, 1.25, 0.0)
 	board.material_override = _plain_mat("sign_board", Color(0.93, 0.80, 0.52), 0.35)
 	sign.add_child(board)
-
-	var label := Label3D.new()
-	label.text = "LOTE DISPONÍVEL\n%s" % lot.display_name
-	label.font_size = 40
-	label.outline_size = 10
-	label.pixel_size = 0.006
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.modulate = Color(1.0, 0.93, 0.70)
-	label.position = Vector3(0.0, 1.95, 0.0)
-	label.no_depth_test = false
-	sign.add_child(label)
+	# The "LOTE DISPONÍVEL" text is a HUD plate (EstateLotSign.get_nameplate_info):
+	# readable at every zoom and never cut by the fence, unlike the old Label3D.
 
 
 # ------------------------------------------------------------------------------

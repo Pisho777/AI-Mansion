@@ -10,9 +10,14 @@ import type {
   AgentPersonalityInput,
   AgentProviderBindingInput,
   ApprovalDecision,
+  ChannelInput,
+  ChannelKnowledgeInput,
+  ChannelStatus,
   Character,
   DepartmentInput,
   MasterReviewSubmission,
+  NativeAgentKind,
+  NativeLoginState,
   OrganizationalAgentInput,
   OrganizationalRoleInput,
   PersonalityTemplateInput,
@@ -281,6 +286,55 @@ contextBridge.exposeInMainWorld('aiMansion', {
   },
 
   // ========================================
+  // Video Production Farm — channels (ADR-013)
+  // ========================================
+  farm: {
+    listChannels: (includeArchived?: boolean) => ipc.invoke('farm:channels:list', includeArchived),
+    getChannel: (channelId: string) => ipc.invoke('farm:channels:get', channelId),
+    saveChannel: (input: ChannelInput) => ipc.invoke('farm:channels:save', input),
+    setChannelStatus: (channelId: string, status: ChannelStatus) =>
+      ipc.invoke('farm:channels:setStatus', { channelId, status }),
+    getOverview: () => ipc.invoke('farm:overview'),
+    openChannelContent: (channelId: string, reason: string) =>
+      ipc.invoke('farm:channels:openContent', { channelId, reason }),
+    listTeam: (channelId: string) => ipc.invoke('farm:team:list', channelId),
+    createAgent: (channelId: string, input: Omit<OrganizationalAgentInput, 'channelId'>) =>
+      ipc.invoke('farm:team:create', { channelId, input }),
+    duplicateAgent: (
+      channelId: string,
+      profileId: string,
+      name: string,
+      targetChannelId?: string
+    ) => ipc.invoke('farm:team:duplicate', { channelId, profileId, name, targetChannelId }),
+    grantAccount: (channelId: string, providerConfigId: string) =>
+      ipc.invoke('farm:accounts:grant', { channelId, providerConfigId }),
+    revokeAccount: (channelId: string, providerConfigId: string) =>
+      ipc.invoke('farm:accounts:revoke', { channelId, providerConfigId }),
+    listTools: (channelId: string) => ipc.invoke('farm:tools:list', channelId),
+    setToolGrant: (
+      channelId: string,
+      toolId: string,
+      enabled: boolean,
+      config?: Record<string, string | number | boolean>
+    ) => ipc.invoke('farm:tools:setGrant', { channelId, toolId, enabled, config }),
+    probeTools: () => ipc.invoke('farm:tools:probe'),
+    getToolPaths: () => ipc.invoke('farm:tools:getPaths'),
+    openImageLogin: () => ipc.invoke('farm:image:openLogin'),
+    imageStatus: () => ipc.invoke('farm:image:status'),
+    setToolPaths: (input: { ffmpegDir?: string; artcraftDir?: string }) =>
+      ipc.invoke('farm:tools:setPaths', input),
+    missingPipelineRoles: (channelId: string) =>
+      ipc.invoke('farm:production:missingRoles', channelId),
+    createPipeline: (channelId: string, name?: string) =>
+      ipc.invoke('farm:production:createPipeline', { channelId, name }),
+    startProduction: (channelId: string, name: string, objective: string, workflowId: string) =>
+      ipc.invoke('farm:production:start', { channelId, name, objective, workflowId }),
+    listKnowledge: (channelId: string) => ipc.invoke('farm:knowledge:list', channelId),
+    saveKnowledge: (channelId: string, input: ChannelKnowledgeInput) =>
+      ipc.invoke('farm:knowledge:save', { channelId, input }),
+  },
+
+  // ========================================
   // Conversations & Audit Logs
   // ========================================
   conversations: {
@@ -370,6 +424,26 @@ contextBridge.exposeInMainWorld('aiMansion', {
     refreshAll: () => ipc.invoke('provider:refreshAll'),
     authFlow: (id: string) => ipc.invoke('provider:authFlow', id),
     bindAgent: (input: AgentProviderBindingInput) => ipc.invoke('provider:bindAgent', input),
+  },
+
+  nativeAgents: {
+    list: () => ipc.invoke('nativeAgents:list'),
+    authorize: (kind: NativeAgentKind) => ipc.invoke('nativeAgents:authorize', kind),
+    revoke: (kind: NativeAgentKind) => ipc.invoke('nativeAgents:revoke', kind),
+    login: (kind: NativeAgentKind) => ipc.invoke('nativeAgents:login', kind),
+    submitLoginCode: (kind: NativeAgentKind, code: string) =>
+      ipc.invoke('nativeAgents:loginCode', kind, code),
+    openLoginPage: (kind: NativeAgentKind) => ipc.invoke('nativeAgents:openLoginPage', kind),
+    install: (kind: NativeAgentKind) => ipc.invoke('nativeAgents:install', kind),
+    quota: (kind: NativeAgentKind) => ipc.invoke('nativeAgents:quota', kind),
+    sessions: (kind: NativeAgentKind) => ipc.invoke('nativeAgents:sessions', kind),
+    inspectSession: (kind: NativeAgentKind, id: string) =>
+      ipc.invoke('nativeAgents:inspectSession', kind, id),
+    continueSession: (kind: NativeAgentKind, id: string, copy = false) =>
+      ipc.invoke('nativeAgents:continueSession', kind, id, copy),
+    cancelLogin: (kind: NativeAgentKind) => ipc.invoke('nativeAgents:cancelLogin', kind),
+    onLoginState: (listener: (state: NativeLoginState) => void) =>
+      ipc.on('nativeAgents:loginState', (_e, data) => listener(data as NativeLoginState)),
   },
 
   agentChat: {

@@ -328,7 +328,11 @@ export const TasksPage: React.FC<TasksPageProps> = ({ onNotification }) => {
           style={{ display: 'flex', flexDirection: 'column', gap: 8, overflowY: 'auto' }}
         >
           {filteredTasks.length === 0 ? (
-            <EmptyState title={t.common.noResults} />
+            <EmptyState
+              icon="tasks"
+              title="Nenhuma tarefa por aqui"
+              subtitle="Use Nova Tarefa / Objetivo acima, ou troque o filtro de estado."
+            />
           ) : (
             filteredTasks.map(tk => {
               const bucket = resolveTaskBucket(tk, tasksMap);
@@ -371,7 +375,11 @@ export const TasksPage: React.FC<TasksPageProps> = ({ onNotification }) => {
           style={{ overflowY: 'auto' }}
         >
           {!selectedTask ? (
-            <EmptyState title={t.common.noResults} />
+            <EmptyState
+              icon="tasks"
+              title="Selecione uma tarefa"
+              subtitle="Escolha um item da lista para ver execuções, entregas e revisões."
+            />
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>

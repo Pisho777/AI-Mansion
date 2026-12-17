@@ -1,7 +1,7 @@
 {
   "app.title": "AI MANSION",
   "hud.room_prefix": "Local",
-  "hud.hints_minimal": "WASD Mover  |  [E] Interagir  |  [TAB] Central  |  [ESC] Pausa  |  [B] Construção",
+  "hud.hints_minimal": "WASD Mover  |  [E] Interagir  |  [TAB] Central  |  [ESC] Pausa  |  [B] Construção  |  [P] Pets",
   "hud.builder_toggle": "Construir [B]",
   "hud.builder_exit": "Sair do Builder [B]",
   "hud.camera_follow": "Câmera: Vinculada",

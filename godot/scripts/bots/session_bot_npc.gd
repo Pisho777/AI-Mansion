@@ -76,6 +76,11 @@ func setup(view: Dictionary) -> void:
 	palette_index = palette_index_for(session_id)
 	tint = PALETTE[palette_index]
 	metadata_path = metadata_for_character(str(view.get("characterId", "")))
+	# 3D chibi lookup: the conversation's character first, then its provider kind;
+	# unknown ones fall back to a tinted generic model (never passes for a real agent).
+	visual_character_id = str(view.get("characterId", ""))
+	visual_agent_kind = str(view.get("providerKind", "")) if view.get("providerKind") != null else ""
+	visual_fallback_tint = tint
 	name = "SessionBot_%s" % session_id.validate_node_name()
 	session = view.duplicate(true)
 
@@ -86,6 +91,7 @@ func _ready() -> void:
 	add_to_group("interactables")
 	add_to_group("ai_agents")
 	add_to_group("session_bots")
+	add_to_group(WorldNameplates.GROUP)
 	if anim_sprite != null:
 		anim_sprite.modulate = tint
 	_build_nameplate()
@@ -105,8 +111,10 @@ func _build_nameplate() -> void:
 	nameplate.modulate = tint.lerp(Color.WHITE, 0.4)
 	nameplate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nameplate.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	nameplate.position = Vector3(0.0, 1.62, 0.0)
+	nameplate.position = Vector3(0.0, visual_top_height() + (0.14 if visual_mode == "chibi3d" else 0.0), 0.0)
 	nameplate.render_priority = 5
+	# The HUD plate (WorldNameplates) draws the name; this one only keeps the text.
+	nameplate.visible = false
 	add_child(nameplate)
 
 
@@ -209,17 +217,48 @@ func _play_state_animation() -> void:
 
 
 func get_interact_prompt() -> String:
-	return "[E] Conversar — %s (%s)" % [get_title(), get_state_label()]
+	return "[E] Conversar com %s · %s" % [get_character_name(), get_title()]
+
+
+## Status key for the HUD: backend down or session not connected win over the state.
+func get_display_status() -> String:
+	if not backend_online:
+		return "offline"
+	if not has_live_connection():
+		return "disconnected"
+	var op := str(session.get("operationalStatus", "")).strip_edges().to_lower()
+	return op if AgentStatusText.is_known(op) else visual_state
+
+
+func get_nameplate_info() -> Dictionary:
+	var info := super.get_nameplate_info()
+	var who := get_character_name()
+	var instance := str(session.get("agentId", "")).strip_edges()
+	if instance != "" and instance != who.to_lower():
+		who = "%s · %s" % [who, instance]
+	info["name"] = who
+	var st := get_display_status()
+	info["state"] = st
+	var label := AgentStatusText.label(st)
+	var tool := str(session.get("activeTool", "")) if session.get("activeTool") != null else ""
+	if st in ["working", "researching"] and tool != "":
+		label += " (%s)" % tool
+	info["state_label"] = label
+	info["subtitle"] = get_title()
+	var cid := str(session.get("characterId", ""))
+	info["accent"] = AgentStatusText.accent_for(cid, tint.lerp(Color(0.8, 0.78, 0.95), 0.5))
+	return info
 
 
 func interact(_master: Node) -> void:
+	if _master is Node3D:
+		greet_master(_master as Node3D)
 	bot_interacted.emit(self)
 
 
 func set_level_visible(show: bool) -> void:
 	super.set_level_visible(show)
-	if nameplate != null:
-		nameplate.visible = show
+	# The HUD plate follows is_level_visible; the Label3D stays hidden (VIS-UI-02).
 
 
 func set_xray(enabled: bool) -> void:

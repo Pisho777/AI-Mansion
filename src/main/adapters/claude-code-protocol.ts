@@ -6,9 +6,9 @@
 
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import type { AdapterModelInfo } from '@shared/types';
+import type { AdapterModelInfo, TokenUsage } from '@shared/types';
 import { AdapterError } from '@shared/utils';
+import { findAgentExecutable } from '../native-agents/executable-discovery';
 
 export interface ClaudeAuthStatusPayload {
   loggedIn: boolean;
@@ -16,6 +16,8 @@ export interface ClaudeAuthStatusPayload {
   apiProvider?: string;
   configDirectory?: string;
   email?: string;
+  subscriptionType?: string;
+  projectsDirectory?: string;
 }
 
 export interface ClaudeProcessStreams {
@@ -79,39 +81,8 @@ export function resolveClaudeExecutable(explicitPath?: string, adapterId = 'clau
     return trimmed;
   }
 
-  const exeName = process.platform === 'win32' ? 'claude.exe' : 'claude';
-  const pathEnv = process.env.PATH ?? '';
-  const pathEntries = pathEnv.split(process.platform === 'win32' ? ';' : ':').filter(Boolean);
-  for (const dir of pathEntries) {
-    const candidate = join(dir, exeName);
-    if (existsSync(candidate)) {
-      return candidate;
-    }
-  }
-
-  const extraDirs: string[] = [];
-  if (process.platform === 'win32') {
-    if (process.env.USERPROFILE) {
-      extraDirs.push(join(process.env.USERPROFILE, '.local', 'bin'));
-    }
-    if (process.env.LOCALAPPDATA) {
-      extraDirs.push(join(process.env.LOCALAPPDATA, 'Programs', 'claude'));
-      extraDirs.push(join(process.env.LOCALAPPDATA, 'AnthropicClaude'));
-    }
-  } else {
-    const home = process.env.HOME;
-    if (home) {
-      extraDirs.push(join(home, '.local', 'bin'));
-    }
-    extraDirs.push('/usr/local/bin');
-  }
-
-  for (const dir of extraDirs) {
-    const candidate = join(dir, exeName);
-    if (existsSync(candidate)) {
-      return candidate;
-    }
-  }
+  const found = findAgentExecutable('claude');
+  if (found) return found.path;
 
   throw new AdapterError(
     'Claude Code CLI executable (claude) not found on PATH or standard install locations',
@@ -140,6 +111,7 @@ export function createClaudeProcessEnv(explicitApiKey?: string): Record<string, 
     'LOCALAPPDATA',
     'HOME',
     'XDG_CONFIG_HOME',
+    'CLAUDE_CONFIG_DIR',
   ];
 
   const env: Record<string, string> = {};
@@ -220,8 +192,29 @@ export function parseClaudeAuthStatusOutput(stdout: string): ClaudeAuthStatusPay
       configDirectory:
         typeof parsed.configDirectory === 'string' ? parsed.configDirectory : undefined,
       email: typeof parsed.email === 'string' ? parsed.email : undefined,
+      subscriptionType:
+        typeof parsed.subscriptionType === 'string' ? parsed.subscriptionType : undefined,
+      projectsDirectory:
+        typeof parsed.projectsDirectory === 'string' ? parsed.projectsDirectory : undefined,
     };
   } catch {
     return null;
   }
+}
+
+/** Token counts of one call, as Claude Code reports and stores them */
+export interface ClaudeUsage {
+  input_tokens?: number;
+  output_tokens?: number;
+  cache_read_input_tokens?: number;
+  cache_creation_input_tokens?: number;
+}
+
+export function toTokenUsage(raw: ClaudeUsage): TokenUsage {
+  const promptTokens =
+    (raw.input_tokens ?? 0) +
+    (raw.cache_read_input_tokens ?? 0) +
+    (raw.cache_creation_input_tokens ?? 0);
+  const completionTokens = raw.output_tokens ?? 0;
+  return { promptTokens, completionTokens, totalTokens: promptTokens + completionTokens };
 }

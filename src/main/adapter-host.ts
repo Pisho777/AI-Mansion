@@ -98,6 +98,9 @@ function createSanitizedWorkerEnv(
   if (kind === 'codex') {
     safeKeys.push('CODEX_HOME');
   }
+  if (kind === 'claude') {
+    safeKeys.push('CLAUDE_CONFIG_DIR');
+  }
   const env: Record<string, string> = {
     ADAPTER_ID: adapterId,
   };
@@ -145,6 +148,9 @@ export class AdapterHost implements AgentAdapter {
   private pending = new Map<string, PendingRequest>();
   private streams = new Map<string, StreamQueue>();
   private listeners = new Set<(event: TypedAgentEvent) => void>();
+  private resumeStates = new Map<string, Record<string, string>>();
+  /** Sessions that exist in the current worker process */
+  private liveSessions = new Set<string>();
   private alive = false;
   private shuttingDown = false;
   private lastConfig: AdapterConfig | null = null;
@@ -242,11 +248,14 @@ export class AdapterHost implements AgentAdapter {
       this.alive = false;
       this.child.kill();
       this.child = null;
+      this.liveSessions.clear();
     }
   }
 
   async createSession(config: SessionConfig): Promise<string> {
-    return (await this.invoke('createSession', config)) as string;
+    const sessionId = (await this.invoke('createSession', config)) as string;
+    this.liveSessions.add(sessionId);
+    return sessionId;
   }
 
   async sendMessage(
@@ -293,6 +302,14 @@ export class AdapterHost implements AgentAdapter {
     await this.invoke('cancelTurn', { sessionId });
   }
 
+  hasSession(sessionId: string): boolean {
+    return this.liveSessions.has(sessionId);
+  }
+
+  getResumeState(sessionId: string): Record<string, string> | null {
+    return this.resumeStates.get(sessionId) ?? null;
+  }
+
   onEvent(handler: (event: TypedAgentEvent) => void): () => void {
     this.listeners.add(handler);
     return () => {
@@ -315,6 +332,7 @@ export class AdapterHost implements AgentAdapter {
     this.child.on('exit', code => {
       this.alive = false;
       this.child = null;
+      this.liveSessions.clear();
       this.logger?.warn({
         action: 'adapter_worker_exited',
         agentId: this.id,
@@ -446,6 +464,12 @@ export class AdapterHost implements AgentAdapter {
       } else {
         pending.resolve(msg.result);
       }
+      return;
+    }
+
+    if (msg.type === 'resume_state') {
+      if (msg.state) this.resumeStates.set(msg.sessionId, msg.state);
+      else this.resumeStates.delete(msg.sessionId);
       return;
     }
 

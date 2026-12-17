@@ -69,6 +69,7 @@ export const organizationalRoleInputSchema = z.object({
   requiredSkills: z.array(nonEmptyTrimmed.max(120)).max(64).default([]),
   recommendedSkills: z.array(nonEmptyTrimmed.max(120)).max(64).default([]),
   allowedTools: z.array(nonEmptyTrimmed.max(120)).max(128).default([]),
+  farmTools: z.array(nonEmptyTrimmed.max(120)).max(32).optional(),
   permissionBaseline: permissionSetOrgSchema.default({}),
   expectedInputFormat: z.string().max(4000).optional(),
   expectedOutputFormat: z.string().max(4000).optional(),
@@ -102,6 +103,7 @@ export const agentExecutionLimitsSchema = z.object({
 
 export const organizationalAgentInputSchema = z.object({
   id: z.string().trim().min(1).max(128).optional(),
+  channelId: z.string().trim().min(1).max(128).optional(),
   name: nonEmptyTrimmed.max(120),
   description: z.string().max(2000).default(''),
   departmentId: z.string().trim().min(1).max(128).optional(),
@@ -215,6 +217,7 @@ export const workflowStepSchema = z.object({
 
 export const workflowInputSchema = z.object({
   id: z.string().trim().min(1).max(128).optional(),
+  channelId: z.string().trim().min(1).max(128).optional(),
   name: nonEmptyTrimmed.max(160),
   description: z.string().max(2000).default(''),
   departmentId: z.string().trim().min(1).max(128).optional(),
@@ -229,6 +232,7 @@ export const workflowInputSchema = z.object({
 
 export const projectInputSchema = z.object({
   id: z.string().trim().min(1).max(128).optional(),
+  channelId: z.string().trim().min(1).max(128).optional(),
   name: nonEmptyTrimmed.max(160),
   description: z.string().max(4000).default(''),
   objective: nonEmptyTrimmed.max(8000),

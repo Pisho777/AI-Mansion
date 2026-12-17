@@ -193,11 +193,13 @@ static func apply(env: Environment, sun: DirectionalLight3D, hours: float, inter
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.0
 	env.tonemap_white = 5.0
-	# Slightly richer, storybook colors.
+	# Storybook colours graded by the hour (VIS-UI-05): richer and warmer in the golden
+	# hour, a touch softer at noon, calmer and less saturated at night.
+	var g := grade(hours)
 	env.adjustment_enabled = true
-	env.adjustment_brightness = 1.0
-	env.adjustment_contrast = 1.06
-	env.adjustment_saturation = 1.05
+	env.adjustment_brightness = float(g["brightness"])
+	env.adjustment_contrast = float(g["contrast"])
+	env.adjustment_saturation = float(g["saturation"])
 	if env.glow_enabled:
 		env.glow_intensity = 0.42
 		env.glow_strength = 0.85
@@ -209,6 +211,23 @@ static func apply(env: Environment, sun: DirectionalLight3D, hours: float, inter
 		env.ssao_radius = 1.1
 		env.ssao_intensity = 1.4
 		env.ssao_light_affect = 0.15
+
+
+## 0..1 bump while the sun is low above the horizon (late afternoon / early morning).
+static func golden_factor(hours: float) -> float:
+	var el := sun_elevation(hours)
+	return smoothstep(-2.0, 6.0, el) * (1.0 - smoothstep(14.0, 26.0, el))
+
+
+## Colour grade for the hour: contrast, saturation and brightness (VIS-UI-05).
+static func grade(hours: float) -> Dictionary:
+	var n := night_factor(hours)
+	var gold := golden_factor(hours)
+	return {
+		"contrast": 1.05 + 0.04 * gold - 0.01 * n,
+		"saturation": lerpf(1.04, 0.93, n) + 0.08 * gold,
+		"brightness": 1.0 + 0.03 * n,
+	}
 
 
 ## Labels only (HUD); lighting uses the continuous night_factor().

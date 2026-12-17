@@ -1,0 +1,98 @@
+{
+  "species": "cat",
+  "clips": {
+    "idle": {
+      "frames": 72,
+      "loop": true
+    },
+    "walk": {
+      "frames": 24,
+      "loop": true
+    },
+    "run": {
+      "frames": 14,
+      "loop": true
+    },
+    "sit": {
+      "frames": 60,
+      "loop": true
+    },
+    "sleep": {
+      "frames": 90,
+      "loop": true
+    },
+    "happy": {
+      "frames": 20,
+      "loop": true
+    }
+  },
+  "bones": [
+    "chest",
+    "ear.L",
+    "ear.R",
+    "f_lower.L",
+    "f_lower.R",
+    "f_paw.L",
+    "f_paw.R",
+    "f_upper.L",
+    "f_upper.R",
+    "h_lower.L",
+    "h_lower.R",
+    "h_paw.L",
+    "h_paw.R",
+    "h_upper.L",
+    "h_upper.R",
+    "head",
+    "hips",
+    "neck",
+    "root",
+    "spine",
+    "tail.1",
+    "tail.2",
+    "tail.3"
+  ],
+  "meshes": {
+    "Coat": 6356,
+    "EyesOpen": 2088,
+    "EyesClosed": 352,
+    "Face": 316,
+    "Item_sweater": 3780,
+    "Item_cape": 3284,
+    "Item_beanie": 2112,
+    "Item_party_hat": 478,
+    "Item_bow": 484,
+    "Item_crown": 660,
+    "Item_glasses": 1612,
+    "Item_collar": 636,
+    "Item_bandana": 444,
+    "Item_bowtie": 452
+  },
+  "items": [
+    "bandana",
+    "beanie",
+    "bow",
+    "bowtie",
+    "cape",
+    "collar",
+    "crown",
+    "glasses",
+    "party_hat",
+    "sweater"
+  ],
+  "neck_radius": 0.0993,
+  "tris_total": 23054,
+  "bounds": {
+    "min": [
+      -0.174,
+      -0.333,
+      0.002
+    ],
+    "max": [
+      0.174,
+      0.328,
+      0.541
+    ]
+  },
+  "out": "D:\\Github\\AI MANSION\\.worktrees\\pets\\art-production\\pets-3d\\cat\\cat.glb",
+  "out_bytes": 896168
+}

@@ -4,6 +4,7 @@
  * (`claude -p --output-format stream-json --verbose --input-format stream-json --permission-prompt-tool stdio --include-partial-messages`).
  */
 
+import { existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import type {
   AdapterApprovalDecision,
@@ -16,6 +17,7 @@ import type {
   HealthCheckResult,
   MessageOptions,
   SessionConfig,
+  ContextUsage,
   TokenUsage,
   TypedAgentEvent,
 } from '@shared/types';
@@ -32,7 +34,16 @@ import {
   type ClaudeCliRunner,
   type ClaudeProcessSpawner,
   type ClaudeProcessStreams,
+  toTokenUsage,
+  type ClaudeUsage,
 } from './claude-code-protocol';
+import {
+  buildHistoryHandoff,
+  metadataString,
+  needsFreshNativeSession,
+  resolveNativeCwd,
+  withHistoryHandoff,
+} from './native-session-common';
 
 const DEFAULT_CLAUDE_CAPABILITIES: AgentCapabilities = {
   streaming: true,
@@ -48,13 +59,30 @@ const DEFAULT_CLAUDE_CAPABILITIES: AgentCapabilities = {
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const MISSING_SESSION_REGEX = /no conversation found with session id/i;
+
+function isMissingSessionResult(msg: Record<string, unknown>): boolean {
+  if (msg.startup_failure_reason === 'resume_target_not_found') return true;
+  return (
+    msg.is_error === true &&
+    Array.isArray(msg.errors) &&
+    msg.errors.some(e => typeof e === 'string' && MISSING_SESSION_REGEX.test(e))
+  );
+}
+
 interface ClaudeSessionRecord {
   mansionSessionId: string;
   sessionUuid: string;
   claudeSessionId?: string;
   model?: string;
   instructions?: string;
-  hasCompletedTurn: boolean;
+  /** Claude has stored this session, so the next turn resumes it */
+  hasNativeSession: boolean;
+  cwd: string;
+  /** Stored history to hand over with the next message (new native sessions only) */
+  handoff?: string;
+  /** Same text, kept while a resume is unproven: Claude only reports a missing session on use */
+  resumeFallback?: string;
 }
 
 interface PendingClaudeApproval {
@@ -73,6 +101,8 @@ interface ActiveClaudeTurn {
   child: ClaudeProcessStreams;
   accumulatedText: string;
   sawStreamDeltas: boolean;
+  /** Tokens in context after the last call of the main conversation */
+  contextTokens?: number;
   emittedToolStarts: Set<string>;
   completed: boolean;
   cancelled: boolean;
@@ -153,7 +183,7 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
 
     if (!this.authenticated) {
       const msg =
-        'Claude Code CLI não autenticado. Execute `claude auth login` no terminal ou cadastre uma ANTHROPIC_API_KEY em Configurações de IA.';
+        'Claude Code não autenticado. Entre na sua conta em Configurações de IA › Visão Geral.';
       this.lastError = { code: 'AUTH_ERROR', message: msg };
       this.setStatus('error');
       throw new AdapterError(msg, this._id, 'AUTH_ERROR', false);
@@ -224,10 +254,10 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
       errorMessage: this.authenticated
         ? undefined
         : (this.lastError.message ??
-          'Autenticação necessária. Execute `claude auth login` ou configure ANTHROPIC_API_KEY.'),
+          'Claude Code não autenticado. Entre na sua conta em Configurações de IA › Visão Geral.'),
       hint: this.authenticated
         ? undefined
-        : 'Execute `claude auth login` no terminal ou insira uma API key nas Configurações de IA.',
+        : 'Entre na sua conta em Configurações de IA › Visão Geral.',
       checkedAt,
     };
   }
@@ -244,8 +274,8 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
 
   getResumeState(sessionId: string): Record<string, string> | null {
     const session = this.sessions.get(sessionId);
-    return session?.hasCompletedTurn && session.claudeSessionId
-      ? { claudeSessionId: session.claudeSessionId }
+    return session?.hasNativeSession && session.claudeSessionId
+      ? { claudeSessionId: session.claudeSessionId, nativeCwd: session.cwd }
       : null;
   }
 
@@ -255,25 +285,40 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
     }
 
     const existing = this.sessions.get(config.sessionId);
-    if (existing) {
+    const model = config.model ?? this.config.claude?.defaultModel;
+    if (existing && !needsFreshNativeSession(config, existing.cwd)) {
+      existing.model = model;
+      existing.instructions = config.instructions ?? existing.instructions;
       return existing.mansionSessionId;
     }
 
-    const sessionUuid = UUID_REGEX.test(config.sessionId) ? config.sessionId : generateUUID();
     // After an app restart the runtime hands back the Claude session id stored for this
     // conversation; the next turn then uses `--resume` instead of starting a new session.
+    // Claude looks sessions up by folder, so the original folder is part of the identity.
+    const storedCwd = metadataString(config, 'nativeCwd');
+    const storedId = metadataString(config, 'claudeSessionId');
     const resumeId =
-      typeof config.metadata?.claudeSessionId === 'string' &&
-      UUID_REGEX.test(config.metadata.claudeSessionId)
-        ? config.metadata.claudeSessionId
+      !existing &&
+      storedId &&
+      UUID_REGEX.test(storedId) &&
+      !needsFreshNativeSession(config, storedCwd)
+        ? storedId
         : undefined;
+    const handoff = buildHistoryHandoff(config);
     const record: ClaudeSessionRecord = {
       mansionSessionId: config.sessionId,
-      sessionUuid,
+      sessionUuid:
+        !existing && UUID_REGEX.test(config.sessionId) ? config.sessionId : generateUUID(),
       claudeSessionId: resumeId,
-      model: config.model ?? this.config.claude?.defaultModel,
+      model,
       instructions: config.instructions,
-      hasCompletedTurn: resumeId !== undefined,
+      hasNativeSession: resumeId !== undefined,
+      cwd:
+        resumeId && storedCwd && existsSync(storedCwd)
+          ? storedCwd
+          : resolveNativeCwd(config, this.config.claude?.cwd, this._id),
+      handoff: resumeId ? undefined : handoff,
+      resumeFallback: resumeId ? handoff : undefined,
     };
     this.sessions.set(config.sessionId, record);
 
@@ -312,13 +357,7 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
     }
 
     const runId = generateUUID();
-    const args = this.buildTurnArgs(session);
-    const child = this.spawner(this.resolvedBinaryPath, args, {
-      cwd: this.config.claude?.cwd ?? process.cwd(),
-      env: createClaudeProcessEnv(this.config.claude?.apiKey),
-      stdio: ['pipe', 'pipe', 'pipe'],
-      shell: false,
-    });
+    const child = this.spawnTurnProcess(session);
 
     const ctx: ActiveClaudeTurn = {
       mansionSessionId: sessionId,
@@ -350,116 +389,7 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
       .join('\n');
     const promptText = attachmentNote ? `${message}\n\n${attachmentNote}` : message;
 
-    const stdoutRl = createInterface({ input: child.stdout, crlfDelay: Infinity });
-    const stderrLines: string[] = [];
-    const stderrRl = createInterface({ input: child.stderr, crlfDelay: Infinity });
-    stderrRl.on('line', line => {
-      if (line.trim().length > 0) {
-        stderrLines.push(line.trim());
-      }
-    });
-
-    const initRequestId = `init_${generateUUID()}`;
-    let userPromptSent = false;
-
-    const sendUserTurn = (): void => {
-      if (userPromptSent || ctx.completed) return;
-      userPromptSent = true;
-      const userLine = JSON.stringify({
-        type: 'user',
-        message: { role: 'user', content: promptText },
-        parent_tool_use_id: null,
-        session_id: session.claudeSessionId ?? session.sessionUuid,
-      });
-      child.stdin.write(`${userLine}\n`);
-    };
-
-    stdoutRl.on('line', raw => {
-      const trimmed = raw.trim();
-      if (!trimmed || ctx.completed) return;
-      let msg: Record<string, unknown>;
-      try {
-        msg = JSON.parse(trimmed) as Record<string, unknown>;
-      } catch {
-        return;
-      }
-
-      const type = msg.type as string | undefined;
-
-      if (type === 'control_response') {
-        const resp = msg.response as Record<string, unknown> | undefined;
-        if (resp?.request_id === initRequestId) {
-          sendUserTurn();
-        }
-        return;
-      }
-
-      if (type === 'system' && msg.subtype === 'init') {
-        if (typeof msg.session_id === 'string') {
-          session.claudeSessionId = msg.session_id;
-        }
-        if (typeof msg.model === 'string') {
-          this.activeModel = msg.model;
-        }
-        return;
-      }
-
-      if (type === 'stream_event') {
-        this.handleStreamEvent(ctx, msg.event as Record<string, unknown> | undefined);
-        return;
-      }
-
-      if (type === 'assistant') {
-        this.handleAssistantMessage(ctx, msg);
-        return;
-      }
-
-      if (type === 'user') {
-        this.handleUserToolResults(ctx, msg);
-        return;
-      }
-
-      if (type === 'control_request') {
-        this.handleControlRequest(ctx, msg);
-        return;
-      }
-
-      if (type === 'result') {
-        this.handleResultMessage(ctx, session, msg);
-      }
-    });
-
-    child.on('error', err => {
-      if (ctx.completed) return;
-      this.failTurn(ctx, sanitizeErrorMessage(err.message), 'PROCESS_ERROR', true);
-    });
-
-    child.on('exit', code => {
-      stdoutRl.close();
-      stderrRl.close();
-      this.cleanupPendingApprovalsForSession(sessionId);
-      if (ctx.completed) return;
-      if (ctx.cancelled) {
-        this.cancelFinishTurn(ctx);
-        return;
-      }
-      const errDetail =
-        stderrLines.join(' | ') || `Claude Code process exited with code ${code ?? 'unknown'}`;
-      this.failTurn(ctx, sanitizeErrorMessage(errDetail), 'PROCESS_EXITED', true);
-    });
-
-    // Send initialize control_request; fallback sendUserTurn shortly if runtime omits init control_response
-    const initLine = JSON.stringify({
-      type: 'control_request',
-      request_id: initRequestId,
-      request: { subtype: 'initialize' },
-    });
-    child.stdin.write(`${initLine}\n`);
-    setTimeout(() => {
-      if (!userPromptSent && !ctx.completed) {
-        sendUserTurn();
-      }
-    }, 800);
+    this.driveTurnProcess(ctx, session, promptText);
 
     await Promise.resolve();
     const turnsMap = this.activeTurns;
@@ -607,6 +537,167 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
     }
   }
 
+  private spawnTurnProcess(session: ClaudeSessionRecord): ClaudeProcessStreams {
+    return this.spawner(this.resolvedBinaryPath!, this.buildTurnArgs(session), {
+      cwd: session.cwd,
+      env: createClaudeProcessEnv(this.config?.claude?.apiKey),
+      stdio: ['pipe', 'pipe', 'pipe'],
+      shell: false,
+    });
+  }
+
+  /** The stored session was deleted or expired: same turn, new session, history handed over once. */
+  private restartWithoutNativeSession(
+    ctx: ActiveClaudeTurn,
+    session: ClaudeSessionRecord,
+    promptText: string
+  ): void {
+    this.logger?.warn({
+      action: 'claude_session_not_resumable',
+      agentId: this._id,
+      sessionId: session.mansionSessionId,
+      payload: { claudeSessionId: session.claudeSessionId },
+    });
+    session.claudeSessionId = undefined;
+    session.hasNativeSession = false;
+    session.sessionUuid = generateUUID();
+    session.handoff = session.resumeFallback;
+    session.resumeFallback = undefined;
+    ctx.child = this.spawnTurnProcess(session);
+    this.driveTurnProcess(ctx, session, promptText);
+  }
+
+  private driveTurnProcess(
+    ctx: ActiveClaudeTurn,
+    session: ClaudeSessionRecord,
+    promptText: string
+  ): void {
+    const child = ctx.child;
+    const stdoutRl = createInterface({ input: child.stdout, crlfDelay: Infinity });
+    const stderrLines: string[] = [];
+    const stderrRl = createInterface({ input: child.stderr, crlfDelay: Infinity });
+    stderrRl.on('line', line => {
+      if (line.trim().length > 0) {
+        stderrLines.push(line.trim());
+      }
+    });
+
+    const initRequestId = `init_${generateUUID()}`;
+    let userPromptSent = false;
+
+    const sendUserTurn = (): void => {
+      if (userPromptSent || ctx.completed || ctx.child !== child) return;
+      userPromptSent = true;
+      const content = withHistoryHandoff(promptText, session.handoff);
+      session.handoff = undefined;
+      const userLine = JSON.stringify({
+        type: 'user',
+        message: { role: 'user', content },
+        parent_tool_use_id: null,
+        session_id: session.claudeSessionId ?? session.sessionUuid,
+      });
+      child.stdin.write(`${userLine}\n`);
+    };
+
+    stdoutRl.on('line', raw => {
+      const trimmed = raw.trim();
+      if (!trimmed || ctx.completed || ctx.child !== child) return;
+      let msg: Record<string, unknown>;
+      try {
+        msg = JSON.parse(trimmed) as Record<string, unknown>;
+      } catch {
+        return;
+      }
+
+      const type = msg.type as string | undefined;
+
+      if (type === 'control_response') {
+        const resp = msg.response as Record<string, unknown> | undefined;
+        if (resp?.request_id === initRequestId) {
+          sendUserTurn();
+        }
+        return;
+      }
+
+      if (type === 'system' && msg.subtype === 'init') {
+        if (typeof msg.session_id === 'string') {
+          session.claudeSessionId = msg.session_id;
+          session.hasNativeSession = true;
+          session.resumeFallback = undefined;
+        }
+        if (typeof msg.model === 'string') {
+          this.activeModel = msg.model;
+        }
+        return;
+      }
+
+      if (type === 'stream_event') {
+        this.handleStreamEvent(ctx, msg.event as Record<string, unknown> | undefined);
+        return;
+      }
+
+      if (type === 'assistant') {
+        this.handleAssistantMessage(ctx, msg);
+        return;
+      }
+
+      if (type === 'user') {
+        this.handleUserToolResults(ctx, msg);
+        return;
+      }
+
+      if (type === 'control_request') {
+        this.handleControlRequest(ctx, msg);
+        return;
+      }
+
+      if (type === 'result') {
+        if (isMissingSessionResult(msg)) {
+          this.restartWithoutNativeSession(ctx, session, promptText);
+          return;
+        }
+        this.handleResultMessage(ctx, session, msg);
+      }
+    });
+
+    child.on('error', err => {
+      if (ctx.completed || ctx.child !== child) return;
+      this.failTurn(ctx, sanitizeErrorMessage(err.message), 'PROCESS_ERROR', true);
+    });
+
+    child.on('exit', code => {
+      stdoutRl.close();
+      stderrRl.close();
+      if (ctx.child !== child) return;
+      this.cleanupPendingApprovalsForSession(session.mansionSessionId);
+      if (ctx.completed) return;
+      if (ctx.cancelled) {
+        this.cancelFinishTurn(ctx);
+        return;
+      }
+      if (session.hasNativeSession && MISSING_SESSION_REGEX.test(stderrLines.join(' '))) {
+        this.restartWithoutNativeSession(ctx, session, promptText);
+        return;
+      }
+      const errDetail =
+        stderrLines.join(' | ') || `Claude Code process exited with code ${code ?? 'unknown'}`;
+      this.failTurn(ctx, sanitizeErrorMessage(errDetail), 'PROCESS_EXITED', true);
+    });
+
+    // Send initialize control_request; fallback sendUserTurn shortly if runtime omits init control_response
+    const initLine = JSON.stringify({
+      type: 'control_request',
+      request_id: initRequestId,
+      request: { subtype: 'initialize' },
+    });
+    child.stdin.write(`${initLine}\n`);
+    setTimeout(() => {
+      if (!userPromptSent && !ctx.completed) {
+        sendUserTurn();
+      }
+    }, 800);
+  }
+
   private buildTurnArgs(session: ClaudeSessionRecord): string[] {
     const cfg = this.config?.claude;
     const args = [
@@ -621,13 +712,15 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
       '--include-partial-messages',
     ];
 
-    if (session.hasCompletedTurn && session.claudeSessionId) {
+    if (session.hasNativeSession && session.claudeSessionId) {
       args.push('--resume', session.claudeSessionId);
     } else {
       args.push('--session-id', session.sessionUuid);
-      if (session.instructions && session.instructions.trim().length > 0) {
-        args.push('--append-system-prompt', session.instructions.trim());
-      }
+    }
+    // Each turn is a new process and the flag is not stored with the session. Repeating the same
+    // text keeps both the persona and the provider's prompt cache.
+    if (session.instructions && session.instructions.trim().length > 0) {
+      args.push('--append-system-prompt', session.instructions.trim());
     }
 
     if (session.model) {
@@ -705,7 +798,11 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
   }
 
   private handleAssistantMessage(ctx: ActiveClaudeTurn, msg: Record<string, unknown>): void {
-    const inner = msg.message as { content?: Array<Record<string, unknown>> } | undefined;
+    const inner = msg.message as
+      { content?: Array<Record<string, unknown>>; usage?: ClaudeUsage } | undefined;
+    if (inner?.usage && !msg.parent_tool_use_id) {
+      ctx.contextTokens = toTokenUsage(inner.usage).totalTokens;
+    }
     const blocks = inner?.content ?? [];
     for (const block of blocks) {
       if (block.type === 'text' && typeof block.text === 'string' && !ctx.sawStreamDeltas) {
@@ -825,29 +922,14 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
       session.claudeSessionId = msg.session_id;
     }
 
-    const rawUsage = msg.usage as
-      | {
-          input_tokens?: number;
-          output_tokens?: number;
-          cache_read_input_tokens?: number;
-          cache_creation_input_tokens?: number;
-        }
-      | undefined;
-
-    const usage: TokenUsage | undefined = rawUsage
-      ? {
-          promptTokens:
-            (rawUsage.input_tokens ?? 0) +
-            (rawUsage.cache_read_input_tokens ?? 0) +
-            (rawUsage.cache_creation_input_tokens ?? 0),
-          completionTokens: rawUsage.output_tokens ?? 0,
-          totalTokens:
-            (rawUsage.input_tokens ?? 0) +
-            (rawUsage.cache_read_input_tokens ?? 0) +
-            (rawUsage.cache_creation_input_tokens ?? 0) +
-            (rawUsage.output_tokens ?? 0),
-        }
-      : undefined;
+    const rawUsage = msg.usage as ClaudeUsage | undefined;
+    const usage = rawUsage ? toTokenUsage(rawUsage) : undefined;
+    const windows = Object.values(
+      (msg.modelUsage as Record<string, { contextWindow?: number }> | undefined) ?? {}
+    ).map(model => model.contextWindow ?? 0);
+    const size = Math.max(0, ...windows);
+    const context: ContextUsage | undefined =
+      ctx.contextTokens && size > 0 ? { used: ctx.contextTokens, size } : undefined;
 
     if (ctx.cancelled) {
       this.cancelFinishTurn(ctx, usage);
@@ -875,12 +957,13 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
       return;
     }
 
-    session.hasCompletedTurn = true;
+    session.hasNativeSession = true;
+    session.resumeFallback = undefined;
     const finalText = ctx.accumulatedText || (typeof msg.result === 'string' ? msg.result : '');
 
     this.enqueueAndEmit(ctx, {
       type: 'message_complete',
-      payload: { text: finalText, usage },
+      payload: { text: finalText, usage, context },
       source: this._id,
       timestamp: Date.now(),
       sessionId: ctx.mansionSessionId,

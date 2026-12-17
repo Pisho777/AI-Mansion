@@ -82,7 +82,13 @@ async function main() {
 
   const godotBaseline = new Set(listProcs('ai-mansion-godot.exe'));
   const child = spawn(command, cmdArgs, {
-    env: { ...process.env, AI_MANSION_USER_DATA: userData, ELECTRON_ENABLE_LOGGING: '1' },
+    env: {
+      ...process.env,
+      AI_MANSION_USER_DATA: userData,
+      // Godot saves pets and position under %APPDATA%: never in the real user's folder.
+      APPDATA: join(userData, 'appdata'),
+      ELECTRON_ENABLE_LOGGING: '1',
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: false,
   });

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { ProviderConfigRecord } from '@shared/types';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useMansionStore } from '../../store/useMansionStore';
-import { Badge, Button, EmptyState, FormField, PanelCard } from '../ui';
+import { Button, EmptyState, FormField, PanelCard, StatusChip } from '../ui';
 import { AgentDetailPage } from './AgentDetailPage';
 
 interface AgentsPageProps {
@@ -234,7 +234,11 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({ onNotification }) => {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, overflowY: 'auto' }}>
           {filteredCharacters.length === 0 ? (
-            <EmptyState title={t.common.noResults} />
+            <EmptyState
+              icon="search"
+              title="Nenhum agente com esse filtro"
+              subtitle="Limpe a busca ou troque o filtro de estado para ver os outros agentes."
+            />
           ) : (
             filteredCharacters.map(ch => {
               const isSelected = selectedChar?.id === ch.id;
@@ -270,7 +274,7 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({ onNotification }) => {
                     }}
                   >
                     <strong style={{ fontSize: 13 }}>{ch.name}</strong>
-                    <Badge tone={adapter?.healthy ? 'success' : 'danger'}>{st}</Badge>
+                    <StatusChip status={st} connected={adapter?.healthy ?? false} />
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 3 }}>
                     {ch.function}
@@ -292,7 +296,7 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({ onNotification }) => {
         {selectedChar ? (
           <AgentDetailPage character={selectedChar} onNotification={onNotification} />
         ) : (
-          <EmptyState title={t.central.agents.selectAgentPrompt} />
+          <EmptyState icon="agents" title={t.central.agents.selectAgentPrompt} />
         )}
       </div>
     </div>

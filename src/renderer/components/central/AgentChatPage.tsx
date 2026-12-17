@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ConversationSession, OperationalAgentSummary } from '@shared/types';
+import { useMansionStore } from '../../store/useMansionStore';
 import { Badge, Button, EmptyState, PanelCard } from '../ui';
+import { describeContext } from './native-usage-model';
 import { ConversationsSidePanel, useLiveConversations } from './ConversationsSidePanel';
 import {
   agentBlockReason,
@@ -96,6 +98,15 @@ export const AgentChatPage: React.FC<AgentChatPageProps> = ({ onNotification }) 
     setSessionId(id);
   };
 
+  const requested = useMansionStore(s => s.requestedConversation);
+  const clearRequested = useMansionStore(s => s.clearRequestedConversation);
+  useEffect(() => {
+    if (!requested) return;
+    setCharacterId(requested.characterId);
+    setSessionId(requested.sessionId);
+    clearRequested();
+  }, [requested, clearRequested]);
+
   const handleSwitchAgent = async (agentProfileId: string) => {
     if (!sessionId) return;
     try {
@@ -142,6 +153,7 @@ export const AgentChatPage: React.FC<AgentChatPageProps> = ({ onNotification }) 
       a.executable ? '' : ` (indisponível: ${a.unavailableReason ?? 'desconectado'})`
     }`;
 
+  const context = describeContext(messages);
   const sendBlocked = sessionAgent ? agentBlockReason(sessionAgent) : null;
 
   return (
@@ -278,11 +290,31 @@ export const AgentChatPage: React.FC<AgentChatPageProps> = ({ onNotification }) 
                         )}
                       </div>
                     )}
+                    {m.metadata?.nativeSessionRestarted === true && (
+                      <div
+                        style={{ fontSize: 12, color: 'var(--status-warning)', marginBottom: 4 }}
+                      >
+                        O agente não conseguiu reabrir a sessão anterior e recomeçou com um resumo
+                        das últimas mensagens. Detalhes mais antigos podem ter se perdido.
+                      </div>
+                    )}
                     {m.content || (m.status === 'streaming' ? '…' : '')}
                   </div>
                 );
               })}
             </div>
+            {context && (
+              <div
+                style={{
+                  fontSize: 12,
+                  color: context.warning ? 'var(--status-warning)' : 'var(--text-secondary)',
+                }}
+              >
+                Contexto da conversa: {context.percent}% usado.
+                {context.warning &&
+                  ' Está quase cheio: detalhes antigos podem ser resumidos ou perdidos. Para um assunto novo, comece outra conversa.'}
+              </div>
+            )}
             <textarea
               className="mansion-input"
               rows={3}

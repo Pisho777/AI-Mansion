@@ -1,0 +1,7 @@
+{
+  "_doc": "Manual eye boxes for blender_blink.py when automatic eye detection fails (e.g. black hair touching the eyes). Format per character: \"c0,r0,c1,r1;c0,r0,c1,r1\" in pixels of validation/blink/_blink_front.png (768 px, origin top-left). Re-measure if the character's mesh is regenerated.",
+  "master": "212,482,308,604;452,482,548,604",
+  "claude": "203,418,307,518;443,418,552,518",
+  "antigravity": "196,416,320,528;446,416,572,528",
+  "codex": "250,462,330,542;424,462,504,542"
+}

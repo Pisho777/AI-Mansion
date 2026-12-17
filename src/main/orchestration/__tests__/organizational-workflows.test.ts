@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   AdapterApprovalDecision,
   AdapterConfig,
@@ -282,6 +282,7 @@ describe('Organizational & Autonomous Workflows System (ORG-001..ORG-009)', () =
       'v7_conversation_session_index',
       'v8_provider_accounts_models_quota',
       'v9_conversation_agent_binding',
+      'v10_video_farm_channels',
     ]);
 
     const dept = orgService.saveDepartment({
@@ -418,7 +419,10 @@ describe('Organizational & Autonomous Workflows System (ORG-001..ORG-009)', () =
       status: 'pending',
     });
 
+    const createSpy = vi.spyOn(registry.getAdapter('hermes')!, 'createSession');
     await orchestrator.executeTask(task.id);
+    // Sem pasta própria, o agente trabalha na raiz permitida, nunca na pasta do aplicativo.
+    expect(createSpy.mock.calls.at(-1)?.[0].cwd).toBe(tempRoot);
     const executedTask = db.getTask(task.id)!;
     const capturedSnapshot = executedTask.metadata.promptSnapshot as {
       composedSystemPrompt: string;

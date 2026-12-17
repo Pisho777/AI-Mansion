@@ -63,6 +63,9 @@ async function bootStack(dir: string): Promise<Stack> {
   const eventBus = new EventBus();
   const registry = new AdapterRegistry({ logger, eventBus });
   const secrets = new SecretsManager({ userDataPath: dir, safeStorage: fakeSafeStorage() });
+  for (const native of ['claude', 'codex', 'antigravity']) {
+    database.central.setNativeAgentAuthorized(native, true);
+  }
   const providers = new ProviderManager(database, registry, secrets);
   // Restart path of the app: every stored account becomes a runtime instance again.
   await registry.initialize(await providers.getEnabledAdapterConfigs());

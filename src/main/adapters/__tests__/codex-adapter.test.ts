@@ -161,6 +161,7 @@ describe('CodexAdapter & Stdio JSON-RPC Protocol (ADR-006)', () => {
                   tokenUsage: {
                     total: { totalTokens: 30, inputTokens: 10, outputTokens: 20 },
                     last: { totalTokens: 30, inputTokens: 10, outputTokens: 20 },
+                    modelContextWindow: 200,
                   },
                 },
               });
@@ -226,6 +227,9 @@ describe('CodexAdapter & Stdio JSON-RPC Protocol (ADR-006)', () => {
           e.payload.usage?.totalTokens === 30
       )
     ).toBe(true);
+    expect(events.find(e => e.type === 'message_complete')?.payload).toMatchObject({
+      context: { used: 30, size: 200 },
+    });
     expect(events.some(e => e.type === 'turn_complete' && e.payload.status === 'completed')).toBe(
       true
     );

@@ -142,6 +142,12 @@ export interface AgentAdapter {
    */
   getResumeState?(sessionId: string): Record<string, string> | null;
 
+  /**
+   * Whether this instance still knows the session. False after the worker process restarted, so the
+   * runtime binds the conversation again instead of sending to a session that no longer exists.
+   */
+  hasSession?(sessionId: string): boolean;
+
   /** Subscribe to adapter events; returns an unsubscribe function */
   onEvent(handler: (event: TypedAgentEvent) => void): () => void;
 

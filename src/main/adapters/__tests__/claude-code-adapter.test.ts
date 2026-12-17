@@ -303,7 +303,7 @@ describe('Claude Code Headless CLI Adapter', () => {
     expect(events2.some(e => e.type === 'message_complete')).toBe(true);
 
     // The resume id is exposed for persistence and honored by a fresh adapter (app restart).
-    expect(adapter.getResumeState(sessionId)).toEqual({
+    expect(adapter.getResumeState(sessionId)).toMatchObject({
       claudeSessionId: '11111111-2222-4333-8444-555555555555',
     });
     const restartedSession = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';

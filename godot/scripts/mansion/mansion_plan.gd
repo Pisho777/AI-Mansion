@@ -170,9 +170,12 @@ const BALCONIES: Array = [
 
 ## Twin flights of the Grand Hall (térreo -> galeria) and the cellar stair.
 ## name, storey it starts from, start (floor-relative), direction, run, width, steps.
+## The grand flights start at z 2.4, leaving a 1.4 m landing in front of the Salão's
+## south wall (z 4.0) so the foot can be reached from the arch and from the side
+## (STAIR-ACCESS-01: with the foot at z 3.0 the rails closed it against the wall).
 const STAIRS: Array = [
-	["GrandStair_W", 0, Vector3(-2.6, 0.0, 3.0), Vector3(0, 0, -1), 5.5, 2.0, 22],
-	["GrandStair_E", 0, Vector3(2.6, 0.0, 3.0), Vector3(0, 0, -1), 5.5, 2.0, 22],
+	["GrandStair_W", 0, Vector3(-2.6, 0.0, 2.4), Vector3(0, 0, -1), 4.9, 2.0, 22],
+	["GrandStair_E", 0, Vector3(2.6, 0.0, 2.4), Vector3(0, 0, -1), 4.9, 2.0, 22],
 	["CellarStair", -1, Vector3(-11.2, 0.0, -5.7), Vector3(0, 0, 1), 5.4, 1.3, 16],
 ]
 

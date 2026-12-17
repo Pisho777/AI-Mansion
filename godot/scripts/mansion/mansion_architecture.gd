@@ -353,14 +353,22 @@ func _balustrade(parent: Node3D, node_name: String, start_pt: Vector3, end_pt: V
 		post.position = Vector3(0.0, 0.48, z_off)
 		rail_root.add_child(post)
 	if with_col:
+		# Prism with vertical ends (in the unrotated holder): a box tilted along a
+		# sloped rail sticks out past the foot of the stair and, with the stair close
+		# to a wall, closed the way in (STAIR-ACCESS-01).
 		var body := StaticBody3D.new()
 		var col := CollisionShape3D.new()
-		var shape := BoxShape3D.new()
-		shape.size = Vector3(0.26, 1.1, flat_len)
+		var shape := ConvexPolygonShape3D.new()
+		var half_h := Vector2(diff.x, diff.z).length() * 0.5
+		var pts := PackedVector3Array()
+		for sx in [-0.13, 0.13]:
+			for end in [[-half_h, -rise * 0.5], [half_h, rise * 0.5]]:
+				pts.append(Vector3(sx, float(end[1]), float(end[0])))
+				pts.append(Vector3(sx, float(end[1]) + 1.1, float(end[0])))
+		shape.points = pts
 		col.shape = shape
-		body.position = Vector3(0.0, 0.55, 0.0)
 		body.add_child(col)
-		rail_root.add_child(body)
+		holder.add_child(body)
 
 
 ## Walkable ramp collider from p_start to p_end (floor-relative points on the stair surface).
@@ -785,7 +793,9 @@ func _build_parterres(g: Node3D) -> void:
 func _hedge(parent: Node3D, node_name: String, r: Rect2, h: float) -> void:
 	if r.size.x < 0.1 or r.size.y < 0.1:
 		return
-	_box(parent, node_name, Vector3(r.get_center().x, h * 0.5, r.get_center().y), Vector3(r.size.x, h, r.size.y), _hedge_mat, true)
+	var size := Vector3(r.size.x, h, r.size.y)
+	var mi := _box(parent, node_name, Vector3(r.get_center().x, h * 0.5, r.get_center().y), size, _hedge_mat, true)
+	PaintedHedge.apply(mi, size)
 
 
 ## Detached glass greenhouse (Estufa / Conservatório) at the north-west corner.

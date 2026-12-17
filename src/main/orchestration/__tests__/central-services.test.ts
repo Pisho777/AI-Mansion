@@ -259,6 +259,25 @@ describe('Central Backend Services (Usage, Personalities, Providers, Store, Pref
     db.close();
   });
 
+  it('gives CLI agents the mansion workspace as folder and leaves the model to the agent', async () => {
+    const { dir, db } = makeTempEnv();
+    const secrets = new SecretsManager({ userDataPath: dir, safeStorage: createFakeSafeStorage() });
+    const pm = new ProviderManager(db, new AdapterRegistry(), secrets, undefined, {
+      defaultWorkingDirectory: dir,
+    });
+    await pm.seedFromRuntimeConfig({ agents: {} } as unknown as Parameters<
+      ProviderManager['seedFromRuntimeConfig']
+    >[0]);
+
+    const configs = await pm.getEnabledAdapterConfigs();
+    const find = (kind: string) => configs.find(c => c.providerKind === kind);
+    expect(find('codex')?.codex).toMatchObject({ cwd: dir });
+    expect(find('codex')?.codex?.defaultModel).toBeUndefined();
+    expect(find('claude')?.claude?.cwd).toBe(dir);
+    expect(find('antigravity')?.antigravity?.cwd).toBe(dir);
+    db.close();
+  });
+
   it('encrypts provider API keys only in SecretsManager and never exposes plaintext in SQLite or DTOs', async () => {
     const { dir, dbPath, db } = makeTempEnv();
     const secrets = new SecretsManager({

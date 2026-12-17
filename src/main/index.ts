@@ -7,12 +7,17 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { basename, dirname, join } from 'node:path';
 import { existsSync } from 'node:fs';
 import type {
+  NativeAgentKind,
+  ProviderKind,
   PermissionProfile,
   AgentAvailability,
   AgentPersonalityInput,
   AgentProviderBindingInput,
   AppConfig,
   CentralWindowState,
+  ChannelInput,
+  ChannelKnowledgeInput,
+  ChannelStatus,
   DepartmentInput,
   MasterReviewSubmission,
   OrganizationalAgentInput,
@@ -53,7 +58,11 @@ import { AdapterRegistry } from './adapters';
 import LMStudioAdapter from './adapters/lmstudio-adapter';
 import OllamaAdapter from './adapters/ollama-adapter';
 import { ResourceMonitor } from './adapters/local-llm-manager';
-import { ProviderManager } from './adapters/provider-manager';
+import { isNativeAgentKind, ProviderManager } from './adapters/provider-manager';
+import { NATIVE_AGENT_KINDS, NativeAgentsService } from './native-agents/native-agents-service';
+import { readNativeQuota } from './native-agents/native-quota';
+import { NativeSessionAdoption } from './native-agents/native-session-adoption';
+import { NativeSessionsService } from './native-agents/native-sessions-service';
 import { PreferencesService } from './config/preferences-service';
 import { AgentIPCHandlers } from './ipc/handlers';
 import { AGENT_IPC_CHANNELS } from './ipc/channels';
@@ -71,6 +80,15 @@ import { MansionDatabase, type StoredConversationMessage } from './persistence/d
 import { HandoffManager } from './orchestration/handoff-manager';
 import { OrchestratorEngine } from './orchestration/orchestrator-engine';
 import { OrganizationService } from './orchestration/organization-service';
+import { ChannelService } from './channels/channel-service';
+import { ChannelWorkspaceManager } from './channels/channel-workspace';
+import { seedVideoProductionRoles } from './farm/video-roles';
+import { probeFarmTools } from './farm-tools/tool-probe';
+import { FarmMediaService } from './farm/media-service';
+import { ChromeCdpDriver, findChrome } from './farm/chrome-cdp-driver';
+import { NanoBananaWebTool } from './farm/nanobanana-web';
+import { createFarmDeliverableProcessor } from './farm/deliverable-processor';
+import { FarmToolPathsStore, type FarmToolPaths } from './farm/tool-paths';
 import { PersonalityService } from './orchestration/personality-service';
 import { ScheduleManager } from './orchestration/schedule-manager';
 import { ApprovalManager } from './security/approval-manager';
@@ -106,10 +124,18 @@ let permissionManager: PermissionManager;
 let organizationService: OrganizationService;
 let personalityService: PersonalityService;
 let providerManager: ProviderManager;
+let nativeAgents: NativeAgentsService;
+let nativeSessions: NativeSessionsService;
+let nativeAdoption: NativeSessionAdoption;
 let storeService: StoreService;
 let preferencesService: PreferencesService;
 let handoffManager: HandoffManager;
 let orchestratorEngine: OrchestratorEngine;
+let channelService: ChannelService;
+let farmToolPaths: FarmToolPathsStore;
+/** Dedicated Chrome profile for Nano Banana; the Master signs in himself (FARM-E7). */
+let nanoBananaProfileDir = '';
+let nanoBananaDriver: ChromeCdpDriver | null = null;
 let scheduleManager: ScheduleManager | null = null;
 let agentIPCHandlers: AgentIPCHandlers;
 let mansionRuntime: MansionRuntime | null = null;
@@ -148,10 +174,19 @@ const MAIN_DIST_DIR = basename(__dirname) === 'chunks' ? dirname(__dirname) : __
 const RENDERER_DIR = join(MAIN_DIST_DIR, '..', 'renderer');
 const PRELOAD_PATH = join(MAIN_DIST_DIR, 'preload.js');
 
+/** Windows gives no answer when the Documents folder is missing; the app must still open. */
+function documentsFolder(): string {
+  try {
+    return app.getPath('documents');
+  } catch {
+    return join(app.getPath('home'), 'Documents');
+  }
+}
+
 const appPaths: AppPaths = resolveAppPaths({
   isPackaged: app.isPackaged,
   appDataDir: app.getPath('appData'),
-  documentsDir: app.getPath('documents'),
+  documentsDir: documentsFolder(),
   resourcesPath: process.resourcesPath,
 });
 app.setPath('userData', appPaths.userData);
@@ -413,6 +448,12 @@ function broadcastToRenderers(channel: string, payload: unknown): void {
   if (centralWindow && !centralWindow.isDestroyed()) {
     centralWindow.webContents.send(channel, payload);
   }
+}
+
+function nativeAgentKindArg(raw: unknown): NativeAgentKind {
+  const kind = NATIVE_AGENT_KINDS.find(k => k === raw);
+  if (!kind) throw new Error('Agente desconhecido');
+  return kind;
 }
 
 function ensureCompanionCentralWindow(): BrowserWindow | null {
@@ -708,6 +749,48 @@ function registerIPCHandlers(): void {
   );
   ipcMain.handle('provider:refreshAll', () => providerManager.refreshAllProviders(usageTracker));
   ipcMain.handle('provider:authFlow', (_e, id: string) => providerManager.launchProviderAuth(id));
+  ipcMain.handle('nativeAgents:list', () => nativeAgents.list());
+  ipcMain.handle('nativeAgents:authorize', (_e, kind: unknown) =>
+    nativeAgents.authorize(nativeAgentKindArg(kind))
+  );
+  ipcMain.handle('nativeAgents:revoke', (_e, kind: unknown) =>
+    nativeAgents.revoke(nativeAgentKindArg(kind))
+  );
+  ipcMain.handle('nativeAgents:login', (_e, kind: unknown) =>
+    nativeAgents.startLogin(nativeAgentKindArg(kind))
+  );
+  ipcMain.handle('nativeAgents:loginCode', (_e, kind: unknown, code: unknown) =>
+    nativeAgents.submitLoginCode(nativeAgentKindArg(kind), typeof code === 'string' ? code : '')
+  );
+  ipcMain.handle('nativeAgents:openLoginPage', (_e, kind: unknown) =>
+    nativeAgents.reopenLoginPage(nativeAgentKindArg(kind))
+  );
+  ipcMain.handle('nativeAgents:install', (_e, kind: unknown) =>
+    nativeAgents.install(nativeAgentKindArg(kind))
+  );
+  ipcMain.handle('nativeAgents:quota', (_e, kind: unknown) =>
+    readNativeQuota(nativeAgentKindArg(kind), (k, args) => nativeAgents.launch(k, args))
+  );
+  ipcMain.handle('nativeAgents:sessions', (_e, kind: unknown) =>
+    nativeSessions.list(nativeAgentKindArg(kind))
+  );
+  ipcMain.handle('nativeAgents:inspectSession', (_e, kind: unknown, id: unknown) =>
+    nativeSessions.inspect(nativeAgentKindArg(kind), String(id))
+  );
+  ipcMain.handle(
+    'nativeAgents:continueSession',
+    async (_e, rawKind: unknown, id: unknown, copy: unknown) => {
+      const kind = nativeAgentKindArg(rawKind);
+      if (copy === true) return nativeAdoption.adopt(await nativeSessions.copy(kind, String(id)));
+      return (
+        nativeAdoption.find(kind, String(id)) ??
+        nativeAdoption.adopt(await nativeSessions.inspect(kind, String(id)))
+      );
+    }
+  );
+  ipcMain.handle('nativeAgents:cancelLogin', (_e, kind: unknown) =>
+    nativeAgents.cancelLogin(nativeAgentKindArg(kind))
+  );
   ipcMain.handle('provider:bindAgent', (_e, input: AgentProviderBindingInput) =>
     providerManager.bindAgentToProvider(input)
   );
@@ -810,6 +893,9 @@ function registerIPCHandlers(): void {
 
   // Organizational Structure, Prompts, Workflows, Projects, Reviews & Continuous Schedules
   registerOrganizationIPCHandlers();
+
+  // Video Production Farm channels (ADR-013)
+  registerFarmIPCHandlers();
 
   // Conversations & Audit Logs
   ipcMain.handle('conversation:list', handleConversationList);
@@ -976,6 +1062,142 @@ function emitOrganizationUpdated(message = 'Estado organizacional atualizado'): 
     message,
     timestamp: Date.now(),
   });
+}
+
+function registerFarmIPCHandlers(): void {
+  ipcMain.handle('farm:channels:list', (_e, includeArchived?: boolean) =>
+    channelService.listChannels(includeArchived ?? true)
+  );
+  ipcMain.handle('farm:channels:get', (_e, channelId: string) =>
+    channelService.getChannel(channelId)
+  );
+  ipcMain.handle('farm:channels:save', (_e, input: ChannelInput) => {
+    const saved = channelService.saveChannel(input);
+    emitOrganizationUpdated(`Canal "${saved.name}" salvo`);
+    return saved;
+  });
+  ipcMain.handle(
+    'farm:channels:setStatus',
+    (_e, payload: { channelId: string; status: ChannelStatus }) =>
+      channelService.setChannelStatus(payload.channelId, payload.status)
+  );
+  ipcMain.handle('farm:overview', () => channelService.getFarmOverview());
+  ipcMain.handle(
+    'farm:channels:openContent',
+    (_e, payload: { channelId: string; reason: string }) =>
+      // The Master is the person using Central; the access is audited by the service.
+      channelService.getChannelContent({
+        channelId: payload.channelId,
+        requester: 'central',
+        reason: payload.reason,
+        grantedBy: 'master',
+      })
+  );
+  ipcMain.handle('farm:team:list', (_e, channelId: string) => channelService.listTeam(channelId));
+  ipcMain.handle(
+    'farm:team:create',
+    (_e, payload: { channelId: string; input: Omit<OrganizationalAgentInput, 'channelId'> }) => {
+      const saved = channelService.createAgent(payload.channelId, payload.input);
+      emitOrganizationUpdated(`Agente "${saved.name}" criado no canal`);
+      return saved;
+    }
+  );
+  ipcMain.handle(
+    'farm:team:duplicate',
+    (
+      _e,
+      payload: { channelId: string; profileId: string; name: string; targetChannelId?: string }
+    ) => {
+      const saved = channelService.duplicateAgent(payload.channelId, payload.profileId, {
+        name: payload.name,
+        targetChannelId: payload.targetChannelId,
+      });
+      emitOrganizationUpdated(`Agente "${saved.name}" duplicado`);
+      return saved;
+    }
+  );
+  ipcMain.handle(
+    'farm:accounts:grant',
+    (_e, payload: { channelId: string; providerConfigId: string }) =>
+      channelService.grantAccount(payload.channelId, payload.providerConfigId)
+  );
+  ipcMain.handle(
+    'farm:accounts:revoke',
+    (_e, payload: { channelId: string; providerConfigId: string }) =>
+      channelService.revokeAccount(payload.channelId, payload.providerConfigId)
+  );
+  ipcMain.handle('farm:tools:list', (_e, channelId: string) =>
+    channelService.listChannelTools(channelId)
+  );
+  ipcMain.handle(
+    'farm:tools:setGrant',
+    (
+      _e,
+      payload: {
+        channelId: string;
+        toolId: string;
+        enabled: boolean;
+        config?: Record<string, string | number | boolean>;
+      }
+    ) =>
+      channelService.setToolGrant(
+        payload.channelId,
+        payload.toolId,
+        payload.enabled,
+        payload.config
+      )
+  );
+  ipcMain.handle('farm:tools:probe', () => {
+    const paths = farmToolPaths.get();
+    return probeFarmTools({
+      ffmpegDir: paths.ffmpegDir,
+      artcraftDir: paths.artcraftDir,
+    });
+  });
+  ipcMain.handle('farm:tools:getPaths', () => farmToolPaths.get());
+  ipcMain.handle('farm:image:openLogin', async () => {
+    if (!findChrome()) throw new Error('Chrome ou Edge não encontrado nesta máquina.');
+    // The automation browser must be closed so the Master's window owns the profile.
+    await nanoBananaDriver?.close();
+    nanoBananaDriver = null;
+    await new ChromeCdpDriver({ profileDir: nanoBananaProfileDir }).openLoginWindow();
+    return { closed: true };
+  });
+  ipcMain.handle('farm:image:status', async () => {
+    nanoBananaDriver ??= new ChromeCdpDriver({ profileDir: nanoBananaProfileDir });
+    return { state: await new NanoBananaWebTool({ driver: nanoBananaDriver }).status() };
+  });
+  ipcMain.handle('farm:tools:setPaths', (_e, input: Partial<FarmToolPaths>) =>
+    farmToolPaths.save(input)
+  );
+  ipcMain.handle('farm:production:missingRoles', (_e, channelId: string) =>
+    channelService.missingPipelineRoles(channelId)
+  );
+  ipcMain.handle(
+    'farm:production:createPipeline',
+    (_e, payload: { channelId: string; name?: string }) => {
+      const wf = channelService.createProductionPipeline(payload.channelId, payload.name);
+      emitOrganizationUpdated(`Pipeline "${wf.name}" criado no canal`);
+      return wf;
+    }
+  );
+  ipcMain.handle(
+    'farm:production:start',
+    (_e, payload: { channelId: string; name: string; objective: string; workflowId: string }) => {
+      const project = channelService.createProductionProject(payload.channelId, payload);
+      const run = orchestratorEngine.startProjectWorkflow({ projectId: project.id });
+      emitOrganizationUpdated(`Produção "${project.name}" iniciada`);
+      return run;
+    }
+  );
+  ipcMain.handle('farm:knowledge:list', (_e, channelId: string) =>
+    channelService.listKnowledge(channelId)
+  );
+  ipcMain.handle(
+    'farm:knowledge:save',
+    (_e, payload: { channelId: string; input: ChannelKnowledgeInput }) =>
+      channelService.saveKnowledge(payload.channelId, payload.input)
+  );
 }
 
 function registerOrganizationIPCHandlers(): void {
@@ -1371,7 +1593,7 @@ async function handleConfigureCodex(
       providerKind: 'codex',
       name: 'OpenAI Codex CLI',
       binaryPath: payload.binaryPath?.trim() ?? '',
-      defaultModel: trimmedModel && trimmedModel.length > 0 ? trimmedModel : 'gpt-5-codex',
+      defaultModel: trimmedModel ?? '',
       enabled: payload.enabled,
       settings: {
         codexHome: payload.codexHome?.trim() ?? '',
@@ -1495,6 +1717,15 @@ async function handleAgentReconnect(
   id: string
 ): Promise<{ success: boolean; healthy?: boolean; error?: string }> {
   try {
+    const account = database.central.listProviderConfigs().find(row => row.adapterId === id);
+    if (account && isNativeAgentKind(account.providerKind)) {
+      const result = await providerManager.testProvider(account.id);
+      return {
+        success: result.ok,
+        healthy: result.ok,
+        error: result.ok ? undefined : result.details,
+      };
+    }
     const agentCfg = (
       config.agents as Record<string, AppConfig['agents'][keyof AppConfig['agents']] | undefined>
     )[id];
@@ -1833,13 +2064,46 @@ function startBackgroundServices(): void {
     eventBus,
   });
 
+  // Video Production Farm (ADR-013): every channel workspace lives under one root, separate from
+  // the global workspace, so global agents never receive a channel folder.
+  const channelWorkspacesRoot = join(appPaths.userData, 'channel-workspaces');
   organizationService = new OrganizationService({
     database,
     registry: adapterRegistry,
     permissionManager,
     logger: logger.child('organization-service'),
     allowedRoots: [appPaths.workspaceRoot],
+    channelWorkspacesRoot,
   });
+  const channelWorkspaces = new ChannelWorkspaceManager(channelWorkspacesRoot);
+  channelService = new ChannelService({
+    database,
+    workspaces: channelWorkspaces,
+    organizationService,
+  });
+  farmToolPaths = new FarmToolPathsStore(appPaths.configDir);
+  nanoBananaProfileDir = join(appPaths.userData, 'farm-browser', 'nanobanana');
+  const farmMedia = new FarmMediaService({
+    database,
+    workspaces: channelWorkspaces,
+    toolPaths: () => farmToolPaths.get(),
+    imageTool: () => {
+      nanoBananaDriver ??= new ChromeCdpDriver({ profileDir: nanoBananaProfileDir });
+      return new NanoBananaWebTool({ driver: nanoBananaDriver });
+    },
+  });
+  const farmDeliverableProcessor = createFarmDeliverableProcessor({
+    channels: channelService,
+    media: farmMedia,
+  });
+  try {
+    const seeded = seedVideoProductionRoles(organizationService);
+    if (seeded.created.length > 0) {
+      logger.info({ action: 'video_roles_seeded', payload: { created: seeded.created.length } });
+    }
+  } catch (err) {
+    logger.error({ action: 'video_roles_seed_failed', payload: { error: String(err) } });
+  }
   handoffManager = new HandoffManager(database);
 
   orchestratorEngine = new OrchestratorEngine({
@@ -1851,6 +2115,8 @@ function startBackgroundServices(): void {
     handoffManager,
     logger: logger.child('orchestrator'),
     allowedRoots: [appPaths.workspaceRoot],
+    channelWorkspacesRoot,
+    deliverableProcessor: farmDeliverableProcessor,
     projectRoot: appPaths.workspaceRoot,
     onAgentEvent: event => {
       eventBus.emitEvent(event);
@@ -1943,14 +2209,38 @@ function startBackgroundServices(): void {
     resManifestPath: appPaths.godotResManifest,
   });
   preferencesService = new PreferencesService(database);
-  providerManager = new ProviderManager(database, adapterRegistry, secretsManager, async cfg => {
-    const safeCopy: typeof cfg = {
-      ...cfg,
-      hermes: cfg.hermes ? { ...cfg.hermes, apiKey: '' } : undefined,
-      claude: cfg.claude ? { ...cfg.claude, apiKey: '' } : undefined,
-    };
-    config.agents[cfg.id] = safeCopy;
-    await writeConfig(config);
+  providerManager = new ProviderManager(
+    database,
+    adapterRegistry,
+    secretsManager,
+    async cfg => {
+      const safeCopy: typeof cfg = {
+        ...cfg,
+        hermes: cfg.hermes ? { ...cfg.hermes, apiKey: '' } : undefined,
+        claude: cfg.claude ? { ...cfg.claude, apiKey: '' } : undefined,
+      };
+      config.agents[cfg.id] = safeCopy;
+      await writeConfig(config);
+    },
+    { defaultWorkingDirectory: appPaths.workspaceRoot }
+  );
+  nativeAgents = new NativeAgentsService({
+    database,
+    openExternal: url => shell.openExternal(url),
+    onLogin: state => broadcastToRenderers('nativeAgents:loginState', state),
+    connect: kind => providerManager.connectNativeAgent(kind),
+    disconnect: kind => providerManager.disconnectNativeAgent(kind),
+  });
+  nativeSessions = new NativeSessionsService((kind, args, cwd) =>
+    nativeAgents.launch(kind, args, cwd)
+  );
+  nativeAdoption = new NativeSessionAdoption({
+    database,
+    org: { saveAgentProfile: input => organizationService.saveAgentProfile(input) },
+    createSession: input => {
+      if (!mansionRuntime) throw new Error('Runtime ainda não iniciado');
+      return mansionRuntime.createSession(input);
+    },
   });
 
   void (async () => {
@@ -1962,7 +2252,10 @@ function startBackgroundServices(): void {
     const dbConfigs = await providerManager.getEnabledAdapterConfigs().catch(() => []);
     const mergedById = new Map<string, (typeof config.agents)[string]>();
     for (const cfg of Object.values(config.agents)) {
-      mergedById.set(cfg.id, cfg);
+      // Native agents come only from the database, which knows whether the user authorized them.
+      if (!isNativeAgentKind(cfg.providerKind ?? (cfg.id as ProviderKind))) {
+        mergedById.set(cfg.id, cfg);
+      }
     }
     for (const cfg of dbConfigs) {
       mergedById.set(cfg.id, cfg);
@@ -2384,6 +2677,9 @@ Seus dados não foram alterados. ` +
 async function shutdownBackgroundServices(): Promise<void> {
   if (preparedForUpdate) return;
   maybe(updateService)?.stop();
+  maybe(nativeAgents)?.dispose();
+  await nanoBananaDriver?.close().catch(() => undefined);
+  nanoBananaDriver = null;
   if (centralWindow && !centralWindow.isDestroyed()) {
     centralWindow.destroy();
     centralWindow = null;

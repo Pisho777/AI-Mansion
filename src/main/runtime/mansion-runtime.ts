@@ -11,6 +11,7 @@ import {
   resolveEffectiveBinding,
 } from './agent-binding';
 import {
+  type ContextUsage,
   ACTIVE_SESSIONS_LIMIT,
   BRIDGE_PROTOCOL_VERSION,
   type ActiveSessionView,
@@ -121,6 +122,7 @@ interface ActiveTurnState {
   startedAt: number;
   lastPersistAt: number;
   settled: boolean;
+  context?: ContextUsage;
 }
 
 /** Provider account fields needed to label a live session (never the secret). */
@@ -1038,8 +1040,10 @@ export class MansionRuntime {
     });
     const record = this.database.getSessionRecord(created.id) ?? created;
 
+    // Without a caller-supplied prompt the native session is created by the first message, which is
+    // when the agent's prompt, folder and personality are known.
     const adapter = this.registry.getAdapter(initialBinding.adapterId);
-    if (adapter) {
+    if (adapter && input.systemPrompt) {
       try {
         await this.handlers.ensureSession(initialBinding.adapterId, {
           sessionId: record.id,
@@ -1433,15 +1437,18 @@ export class MansionRuntime {
 
     // After a restart the adapter no longer knows this conversation: hand back the provider
     // identifiers stored for it (when the adapter supports resuming) instead of faking it.
-    // ADR-012: when the conversation's agent / account / model changed, the old runtime binding
-    // is closed and the new runtime starts from the history stored by AI MANSION.
+    // ADR-012: when the conversation's agent / account changed, the old runtime binding is closed
+    // and the new runtime starts from the history stored by AI MANSION. A model change alone keeps
+    // the native session: the agent already has the conversation and only switches model.
     const effectiveModel = req.model ?? binding.modelId;
     const mapping = this.handlers.getSessionMapping(session.id);
-    const runtimeSwitched =
+    const agentSwitched =
       session.agentId !== agentId ||
-      (session.agentProfileId ?? undefined) !== binding.agentProfileId ||
-      (Boolean(effectiveModel) && (session.modelId || '') !== effectiveModel);
-    if (mapping && (mapping.adapterId !== agentId || runtimeSwitched)) {
+      (session.agentProfileId ?? undefined) !== binding.agentProfileId;
+    const runtimeSwitched =
+      agentSwitched || (Boolean(effectiveModel) && (session.modelId || '') !== effectiveModel);
+    const agentLostSession = adapter.hasSession?.(session.id) === false;
+    if (mapping && (mapping.adapterId !== agentId || runtimeSwitched || agentLostSession)) {
       this.handlers.closeSession(session.id);
     }
     if (runtimeSwitched) {
@@ -1454,7 +1461,7 @@ export class MansionRuntime {
     }
     const needsRebind = this.handlers.getSessionMapping(session.id) === null;
     const providerState =
-      needsRebind && !runtimeSwitched ? this.database.getSessionProviderState(session.id) : null;
+      needsRebind && !agentSwitched ? this.database.getSessionProviderState(session.id) : null;
     const priorHistory = needsRebind
       ? this.database
           .getConversationHistory(character.id, 40, session.id)
@@ -1469,14 +1476,23 @@ export class MansionRuntime {
       characterId: character.id,
       model: effectiveModel,
       instructions: composeTurnInstructions(binding, socialSystemPrompt),
+      cwd: binding.workingDirectory,
       metadata: {
         ...(providerState ?? {}),
+        ...(agentSwitched ? { freshNativeSession: true } : {}),
         ...(priorHistory.length > 0 ? { priorHistory } : {}),
         ...(binding.agentProfileId ? { agentProfileId: binding.agentProfileId } : {}),
       },
     });
     if (needsRebind && session.messageCount > 0) {
-      const resumable = providerState !== null && typeof adapter.getResumeState === 'function';
+      // Trust what the agent reopened, not what was asked: it may have had to start over.
+      const reopened = adapter.getResumeState?.(session.id) ?? null;
+      const resumable =
+        providerState !== null &&
+        reopened !== null &&
+        Object.entries(providerState).every(
+          ([key, value]) => key === 'nativeCwd' || reopened[key] === value
+        );
       this.database.setSessionResumeState(
         session.id,
         resumable ? 'provider_resumed' : 'history_only'
@@ -1921,6 +1937,14 @@ export class MansionRuntime {
     }
   }
 
+  /** The agent could not reopen its session and answered from the history kept by the app. */
+  private startedOver(turn: ActiveTurnState): boolean {
+    const before = this.database.getSessionProviderState(turn.sessionId);
+    const now = this.registry.getAdapter(turn.agentId)?.getResumeState?.(turn.sessionId);
+    if (!before || !now) return false;
+    return Object.entries(before).some(([key, value]) => key !== 'nativeCwd' && now[key] !== value);
+  }
+
   private persistResumeState(sessionId: string, agentId: string): void {
     try {
       const adapter = this.registry.getAdapter(agentId);
@@ -1963,6 +1987,8 @@ export class MansionRuntime {
       metadata: {
         runId: turn.runId,
         completedAt: Date.now(),
+        ...(turn.context ? { context: turn.context } : {}),
+        ...(this.startedOver(turn) ? { nativeSessionRestarted: true } : {}),
       },
     });
     this.database.touchSessionRecord(turn.sessionId, Date.now());
@@ -2238,6 +2264,7 @@ export class MansionRuntime {
       }
 
       case 'message_complete': {
+        if (turn) turn.context = event.payload.context;
         if (turn && event.payload.text.length > 0) {
           turn.buffer = event.payload.text;
           this.database.updateConversationEntry(turn.characterId, turn.assistantMessageId, {

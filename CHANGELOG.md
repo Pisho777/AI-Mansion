@@ -7,6 +7,65 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.5.0] - 2026-12-16 — Claude Code, Codex e Antigravity dentro da mansão
+
+### Adicionado
+- **Seus agentes (Configurações de IA):** o app encontra o Claude Code, o Codex e o Antigravity instalados, pede a sua autorização e faz o login pela página oficial de cada um. Senhas e tokens não são lidos.
+- **Suas conversas:** veja, busque e continue na mansão conversas do Codex e do Antigravity criadas fora do app, também em cópia. A lista do Claude Code aparece depois do login.
+- **Cota e contexto:** limites da assinatura (Codex e Antigravity), tamanho da conversa antes de continuar (Claude Code e Antigravity) e aviso quando o contexto está enchendo.
+- **Instalar um agente que falta** pelo winget, sempre com confirmação.
+
+### Corrigido
+- As conversas com agentes nativos continuam depois de reiniciar o app e de trocar o modelo. Se o agente precisar recomeçar, a tela avisa.
+- O app abre mesmo em um computador sem a pasta Documentos.
+
+### Conhecido
+- Claude Code: login completo e continuação de conversas ainda não foram validados com uma conta real.
+- Instalação pelo winget: testada só em simulação.
+- Instalador continua sem assinatura de código (SmartScreen).
+
+---
+
+## [1.4.0] - 2026-12-13 — Pets, escada do Salão, polimento visual e Video Production Farm
+
+### Adicionado
+- **Pets com aparência própria:** cão e gato em modelos chibi 3D, pelagens personalizáveis (bicolor, tigrado, manchas, siamês), acessórios e editor [P] com prévia 3D; até 6 pets salvos com aparência.
+- **Video Production Farm (base):** canais com workspaces e memória isolados, 10 papéis de produção de vídeo com contratos de entrega, modelo de pipeline e camada de mídia (narração, edição, legendas, miniatura) com FFmpeg e ArtCraft; geração de imagens pelo Nano Banana num perfil do Chrome dedicado (login feito pelo Master). Publicação sempre exige aprovação humana.
+- **Central:** chips de status em português (os mesmos do mundo), ícones na navegação, estados vazios úteis e campos escuros.
+
+### Melhorado
+- Placas de nome presas à cabeça, um estilo único de placa para todos os agentes e prompts contextuais com tecla desenhada.
+- Grade de cor por hora, tilt-shift na visão ampla, sebes com shader pintado e sombra de contato sob os personagens.
+
+### Corrigido
+- **Escada do Salão presa na parede:** o 2º andar volta a ser acessível andando a partir do Hall de Entrada ou do Salão.
+- Rótulos "Master" e "Hermes" deslocados do personagem.
+
+### Conhecido
+- Geração real de imagens no Nano Banana só funciona depois do login do Master no perfil dedicado.
+- Instalador continua sem assinatura de código (SmartScreen).
+
+---
+
+## [1.3.0] - 2026-12-11 — Mansão da planta, grama pintada e personagens 3D
+
+### Adicionado
+- **Mansão refeita pela planta (Etapa C):** térreo, 2º andar, adega e jardim com as medidas dos cômodos; portão, canteiros e praça da fonte.
+- **Vida no jardim (Etapa E):** vento nas árvores e flores, água das fontes animada, folhas, pólen e vaga-lumes à noite.
+- **Relógio do mundo (Etapa D):** modo Jogo (com velocidades) e modo Tempo real; sol em arco, lua, luzes do jardim e janelas que acendem ao entardecer.
+- **Grama pintada:** gramado denso em tufos 3D com cores de pintura (verdes, amarelos de sol, sombras azuladas), sombras de nuvens, ondas de vento e grama que se abre quando os personagens passam.
+- **Personagens chibi 3D:** Master, Hermes, Claude, Codex e Antigravity em modelos 3D com estados animados, piscar de olhos e placas na altura do modelo.
+
+### Melhorado
+- Menos draw calls nos móveis (sub-malhas unidas por material).
+- Materiais pintados procedurais para pisos, paredes e telhados.
+
+### Conhecido
+- Os rótulos "Master" e "Hermes" podem aparecer deslocados do personagem em algumas distâncias de câmera.
+- Instalador continua sem assinatura de código (SmartScreen).
+
+---
+
 ## [1.2.0] - 2026-12-10 — Cada conversa é um bot, painel de IAs e workflows
 
 ### Adicionado
