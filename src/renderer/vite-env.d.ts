@@ -533,6 +533,12 @@ declare global {
         >;
         activeSessions: () => Promise<ActiveSessionView[]>;
         onSessionState: (listener: (event: { session: ActiveSessionView }) => void) => () => void;
+        locateInWorld: (input: {
+          sessionId?: string;
+          characterId?: string;
+          agentId?: string;
+          mode?: 'focus' | 'teleport';
+        }) => Promise<{ ok: boolean; deliveredClients: number; message: string }>;
       };
       store: {
         snapshot: () => Promise<StoreSnapshot>;

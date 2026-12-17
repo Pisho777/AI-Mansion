@@ -47,6 +47,7 @@ import {
   usageLimitInputSchema,
 } from '@shared/schemas';
 import {
+  IPC_CHANNELS,
   DEFAULT_WINDOW_CONFIG,
   DEFAULT_MANSION_CONFIG,
   DEFAULT_SECURITY_CONFIG,
@@ -834,6 +835,9 @@ function registerIPCHandlers(): void {
   );
   ipcMain.handle('conversation:messages', (_e, sessionId: unknown) =>
     requireRuntime().getSessionMessages(sessionIdArg(sessionId), 200)
+  );
+  ipcMain.handle(IPC_CHANNELS.AGENT_CHAT_LOCATE, (_e, raw: unknown) =>
+    agentIPCHandlers.locateInWorld(raw)
   );
 
   // Store & Shared Catalog
@@ -2351,6 +2355,12 @@ function startBackgroundServices(): void {
       logger: logger.child('runtime'),
     });
     mansionRuntime.start();
+    agentIPCHandlers.setWorldLocateHandler(req => {
+      if (!mansionRuntime) {
+        return { ok: false, deliveredClients: 0, message: 'Runtime ainda não iniciado.' };
+      }
+      return mansionRuntime.requestWorldLocateAgent(req);
+    });
     // Each conversation is a bot: push its live state to the Central (contract §1.3)
     mansionRuntime.subscribe(envelope => {
       if (envelope.event_type === 'session.state_changed') {

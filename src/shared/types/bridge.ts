@@ -72,6 +72,7 @@ export type BridgeEventType =
   | 'preferences.updated'
   | 'character.paused'
   | 'character.resumed'
+  | 'world.locate_agent'
   | EnvironmentEventType;
 
 export interface BridgeEventEnvelope {

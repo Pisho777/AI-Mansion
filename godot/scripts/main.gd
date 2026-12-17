@@ -15,6 +15,8 @@ const GraphicsSettingsPanelScript := preload("res://scripts/settings/graphics_se
 const InputSettingsScript := preload("res://scripts/settings/input_settings.gd")
 const PauseMenuPanelScript := preload("res://scripts/settings/pause_menu_panel.gd")
 const LocalizationScript := preload("res://scripts/i18n/localization_manager.gd")
+const FloorSelectorHUDScript := preload("res://scripts/world/floor_selector_hud.gd")
+const FootstepControllerScript := preload("res://scripts/audio/footstep_controller.gd")
 
 const STATE_PATH := "user://godot_state.json"
 const PetManagerScript := preload("res://scripts/pets/pet_manager.gd")
@@ -91,13 +93,16 @@ var lot_world: EstateLotWorld
 var grass_field: GrassField
 var garden_ambience: GardenAmbience
 var interaction_ring: InteractionRing
+var floor_selector_hud: FloorSelectorHUDScript
+var footstep_controller: FootstepControllerScript
 
 func _ready() -> void:
 	cam_rig.target_node = master
 	cam_rig.camera_mode_changed.connect(_on_camera_mode_changed)
+	cam_rig.camera_rotated.connect(_on_camera_rotated)
 	master.interact_requested.connect(_on_master_interact)
 	master.nearby_prompt_changed.connect(_on_prompt_changed)
-	master.step_taken.connect(_on_master_step)
+	master.footstep_triggered.connect(_on_master_footstep)
 	hermes.agent_interacted.connect(_on_hermes_interacted)
 
 	inspector_panel.visible = false
@@ -113,7 +118,9 @@ func _ready() -> void:
 	smart_walls.register_actor(clara_sim)
 	smart_walls.active_level_changed.connect(func(_id: String, _s: int) -> void:
 		_update_room_indicator()
+		_sync_floor_selector_hud()
 	)
+	smart_walls.floor_mode_changed.connect(_on_floor_mode_changed)
 	smart_walls.visibility_mode_changed.connect(func(_m: String) -> void:
 		_refresh_hud()
 		_update_smart_walls(true)
@@ -126,6 +133,7 @@ func _ready() -> void:
 	_setup_pause_and_central_ui()
 	_setup_wall_button()
 	_setup_builder_system()
+	_setup_floor_selector_hud()
 	_apply_fantasy_hud_style()
 	_sync_master_input_state()
 
@@ -139,6 +147,7 @@ func _ready() -> void:
 	_refresh_hud()
 	_apply_day_night_lighting()
 	_update_smart_walls(true)
+	_sync_floor_selector_hud()
 
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--render-style="):
@@ -264,6 +273,11 @@ func _setup_audio() -> void:
 	_sfx_player.bus = "SFX"
 	_sfx_player.volume_db = -12.0
 	add_child(_sfx_player)
+
+	footstep_controller = FootstepControllerScript.new()
+	footstep_controller.name = "FootstepController"
+	footstep_controller.enabled = audio_enabled
+	add_child(footstep_controller)
 	audio_settings.apply()
 
 func _play_sfx(path: String) -> void:
@@ -290,7 +304,14 @@ func _switch_ambient_audio(_env_id: String) -> void:
 				_ambient_player.play()
 
 func _on_master_step() -> void:
-	_play_sfx("res://assets/audio/sfx/step.wav")
+	_on_master_footstep(master.global_position, false)
+
+func _on_master_footstep(world_pos: Vector3, is_running: bool) -> void:
+	if footstep_controller == null:
+		return
+	footstep_controller.enabled = audio_enabled
+	var mask: GroundCoverMask = grass_field.mask if grass_field != null and is_instance_valid(grass_field) else null
+	footstep_controller.play_step(world_pos, "master", is_running, mask)
 
 func load_environment(env_id: String, spawn_pos: Vector3, save_after: bool = true) -> void:
 	if _active_env_node != null:
@@ -577,6 +598,7 @@ func _refresh_hud() -> void:
 		top_bar.visible = not builder_active
 	if bottom_bar != null:
 		bottom_bar.visible = not builder_active
+	_sync_floor_selector_hud()
 
 func _setup_graphics_system() -> void:
 	if native_display == null:
@@ -647,9 +669,9 @@ func apply_graphics_settings(apply_window_geometry: bool = true, persist: bool =
 		apply_window_geometry
 	)
 	WorldWind.apply(WorldWind.strength_for(graphics_settings.wind_strength), WorldWind.speed_for(graphics_settings.wind_speed))
-	world_clock.set_hours(time_of_day_hours)
-	world_clock.configure(graphics_settings.time_mode, graphics_settings.time_speed)
+	world_clock.set_mode(graphics_settings.time_mode, graphics_settings.time_speed)
 	time_of_day_hours = world_clock.hours
+	_apply_day_night_lighting()
 	if grass_field != null and is_instance_valid(grass_field):
 		grass_field.set_quality(graphics_settings.quality_preset)
 	if garden_ambience != null and is_instance_valid(garden_ambience):
@@ -716,6 +738,8 @@ func _sync_master_input_state() -> void:
 		hermes.click_enabled = free_world and not inspector_blocking
 	if builder_controller != null:
 		builder_controller.modal_input_blocked = pause_blocking or central_blocking or chat_blocking or graphics_blocking
+	_sync_world_agents_pause_and_chat()
+	_sync_floor_selector_hud()
 	_refresh_prompt_visibility()
 
 func _setup_pause_and_central_ui() -> void:
@@ -819,6 +843,10 @@ func _sync_preferences_to_backend() -> void:
 			"renderScale": graphics_settings.render_scale,
 			"shadowQuality": graphics_settings.shadow_quality,
 		},
+		"worldTime": {
+			"mode": graphics_settings.time_mode,
+			"speed": graphics_settings.time_speed,
+		},
 		"controls": controls_patch,
 	})
 
@@ -834,8 +862,29 @@ func _on_backend_preferences_loaded(prefs: Dictionary) -> void:
 		audio_settings.ambient_volume = clampf(float(aud.get("ambientVolume", audio_settings.ambient_volume)), 0.0, 1.0)
 		audio_settings.sfx_volume = clampf(float(aud.get("sfxVolume", audio_settings.sfx_volume)), 0.0, 1.0)
 		audio_enabled = audio_settings.enabled
+		if footstep_controller != null:
+			footstep_controller.enabled = audio_enabled
 		audio_settings.apply()
 		audio_settings.save_to_disk()
+	if graphics_settings != null and prefs.get("worldTime") is Dictionary:
+		var wt := prefs["worldTime"] as Dictionary
+		var next_mode := str(wt.get("mode", graphics_settings.time_mode))
+		var next_speed := str(wt.get("speed", graphics_settings.time_speed))
+		var wt_changed := false
+		if WorldClock.MODES.has(next_mode) and next_mode != graphics_settings.time_mode:
+			graphics_settings.time_mode = next_mode
+			wt_changed = true
+		if WorldClock.SPEED_PRESETS.has(next_speed) and next_speed != graphics_settings.time_speed:
+			graphics_settings.time_speed = next_speed
+			wt_changed = true
+		if wt_changed:
+			world_clock.set_mode(graphics_settings.time_mode, graphics_settings.time_speed)
+			time_of_day_hours = world_clock.hours
+			_apply_day_night_lighting()
+			if _persist_graphics_enabled:
+				graphics_settings.save_to_disk()
+			if graphics_panel != null:
+				graphics_panel.sync_from_settings()
 	if pause_menu != null:
 		pause_menu.sync_all_from_settings()
 
@@ -890,6 +939,9 @@ func _setup_backend_and_chat_ui() -> void:
 		if command_center_overlay != null:
 			command_center_overlay.open_overlay("ai_settings", cid)
 	)
+	conversation_panel.locate_agent_requested.connect(_on_locate_agent_requested)
+	if backend_client != null and backend_client.has_signal("agent_locate_requested"):
+		backend_client.agent_locate_requested.connect(_on_locate_agent_requested)
 	_setup_session_bots()
 
 	var bottom_bar := $HUD/BottomBar
@@ -1007,6 +1059,8 @@ func _attach_lot_world() -> void:
 	lot_world.lot_unlock_finished.connect(_on_lot_unlock_finished)
 	_active_env_node.add_child(lot_world)
 	lot_world.setup(lot_map, _active_env_node, _active_env_node.get_node_or_null("NavigationRegion3D") as NavigationRegion3D)
+	if builder_world != null:
+		lot_world.set_obstacle_source(builder_world)
 
 ## 3D lawn (VIS-B): built from GroundCoverMask after the estate, lots and Builder
 ## are in the tree, and refreshed when surfaces, Builder objects or lots change.
@@ -1179,6 +1233,8 @@ func _on_time_btn_pressed() -> void:
 
 func _on_audio_btn_pressed() -> void:
 	audio_enabled = not audio_enabled
+	if footstep_controller != null:
+		footstep_controller.enabled = audio_enabled
 	if audio_settings != null:
 		audio_settings.enabled = audio_enabled
 		audio_settings.apply()
@@ -1298,9 +1354,10 @@ func _save_state() -> void:
 		"master_y": master.position.y,
 		"master_z": master.position.z,
 		"camera_mode": cam_rig.get_mode_name(),
+		"cam_yaw_step": cam_rig.get_yaw_step(),
 		"ortho_size": cam_rig.ortho_size,
 		"audio_enabled": audio_enabled,
-		"time_hours": world_clock.hours,
+		"time_hours": world_clock._saved_game_hours if world_clock.mode == WorldClock.MODE_REALTIME else world_clock.hours,
 		"world_plan": WORLD_PLAN_ID,
 	}
 	var f := FileAccess.open(STATE_PATH, FileAccess.WRITE)
@@ -1339,12 +1396,18 @@ func _load_state() -> void:
 	else:
 		master.position = SPAWN_GRAND_HALL
 	cam_rig.set_mode_by_name(str(d.get("camera_mode", "follow")), false)
+	cam_rig.set_yaw_step(int(d.get("cam_yaw_step", 0)), true)
 	cam_rig.set_ortho_size(float(d.get("ortho_size", 8.5)))
 	audio_enabled = bool(d.get("audio_enabled", true))
+	if footstep_controller != null:
+		footstep_controller.enabled = audio_enabled
 	# The game clock resumes where it was left (real-time mode ignores it).
-	if d.has("time_hours") and world_clock.mode == WorldClock.MODE_GAME:
-		world_clock.set_hours(float(d.get("time_hours", 14.0)))
-		time_of_day_hours = world_clock.hours
+	if d.has("time_hours"):
+		var saved_h := float(d.get("time_hours", 14.0))
+		world_clock._saved_game_hours = fposmod(saved_h, 24.0)
+		if world_clock.mode == WorldClock.MODE_GAME:
+			world_clock.set_hours(saved_h)
+			time_of_day_hours = world_clock.hours
 
 # --- Automated Screenshot Tour ---
 
@@ -1977,3 +2040,304 @@ func _capture_png(path: String) -> void:
 	if img != null:
 		img.save_png(path)
 		print("Saved screenshot: ", path)
+
+
+# --- Camera Rotation, Floor Selector & Agent Autonomy/Locate Integration ---
+
+func _setup_floor_selector_hud() -> void:
+	var hud := get_node_or_null("HUD")
+	if hud == null:
+		return
+	floor_selector_hud = FloorSelectorHUDScript.new()
+	hud.add_child(floor_selector_hud)
+	floor_selector_hud.floor_step_requested.connect(func(delta_step: int) -> void:
+		if smart_walls == null:
+			return
+		smart_walls.step_manual_storey(delta_step)
+		_sync_camera_focus_y_for_floor_mode()
+		_sync_floor_selector_hud()
+	)
+	floor_selector_hud.auto_mode_toggled.connect(func(enabled: bool) -> void:
+		if smart_walls == null:
+			return
+		smart_walls.set_floor_auto_mode(enabled)
+		_sync_camera_focus_y_for_floor_mode()
+		_sync_floor_selector_hud()
+	)
+	floor_selector_hud.rotate_camera_requested.connect(func(delta_step: int) -> void:
+		if cam_rig == null:
+			return
+		if delta_step >= 0:
+			cam_rig.rotate_cw()
+		else:
+			cam_rig.rotate_ccw()
+	)
+	_sync_floor_selector_hud()
+
+
+func _on_camera_rotated(_yaw_step: int, _target_yaw_deg: float) -> void:
+	_update_smart_walls(true)
+	_sync_floor_selector_hud()
+	_save_state()
+
+
+func _on_floor_mode_changed(_auto_mode: bool, _displayed_storey: int) -> void:
+	_sync_camera_focus_y_for_floor_mode()
+	_sync_floor_selector_hud()
+
+
+func _sync_camera_focus_y_for_floor_mode() -> void:
+	if cam_rig == null or smart_walls == null:
+		return
+	if smart_walls.is_floor_auto_mode():
+		cam_rig.focus_y_override = NAN
+		return
+	var displayed := smart_walls.get_displayed_storey()
+	var master_storey := WorldLevels.storey_for_position(master.global_position) if master != null else WorldLevels.GROUND_STOREY
+	if displayed == WorldLevels.GROUND_STOREY or displayed == master_storey:
+		cam_rig.focus_y_override = NAN
+	else:
+		cam_rig.focus_y_override = WorldLevels.storey_elevation(displayed)
+
+
+func _sync_floor_selector_hud() -> void:
+	if floor_selector_hud == null:
+		return
+	var hide_dock := (
+		(builder_controller != null and builder_controller.is_active)
+		or (graphics_panel != null and graphics_panel.visible)
+		or (conversation_panel != null and conversation_panel.visible)
+		or (pause_menu != null and pause_menu.visible)
+		or (command_center_overlay != null and command_center_overlay.visible)
+		or (pet_panel != null and pet_panel.visible)
+	)
+	var auto_on := smart_walls.is_floor_auto_mode() if smart_walls != null else true
+	var storey := smart_walls.get_displayed_storey() if smart_walls != null else WorldLevels.GROUND_STOREY
+	var yaw := cam_rig.get_yaw_step() if cam_rig != null else 0
+	floor_selector_hud.sync_state(auto_on, storey, yaw, not hide_dock)
+
+
+func _sync_world_agents_pause_and_chat() -> void:
+	var builder_blocking := builder_controller != null and builder_controller.is_active
+	var pause_blocking := pause_menu != null and pause_menu.visible
+	var paused := pause_blocking or builder_blocking
+	var chat_open := conversation_panel != null and conversation_panel.visible
+	var active_cid := conversation_panel.current_character_id if chat_open else ""
+	var active_sid := conversation_panel.current_session_id if chat_open else ""
+
+	if hermes != null:
+		hermes.autonomous_life_enabled = not paused
+		var hermes_bound_sid: String = bot_manager.session_for_fixed(hermes.character_id) if bot_manager != null else ""
+		var hermes_talking: bool = chat_open and (
+			active_cid == hermes.character_id
+			or (active_sid != "" and active_sid == hermes_bound_sid)
+		)
+		hermes.set_user_interacting(hermes_talking)
+		if hermes.autonomous_life != null:
+			hermes.autonomous_life.enforce_priority()
+
+	if bot_manager != null:
+		bot_manager.set_autonomous_life_paused(paused)
+		for sid in bot_manager.bots.keys():
+			var bot := bot_manager.bots[sid] as SessionBotNPC
+			if is_instance_valid(bot):
+				var talking: bool = chat_open and (
+					(active_sid != "" and sid == active_sid)
+					or (active_sid == "" and bot.visual_character_id == active_cid)
+				)
+				bot.set_user_interacting(talking)
+
+
+func _on_locate_agent_requested(payload: Dictionary) -> void:
+	locate_agent_in_world(payload)
+
+
+func locate_agent_in_world(payload: Dictionary) -> Dictionary:
+	var mode := str(payload.get("mode", "focus")).strip_edges().to_lower()
+	if mode != "teleport":
+		mode = "focus"
+
+	var target := _resolve_world_actor_for_locate(payload)
+	if target == null or not is_instance_valid(target) or not target.is_inside_tree() or not target.visible:
+		var reason := "Personagem indisponível ou fora do ambiente da mansão."
+		if conversation_panel != null and conversation_panel.visible:
+			conversation_panel.show_locate_feedback(false, reason)
+		return {"ok": false, "mode": mode, "reason": reason}
+
+	if target.autonomous_life != null if "autonomous_life" in target and target.get("autonomous_life") != null else false:
+		target.get("autonomous_life").enforce_priority()
+
+	var target_pos := target.global_position
+	var target_storey := WorldLevels.storey_for_position(target_pos)
+
+	if mode == "focus":
+		if target_storey != WorldLevels.GROUND_STOREY and smart_walls != null:
+			smart_walls.set_manual_storey(target_storey)
+			_sync_camera_focus_y_for_floor_mode()
+		elif smart_walls != null:
+			smart_walls.set_floor_auto_mode(true)
+			_sync_camera_focus_y_for_floor_mode()
+		cam_rig.set_mode_by_name("free")
+		cam_rig.focus_world_point(target_pos + Vector3(0.0, 0.7, 0.0))
+		_update_smart_walls(true)
+		if conversation_panel != null and conversation_panel.visible:
+			conversation_panel.close_panel()
+		_sync_floor_selector_hud()
+		return {"ok": true, "mode": "focus", "target_name": target.name, "position": target_pos}
+
+	# Mode == "teleport": move Master safely beside the real resolved character.
+	var safe_res := find_safe_teleport_position(target)
+	if not bool(safe_res.get("ok", false)):
+		var fail_reason := str(safe_res.get("reason", "Sem posição segura próxima à personagem."))
+		if conversation_panel != null and conversation_panel.visible:
+			conversation_panel.show_locate_feedback(false, fail_reason)
+		return {"ok": false, "mode": "teleport", "reason": fail_reason}
+
+	var safe_pos: Vector3 = safe_res["position"]
+	master.exit_furniture_anchor()
+	master.global_position = safe_pos
+	master.velocity = Vector3.ZERO
+	var to_target := Vector3(target_pos.x - safe_pos.x, 0.0, target_pos.z - safe_pos.z)
+	if to_target.length_squared() > 0.001:
+		if master.chibi_visual != null:
+			master.chibi_visual.face_world_vector(to_target.normalized())
+		if target is Character2DIn3D and (target as Character2DIn3D).chibi_visual != null:
+			(target as Character2DIn3D).chibi_visual.face_world_vector((-to_target).normalized())
+
+	if smart_walls != null:
+		smart_walls.set_floor_auto_mode(true)
+	cam_rig.focus_y_override = NAN
+	cam_rig.set_mode_by_name("follow")
+	cam_rig.snap_to_target()
+	_update_room_indicator()
+	_update_smart_walls(true)
+	if conversation_panel != null and conversation_panel.visible:
+		conversation_panel.close_panel()
+	_sync_floor_selector_hud()
+	_play_sfx("res://assets/audio/sfx/click.wav")
+	return {"ok": true, "mode": "teleport", "target_name": target.name, "position": safe_pos}
+
+
+## Resolves the world actor strictly by real identity (`sessionId` -> `agentId` ->
+## fixed `characterId` fallback only when no sessionId/agentId was supplied).
+func _resolve_world_actor_for_locate(payload: Dictionary) -> Node3D:
+	var sid := str(payload.get("sessionId", "")).strip_edges()
+	var aid := str(payload.get("agentId", "")).strip_edges()
+	var cid := str(payload.get("characterId", "")).strip_edges()
+
+	if sid != "" and bot_manager != null:
+		var bot := bot_manager.get_bot(sid)
+		if is_instance_valid(bot):
+			return bot
+		for fcid in bot_manager.fixed_bindings.keys():
+			var binding := bot_manager.fixed_bindings[fcid] as Dictionary
+			if str(binding.get("sessionId", "")) == sid:
+				var fixed := bot_manager.fixed_npcs.get(fcid, null) as Node3D
+				if is_instance_valid(fixed):
+					return fixed
+		return null
+
+	if aid != "":
+		if bot_manager != null:
+			for bsid in bot_manager.bots.keys():
+				var bot := bot_manager.bots[bsid] as SessionBotNPC
+				if is_instance_valid(bot):
+					var s := bot.session
+					if str(s.get("agentProfileId", "")) == aid or str(s.get("agentId", "")) == aid:
+						return bot
+			for fcid in bot_manager.fixed_bindings.keys():
+				var binding := bot_manager.fixed_bindings[fcid] as Dictionary
+				if str(binding.get("agentProfileId", "")) == aid or str(binding.get("agentId", "")) == aid:
+					var fixed := bot_manager.fixed_npcs.get(fcid, null) as Node3D
+					if is_instance_valid(fixed):
+						return fixed
+		if hermes != null and is_instance_valid(hermes) and (hermes.agent_id == aid or hermes.character_id == aid):
+			return hermes
+
+	if cid != "":
+		if bot_manager != null and bot_manager.fixed_npcs.has(cid):
+			var fixed := bot_manager.fixed_npcs[cid] as Node3D
+			if is_instance_valid(fixed):
+				return fixed
+		if hermes != null and is_instance_valid(hermes) and hermes.character_id == cid:
+			return hermes
+		# Only match a dynamic bot by characterId when neither sessionId nor agentId was given.
+		if sid == "" and aid == "" and bot_manager != null:
+			for bsid in bot_manager.bots.keys():
+				var bot := bot_manager.bots[bsid] as SessionBotNPC
+				if is_instance_valid(bot) and (bot.visual_character_id == cid or str(bot.session.get("characterId", "")) == cid):
+					return bot
+
+	return null
+
+
+func find_safe_teleport_position(target_node: Node3D) -> Dictionary:
+	if target_node == null or not is_instance_valid(target_node) or not target_node.is_inside_tree():
+		return {"ok": false, "reason": "Personagem não está no cenário."}
+
+	var target_pos := target_node.global_position
+	var world_3d := target_node.get_world_3d()
+	if world_3d == null:
+		return {"ok": false, "reason": "Cenário 3D indisponível."}
+	var space := world_3d.direct_space_state
+	var nav_reg: NavigationRegion3D = _active_env_node.get_node_or_null("NavigationRegion3D") as NavigationRegion3D if _active_env_node != null else null
+	var nav_map := nav_reg.get_navigation_map() if nav_reg != null else world_3d.navigation_map
+	var nav_ready := nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > 0
+
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.28
+	shape.height = 1.15
+	var exclude_rids: Array[RID] = []
+	if master is CollisionObject3D:
+		exclude_rids.append((master as CollisionObject3D).get_rid())
+
+	var actors: Array[Node3D] = []
+	var tree := get_tree()
+	if tree != null:
+		for g in ["ai_agents", "session_bots", "ambient_npcs", "mansion_pets"]:
+			for n in tree.get_nodes_in_group(g):
+				if n is Node3D and is_instance_valid(n) and (n as Node3D).visible:
+					actors.append(n as Node3D)
+
+	for dist in [1.15, 1.55, 2.0, 2.55]:
+		for i in range(12):
+			var ang := TAU * float(i) / 12.0
+			var cand := target_pos + Vector3(cos(ang) * dist, 0.0, sin(ang) * dist)
+			if nav_ready:
+				var snapped := NavigationServer3D.map_get_closest_point(nav_map, cand)
+				if absf(snapped.y - target_pos.y) <= 0.85:
+					cand = snapped
+
+			if not EstateLotMap.is_point_buildable(cand.x, cand.z):
+				continue
+
+			# Downward floor check to stand firmly on the same level.
+			var ray_q := PhysicsRayQueryParameters3D.create(cand + Vector3(0.0, 0.9, 0.0), cand - Vector3(0.0, 1.4, 0.0))
+			ray_q.exclude = exclude_rids
+			var hit := space.intersect_ray(ray_q)
+			if hit.is_empty():
+				continue
+			var ground_y := (hit["position"] as Vector3).y
+			if absf(ground_y - target_pos.y) > 0.85:
+				continue
+			var stand := Vector3(cand.x, ground_y + 0.02, cand.z)
+
+			# Must not overlap another actor's footprint.
+			var crowded := false
+			for a in actors:
+				var ap := a.global_position
+				if absf(ap.y - stand.y) < 1.2 and Vector2(ap.x - stand.x, ap.z - stand.z).length() < 0.72:
+					crowded = true
+					break
+			if crowded:
+				continue
+
+			# Capsule clearance check slightly above floor.
+			var shp_q := PhysicsShapeQueryParameters3D.new()
+			shp_q.shape = shape
+			shp_q.transform = Transform3D(Basis.IDENTITY, stand + Vector3(0.0, 0.72, 0.0))
+			shp_q.exclude = exclude_rids
+			if space.intersect_shape(shp_q, 2).is_empty():
+				return {"ok": true, "position": stand}
+
+	return {"ok": false, "reason": "Não foi possível encontrar um espaço livre seguro perto da personagem."}
