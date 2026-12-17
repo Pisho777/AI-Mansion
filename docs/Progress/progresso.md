@@ -3444,3 +3444,18 @@ Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 
 | Pendências/Limitações | O `FootstepController` está preparado para receber arquivos WAV dedicados em `godot/assets/audio/sfx/step_{wood,stone,grass}[_1.._3].wav`; enquanto esses arquivos externos não existirem no disco, utiliza 3 variantes PCM sintetizadas em memória por superfície. |
 
 
+## 76. Refinamento da Vegetação 3D e Sistema de Vento (`GRASS-WIND-001`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-17 |
+| Agente | Antigravity (Coordenador Técnico) + 4 Agentes Especializados (A, B, C, D) |
+| IDs das tarefas | `GRASS-GEOM-A` (Lâminas/Tufos/LOD), `GRASS-WIND-B` (`WorldWind` & Shaders), `GRASS-FIELD-C` (`GrassField` & Wake/LOD), `GRASS-VAL-D` (Showcase, Capturas & Testes) |
+| Branch / Commits | `claude/project-thread-5sy2sk` (`54c721a`, `4ef5b43`, `b3562b8` + commit final de testes/docs) |
+| Diagnóstico & Correções | Identificada e corrigida falha geométrica crítica em `grass_tuft_mesh.gd` (termo `Vector3.UP` sem `* t` fazia todas as lâminas flutuarem horizontalmente acima do solo), desacoplado `pl_streaks()` da rotação de vento (`PL_BRUSH_DIR` fixo para parar giro de pinceladas no chão) e substituído `wind_direction * TIME` por advecção monotônica integrada (`wind_scroll`, `wind_cloud_scroll`, `wind_phase`) em `WorldWind` + shaders (`painted_lawn.gdshaderinc`, `grass_tuft.gdshader`, `meadow_flower.gdshader`, `foliage_wind.gdshader`). Preservada 100% a paleta aprovada do gramado. |
+| Arquitetura implementada | 3 níveis: (1) lâminas curvas 3D em V ancoradas em `y=0` (`min_ny=0.9191`, pontas afiladas, `COLOR` em `[0..1]`), (2) tufos 360° (`short`/`tall`/`wild` + variantes `*_lod` de 9–12 tris), (3) `GrassField` com LOD periférico (`>26m`), zero alocações em `_update_actors()`, rastro amortecido de personagens (`grass_wake_0..3`) e ondas espaciais em 3 camadas (brisa contínua, rajadas viajantes `pl_gust_wave`, micro-variação). |
+| Arquivos principais | `godot/project.godot`, `godot/scripts/world/{grass_tuft_mesh,world_wind,grass_field,grass_wind_showcase}.gd`, `godot/scenes/grass_wind_showcase.tscn`, `godot/shaders/{painted_lawn.gdshaderinc,grass_tuft.gdshader,lawn_ground.gdshader,meadow_flower.gdshader,foliage_wind.gdshader}`, `godot/tests/{test_grass_wind_refinement,capture_grass_wind_validation}.gd`, `docs/Reports/grass-wind-refinement-report.md`. |
+| Evidências & Performance | Antes vs. Depois (`--screenshot-vegetation` 1280×720 Vulkan RTX 4070 SUPER): `tufts` `92763 -> 92700`, `avg_fps` `192.8 -> 197.4 FPS` (`+4.6 FPS`), `primitives` `1.844.949 -> 1.677.508` (`-9.1%`), `draw_calls` `2859 -> 2860`. Comparações visuais antes/depois e 18 capturas dos 10 cenários em `docs/Progress/grass-validation/{before,after,showcase}/`. Testes headless: 7/8 suítes exit 0 (`test_grass_wind_refinement.gd`, `test_vegetation.gd` 32/32, `test_camera_floors_grass.gd`, `test_ambient_life.gd`, `test_world_levels.gd`, `test_estate_lots.gd`, `test_mansion_refinement_e2e.gd`); `test_world_time.gd` apresentou 2 falhas pré-existentes por `user://graphics_settings.json` estar em `realtime`. |
+
+
+
