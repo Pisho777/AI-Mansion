@@ -3471,5 +3471,18 @@ Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 
 | Evidências & Performance | 8/8 suítes Godot exit 0 após a última edição (`test_grass_lot_continuity_and_wind2.gd`, `test_grass_wind_refinement.gd`, `test_vegetation.gd` com `93.518` tufos em `352` MultiMesh `<400`, `test_camera_floors_grass.gd`, `test_ambient_life.gd`, `test_estate_lots.gd`, `test_world_levels.gd`, `test_mansion_refinement_e2e.gd`); showcase 4-lotes com `0` duplicatas e diferença de densidade borda/interior de apenas `0.6%` (`16.12` vs `16.21/m²`). Benchmark `--screenshot-vegetation`: `avg_fps = 216.9 FPS` (acima dos `197.4 FPS` anteriores), `perf = 233 FPS`, `primitives = 1.670.952` (`-9.4%` vs baseline), `draw_calls = 2.844`. Comparações visuais antes/depois e 18 capturas em `docs/Progress/grass-continuity-validation/`. |
 
 
+## 78. Blur na Central AI MANSION, Limpeza do `[TAB]` e Preparação da Release `1.5.2`
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-17 |
+| Agente | Antigravity |
+| ID da tarefa | `REL-152-BLUR-TAB` |
+| Branch | `claude/project-thread-5sy2sk` |
+| Alteração | Adicionado `godot/shaders/central_backdrop_blur.gdshader` no backdrop do `CommandCenterOverlay` para desfocar em tempo real o mundo 3D atrás da janela transparente do Electron; ajustado `tokens.css` / `tokens.ts` (`--central-blur: 14px`, superfícies `0.78 / 0.84 / 0.82`) e atualizado `design-system.test.ts`; ocultado o card redundante `"Central do Master Aberta"` e removido o botão `"Abrir Chat"` no `[TAB]` para que `[TAB]` abra exclusivamente o painel AI MANSION enquanto o chat Light Novel abre apenas na interação direta com a Maid; bump de versão `1.5.1 -> 1.5.2` em `package.json`, `package-lock.json` e `CHANGELOG.md`. |
+| Verificação | `npm.cmd run typecheck` (exit 0), `npm.cmd run lint` (0 warnings), `npm.cmd test` (`47 passed | 7 skipped`, `372 passed | 14 skipped`), 8/8 suítes Godot headless (`test_ui_experience_flows.gd`, `test_mansion_refinement_e2e.gd`, `test_grass_lot_continuity_and_wind2.gd`, `test_vegetation.gd`, `test_camera_floors_grass.gd`, `test_ambient_life.gd`, `test_estate_lots.gd`, `test_world_levels.gd`) exit 0. |
+
+
+
 
 

@@ -7,6 +7,16 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.5.2] - 2026-12-17 — Experiência 3D, Vegetação Contínua, WorldWind 2.0 e Central com Blur
+
+### Adicionado e Corrigido
+- **Blur e Legibilidade da Central do Master (`AI MANSION`):** adicionado shader de desfoque em tela cheia no Godot (`central_backdrop_blur.gdshader`) atrás da janela transparente do Electron e blur/contraste refinado no shell React (`tokens.css` / `tokens.ts`, `14px` blur e `0.78–0.84` opacidade).
+- **Fluxo limpo do `[TAB]` vs Chat Light Novel:** suprimida a caixa de diálogo redundante `"Central do Master Aberta"` e o botão `"Abrir Chat"` no `CommandCenterOverlay` quando o painel React está ativo; `[TAB]` alterna apenas o painel **AI MANSION**, mantendo o chat Light Novel exclusivamente na interação direta com as Maids.
+- **Refinamento da Experiência 3D da Mansão:** rotação isométrica em passos de `90°` com recorte dinâmico no `SmartWallSystem`, seletor vertical de andares (`Sub`, `Solo`, `1º`, `2º` e modo `Auto`), abertura física da escada da sala de leitura para a adega, alinhamento automático de 35 assentos para as mesas, expansão dos lotes em N/S/L/O, vida autônoma das Maids (`MaidAutonomousLife`), áudio 3D de passos por superfície, sincronização de horário em tempo real/`game` e localizar/teletransporte até o agente pelo chat.
+- **Vegetação 3D Contínua e WorldWind 2.0:** lâminas 3D enraizadas em `y = 0`, distribuição global contínua sem divisas entre lotes (`GroundCoverMask` + `GrassField` em coordenadas mundiais + LOD estocástico `40–50m`), ruído gradiente quíntico $C^2$ (`pl_grad2`) sem vincos quadrados e **WorldWind 2.0** em três períodos independentes com frentes irregulares em espuma do mar (`pl_foam_front`).
+
+---
+
 ## [1.5.1] - 2026-12-16 — Reforma Visual Mansion Noir e Reconciliação
 
 ### Adicionado e Corrigido
