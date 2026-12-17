@@ -20,18 +20,24 @@ describe('Mansion Noir Design System (ADR-014)', () => {
     expect(mansionNoirTokens.color.status.error).toBe('#D76D70');
     expect(mansionNoirTokens.color.status.neutral).toBe('#85858F');
     expect(mansionNoirTokens.color.status.info).toBe('#83A9D4');
-    expect(mansionNoirTokens.surface.mainBackground).toBe('rgba(8, 9, 12, 0.70)');
-    expect(mansionNoirTokens.surface.sidebarBackground).toBe('rgba(8, 9, 12, 0.75)');
+    expect(mansionNoirTokens.surface.mainBackground).toBe('rgba(8, 9, 12, 0.78)');
+    expect(mansionNoirTokens.surface.sidebarBackground).toBe('rgba(8, 9, 12, 0.84)');
+    expect(mansionNoirTokens.surface.cardBackground).toBe('rgba(21, 22, 27, 0.82)');
+    expect(mansionNoirTokens.surface.centralBlur).toBe('14px');
   });
 
-  it('restricts blur to sidebar, preserves 70% main opacity, and supports reduced motion in tokens.css', () => {
+  it('applies legible frosted blur on central panel & sidebar while preserving reduced motion in tokens.css', () => {
     const css = fs.readFileSync(path.join(RENDERER_DIR, 'styles/tokens.css'), 'utf8');
-    expect(css).toContain('--surface-main-background: rgba(8, 9, 12, 0.70);');
-    expect(css).toContain('--surface-sidebar-background: rgba(8, 9, 12, 0.75);');
+    expect(css).toContain('--surface-main-background: rgba(8, 9, 12, 0.78);');
+    expect(css).toContain('--surface-sidebar-background: rgba(8, 9, 12, 0.84);');
+    expect(css).toContain('--central-blur: 14px;');
     expect(css).toContain('@media (prefers-reduced-motion: reduce)');
 
     const backdropMatch = css.match(/\.mansion-central-backdrop\s*\{[^}]*\}/);
-    expect(backdropMatch?.[0] ?? '').not.toContain('backdrop-filter');
+    expect(backdropMatch?.[0] ?? '').toContain('backdrop-filter: blur(');
+
+    const shellMatch = css.match(/\.mansion-central-shell\s*\{[^}]*\}/);
+    expect(shellMatch?.[0] ?? '').toContain('backdrop-filter: blur(var(--central-blur))');
 
     const sidebarMatch = css.match(/\.mansion-sidebar\s*\{[^}]*\}/);
     expect(sidebarMatch?.[0] ?? '').toContain('backdrop-filter: blur(');

@@ -36,10 +36,11 @@ export const mansionNoirTokens = {
     },
   },
   surface: {
-    mainBackground: 'rgba(8, 9, 12, 0.70)',
-    sidebarBackground: 'rgba(8, 9, 12, 0.75)',
-    cardBackground: 'rgba(21, 22, 27, 0.72)',
+    mainBackground: 'rgba(8, 9, 12, 0.78)',
+    sidebarBackground: 'rgba(8, 9, 12, 0.84)',
+    cardBackground: 'rgba(21, 22, 27, 0.82)',
     overlayBackground: 'rgba(8, 9, 12, 0.88)',
+    centralBlur: '14px',
   },
   radius: {
     control: '8px',

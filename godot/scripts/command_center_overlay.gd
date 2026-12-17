@@ -13,17 +13,19 @@ signal close_central_requested
 const BackendClientScript := preload("res://scripts/backend_client.gd")
 const LocalizationScript := preload("res://scripts/i18n/localization_manager.gd")
 const MansionNoirTheme := preload("res://scripts/ui/mansion_noir_theme.gd")
+const BACKDROP_BLUR_SHADER := preload("res://shaders/central_backdrop_blur.gdshader")
 
 var _client: BackendClientScript = null
 var _i18n: LocalizationScript = null
 var _companion_open: bool = false
+var _companion_requested: bool = false
 
+var _backdrop: ColorRect
 var _card: PanelContainer
 var _title_label: Label
 var _subtitle_label: Label
 var _stats_label: Label
 var _return_btn: Button
-var _chat_btn: Button
 var _refresh_btn: Button
 
 var _built := false
@@ -62,8 +64,12 @@ func toggle_central() -> void:
 func open_overlay(initial_tab: String = "", initial_agent_id: String = "") -> void:
 	_build_ui()
 	visible = true
+	var has_backend := _client != null and _client.is_backend_connected
+	_companion_requested = has_backend
+	if _card != null:
+		_card.visible = not has_backend
 	overlay_visibility_changed.emit(true)
-	if _client != null and _client.is_backend_connected:
+	if has_backend:
 		_client.toggle_central_window(true, initial_tab, initial_agent_id)
 		_client.fetch_snapshot()
 	_refresh_copy()
@@ -73,6 +79,9 @@ func close_overlay(notify_backend: bool = true) -> void:
 		return
 	visible = false
 	_companion_open = false
+	_companion_requested = false
+	if _card != null:
+		_card.visible = false
 	if notify_backend and _client != null and _client.is_backend_connected:
 		_client.toggle_central_window(false)
 	overlay_visibility_changed.emit(false)
@@ -81,6 +90,10 @@ func _on_central_state_changed(state: Dictionary) -> void:
 	var is_open := bool(state.get("open", false))
 	var host_avail := bool(state.get("companionHostAvailable", false))
 	_companion_open = is_open and host_avail
+	if not is_open:
+		_companion_requested = false
+	if _card != null:
+		_card.visible = is_open and not host_avail and not _companion_requested
 	if is_open != visible:
 		visible = is_open
 		overlay_visibility_changed.emit(visible)
@@ -129,7 +142,6 @@ func _refresh_copy() -> void:
 		_title_label.text = _t("central.fallback_title")
 		_subtitle_label.text = _t("central.fallback_subtitle")
 	_return_btn.text = _t("central.return_world")
-	_chat_btn.text = _t("central.open_chat")
 	_refresh_btn.text = _t("central.refresh")
 	if _client != null and not _client.last_snapshot.is_empty():
 		_on_snapshot_received(_client.last_snapshot)
@@ -139,16 +151,20 @@ func _build_ui() -> void:
 		return
 	_built = true
 
-	var backdrop := ColorRect.new()
-	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.color = Color(0.031, 0.035, 0.047, 0.70)
-	add_child(backdrop)
+	_backdrop = ColorRect.new()
+	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_backdrop.color = Color(0.031, 0.035, 0.047, 1.0)
+	var blur_mat := ShaderMaterial.new()
+	blur_mat.shader = BACKDROP_BLUR_SHADER
+	_backdrop.material = blur_mat
+	add_child(_backdrop)
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 
 	_card = PanelContainer.new()
+	_card.visible = false
 	_card.custom_minimum_size = Vector2(620, 240)
 	var style := MansionNoirTheme.make_panel_style(MansionNoirTheme.SURFACE_OVERLAY_BG, 12, MansionNoirTheme.COLOR_BORDER_STRONG)
 	style.set_border_width_all(2)
@@ -185,14 +201,6 @@ func _build_ui() -> void:
 	btns.alignment = BoxContainer.ALIGNMENT_CENTER
 	btns.add_theme_constant_override("separation", 12)
 	vbox.add_child(btns)
-
-	_chat_btn = Button.new()
-	_chat_btn.custom_minimum_size = Vector2(130, 34)
-	_chat_btn.pressed.connect(func() -> void:
-		close_overlay(true)
-		open_chat_requested.emit("hermes")
-	)
-	btns.add_child(_chat_btn)
 
 	_refresh_btn = Button.new()
 	_refresh_btn.custom_minimum_size = Vector2(120, 34)
