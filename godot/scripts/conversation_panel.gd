@@ -2,6 +2,7 @@ class_name ConversationPanel
 extends PanelContainer
 
 const BackendClientScript := preload("res://scripts/backend_client.gd")
+const MansionNoirTheme := preload("res://scripts/ui/mansion_noir_theme.gd")
 
 ## Visual Novel-styled real-time conversation, streaming, session history, cancellation,
 ## and approval interface connected to BackendClientScript. Keeps conversations strictly
@@ -87,7 +88,7 @@ func _build_ui() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var backdrop_style := StyleBoxFlat.new()
-	backdrop_style.bg_color = Color(0.02, 0.02, 0.05, 0.26)
+	backdrop_style.bg_color = Color(0.031, 0.035, 0.047, 0.28)
 	backdrop_style.set_content_margin_all(0)
 	add_theme_stylebox_override("panel", backdrop_style)
 
@@ -103,8 +104,8 @@ func _build_ui() -> void:
 	_stage.add_child(_dialogue_frame)
 
 	var frame_style := StyleBoxFlat.new()
-	frame_style.bg_color = Color(0.055, 0.055, 0.105, 0.90)
-	frame_style.border_color = Color(0.83, 0.68, 0.36, 0.88)
+	frame_style.bg_color = MansionNoirTheme.SURFACE_MAIN_BG
+	frame_style.border_color = MansionNoirTheme.COLOR_BORDER_SUBTLE
 	frame_style.set_border_width_all(2)
 	frame_style.set_corner_radius_all(12)
 	frame_style.set_content_margin_all(12)
@@ -126,8 +127,8 @@ func _build_ui() -> void:
 	frame_hbox.add_child(_portrait_card)
 
 	_portrait_col_style = StyleBoxFlat.new()
-	_portrait_col_style.bg_color = Color(0.08, 0.07, 0.14, 0.92)
-	_portrait_col_style.border_color = Color(0.76, 0.60, 0.32, 0.72)
+	_portrait_col_style.bg_color = MansionNoirTheme.SURFACE_SIDEBAR_BG
+	_portrait_col_style.border_color = MansionNoirTheme.COLOR_BORDER_SUBTLE
 	_portrait_col_style.set_border_width_all(1)
 	_portrait_col_style.set_corner_radius_all(9)
 	_portrait_col_style.set_content_margin_all(8)
@@ -197,7 +198,7 @@ func _build_ui() -> void:
 	title_label.clip_text = true
 	title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title_label.add_theme_font_size_override("font_size", 17)
-	title_label.add_theme_color_override("font_color", Color(0.99, 0.90, 0.64))
+	title_label.add_theme_color_override("font_color", MansionNoirTheme.COLOR_TEXT_PRIMARY)
 	header_info.add_child(title_label)
 
 	subtitle_label = Label.new()
@@ -205,7 +206,7 @@ func _build_ui() -> void:
 	subtitle_label.clip_text = true
 	subtitle_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	subtitle_label.add_theme_font_size_override("font_size", 11)
-	subtitle_label.add_theme_color_override("font_color", Color(0.74, 0.78, 0.88))
+	subtitle_label.add_theme_color_override("font_color", MansionNoirTheme.COLOR_TEXT_SECONDARY)
 	header_info.add_child(subtitle_label)
 
 	character_selector = OptionButton.new()
@@ -244,7 +245,7 @@ func _build_ui() -> void:
 	# Ornamental gold hairline divider
 	var divider := ColorRect.new()
 	divider.custom_minimum_size = Vector2(0, 1)
-	divider.color = Color(0.83, 0.68, 0.36, 0.40)
+	divider.color = MansionNoirTheme.COLOR_BORDER_SUBTLE
 	root.add_child(divider)
 
 	# 2. Wrap-safe Status & Session/Orchestration Control Strip
@@ -256,8 +257,8 @@ func _build_ui() -> void:
 
 	var status_pill := PanelContainer.new()
 	_status_pill_style = StyleBoxFlat.new()
-	_status_pill_style.bg_color = Color(0.10, 0.10, 0.17, 0.90)
-	_status_pill_style.border_color = Color(0.45, 0.48, 0.62, 0.45)
+	_status_pill_style.bg_color = MansionNoirTheme.COLOR_SURFACE_ELEVATED
+	_status_pill_style.border_color = MansionNoirTheme.COLOR_BORDER_SUBTLE
 	_status_pill_style.set_border_width_all(1)
 	_status_pill_style.set_corner_radius_all(6)
 	_status_pill_style.set_content_margin_all(4)
@@ -438,15 +439,16 @@ func _build_ui() -> void:
 	send_btn.text = "Enviar"
 	send_btn.custom_minimum_size = Vector2(88, 30)
 	var send_style := StyleBoxFlat.new()
-	send_style.bg_color = Color(0.24, 0.20, 0.12, 0.96)
-	send_style.border_color = Color(0.86, 0.70, 0.36, 0.90)
+	send_style.bg_color = MansionNoirTheme.COLOR_ACCENT_PRIMARY
+	send_style.border_color = MansionNoirTheme.COLOR_ACCENT_PRIMARY
 	send_style.set_border_width_all(1)
 	send_style.set_corner_radius_all(6)
 	send_btn.add_theme_stylebox_override("normal", send_style)
 	var send_hover := send_style.duplicate() as StyleBoxFlat
-	send_hover.bg_color = Color(0.32, 0.26, 0.14, 1.0)
+	send_hover.bg_color = MansionNoirTheme.COLOR_ACCENT_HOVER
 	send_btn.add_theme_stylebox_override("hover", send_hover)
-	send_btn.add_theme_color_override("font_color", Color(0.99, 0.92, 0.70))
+	send_btn.add_theme_color_override("font_color", MansionNoirTheme.COLOR_TEXT_ON_ACCENT)
+	send_btn.add_theme_color_override("font_hover_color", MansionNoirTheme.COLOR_TEXT_ON_ACCENT)
 	send_btn.pressed.connect(_on_send_pressed)
 	btn_col.add_child(send_btn)
 

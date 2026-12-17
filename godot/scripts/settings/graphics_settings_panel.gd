@@ -2,6 +2,7 @@ class_name GraphicsSettingsPanel
 extends PanelContainer
 
 const GraphicsSettingsScript := preload("res://scripts/settings/graphics_settings.gd")
+const MansionNoirTheme := preload("res://scripts/ui/mansion_noir_theme.gd")
 
 ## Non-intrusive Graphics & Display Settings Overlay for AI MANSION (Godot 4.7).
 ## Exposes independent controls for Screen Mode / Resolution, Graphics Quality, and
@@ -93,9 +94,7 @@ func _build_ui() -> void:
 	offset_right = 235.0
 	offset_bottom = 310.0
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.08, 0.13, 0.96)
-	style.border_color = Color(0.76, 0.62, 0.30, 0.90)
+	var style := MansionNoirTheme.make_panel_style(MansionNoirTheme.SURFACE_OVERLAY_BG, 12, MansionNoirTheme.COLOR_BORDER_STRONG)
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(10)
 	style.set_content_margin_all(16)
@@ -112,7 +111,7 @@ func _build_ui() -> void:
 	title.text = "Gráficos, Resolução & Tela [G]"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_size_override("font_size", 16)
-	title.add_theme_color_override("font_color", Color(0.98, 0.89, 0.65))
+	title.add_theme_color_override("font_color", MansionNoirTheme.COLOR_TEXT_PRIMARY)
 	header.add_child(title)
 
 	_close_btn = Button.new()
@@ -218,7 +217,7 @@ func _build_ui() -> void:
 	_runtime_info_lbl = Label.new()
 	_runtime_info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_runtime_info_lbl.add_theme_font_size_override("font_size", 11)
-	_runtime_info_lbl.add_theme_color_override("font_color", Color(0.75, 0.85, 0.98))
+	_runtime_info_lbl.add_theme_color_override("font_color", MansionNoirTheme.COLOR_TEXT_SECONDARY)
 	_runtime_info_lbl.text = "Monitor: — | Janela: — | Viewport 3D: —"
 	root.add_child(_runtime_info_lbl)
 

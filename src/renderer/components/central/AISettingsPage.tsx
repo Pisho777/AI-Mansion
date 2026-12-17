@@ -13,7 +13,18 @@ import type {
 } from '@shared/types';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useMansionStore } from '../../store/useMansionStore';
-import { Badge, BarMetric, Button, EmptyState, FormField, PanelCard, TabsBar } from '../ui';
+import {
+  AlertBanner,
+  Badge,
+  BarMetric,
+  Button,
+  EmptyState,
+  FormField,
+  PanelCard,
+  StatusIndicator,
+  TabsBar,
+  type StatusTone,
+} from '../ui';
 
 interface AISettingsPageProps {
   onNotification: (msg: string, type: 'info' | 'success' | 'warning' | 'error') => void;
@@ -44,6 +55,14 @@ const DATA_ORIGIN_LABELS: Record<DataOriginKind, string> = {
   mansion_estimated: 'Estimativa AI MANSION',
   unavailable: 'Não disponível',
 };
+
+function toStatusTone(
+  tone: 'success' | 'warning' | 'danger' | 'info' | 'neutral' | 'gold'
+): StatusTone {
+  if (tone === 'danger') return 'error';
+  if (tone === 'gold') return 'info';
+  return tone;
+}
 
 const PROVIDER_ICON: Record<ProviderKind, string> = {
   hermes: '🕊️',
@@ -392,42 +411,46 @@ export const AISettingsPage: React.FC<AISettingsPageProps> = ({ onNotification }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <PanelCard
-        title={t.central.ai.title}
-        subtitle="Central unificada de provedores, contas, descoberta de modelos, consumo real, limites e vinculação aos agentes."
         right={
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={refreshingAll}
-              onClick={() => void handleRefreshAll()}
-            >
-              {refreshingAll ? 'Atualizando...' : 'Atualizar Tudo'}
-            </Button>
-            <TabsBar
-              compact
-              active={aiSettingsSubtab}
-              onChange={setAiSettingsSubtab}
-              tabs={[
-                { id: 'overview', label: 'Visão Geral' },
-                { id: 'providers', label: t.central.ai.subtabs.providers, badge: providers.length },
-                { id: 'credentials', label: 'Contas & Credenciais' },
-                { id: 'models', label: 'Modelos', badge: filteredModels.length },
-                { id: 'usage', label: 'Consumo & Limites' },
-                { id: 'bindings', label: 'Agentes Vinculados', badge: characters.length },
-              ]}
-            />
-          </div>
+          <Button
+            size="sm"
+            variant="primary"
+            loading={refreshingAll}
+            onClick={() => void handleRefreshAll()}
+          >
+            {refreshingAll ? 'Atualizando...' : 'Atualizar Tudo'}
+          </Button>
+        }
+        title={
+          <TabsBar
+            compact
+            active={aiSettingsSubtab}
+            onChange={setAiSettingsSubtab}
+            tabs={[
+              { id: 'overview', label: 'Visão Geral' },
+              { id: 'providers', label: t.central.ai.subtabs.providers, badge: providers.length },
+              { id: 'credentials', label: 'Contas & Credenciais' },
+              { id: 'models', label: 'Modelos', badge: filteredModels.length },
+              { id: 'usage', label: 'Consumo & Limites' },
+              { id: 'bindings', label: 'Agentes Vinculados', badge: characters.length },
+            ]}
+          />
         }
       >
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <Badge tone="success">
-            Conectados: {connectedCount}/{providers.length}
-          </Badge>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <StatusIndicator
+            tone={connectedCount > 0 ? 'success' : 'neutral'}
+            label={`Conectados: ${connectedCount}/${providers.length}`}
+            alwaysShowLabel
+          />
           {nearOrLimitedCount > 0 && (
-            <Badge tone="warning">Alertas de limite: {nearOrLimitedCount}</Badge>
+            <StatusIndicator
+              tone="warning"
+              label={`Alertas de limite: ${nearOrLimitedCount}`}
+              alwaysShowLabel
+            />
           )}
-          <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+          <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
             {t.central.ai.localZeroCostNote}
           </span>
         </div>
@@ -497,7 +520,7 @@ export const AISettingsPage: React.FC<AISettingsPageProps> = ({ onNotification }
                           </div>
                         </td>
                         <td style={{ padding: '10px' }}>
-                          <Badge tone={st.tone}>{st.label}</Badge>
+                          <StatusIndicator tone={toStatusTone(st.tone)} label={st.label} />
                         </td>
                         <td
                           style={{
@@ -746,12 +769,13 @@ export const AISettingsPage: React.FC<AISettingsPageProps> = ({ onNotification }
                     title={`${PROVIDER_ICON[prov.providerKind]} ${prov.name}`}
                     subtitle={`${prov.accountLabel ?? 'Conta padrão'} • ${prov.providerKind} (${prov.authMethod ?? 'none'})${prov.version ? ` • v${prov.version}` : ''}`}
                     right={
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        <Badge tone={stMeta.tone}>{stMeta.label}</Badge>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                        <StatusIndicator tone={toStatusTone(stMeta.tone)} label={stMeta.label} />
                         {diag && (
-                          <Badge tone={diag.installed ? 'info' : 'danger'}>
-                            {diag.installed ? 'Instalado' : 'Não instalado'}
-                          </Badge>
+                          <StatusIndicator
+                            tone={diag.installed ? 'info' : 'error'}
+                            label={diag.installed ? 'Instalado' : 'Não instalado'}
+                          />
                         )}
                         {prov.hasSecret && <Badge tone="gold">{prov.secretMask ?? '••••'}</Badge>}
                       </div>
@@ -784,10 +808,10 @@ export const AISettingsPage: React.FC<AISettingsPageProps> = ({ onNotification }
                     {(diag ?? prov.resolvedBinaryPath ?? prov.lastError ?? prov.lastTestedAt) && (
                       <div
                         style={{
-                          padding: 8,
-                          borderRadius: 6,
-                          background: 'rgba(11, 13, 20, 0.55)',
-                          border: '1px solid var(--border-subtle)',
+                          padding: 10,
+                          borderRadius: 'var(--radius-control)',
+                          background: 'var(--surface-input-background)',
+                          border: '1px solid var(--color-border-subtle)',
                           fontSize: 11.5,
                           marginBottom: 8,
                           display: 'flex',
@@ -835,29 +859,26 @@ export const AISettingsPage: React.FC<AISettingsPageProps> = ({ onNotification }
                     )}
 
                     {confirmDeleteId === prov.id && (
-                      <div
-                        style={{
-                          padding: 8,
-                          borderRadius: 6,
-                          background: 'var(--status-danger-bg)',
-                          border: '1px solid rgba(248,113,113,0.45)',
-                          fontSize: 11.5,
-                          marginBottom: 8,
-                        }}
-                      >
-                        <div>{deleteConfirmDetail}</div>
-                        <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
-                          <Button
-                            size="sm"
-                            variant="danger"
-                            onClick={() => void handleConfirmForceDelete(prov.id)}
-                          >
-                            Confirmar remoção
-                          </Button>
-                          <Button size="sm" onClick={() => setConfirmDeleteId(null)}>
-                            Cancelar
-                          </Button>
-                        </div>
+                      <div style={{ marginBottom: 8 }}>
+                        <AlertBanner
+                          tone="error"
+                          action={
+                            <div style={{ display: 'flex', gap: 6 }}>
+                              <Button
+                                size="sm"
+                                variant="danger"
+                                onClick={() => void handleConfirmForceDelete(prov.id)}
+                              >
+                                Confirmar remoção
+                              </Button>
+                              <Button size="sm" onClick={() => setConfirmDeleteId(null)}>
+                                Cancelar
+                              </Button>
+                            </div>
+                          }
+                        >
+                          {deleteConfirmDetail}
+                        </AlertBanner>
                       </div>
                     )}
 
@@ -926,7 +947,7 @@ export const AISettingsPage: React.FC<AISettingsPageProps> = ({ onNotification }
                 style={{
                   padding: 12,
                   borderRadius: 10,
-                  background: 'rgba(11, 13, 20, 0.65)',
+                  background: 'var(--surface-input-background)',
                   border: '1px solid var(--border-subtle)',
                   display: 'flex',
                   flexDirection: 'column',
@@ -1070,7 +1091,7 @@ export const AISettingsPage: React.FC<AISettingsPageProps> = ({ onNotification }
                     style={{
                       padding: 10,
                       borderRadius: 8,
-                      background: 'rgba(11, 13, 20, 0.6)',
+                      background: 'var(--surface-input-background)',
                       border: '1px solid var(--border-subtle)',
                       display: 'flex',
                       justifyContent: 'space-between',
@@ -1213,7 +1234,7 @@ export const AISettingsPage: React.FC<AISettingsPageProps> = ({ onNotification }
                     style={{
                       padding: 10,
                       borderRadius: 8,
-                      background: 'rgba(11, 13, 20, 0.6)',
+                      background: 'var(--surface-input-background)',
                       border: '1px solid var(--border-subtle)',
                       display: 'flex',
                       flexDirection: 'column',
@@ -1289,7 +1310,7 @@ export const AISettingsPage: React.FC<AISettingsPageProps> = ({ onNotification }
                         w.severity === 'exceeded'
                           ? 'var(--status-danger-bg)'
                           : 'var(--status-warning-bg)',
-                      border: `1px solid ${w.severity === 'exceeded' ? 'rgba(248,113,113,0.4)' : 'rgba(251,191,36,0.4)'}`,
+                      border: `1px solid ${w.severity === 'exceeded' ? 'rgba(215, 109, 112, 0.4)' : 'rgba(217, 164, 65, 0.4)'}`,
                     }}
                   >
                     <span style={{ fontSize: 12.5 }}>{w.message}</span>
@@ -1396,7 +1417,7 @@ export const AISettingsPage: React.FC<AISettingsPageProps> = ({ onNotification }
                         justifyContent: 'space-between',
                         padding: '8px 10px',
                         borderRadius: 8,
-                        background: 'rgba(11, 13, 20, 0.58)',
+                        background: 'var(--surface-input-background)',
                         fontSize: 12,
                       }}
                     >
@@ -1514,7 +1535,7 @@ export const AISettingsPage: React.FC<AISettingsPageProps> = ({ onNotification }
                       alignItems: 'center',
                       padding: '6px 8px',
                       borderRadius: 6,
-                      background: 'rgba(11, 13, 20, 0.6)',
+                      background: 'var(--surface-input-background)',
                       fontSize: 12,
                     }}
                   >
@@ -1585,7 +1606,7 @@ export const AISettingsPage: React.FC<AISettingsPageProps> = ({ onNotification }
                     style={{
                       padding: '6px 8px',
                       borderRadius: 6,
-                      background: 'rgba(11, 13, 20, 0.6)',
+                      background: 'var(--surface-input-background)',
                       fontSize: 12,
                     }}
                   >
@@ -1629,8 +1650,8 @@ export const AISettingsPage: React.FC<AISettingsPageProps> = ({ onNotification }
                     style={{
                       padding: 12,
                       borderRadius: 10,
-                      background: 'rgba(11, 13, 20, 0.62)',
-                      border: `1px solid ${limitAlert ? 'rgba(248,113,113,0.5)' : 'var(--border-subtle)'}`,
+                      background: 'var(--surface-input-background)',
+                      border: `1px solid ${limitAlert ? 'rgba(215, 109, 112, 0.5)' : 'var(--border-subtle)'}`,
                       display: 'flex',
                       flexDirection: 'column',
                       gap: 8,

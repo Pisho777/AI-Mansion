@@ -194,7 +194,7 @@ export const RolesTab: React.FC<RolesTabProps> = ({ snapshot, onRefresh, onNotif
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr', gap: 12 }}>
       <form onSubmit={e => void handleSave(e)} style={orgPanelStyles.card}>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-          <strong style={{ fontSize: 13, color: '#f8fafc' }}>
+          <strong style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>
             {editingId ? 'Editar Cargo' : 'Novo Cargo'}
           </strong>
           {editingId && (
@@ -276,7 +276,7 @@ export const RolesTab: React.FC<RolesTabProps> = ({ snapshot, onRefresh, onNotif
           </div>
 
           <div
-            style={{ display: 'flex', flexWrap: 'wrap', gap: 12, fontSize: 12, color: '#cbd5e1' }}
+            style={{ display: 'flex', flexWrap: 'wrap', gap: 12, fontSize: 12, color: 'var(--color-text-secondary)' }}
           >
             <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <input
@@ -315,7 +315,7 @@ export const RolesTab: React.FC<RolesTabProps> = ({ snapshot, onRefresh, onNotif
                     alignItems: 'center',
                     gap: 4,
                     fontSize: 11,
-                    color: '#cbd5e1',
+                    color: 'var(--color-text-secondary)',
                   }}
                 >
                   <input
@@ -463,11 +463,11 @@ export const RolesTab: React.FC<RolesTabProps> = ({ snapshot, onRefresh, onNotif
       </form>
 
       <div style={{ ...orgPanelStyles.card, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <strong style={{ fontSize: 13, color: '#f8fafc' }}>
+        <strong style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>
           Cargos & Responsabilidades ({snapshot.roles.length})
         </strong>
         {snapshot.roles.length === 0 ? (
-          <div style={{ fontSize: 12, color: '#64748b', padding: 12 }}>
+          <div style={{ fontSize: 12, color: 'var(--color-text-muted)', padding: 12 }}>
             Nenhum cargo cadastrado.
           </div>
         ) : (
@@ -478,8 +478,8 @@ export const RolesTab: React.FC<RolesTabProps> = ({ snapshot, onRefresh, onNotif
               <div
                 key={role.id}
                 style={{
-                  background: 'rgba(30, 41, 59, 0.55)',
-                  border: '1px solid rgba(148, 163, 184, 0.14)',
+                  background: 'var(--color-surface-secondary)',
+                  border: '1px solid var(--color-border-subtle)',
                   borderRadius: 8,
                   padding: 10,
                 }}
@@ -488,7 +488,7 @@ export const RolesTab: React.FC<RolesTabProps> = ({ snapshot, onRefresh, onNotif
                   style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <strong style={{ color: '#f8fafc', fontSize: 13 }}>{role.name}</strong>
+                    <strong style={{ color: 'var(--color-text-primary)', fontSize: 13 }}>{role.name}</strong>
                     {role.isSupervisorRole && <span style={badgeStyle('info')}>Supervisor</span>}
                     {deptName && <span style={badgeStyle('neutral')}>{deptName}</span>}
                     <span style={badgeStyle(role.active ? 'success' : 'neutral')}>
@@ -527,28 +527,28 @@ export const RolesTab: React.FC<RolesTabProps> = ({ snapshot, onRefresh, onNotif
                   </div>
                 </div>
                 {role.description && (
-                  <div style={{ fontSize: 12, color: '#cbd5e1', marginTop: 4 }}>
+                  <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 4 }}>
                     {role.description}
                   </div>
                 )}
-                <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 6 }}>
+                <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 6 }}>
                   Categoria: {role.roleCategory ?? 'executor'} · Superior: {supName ?? '—'} ·
                   Limites: {role.executionLimits.maxConcurrentTasks}x,{' '}
                   {Math.round(role.executionLimits.defaultTimeoutMs / 1000)}s, máx.{' '}
                   {role.executionLimits.maxRevisions} revisões
                 </div>
                 {role.requiredCapabilities && role.requiredCapabilities.length > 0 && (
-                  <div style={{ fontSize: 11, color: '#fde68a', marginTop: 3 }}>
+                  <div style={{ fontSize: 11, color: 'var(--color-status-warning)', marginTop: 3 }}>
                     Capacidades exigidas: {role.requiredCapabilities.join(', ')}
                   </div>
                 )}
                 {role.requiredSkills.length > 0 && (
-                  <div style={{ fontSize: 11, color: '#93c5fd', marginTop: 3 }}>
+                  <div style={{ fontSize: 11, color: 'var(--color-accent-hover)', marginTop: 3 }}>
                     Skills obrigatórias: {role.requiredSkills.join(', ')}
                   </div>
                 )}
                 {role.expectedOutputFormat && (
-                  <div style={{ fontSize: 11, color: '#a7f3d0', marginTop: 3 }}>
+                  <div style={{ fontSize: 11, color: 'var(--color-status-success)', marginTop: 3 }}>
                     Saída esperada: {role.expectedOutputFormat}
                   </div>
                 )}

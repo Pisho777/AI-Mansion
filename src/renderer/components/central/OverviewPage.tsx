@@ -146,8 +146,8 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNotification }) =>
                     gap: 8,
                     padding: '8px 10px',
                     borderRadius: 8,
-                    background: 'rgba(248, 113, 113, 0.08)',
-                    border: '1px solid rgba(248, 113, 113, 0.28)',
+                    background: 'var(--color-status-error-bg)',
+                    border: '1px solid rgba(215, 109, 112, 0.32)',
                   }}
                 >
                   <div>
@@ -184,8 +184,8 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNotification }) =>
                     cursor: 'pointer',
                     padding: '8px 10px',
                     borderRadius: 8,
-                    background: 'rgba(251, 191, 36, 0.08)',
-                    border: '1px solid rgba(251, 191, 36, 0.25)',
+                    background: 'var(--color-status-warning-bg)',
+                    border: '1px solid rgba(217, 164, 65, 0.32)',
                   }}
                 >
                   <div style={{ fontSize: 12.5, fontWeight: 600 }}>{task.title}</div>

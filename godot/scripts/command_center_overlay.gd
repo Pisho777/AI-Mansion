@@ -12,6 +12,7 @@ signal close_central_requested
 
 const BackendClientScript := preload("res://scripts/backend_client.gd")
 const LocalizationScript := preload("res://scripts/i18n/localization_manager.gd")
+const MansionNoirTheme := preload("res://scripts/ui/mansion_noir_theme.gd")
 
 var _client: BackendClientScript = null
 var _i18n: LocalizationScript = null
@@ -140,7 +141,7 @@ func _build_ui() -> void:
 
 	var backdrop := ColorRect.new()
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.color = Color(0.03, 0.04, 0.07, 0.56)
+	backdrop.color = Color(0.031, 0.035, 0.047, 0.70)
 	add_child(backdrop)
 
 	var center := CenterContainer.new()
@@ -149,9 +150,7 @@ func _build_ui() -> void:
 
 	_card = PanelContainer.new()
 	_card.custom_minimum_size = Vector2(620, 240)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.07, 0.11, 0.96)
-	style.border_color = Color(0.80, 0.65, 0.30, 0.90)
+	var style := MansionNoirTheme.make_panel_style(MansionNoirTheme.SURFACE_OVERLAY_BG, 12, MansionNoirTheme.COLOR_BORDER_STRONG)
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(12)
 	style.set_content_margin_all(22)
@@ -165,20 +164,20 @@ func _build_ui() -> void:
 	_title_label = Label.new()
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_label.add_theme_font_size_override("font_size", 20)
-	_title_label.add_theme_color_override("font_color", Color(0.95, 0.85, 0.56))
+	_title_label.add_theme_color_override("font_color", MansionNoirTheme.COLOR_TEXT_PRIMARY)
 	vbox.add_child(_title_label)
 
 	_subtitle_label = Label.new()
 	_subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_subtitle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_subtitle_label.add_theme_color_override("font_color", Color(0.80, 0.83, 0.90))
+	_subtitle_label.add_theme_color_override("font_color", MansionNoirTheme.COLOR_TEXT_SECONDARY)
 	vbox.add_child(_subtitle_label)
 
 	_stats_label = Label.new()
 	_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_stats_label.add_theme_font_size_override("font_size", 13)
-	_stats_label.add_theme_color_override("font_color", Color(0.62, 0.88, 0.95))
+	_stats_label.add_theme_color_override("font_color", MansionNoirTheme.STATUS_INFO)
 	_stats_label.text = "Aguardando snapshot do backend..."
 	vbox.add_child(_stats_label)
 

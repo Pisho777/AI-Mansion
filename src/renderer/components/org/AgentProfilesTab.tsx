@@ -219,10 +219,10 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
       <div
         style={{
           ...orgPanelStyles.card,
-          background: 'rgba(30, 58, 138, 0.28)',
-          borderColor: 'rgba(96, 165, 250, 0.35)',
+          background: 'var(--color-accent-soft)',
+          borderColor: 'var(--color-accent-muted)',
           fontSize: 12,
-          color: '#bfdbfe',
+          color: 'var(--color-accent-hover)',
         }}
       >
         Cada <strong>Agente</strong> roda em uma <strong>conta</strong> de provedor (cadastrada em
@@ -234,7 +234,7 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.25fr', gap: 12 }}>
         <form onSubmit={e => void handleSave(e)} style={orgPanelStyles.card}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-            <strong style={{ fontSize: 13, color: '#f8fafc' }}>
+            <strong style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>
               {editingId ? 'Editar Perfil Organizacional' : 'Novo Agente Organizacional'}
             </strong>
             {editingId && (
@@ -496,7 +496,7 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
                   alignItems: 'center',
                   gap: 6,
                   fontSize: 12,
-                  color: '#cbd5e1',
+                  color: 'var(--color-text-secondary)',
                   paddingTop: 18,
                 }}
               >
@@ -516,11 +516,11 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
         </form>
 
         <div style={{ ...orgPanelStyles.card, display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <strong style={{ fontSize: 13, color: '#f8fafc' }}>
+          <strong style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>
             Perfis Organizacionais ({snapshot.agentProfiles.length})
           </strong>
           {snapshot.agentProfiles.length === 0 ? (
-            <div style={{ fontSize: 12, color: '#64748b', padding: 12 }}>
+            <div style={{ fontSize: 12, color: 'var(--color-text-muted)', padding: 12 }}>
               Nenhum perfil cadastrado ainda.
             </div>
           ) : (
@@ -542,8 +542,8 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
                 <div
                   key={p.id}
                   style={{
-                    background: 'rgba(30, 41, 59, 0.55)',
-                    border: '1px solid rgba(148, 163, 184, 0.14)',
+                    background: 'var(--color-surface-secondary)',
+                    border: '1px solid var(--color-border-subtle)',
                     borderRadius: 8,
                     padding: 10,
                   }}
@@ -560,7 +560,7 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
                     <div
                       style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}
                     >
-                      <strong style={{ color: '#f8fafc', fontSize: 13 }}>{p.name}</strong>
+                      <strong style={{ color: 'var(--color-text-primary)', fontSize: 13 }}>{p.name}</strong>
                       <span style={badgeStyle(tone)}>{state.effectiveAvailability}</span>
                       <span style={badgeStyle('neutral')}>
                         {(() => {
@@ -613,13 +613,13 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
                       </button>
                     </div>
                   </div>
-                  <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 6 }}>
+                  <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 6 }}>
                     Cargo: {state.roleName ?? '—'} · Depto: {state.departmentName ?? '—'} ·
                     Supervisor: {supName ?? 'Hermes/Master'} · Carga: {state.activeTaskCount}/
                     {p.executionLimits.maxConcurrentTasks}
                   </div>
                   {p.characterId && (
-                    <div style={{ fontSize: 11, color: '#93c5fd', marginTop: 2 }}>
+                    <div style={{ fontSize: 11, color: 'var(--color-accent-hover)', marginTop: 2 }}>
                       Personagem visual vinculado: {p.characterId}
                     </div>
                   )}

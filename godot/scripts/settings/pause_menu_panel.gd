@@ -17,6 +17,7 @@ const InputSettingsScript := preload("res://scripts/settings/input_settings.gd")
 const GraphicsSettingsScript := preload("res://scripts/settings/graphics_settings.gd")
 const AudioSettingsScript := preload("res://scripts/settings/audio_settings.gd")
 const LocalizationScript := preload("res://scripts/i18n/localization_manager.gd")
+const MansionNoirTheme := preload("res://scripts/ui/mansion_noir_theme.gd")
 
 var _i18n: LocalizationScript
 var _input_settings: InputSettingsScript
@@ -346,7 +347,7 @@ func _build_ui() -> void:
 
 	var backdrop := ColorRect.new()
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.color = Color(0.03, 0.04, 0.07, 0.62)
+	backdrop.color = Color(0.031, 0.035, 0.047, 0.70)
 	add_child(backdrop)
 
 	var center := CenterContainer.new()
@@ -355,9 +356,7 @@ func _build_ui() -> void:
 
 	_card = PanelContainer.new()
 	_card.custom_minimum_size = Vector2(460, 320)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.07, 0.11, 0.97)
-	style.border_color = Color(0.80, 0.65, 0.30, 0.90)
+	var style := MansionNoirTheme.make_panel_style(MansionNoirTheme.SURFACE_OVERLAY_BG, 12, MansionNoirTheme.COLOR_BORDER_STRONG)
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(12)
 	style.set_content_margin_all(22)
@@ -378,14 +377,14 @@ func _build_ui() -> void:
 	_pause_title = Label.new()
 	_pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pause_title.add_theme_font_size_override("font_size", 22)
-	_pause_title.add_theme_color_override("font_color", Color(0.95, 0.85, 0.56))
+	_pause_title.add_theme_color_override("font_color", MansionNoirTheme.COLOR_TEXT_PRIMARY)
 	_main_view.add_child(_pause_title)
 
 	_pause_subtitle = Label.new()
 	_pause_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pause_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_pause_subtitle.add_theme_font_size_override("font_size", 12)
-	_pause_subtitle.add_theme_color_override("font_color", Color(0.76, 0.79, 0.86))
+	_pause_subtitle.add_theme_color_override("font_color", MansionNoirTheme.COLOR_TEXT_SECONDARY)
 	_main_view.add_child(_pause_subtitle)
 
 	_resume_btn = _make_menu_button(func() -> void:
@@ -421,7 +420,7 @@ func _build_ui() -> void:
 	_settings_header_label = Label.new()
 	_settings_header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_settings_header_label.add_theme_font_size_override("font_size", 18)
-	_settings_header_label.add_theme_color_override("font_color", Color(0.95, 0.85, 0.56))
+	_settings_header_label.add_theme_color_override("font_color", MansionNoirTheme.COLOR_TEXT_PRIMARY)
 	sh_row.add_child(_settings_header_label)
 
 	_settings_back_btn = Button.new()
@@ -450,7 +449,7 @@ func _build_ui() -> void:
 	_quit_title = Label.new()
 	_quit_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_quit_title.add_theme_font_size_override("font_size", 18)
-	_quit_title.add_theme_color_override("font_color", Color(0.96, 0.82, 0.45))
+	_quit_title.add_theme_color_override("font_color", MansionNoirTheme.STATUS_WARNING)
 	_quit_view.add_child(_quit_title)
 
 	_quit_body = Label.new()

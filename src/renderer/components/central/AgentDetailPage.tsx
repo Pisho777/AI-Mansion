@@ -980,7 +980,7 @@ export const AgentDetailPage: React.FC<AgentDetailPageProps> = ({ character, onN
                       justifyContent: 'space-between',
                       padding: '8px 10px',
                       borderRadius: 8,
-                      background: 'rgba(11, 13, 20, 0.65)',
+                      background: 'var(--surface-input-background)',
                       border: '1px solid var(--border-subtle)',
                       fontSize: 12,
                     }}
@@ -1022,7 +1022,7 @@ export const AgentDetailPage: React.FC<AgentDetailPageProps> = ({ character, onN
                       gap: 10,
                       padding: '8px 10px',
                       borderRadius: 8,
-                      background: 'rgba(11, 13, 20, 0.65)',
+                      background: 'var(--surface-input-background)',
                       border: '1px solid var(--border-subtle)',
                     }}
                   >
@@ -1066,7 +1066,7 @@ export const AgentDetailPage: React.FC<AgentDetailPageProps> = ({ character, onN
                       style={{
                         padding: '8px 10px',
                         borderRadius: 8,
-                        background: 'rgba(11, 13, 20, 0.65)',
+                        background: 'var(--surface-input-background)',
                         border: '1px solid var(--border-subtle)',
                         fontSize: 12,
                       }}

@@ -2,18 +2,18 @@ import type React from 'react';
 
 export const orgPanelStyles = {
   card: {
-    background: 'rgba(15, 23, 42, 0.72)',
-    border: '1px solid rgba(148, 163, 184, 0.18)',
-    borderRadius: 10,
+    background: 'var(--surface-card-background)',
+    border: '1px solid var(--color-border-subtle)',
+    borderRadius: 'var(--radius-card)',
     padding: 12,
   } satisfies React.CSSProperties,
 
   input: {
     width: '100%',
-    background: 'rgba(15, 23, 42, 0.9)',
-    border: '1px solid rgba(148, 163, 184, 0.25)',
-    borderRadius: 6,
-    color: '#e2e8f0',
+    background: 'var(--surface-input-background)',
+    border: '1px solid var(--color-border-subtle)',
+    borderRadius: 'var(--radius-control)',
+    color: 'var(--color-text-primary)',
     padding: '6px 9px',
     fontSize: 12,
     outline: 'none',
@@ -22,14 +22,14 @@ export const orgPanelStyles = {
 
   textarea: {
     width: '100%',
-    background: 'rgba(15, 23, 42, 0.9)',
-    border: '1px solid rgba(148, 163, 184, 0.25)',
-    borderRadius: 6,
-    color: '#e2e8f0',
+    background: 'var(--surface-input-background)',
+    border: '1px solid var(--color-border-subtle)',
+    borderRadius: 'var(--radius-control)',
+    color: 'var(--color-text-primary)',
     padding: '7px 9px',
     fontSize: 12,
     outline: 'none',
-    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+    fontFamily: 'var(--font-mono)',
     resize: 'vertical',
     boxSizing: 'border-box',
   } satisfies React.CSSProperties,
@@ -37,16 +37,16 @@ export const orgPanelStyles = {
   label: {
     display: 'block',
     fontSize: 11,
-    color: '#94a3b8',
+    color: 'var(--color-text-secondary)',
     marginBottom: 4,
     fontWeight: 500,
   } satisfies React.CSSProperties,
 
   primaryButton: {
-    background: 'linear-gradient(135deg, #2563eb, #1d4ed8)',
-    color: '#f8fafc',
-    border: '1px solid rgba(96, 165, 250, 0.45)',
-    borderRadius: 6,
+    background: 'var(--color-accent-primary)',
+    color: 'var(--color-text-on-accent)',
+    border: '1px solid var(--color-accent-primary)',
+    borderRadius: 'var(--radius-control)',
     padding: '6px 12px',
     fontSize: 12,
     fontWeight: 600,
@@ -54,10 +54,10 @@ export const orgPanelStyles = {
   } satisfies React.CSSProperties,
 
   secondaryButton: {
-    background: 'rgba(30, 41, 59, 0.9)',
-    color: '#cbd5e1',
-    border: '1px solid rgba(148, 163, 184, 0.28)',
-    borderRadius: 6,
+    background: 'var(--color-surface-secondary)',
+    color: 'var(--color-text-primary)',
+    border: '1px solid var(--color-border-subtle)',
+    borderRadius: 'var(--radius-control)',
     padding: '5px 10px',
     fontSize: 11,
     fontWeight: 500,
@@ -65,10 +65,10 @@ export const orgPanelStyles = {
   } satisfies React.CSSProperties,
 
   dangerButton: {
-    background: 'rgba(127, 29, 29, 0.55)',
-    color: '#fecaca',
-    border: '1px solid rgba(248, 113, 113, 0.4)',
-    borderRadius: 6,
+    background: 'var(--color-status-error-bg)',
+    color: 'var(--color-status-error)',
+    border: '1px solid rgba(215, 109, 112, 0.35)',
+    borderRadius: 'var(--radius-control)',
     padding: '5px 10px',
     fontSize: 11,
     fontWeight: 500,
@@ -76,10 +76,10 @@ export const orgPanelStyles = {
   } satisfies React.CSSProperties,
 
   successButton: {
-    background: 'rgba(20, 83, 45, 0.65)',
-    color: '#bbf7d0',
-    border: '1px solid rgba(74, 222, 128, 0.4)',
-    borderRadius: 6,
+    background: 'var(--color-status-success-bg)',
+    color: 'var(--color-status-success)',
+    border: '1px solid rgba(85, 185, 154, 0.35)',
+    borderRadius: 'var(--radius-control)',
     padding: '5px 10px',
     fontSize: 11,
     fontWeight: 600,
@@ -87,10 +87,10 @@ export const orgPanelStyles = {
   } satisfies React.CSSProperties,
 
   warningButton: {
-    background: 'rgba(120, 53, 15, 0.65)',
-    color: '#fde68a',
-    border: '1px solid rgba(251, 191, 36, 0.4)',
-    borderRadius: 6,
+    background: 'var(--color-status-warning-bg)',
+    color: 'var(--color-status-warning)',
+    border: '1px solid rgba(217, 164, 65, 0.35)',
+    borderRadius: 'var(--radius-control)',
     padding: '5px 10px',
     fontSize: 11,
     fontWeight: 600,
@@ -132,29 +132,29 @@ export function badgeStyle(
 ): React.CSSProperties {
   const map: Record<typeof tone, { bg: string; color: string; border: string }> = {
     neutral: {
-      bg: 'rgba(51, 65, 85, 0.65)',
-      color: '#cbd5e1',
-      border: 'rgba(148, 163, 184, 0.3)',
+      bg: 'var(--color-status-neutral-bg)',
+      color: 'var(--color-text-secondary)',
+      border: 'var(--color-border-subtle)',
     },
     success: {
-      bg: 'rgba(20, 83, 45, 0.55)',
-      color: '#86efac',
-      border: 'rgba(74, 222, 128, 0.35)',
+      bg: 'var(--color-status-success-bg)',
+      color: 'var(--color-status-success)',
+      border: 'rgba(85, 185, 154, 0.32)',
     },
     warning: {
-      bg: 'rgba(120, 53, 15, 0.55)',
-      color: '#fde68a',
-      border: 'rgba(251, 191, 36, 0.35)',
+      bg: 'var(--color-status-warning-bg)',
+      color: 'var(--color-status-warning)',
+      border: 'rgba(217, 164, 65, 0.32)',
     },
     danger: {
-      bg: 'rgba(127, 29, 29, 0.55)',
-      color: '#fca5a5',
-      border: 'rgba(248, 113, 113, 0.35)',
+      bg: 'var(--color-status-error-bg)',
+      color: 'var(--color-status-error)',
+      border: 'rgba(215, 109, 112, 0.32)',
     },
     info: {
-      bg: 'rgba(30, 58, 138, 0.55)',
-      color: '#93c5fd',
-      border: 'rgba(96, 165, 250, 0.35)',
+      bg: 'var(--color-status-info-bg)',
+      color: 'var(--color-status-info)',
+      border: 'rgba(131, 169, 212, 0.32)',
     },
   };
   const palette = map[tone];

@@ -10,8 +10,8 @@ interface Props {
   legacyFacts: string[];
 }
 
-const small: React.CSSProperties = { fontSize: 11, color: '#CBD5E1' };
-const muted: React.CSSProperties = { fontSize: 11, color: '#7878A0' };
+const small: React.CSSProperties = { fontSize: 11, color: 'var(--color-text-secondary)' };
+const muted: React.CSSProperties = { fontSize: 11, color: 'var(--color-text-muted)' };
 
 export const CharacterMemoryPanel: React.FC<Props> = ({ characterId, legacyFacts }) => {
   const api = window.aiMansion.memory;
@@ -52,7 +52,7 @@ export const CharacterMemoryPanel: React.FC<Props> = ({ characterId, legacyFacts
 
   return (
     <div style={{ display: 'grid', gap: 8 }}>
-      <div style={{ fontSize: 12, fontWeight: 700, color: '#E2E8F0' }}>
+      <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-text-primary)' }}>
         Memória da personagem ({own.length + facts.length})
       </div>
       {own.length + facts.length === 0 ? (
@@ -66,7 +66,7 @@ export const CharacterMemoryPanel: React.FC<Props> = ({ characterId, legacyFacts
             <li key={entry.id}>
               {entry.content}
               {entry.visibility === 'shared' ? (
-                <span style={{ color: '#7C5CFF' }}> · compartilhada</span>
+                <span style={{ color: 'var(--color-accent-primary)' }}> · compartilhada</span>
               ) : null}{' '}
               <button
                 type="button"
@@ -74,7 +74,7 @@ export const CharacterMemoryPanel: React.FC<Props> = ({ characterId, legacyFacts
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: '#FF7A7A',
+                  color: 'var(--color-status-error)',
                   cursor: 'pointer',
                   fontSize: 10,
                 }}
@@ -97,7 +97,7 @@ export const CharacterMemoryPanel: React.FC<Props> = ({ characterId, legacyFacts
             borderRadius: 6,
             border: '1px solid rgba(255,255,255,0.12)',
             background: 'rgba(0,0,0,0.25)',
-            color: '#E2E8F0',
+            color: 'var(--color-text-primary)',
           }}
         />
         <button
@@ -108,8 +108,8 @@ export const CharacterMemoryPanel: React.FC<Props> = ({ characterId, legacyFacts
             padding: '4px 8px',
             borderRadius: 6,
             border: 'none',
-            background: '#7C5CFF',
-            color: '#fff',
+            background: 'var(--color-accent-primary)',
+            color: 'var(--color-text-primary)',
             cursor: 'pointer',
           }}
         >
@@ -117,7 +117,7 @@ export const CharacterMemoryPanel: React.FC<Props> = ({ characterId, legacyFacts
         </button>
       </div>
 
-      <div style={{ fontSize: 12, fontWeight: 700, color: '#E2E8F0' }}>
+      <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-text-primary)' }}>
         Memória do agente/runtime ({runtime.length})
       </div>
       {runtime.length === 0 ? (
@@ -129,12 +129,12 @@ export const CharacterMemoryPanel: React.FC<Props> = ({ characterId, legacyFacts
         <ul style={{ margin: 0, paddingLeft: 16, display: 'grid', gap: 4, ...small }}>
           {runtime.map(entry => (
             <li key={entry.id}>
-              {entry.content} <span style={{ color: '#7878A0' }}>· fonte: {entry.source}</span>
+              {entry.content} <span style={{ color: 'var(--color-text-muted)' }}>· fonte: {entry.source}</span>
             </li>
           ))}
         </ul>
       )}
-      {error ? <div style={{ fontSize: 11, color: '#FF7A7A' }}>{error}</div> : null}
+      {error ? <div style={{ fontSize: 11, color: 'var(--color-status-error)' }}>{error}</div> : null}
     </div>
   );
 };

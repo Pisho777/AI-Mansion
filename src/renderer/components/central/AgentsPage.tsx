@@ -141,7 +141,7 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({ onNotification }) => {
               gap: 8,
               padding: 10,
               borderRadius: 8,
-              background: 'rgba(11, 13, 20, 0.72)',
+              background: 'var(--surface-card-background)',
               border: '1px solid var(--border-gold)',
             }}
           >
@@ -258,7 +258,7 @@ export const AgentsPage: React.FC<AgentsPageProps> = ({ onNotification }) => {
                     borderRadius: 10,
                     cursor: 'pointer',
                     border: `1px solid ${isSelected ? 'var(--border-gold)' : 'var(--border-subtle)'}`,
-                    background: isSelected ? 'var(--accent-gold-soft)' : 'rgba(11, 13, 20, 0.55)',
+                    background: isSelected ? 'var(--accent-gold-soft)' : 'var(--surface-card-background)',
                     color: 'var(--text-primary)',
                   }}
                 >

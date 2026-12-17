@@ -290,7 +290,7 @@ export const StorePage: React.FC<StorePageProps> = ({ onNotification }) => {
                     padding: '8px 10px',
                     borderRadius: 8,
                     background: 'var(--status-danger-bg)',
-                    border: '1px solid rgba(248, 113, 113, 0.45)',
+                    border: '1px solid rgba(215, 109, 112, 0.45)',
                     color: 'var(--status-danger)',
                     fontSize: 12,
                   }}
@@ -306,7 +306,7 @@ export const StorePage: React.FC<StorePageProps> = ({ onNotification }) => {
                   gap: 6,
                   padding: 10,
                   borderRadius: 8,
-                  background: 'rgba(11, 13, 20, 0.65)',
+                  background: 'var(--surface-input-background)',
                   fontSize: 12,
                 }}
               >
@@ -343,7 +343,7 @@ export const StorePage: React.FC<StorePageProps> = ({ onNotification }) => {
                   {t.central.store.buyAction} ({selectedItem.price} {t.common.credits})
                 </Button>
                 <Button
-                  variant="indigo"
+                  variant="secondary"
                   disabled={
                     !selectedItem.modelValid ||
                     selectedItem.ownedQuantity <= selectedItem.installedCount

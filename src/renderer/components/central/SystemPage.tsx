@@ -146,7 +146,7 @@ export const SystemPage: React.FC<SystemPageProps> = ({ onNotification }) => {
           </div>
         )}
         {update?.error && (
-          <div style={{ fontSize: 12, color: 'var(--danger, #ff6b6b)', marginBottom: 8 }}>
+          <div style={{ fontSize: 12, color: 'var(--color-status-error)', marginBottom: 8 }}>
             {update.error}
           </div>
         )}

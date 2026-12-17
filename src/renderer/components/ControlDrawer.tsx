@@ -18,10 +18,10 @@ function getTaskVisualState(
   tasksById: ReadonlyMap<string, Task>
 ): { label: string; color: string } {
   if (task.status === 'running') {
-    return { label: 'Em execução', color: '#2196F3' };
+    return { label: 'Em execução', color: 'var(--color-status-info)' };
   }
   if (task.status === 'waiting_approval') {
-    return { label: 'Aguardando aprovação', color: '#FFB300' };
+    return { label: 'Aguardando aprovação', color: 'var(--color-status-warning)' };
   }
   if (task.status === 'pending' && task.metadata.inReview === true) {
     return { label: 'Em revisão', color: '#FFCA28' };
@@ -30,7 +30,7 @@ function getTaskVisualState(
     return { label: 'Cancelado', color: '#9E9E9E' };
   }
   if (task.status === 'completed') {
-    return { label: 'Concluído', color: '#00C853' };
+    return { label: 'Concluído', color: 'var(--color-status-success)' };
   }
   if (task.status === 'failed' && task.metadata.recoveredFromCrash === true) {
     return { label: 'Recuperado após interrupção', color: '#FF7043' };
@@ -45,9 +45,9 @@ function getTaskVisualState(
     return { label: 'Bloqueado', color: '#FFA726' };
   }
   if (task.status === 'failed' || task.status === 'rejected') {
-    return { label: 'Falhou', color: '#FF5252' };
+    return { label: 'Falhou', color: 'var(--color-status-error)' };
   }
-  return { label: 'Aguardando agente', color: '#00BCD4' };
+  return { label: 'Aguardando agente', color: 'var(--color-accent-primary)' };
 }
 
 export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) => {
@@ -169,13 +169,13 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
         bottom: 20,
         width: '380px',
         backgroundColor: 'rgba(18, 18, 36, 0.96)',
-        border: '1px solid #2D2D5E',
+        border: '1px solid var(--color-border-strong)',
         borderRadius: '12px',
         padding: '16px',
         zIndex: 900,
         display: 'flex',
         flexDirection: 'column',
-        color: '#F0F0F5',
+        color: 'var(--color-text-primary)',
         pointerEvents: 'auto',
         boxShadow: '0 12px 32px rgba(0,0,0,0.45)',
       }}
@@ -187,10 +187,10 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
           alignItems: 'center',
           marginBottom: '14px',
           paddingBottom: '10px',
-          borderBottom: '1px solid #2D2D5E',
+          borderBottom: '1px solid var(--color-border-strong)',
         }}
       >
-        <strong style={{ fontSize: '1rem', color: '#7C5CFF', textTransform: 'uppercase' }}>
+        <strong style={{ fontSize: '1rem', color: 'var(--color-accent-primary)', textTransform: 'uppercase' }}>
           {activePanel === 'agents' && 'Agentes & Personagens'}
           {activePanel === 'tasks' && 'Gerenciador de Tarefas'}
           {activePanel === 'logs' && 'Logs & Auditoria'}
@@ -202,7 +202,7 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
           style={{
             background: 'transparent',
             border: 'none',
-            color: '#A0A0B8',
+            color: 'var(--color-text-secondary)',
             fontSize: '1.125rem',
             cursor: 'pointer',
           }}
@@ -222,7 +222,7 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
       >
         {activePanel === 'agents' && (
           <>
-            <div style={{ fontSize: '0.75rem', color: '#A0A0B8' }}>
+            <div style={{ fontSize: '0.75rem', color: 'var(--color-text-secondary)' }}>
               Adaptadores Conectados ({agents.length})
             </div>
             {agents.map(agent => (
@@ -231,8 +231,8 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                 style={{
                   padding: '10px',
                   borderRadius: '8px',
-                  backgroundColor: '#1A1A2E',
-                  border: '1px solid #2D2D5E',
+                  backgroundColor: 'var(--color-surface-elevated)',
+                  border: '1px solid var(--color-border-strong)',
                 }}
               >
                 <div
@@ -240,12 +240,12 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                 >
                   <strong>{agent.name}</strong>
                   <span
-                    style={{ fontSize: '0.75rem', color: agent.healthy ? '#00C853' : '#FF5252' }}
+                    style={{ fontSize: '0.75rem', color: agent.healthy ? 'var(--color-status-success)' : 'var(--color-status-error)' }}
                   >
                     {agentStatuses[agent.id] ?? agent.status}
                   </span>
                 </div>
-                <div style={{ fontSize: '0.75rem', color: '#A0A0B8', marginTop: '4px' }}>
+                <div style={{ fontSize: '0.75rem', color: 'var(--color-text-secondary)', marginTop: '4px' }}>
                   ID: {agent.id} {agent.version ? `• v${agent.version}` : ''}
                 </div>
                 <div style={{ display: 'flex', gap: '6px', marginTop: '8px', flexWrap: 'wrap' }}>
@@ -255,9 +255,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                     style={{
                       padding: '4px 10px',
                       borderRadius: '6px',
-                      border: '1px solid #2D2D5E',
-                      backgroundColor: '#0F0F23',
-                      color: '#F0F0F5',
+                      border: '1px solid var(--color-border-strong)',
+                      backgroundColor: 'var(--color-surface-primary)',
+                      color: 'var(--color-text-primary)',
                       fontSize: '0.75rem',
                       cursor: 'pointer',
                     }}
@@ -279,9 +279,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                     style={{
                       padding: '4px 10px',
                       borderRadius: '6px',
-                      border: '1px solid #00BCD4',
+                      border: '1px solid var(--color-accent-primary)',
                       backgroundColor: 'transparent',
-                      color: '#00BCD4',
+                      color: 'var(--color-accent-primary)',
                       fontSize: '0.75rem',
                       cursor: 'pointer',
                     }}
@@ -295,8 +295,8 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                       padding: '4px 10px',
                       borderRadius: '6px',
                       border: 'none',
-                      backgroundColor: '#7C5CFF',
-                      color: '#FFFFFF',
+                      backgroundColor: 'var(--color-accent-primary)',
+                      color: 'var(--color-text-primary)',
                       fontSize: '0.75rem',
                       cursor: 'pointer',
                     }}
@@ -307,7 +307,7 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
               </div>
             ))}
 
-            <div style={{ fontSize: '0.75rem', color: '#A0A0B8', marginTop: '6px' }}>
+            <div style={{ fontSize: '0.75rem', color: 'var(--color-text-secondary)', marginTop: '6px' }}>
               Abrir Aplicações Originais
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
@@ -336,9 +336,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                   style={{
                     padding: '6px 8px',
                     borderRadius: '6px',
-                    border: '1px solid #2D2D5E',
-                    backgroundColor: '#14142B',
-                    color: '#E0E0F5',
+                    border: '1px solid var(--color-border-strong)',
+                    backgroundColor: 'var(--color-surface-secondary)',
+                    color: 'var(--color-text-primary)',
                     fontSize: '0.75rem',
                     cursor: 'pointer',
                   }}
@@ -350,7 +350,7 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
 
             <CharacterControlsPanel characters={characters} onNotification={onNotification} />
 
-            <div style={{ fontSize: '0.75rem', color: '#A0A0B8', marginTop: '8px' }}>
+            <div style={{ fontSize: '0.75rem', color: 'var(--color-text-secondary)', marginTop: '8px' }}>
               Personagens Cadastradas ({characters.length})
             </div>
             {characters.map(c => {
@@ -373,8 +373,8 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                   style={{
                     padding: '8px 10px',
                     borderRadius: '8px',
-                    backgroundColor: '#151528',
-                    border: '1px solid #25254A',
+                    backgroundColor: 'var(--color-surface-secondary)',
+                    border: '1px solid var(--color-surface-elevated)',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '6px',
@@ -395,10 +395,10 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                           ({linkedStatus})
                         </span>
                       </div>
-                      <div style={{ fontSize: '0.72rem', color: '#A0A0B8' }}>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--color-text-secondary)' }}>
                         {c.function} • Estação: {c.workstation}
                       </div>
-                      <div style={{ fontSize: '0.68rem', color: '#7E8BA3' }}>
+                      <div style={{ fontSize: '0.68rem', color: 'var(--color-text-muted)' }}>
                         Capacidades: {capsSummary}
                       </div>
                     </div>
@@ -409,9 +409,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                         style={{
                           padding: '4px 8px',
                           borderRadius: '6px',
-                          border: '1px solid #7C5CFF',
+                          border: '1px solid var(--color-accent-primary)',
                           backgroundColor: 'transparent',
-                          color: '#7C5CFF',
+                          color: 'var(--color-accent-primary)',
                           fontSize: '0.72rem',
                           cursor: 'pointer',
                         }}
@@ -437,8 +437,8 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                               padding: '4px 8px',
                               borderRadius: '6px',
                               border: 'none',
-                              backgroundColor: '#FF5252',
-                              color: '#FFFFFF',
+                              backgroundColor: 'var(--color-status-error)',
+                              color: 'var(--color-text-primary)',
                               fontSize: '0.72rem',
                               cursor: 'pointer',
                             }}
@@ -452,7 +452,7 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                             style={{
                               padding: '4px 6px',
                               borderRadius: '6px',
-                              border: '1px solid #3A2D4A',
+                              border: '1px solid var(--color-border-strong)',
                               backgroundColor: 'transparent',
                               color: '#FF8A80',
                               fontSize: '0.72rem',
@@ -477,9 +477,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                         flex: 1,
                         padding: '4px 6px',
                         borderRadius: '4px',
-                        border: '1px solid #2D2D5E',
-                        backgroundColor: '#0F0F23',
-                        color: '#F0F0F5',
+                        border: '1px solid var(--color-border-strong)',
+                        backgroundColor: 'var(--color-surface-primary)',
+                        color: 'var(--color-text-primary)',
                         fontSize: '0.75rem',
                       }}
                     >
@@ -504,9 +504,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                         flex: 1,
                         padding: '4px 6px',
                         borderRadius: '4px',
-                        border: '1px solid #2D2D5E',
-                        backgroundColor: '#0F0F23',
-                        color: '#F0F0F5',
+                        border: '1px solid var(--color-border-strong)',
+                        backgroundColor: 'var(--color-surface-primary)',
+                        color: 'var(--color-text-primary)',
                         fontSize: '0.75rem',
                       }}
                     />
@@ -524,9 +524,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                         flex: 1,
                         padding: '4px 6px',
                         borderRadius: '4px',
-                        border: '1px solid #2D2D5E',
-                        backgroundColor: '#0F0F23',
-                        color: '#F0F0F5',
+                        border: '1px solid var(--color-border-strong)',
+                        backgroundColor: 'var(--color-surface-primary)',
+                        color: 'var(--color-text-primary)',
                         fontSize: '0.72rem',
                       }}
                     >
@@ -547,9 +547,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                         flex: 1,
                         padding: '4px 6px',
                         borderRadius: '4px',
-                        border: '1px solid #2D2D5E',
-                        backgroundColor: '#0F0F23',
-                        color: '#F0F0F5',
+                        border: '1px solid var(--color-border-strong)',
+                        backgroundColor: 'var(--color-surface-primary)',
+                        color: 'var(--color-text-primary)',
                         fontSize: '0.72rem',
                       }}
                     >
@@ -601,11 +601,11 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                 gap: '6px',
                 padding: '10px',
                 borderRadius: '8px',
-                border: '1px dashed #2D2D5E',
+                border: '1px dashed var(--color-border-strong)',
                 marginTop: '4px',
               }}
             >
-              <strong style={{ fontSize: '0.75rem', color: '#A78BFF' }}>
+              <strong style={{ fontSize: '0.75rem', color: 'var(--color-accent-hover)' }}>
                 Nova Personagem ↔ Identidade ↔ Agente
               </strong>
               <input
@@ -615,9 +615,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                 style={{
                   padding: '6px',
                   borderRadius: '4px',
-                  border: '1px solid #2D2D5E',
-                  backgroundColor: '#0F0F23',
-                  color: '#F0F0F5',
+                  border: '1px solid var(--color-border-strong)',
+                  backgroundColor: 'var(--color-surface-primary)',
+                  color: 'var(--color-text-primary)',
                   fontSize: '0.75rem',
                 }}
               />
@@ -628,9 +628,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                 style={{
                   padding: '6px',
                   borderRadius: '4px',
-                  border: '1px solid #2D2D5E',
-                  backgroundColor: '#0F0F23',
-                  color: '#F0F0F5',
+                  border: '1px solid var(--color-border-strong)',
+                  backgroundColor: 'var(--color-surface-primary)',
+                  color: 'var(--color-text-primary)',
                   fontSize: '0.75rem',
                 }}
               />
@@ -642,9 +642,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                     flex: 1,
                     padding: '6px',
                     borderRadius: '4px',
-                    border: '1px solid #2D2D5E',
-                    backgroundColor: '#0F0F23',
-                    color: '#F0F0F5',
+                    border: '1px solid var(--color-border-strong)',
+                    backgroundColor: 'var(--color-surface-primary)',
+                    color: 'var(--color-text-primary)',
                     fontSize: '0.75rem',
                   }}
                 >
@@ -661,9 +661,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                     flex: 1,
                     padding: '6px',
                     borderRadius: '4px',
-                    border: '1px solid #2D2D5E',
-                    backgroundColor: '#0F0F23',
-                    color: '#F0F0F5',
+                    border: '1px solid var(--color-border-strong)',
+                    backgroundColor: 'var(--color-surface-primary)',
+                    color: 'var(--color-text-primary)',
                     fontSize: '0.75rem',
                   }}
                 >
@@ -681,9 +681,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                     flex: 1,
                     padding: '6px',
                     borderRadius: '4px',
-                    border: '1px solid #2D2D5E',
-                    backgroundColor: '#0F0F23',
-                    color: '#F0F0F5',
+                    border: '1px solid var(--color-border-strong)',
+                    backgroundColor: 'var(--color-surface-primary)',
+                    color: 'var(--color-text-primary)',
                     fontSize: '0.72rem',
                   }}
                 >
@@ -700,9 +700,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                     flex: 1,
                     padding: '6px',
                     borderRadius: '4px',
-                    border: '1px solid #2D2D5E',
-                    backgroundColor: '#0F0F23',
-                    color: '#F0F0F5',
+                    border: '1px solid var(--color-border-strong)',
+                    backgroundColor: 'var(--color-surface-primary)',
+                    color: 'var(--color-text-primary)',
                     fontSize: '0.72rem',
                   }}
                 >
@@ -718,9 +718,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                     flex: 1,
                     padding: '6px',
                     borderRadius: '4px',
-                    border: '1px solid #2D2D5E',
-                    backgroundColor: '#0F0F23',
-                    color: '#F0F0F5',
+                    border: '1px solid var(--color-border-strong)',
+                    backgroundColor: 'var(--color-surface-primary)',
+                    color: 'var(--color-text-primary)',
                     fontSize: '0.72rem',
                   }}
                 >
@@ -738,9 +738,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                 style={{
                   padding: '6px',
                   borderRadius: '4px',
-                  border: '1px solid #2D2D5E',
-                  backgroundColor: '#0F0F23',
-                  color: '#F0F0F5',
+                  border: '1px solid var(--color-border-strong)',
+                  backgroundColor: 'var(--color-surface-primary)',
+                  color: 'var(--color-text-primary)',
                   fontSize: '0.75rem',
                 }}
               />
@@ -750,8 +750,8 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                   padding: '6px',
                   borderRadius: '4px',
                   border: 'none',
-                  backgroundColor: '#7C5CFF',
-                  color: '#FFFFFF',
+                  backgroundColor: 'var(--color-accent-primary)',
+                  color: 'var(--color-text-primary)',
                   fontWeight: 600,
                   fontSize: '0.75rem',
                   cursor: 'pointer',
@@ -773,23 +773,23 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                   gap: '6px',
                   padding: '8px',
                   borderRadius: '8px',
-                  backgroundColor: '#141428',
-                  border: '1px solid #2D2D5E',
+                  backgroundColor: 'var(--color-surface-secondary)',
+                  border: '1px solid var(--color-border-strong)',
                   fontSize: '0.7rem',
                 }}
               >
                 <div>Aguardando: {orchestrationStatus.pendingCount}</div>
-                <div style={{ color: '#2196F3' }}>
+                <div style={{ color: 'var(--color-status-info)' }}>
                   Em andamento: {orchestrationStatus.runningCount}
                 </div>
-                <div style={{ color: '#FFB300' }}>
+                <div style={{ color: 'var(--color-status-warning)' }}>
                   Aprovação: {orchestrationStatus.waitingApprovalCount}
                 </div>
-                <div style={{ color: '#00C853' }}>
+                <div style={{ color: 'var(--color-status-success)' }}>
                   Concluídas: {orchestrationStatus.completedCount}
                 </div>
-                <div style={{ color: '#FF5252' }}>Falhas: {orchestrationStatus.failedCount}</div>
-                <div style={{ color: '#00BCD4' }}>
+                <div style={{ color: 'var(--color-status-error)' }}>Falhas: {orchestrationStatus.failedCount}</div>
+                <div style={{ color: 'var(--color-accent-primary)' }}>
                   Livres: {orchestrationStatus.availableAgents.length}
                 </div>
               </div>
@@ -803,9 +803,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                   flex: 1,
                   padding: '6px',
                   borderRadius: '6px',
-                  border: `1px solid ${goalMode ? '#7C5CFF' : '#2D2D5E'}`,
-                  backgroundColor: goalMode ? 'rgba(124, 92, 255, 0.25)' : '#0F0F23',
-                  color: '#F0F0F5',
+                  border: `1px solid ${goalMode ? 'var(--color-accent-primary)' : 'var(--color-border-strong)'}`,
+                  backgroundColor: goalMode ? 'rgba(124, 92, 255, 0.25)' : 'var(--color-surface-primary)',
+                  color: 'var(--color-text-primary)',
                   fontSize: '0.75rem',
                   cursor: 'pointer',
                 }}
@@ -819,9 +819,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                   flex: 1,
                   padding: '6px',
                   borderRadius: '6px',
-                  border: `1px solid ${!goalMode ? '#7C5CFF' : '#2D2D5E'}`,
-                  backgroundColor: !goalMode ? 'rgba(124, 92, 255, 0.25)' : '#0F0F23',
-                  color: '#F0F0F5',
+                  border: `1px solid ${!goalMode ? 'var(--color-accent-primary)' : 'var(--color-border-strong)'}`,
+                  backgroundColor: !goalMode ? 'rgba(124, 92, 255, 0.25)' : 'var(--color-surface-primary)',
+                  color: 'var(--color-text-primary)',
                   fontSize: '0.75rem',
                   cursor: 'pointer',
                 }}
@@ -865,9 +865,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                 style={{
                   padding: '8px',
                   borderRadius: '6px',
-                  border: '1px solid #2D2D5E',
-                  backgroundColor: '#0F0F23',
-                  color: '#F0F0F5',
+                  border: '1px solid var(--color-border-strong)',
+                  backgroundColor: 'var(--color-surface-primary)',
+                  color: 'var(--color-text-primary)',
                 }}
               />
               <input
@@ -877,9 +877,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                 style={{
                   padding: '8px',
                   borderRadius: '6px',
-                  border: '1px solid #2D2D5E',
-                  backgroundColor: '#0F0F23',
-                  color: '#F0F0F5',
+                  border: '1px solid var(--color-border-strong)',
+                  backgroundColor: 'var(--color-surface-primary)',
+                  color: 'var(--color-text-primary)',
                 }}
               />
               <div style={{ display: 'flex', gap: '8px' }}>
@@ -891,9 +891,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                       flex: 1,
                       padding: '8px',
                       borderRadius: '6px',
-                      border: '1px solid #2D2D5E',
-                      backgroundColor: '#0F0F23',
-                      color: '#F0F0F5',
+                      border: '1px solid var(--color-border-strong)',
+                      backgroundColor: 'var(--color-surface-primary)',
+                      color: 'var(--color-text-primary)',
                     }}
                   >
                     <option value="mock">Aria (Mock)</option>
@@ -911,8 +911,8 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                     padding: '8px 14px',
                     borderRadius: '6px',
                     border: 'none',
-                    backgroundColor: '#7C5CFF',
-                    color: '#FFFFFF',
+                    backgroundColor: 'var(--color-accent-primary)',
+                    color: 'var(--color-text-primary)',
                     fontWeight: 600,
                     cursor: 'pointer',
                   }}
@@ -932,7 +932,7 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                   padding: '8px',
                   borderRadius: '6px',
                   backgroundColor: 'rgba(255, 179, 0, 0.14)',
-                  border: '1px solid #FFB300',
+                  border: '1px solid var(--color-status-warning)',
                   color: '#FFECB3',
                   fontSize: '0.72rem',
                 }}
@@ -966,8 +966,8 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                     style={{
                       padding: '10px',
                       borderRadius: '8px',
-                      backgroundColor: '#1A1A2E',
-                      border: '1px solid #2D2D5E',
+                      backgroundColor: 'var(--color-surface-elevated)',
+                      border: '1px solid var(--color-border-strong)',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '6px',
@@ -992,7 +992,7 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                         {visualState.label}
                       </span>
                     </div>
-                    <div style={{ fontSize: '0.7rem', color: '#A0A0B8' }}>
+                    <div style={{ fontSize: '0.7rem', color: 'var(--color-text-secondary)' }}>
                       Agente: {t.assignee ?? 'não atribuído'} • Criador: {t.creator}
                       {t.dependencies.length > 0 && ` • Deps: ${t.dependencies.length}`}
                       {revCount > 0 && ` • Revisões: ${revCount}`}
@@ -1017,8 +1017,8 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                           fontSize: '0.7rem',
                           padding: '5px 6px',
                           borderRadius: '4px',
-                          backgroundColor: '#121226',
-                          border: `1px solid ${deliv.status === 'valid' ? '#1B5E20' : '#B71C1C'}`,
+                          backgroundColor: 'var(--color-surface-primary)',
+                          border: `1px solid ${deliv.status === 'valid' ? 'var(--color-status-success-bg)' : '#B71C1C'}`,
                           color: deliv.status === 'valid' ? '#A5D6A7' : '#FFAB91',
                         }}
                       >
@@ -1041,8 +1041,8 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                           fontSize: '0.7rem',
                           padding: '5px 6px',
                           borderRadius: '4px',
-                          backgroundColor: '#121226',
-                          border: '1px solid #2D2D5E',
+                          backgroundColor: 'var(--color-surface-primary)',
+                          border: '1px solid var(--color-border-strong)',
                           color: '#C5CAE9',
                         }}
                       >
@@ -1056,8 +1056,8 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                       <div
                         style={{
                           fontSize: '0.72rem',
-                          color: '#E0E0F5',
-                          backgroundColor: '#0F0F23',
+                          color: 'var(--color-text-primary)',
+                          backgroundColor: 'var(--color-surface-primary)',
                           padding: '6px',
                           borderRadius: '4px',
                           maxHeight: '72px',
@@ -1090,8 +1090,8 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                             padding: '3px 8px',
                             borderRadius: '4px',
                             border: 'none',
-                            backgroundColor: '#2196F3',
-                            color: '#FFFFFF',
+                            backgroundColor: 'var(--color-status-info)',
+                            color: 'var(--color-text-primary)',
                             fontSize: '0.72rem',
                             cursor: 'pointer',
                           }}
@@ -1108,9 +1108,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                           style={{
                             padding: '3px 6px',
                             borderRadius: '4px',
-                            border: '1px solid #2D2D5E',
-                            backgroundColor: '#0F0F23',
-                            color: '#F0F0F5',
+                            border: '1px solid var(--color-border-strong)',
+                            backgroundColor: 'var(--color-surface-primary)',
+                            color: 'var(--color-text-primary)',
                             fontSize: '0.7rem',
                           }}
                         >
@@ -1131,9 +1131,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                           style={{
                             padding: '3px 8px',
                             borderRadius: '4px',
-                            border: '1px solid #FFB300',
+                            border: '1px solid var(--color-status-warning)',
                             backgroundColor: 'transparent',
-                            color: '#FFB300',
+                            color: 'var(--color-status-warning)',
                             fontSize: '0.72rem',
                             cursor: 'pointer',
                           }}
@@ -1150,8 +1150,8 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                               padding: '3px 8px',
                               borderRadius: '4px',
                               border: 'none',
-                              backgroundColor: '#00C853',
-                              color: '#0F0F23',
+                              backgroundColor: 'var(--color-status-success)',
+                              color: 'var(--color-surface-primary)',
                               fontSize: '0.72rem',
                               cursor: 'pointer',
                             }}
@@ -1165,8 +1165,8 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                               padding: '3px 8px',
                               borderRadius: '4px',
                               border: 'none',
-                              backgroundColor: '#FF5252',
-                              color: '#FFFFFF',
+                              backgroundColor: 'var(--color-status-error)',
+                              color: 'var(--color-text-primary)',
                               fontSize: '0.72rem',
                               cursor: 'pointer',
                             }}
@@ -1182,7 +1182,7 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
             })()}
 
             {orchestrationMessages.length > 0 && (
-              <div style={{ fontSize: '0.7rem', color: '#A0A0B8', marginTop: '6px' }}>
+              <div style={{ fontSize: '0.7rem', color: 'var(--color-text-secondary)', marginTop: '6px' }}>
                 Últimas interações ({orchestrationMessages.length}):{' '}
                 {orchestrationMessages
                   .slice(-3)
@@ -1201,9 +1201,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
               style={{
                 padding: '6px 10px',
                 borderRadius: '6px',
-                border: '1px solid #2D2D5E',
-                backgroundColor: '#0F0F23',
-                color: '#F0F0F5',
+                border: '1px solid var(--color-border-strong)',
+                backgroundColor: 'var(--color-surface-primary)',
+                color: 'var(--color-text-primary)',
                 cursor: 'pointer',
                 alignSelf: 'flex-start',
               }}
@@ -1216,15 +1216,15 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                 style={{
                   padding: '8px',
                   borderRadius: '6px',
-                  backgroundColor: '#151528',
+                  backgroundColor: 'var(--color-surface-secondary)',
                   fontSize: '0.75rem',
                   fontFamily: 'monospace',
                 }}
               >
-                <div style={{ color: '#7C5CFF' }}>
+                <div style={{ color: 'var(--color-accent-primary)' }}>
                   [{new Date(log.timestamp).toLocaleTimeString()}] {log.component}.{log.action}
                 </div>
-                {log.agentId && <div style={{ color: '#A0A0B8' }}>agent: {log.agentId}</div>}
+                {log.agentId && <div style={{ color: 'var(--color-text-secondary)' }}>agent: {log.agentId}</div>}
               </div>
             ))}
           </>
@@ -1245,9 +1245,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                   marginTop: '4px',
                   padding: '8px',
                   borderRadius: '6px',
-                  border: '1px solid #2D2D5E',
-                  backgroundColor: '#0F0F23',
-                  color: '#F0F0F5',
+                  border: '1px solid var(--color-border-strong)',
+                  backgroundColor: 'var(--color-surface-primary)',
+                  color: 'var(--color-text-primary)',
                 }}
               />
             </label>
@@ -1263,9 +1263,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                   marginTop: '4px',
                   padding: '8px',
                   borderRadius: '6px',
-                  border: '1px solid #2D2D5E',
-                  backgroundColor: '#0F0F23',
-                  color: '#F0F0F5',
+                  border: '1px solid var(--color-border-strong)',
+                  backgroundColor: 'var(--color-surface-primary)',
+                  color: 'var(--color-text-primary)',
                 }}
               />
             </label>
@@ -1286,8 +1286,8 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                 padding: '8px 14px',
                 borderRadius: '6px',
                 border: 'none',
-                backgroundColor: '#7C5CFF',
-                color: '#FFFFFF',
+                backgroundColor: 'var(--color-accent-primary)',
+                color: 'var(--color-text-primary)',
                 fontWeight: 600,
                 cursor: 'pointer',
               }}
@@ -1295,8 +1295,8 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
               {savingHermes ? 'Salvando...' : 'Salvar e Conectar'}
             </button>
 
-            <hr style={{ borderColor: '#2D2D5E', width: '100%', margin: '10px 0' }} />
-            <strong style={{ fontSize: '0.875rem', color: '#00BCD4' }}>
+            <hr style={{ borderColor: 'var(--color-border-strong)', width: '100%', margin: '10px 0' }} />
+            <strong style={{ fontSize: '0.875rem', color: 'var(--color-accent-primary)' }}>
               LLM Local (ADR-007: Ollama / LM Studio)
             </strong>
             <label style={{ fontSize: '0.8125rem' }}>
@@ -1315,9 +1315,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                   marginTop: '4px',
                   padding: '8px',
                   borderRadius: '6px',
-                  border: '1px solid #2D2D5E',
-                  backgroundColor: '#0F0F23',
-                  color: '#F0F0F5',
+                  border: '1px solid var(--color-border-strong)',
+                  backgroundColor: 'var(--color-surface-primary)',
+                  color: 'var(--color-text-primary)',
                 }}
               >
                 <option value="ollama">Ollama (Padrão)</option>
@@ -1334,9 +1334,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                   marginTop: '4px',
                   padding: '8px',
                   borderRadius: '6px',
-                  border: '1px solid #2D2D5E',
-                  backgroundColor: '#0F0F23',
-                  color: '#F0F0F5',
+                  border: '1px solid var(--color-border-strong)',
+                  backgroundColor: 'var(--color-surface-primary)',
+                  color: 'var(--color-text-primary)',
                 }}
               />
             </label>
@@ -1350,9 +1350,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                   marginTop: '4px',
                   padding: '8px',
                   borderRadius: '6px',
-                  border: '1px solid #2D2D5E',
-                  backgroundColor: '#0F0F23',
-                  color: '#F0F0F5',
+                  border: '1px solid var(--color-border-strong)',
+                  backgroundColor: 'var(--color-surface-primary)',
+                  color: 'var(--color-text-primary)',
                 }}
               />
             </label>
@@ -1388,9 +1388,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                   flex: 1,
                   padding: '8px',
                   borderRadius: '6px',
-                  border: '1px solid #00BCD4',
+                  border: '1px solid var(--color-accent-primary)',
                   backgroundColor: 'transparent',
-                  color: '#00BCD4',
+                  color: 'var(--color-accent-primary)',
                   fontWeight: 600,
                   cursor: 'pointer',
                 }}
@@ -1426,8 +1426,8 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                   padding: '8px',
                   borderRadius: '6px',
                   border: 'none',
-                  backgroundColor: '#00BCD4',
-                  color: '#0F0F23',
+                  backgroundColor: 'var(--color-accent-primary)',
+                  color: 'var(--color-surface-primary)',
                   fontWeight: 600,
                   cursor: 'pointer',
                 }}
@@ -1436,12 +1436,12 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
               </button>
             </div>
             {localModels.length > 0 && (
-              <div style={{ fontSize: '0.75rem', color: '#A0A0B8' }}>
+              <div style={{ fontSize: '0.75rem', color: 'var(--color-text-secondary)' }}>
                 Modelos: {localModels.join(', ')}
               </div>
             )}
 
-            <hr style={{ borderColor: '#2D2D5E', width: '100%', margin: '10px 0' }} />
+            <hr style={{ borderColor: 'var(--color-border-strong)', width: '100%', margin: '10px 0' }} />
             <strong style={{ fontSize: '0.875rem', color: '#FF79C6' }}>
               Codex CLI (ADR-006: stdio JSON-RPC)
             </strong>
@@ -1456,9 +1456,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                   marginTop: '4px',
                   padding: '8px',
                   borderRadius: '6px',
-                  border: '1px solid #2D2D5E',
-                  backgroundColor: '#0F0F23',
-                  color: '#F0F0F5',
+                  border: '1px solid var(--color-border-strong)',
+                  backgroundColor: 'var(--color-surface-primary)',
+                  color: 'var(--color-text-primary)',
                 }}
               />
             </label>
@@ -1472,9 +1472,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                   marginTop: '4px',
                   padding: '8px',
                   borderRadius: '6px',
-                  border: '1px solid #2D2D5E',
-                  backgroundColor: '#0F0F23',
-                  color: '#F0F0F5',
+                  border: '1px solid var(--color-border-strong)',
+                  backgroundColor: 'var(--color-surface-primary)',
+                  color: 'var(--color-text-primary)',
                 }}
               />
             </label>
@@ -1516,7 +1516,7 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({ onNotification }) 
                 borderRadius: '6px',
                 border: 'none',
                 backgroundColor: '#FF79C6',
-                color: '#0F0F23',
+                color: 'var(--color-surface-primary)',
                 fontWeight: 600,
                 cursor: 'pointer',
               }}

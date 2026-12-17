@@ -211,7 +211,7 @@ export const PermissionsPage: React.FC<PermissionsPageProps> = ({ onNotification
             >
               {errors.length > 0 && (
                 <ul
-                  style={{ color: 'var(--danger, #ff6b6b)', fontSize: 12, margin: '0 0 8px 16px' }}
+                  style={{ color: 'var(--color-status-error)', fontSize: 12, margin: '0 0 8px 16px' }}
                 >
                   {errors.map(e => (
                     <li key={e}>{e}</li>

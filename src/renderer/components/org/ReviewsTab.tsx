@@ -135,7 +135,7 @@ export const ReviewsTab: React.FC<ReviewsTabProps> = ({
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr', gap: 12 }}>
       <form onSubmit={e => void handleSubmitMasterReview(e)} style={orgPanelStyles.card}>
-        <strong style={{ fontSize: 13, color: '#f8fafc', display: 'block', marginBottom: 8 }}>
+        <strong style={{ fontSize: 13, color: 'var(--color-text-primary)', display: 'block', marginBottom: 8 }}>
           Avaliação / Intervenção do Master
         </strong>
 
@@ -204,8 +204,8 @@ export const ReviewsTab: React.FC<ReviewsTabProps> = ({
               style={{
                 padding: 8,
                 borderRadius: 6,
-                background: 'rgba(15, 23, 42, 0.55)',
-                border: '1px solid rgba(148,163,184,0.2)',
+                background: 'var(--surface-input-background)',
+                border: '1px solid var(--color-border-subtle)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 6,
@@ -268,7 +268,7 @@ export const ReviewsTab: React.FC<ReviewsTabProps> = ({
                 </button>
               </div>
               {draftIssues.length > 0 && (
-                <div style={{ fontSize: 11, color: '#fde68a' }}>
+                <div style={{ fontSize: 11, color: 'var(--color-status-warning)' }}>
                   {draftIssues.map((iss, idx) => (
                     <div key={idx}>
                       • [{iss.severity}] {iss.description} -&gt; {iss.requiredChange}
@@ -286,9 +286,9 @@ export const ReviewsTab: React.FC<ReviewsTabProps> = ({
 
         {interruptedRuns.length > 0 && (
           <div
-            style={{ marginTop: 14, borderTop: '1px solid rgba(148,163,184,0.2)', paddingTop: 10 }}
+            style={{ marginTop: 14, borderTop: '1px solid var(--color-border-subtle)', paddingTop: 10 }}
           >
-            <strong style={{ fontSize: 12, color: '#fde68a', display: 'block', marginBottom: 6 }}>
+            <strong style={{ fontSize: 12, color: 'var(--color-status-warning)', display: 'block', marginBottom: 6 }}>
               Workflows Interrompidos / Pausados ({interruptedRuns.length})
             </strong>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -318,7 +318,7 @@ export const ReviewsTab: React.FC<ReviewsTabProps> = ({
       </form>
 
       <div style={{ ...orgPanelStyles.card, display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <strong style={{ fontSize: 13, color: '#f8fafc' }}>
+        <strong style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>
           Fila de Revisão, Entregáveis & Controle Operacional ({attentionTasks.length} pendente(s))
         </strong>
 
@@ -332,7 +332,7 @@ export const ReviewsTab: React.FC<ReviewsTabProps> = ({
           }}
         >
           {orgOrReviewTasks.length === 0 ? (
-            <div style={{ fontSize: 12, color: '#64748b' }}>
+            <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
               Nenhuma tarefa organizacional ainda.
             </div>
           ) : (
@@ -351,8 +351,8 @@ export const ReviewsTab: React.FC<ReviewsTabProps> = ({
                 <div
                   key={t.id}
                   style={{
-                    background: 'rgba(30, 41, 59, 0.55)',
-                    border: '1px solid rgba(148, 163, 184, 0.14)',
+                    background: 'var(--color-surface-secondary)',
+                    border: '1px solid var(--color-border-subtle)',
                     borderRadius: 8,
                     padding: 9,
                     fontSize: 11,
@@ -367,7 +367,7 @@ export const ReviewsTab: React.FC<ReviewsTabProps> = ({
                     }}
                   >
                     <div>
-                      <strong style={{ color: '#f8fafc', fontSize: 12 }}>{t.title}</strong>
+                      <strong style={{ color: 'var(--color-text-primary)', fontSize: 12 }}>{t.title}</strong>
                       <span style={{ ...badgeStyle(tone), marginLeft: 6 }}>{t.status}</span>
                       {t.reviewStatus && (
                         <span style={{ ...badgeStyle('neutral'), marginLeft: 4 }}>
@@ -405,7 +405,7 @@ export const ReviewsTab: React.FC<ReviewsTabProps> = ({
                   </div>
 
                   {latestVer && (
-                    <div style={{ color: '#cbd5e1', marginTop: 4 }}>
+                    <div style={{ color: 'var(--color-text-secondary)', marginTop: 4 }}>
                       Última entrega v{latestVer.version}:{' '}
                       {latestVer.summary ?? latestVer.output.slice(0, 140)}
                     </div>
@@ -445,7 +445,7 @@ export const ReviewsTab: React.FC<ReviewsTabProps> = ({
           )}
         </div>
 
-        <strong style={{ fontSize: 12, color: '#f8fafc', marginTop: 4 }}>
+        <strong style={{ fontSize: 12, color: 'var(--color-text-primary)', marginTop: 4 }}>
           Histórico de Decisões & Problemas Estruturados ({snapshot.reviews.length})
         </strong>
         <div
@@ -461,11 +461,11 @@ export const ReviewsTab: React.FC<ReviewsTabProps> = ({
             <div
               key={rev.id}
               style={{
-                background: 'rgba(15, 23, 42, 0.8)',
+                background: 'var(--surface-input-background)',
                 borderRadius: 6,
                 padding: '6px 8px',
                 fontSize: 11,
-                color: '#cbd5e1',
+                color: 'var(--color-text-secondary)',
               }}
             >
               <div>
@@ -485,12 +485,12 @@ export const ReviewsTab: React.FC<ReviewsTabProps> = ({
               </div>
               <div style={{ marginTop: 3 }}>{rev.summary}</div>
               {rev.justification && (
-                <div style={{ color: '#fca5a5', marginTop: 2 }}>
+                <div style={{ color: 'var(--color-status-error)', marginTop: 2 }}>
                   Justificativa: {rev.justification}
                 </div>
               )}
               {rev.issues.length > 0 && (
-                <div style={{ color: '#fde68a', marginTop: 3 }}>
+                <div style={{ color: 'var(--color-status-warning)', marginTop: 3 }}>
                   {rev.issues.map((iss, idx) => (
                     <div key={idx}>
                       • [{iss.severity}] {iss.description} -&gt; {iss.requiredChange}

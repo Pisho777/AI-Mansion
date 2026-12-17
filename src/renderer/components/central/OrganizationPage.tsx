@@ -156,7 +156,7 @@ export const OrganizationPage: React.FC<OrganizationPageProps> = ({ onNotificati
                               alignItems: 'center',
                               padding: '6px 8px',
                               borderRadius: 6,
-                              background: 'rgba(11, 13, 20, 0.6)',
+                              background: 'var(--surface-input-background)',
                               fontSize: 12,
                             }}
                           >

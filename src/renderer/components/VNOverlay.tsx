@@ -79,11 +79,11 @@ function getStatusBadgeInfo(status?: ConversationMessageStatus): {
 } | null {
   switch (status) {
     case 'streaming':
-      return { label: 'Gerando...', color: '#60A5FA', bg: 'rgba(96, 165, 250, 0.16)' };
+      return { label: 'Gerando...', color: 'var(--color-status-info)', bg: 'rgba(96, 165, 250, 0.16)' };
     case 'interrupted':
-      return { label: '[interrompido]', color: '#FBBF24', bg: 'rgba(251, 191, 36, 0.16)' };
+      return { label: '[interrompido]', color: 'var(--color-status-warning)', bg: 'rgba(251, 191, 36, 0.16)' };
     case 'error':
-      return { label: '[erro]', color: '#F87171', bg: 'rgba(248, 113, 113, 0.16)' };
+      return { label: '[erro]', color: 'var(--color-status-error)', bg: 'rgba(248, 113, 113, 0.16)' };
     default:
       return null;
   }
@@ -916,7 +916,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
               position: 'fixed',
               inset: 0,
               backgroundColor: 'rgba(10, 10, 22, 0.78)',
-              backdropFilter: 'blur(8px)',
+              
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -936,14 +936,14 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
           width: '100%',
           maxWidth: embedded ? 'none' : showInspectorSidebar ? 1120 : 940,
           height: embedded ? '100%' : '86vh',
-          backgroundColor: '#16162A',
+          backgroundColor: 'var(--color-surface-secondary)',
           borderRadius: embedded ? 12 : 18,
           border: `1px solid ${identity.palette.primary}44`,
           boxShadow: embedded ? 'none' : '0 24px 70px rgba(0,0,0,0.6)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
-          color: '#FFFFFF',
+          color: 'var(--color-text-primary)',
         }}
       >
         {/* Top Header */}
@@ -965,8 +965,8 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                 width: 10,
                 height: 10,
                 borderRadius: '50%',
-                backgroundColor: isOnline ? '#4ADE80' : '#F87171',
-                boxShadow: `0 0 8px ${isOnline ? '#4ADE80' : '#F87171'}`,
+                backgroundColor: isOnline ? 'var(--color-status-success)' : 'var(--color-status-error)',
+                boxShadow: `0 0 8px ${isOnline ? 'var(--color-status-success)' : 'var(--color-status-error)'}`,
               }}
             />
             <div>
@@ -985,11 +985,11 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                   {character.agentId}
                   {character.modelId ? ` • ${character.modelId}` : ''}
                 </span>
-                <span style={{ fontSize: 11, color: '#A0A0C0' }}>
+                <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
                   ({agentInfo?.status ?? 'desconhecido'})
                 </span>
               </div>
-              <div style={{ fontSize: 11, color: '#8E8EB0' }}>
+              <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>
                 {character.function} • Sessão: {activeSessionId?.slice(0, 12) ?? '—'}
               </div>
             </div>
@@ -1002,7 +1002,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
               onChange={e => void handleSpeedChange(Number(e.target.value))}
               style={{
                 background: 'rgba(255,255,255,0.06)',
-                color: '#E2E8F0',
+                color: 'var(--color-text-primary)',
                 border: '1px solid rgba(255,255,255,0.12)',
                 borderRadius: 7,
                 padding: '4px 8px',
@@ -1010,7 +1010,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
               }}
             >
               {TYPING_SPEED_OPTIONS.map(opt => (
-                <option key={opt.ms} value={opt.ms} style={{ background: '#16162A' }}>
+                <option key={opt.ms} value={opt.ms} style={{ background: 'var(--color-surface-secondary)' }}>
                   Digitação: {opt.label}
                 </option>
               ))}
@@ -1023,7 +1023,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                 borderRadius: 7,
                 border: '1px solid rgba(255,255,255,0.14)',
                 background: 'rgba(255,255,255,0.06)',
-                color: '#E2E8F0',
+                color: 'var(--color-text-primary)',
                 fontSize: 11.5,
                 cursor: 'pointer',
               }}
@@ -1039,7 +1039,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                 borderRadius: 7,
                 border: '1px solid rgba(96, 165, 250, 0.35)',
                 background: 'rgba(96, 165, 250, 0.14)',
-                color: '#93C5FD',
+                color: 'var(--color-accent-hover)',
                 fontSize: 11.5,
                 cursor: reconnecting ? 'wait' : 'pointer',
               }}
@@ -1056,7 +1056,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                 background: showInspectorSidebar
                   ? `${identity.palette.primary}33`
                   : 'rgba(255,255,255,0.06)',
-                color: '#FFFFFF',
+                color: 'var(--color-text-primary)',
                 fontSize: 11.5,
                 cursor: 'pointer',
               }}
@@ -1072,7 +1072,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                   background: 'rgba(255,255,255,0.08)',
                   border: 'none',
                   borderRadius: 8,
-                  color: '#E5E7EB',
+                  color: 'var(--color-text-primary)',
                   padding: '5px 10px',
                   fontSize: 12.5,
                   cursor: 'pointer',
@@ -1116,7 +1116,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
               <div
                 style={{
                   fontSize: 10.5,
-                  color: '#A0A0C0',
+                  color: 'var(--color-text-secondary)',
                   textAlign: 'center',
                   background: 'rgba(255,255,255,0.04)',
                   borderRadius: 6,
@@ -1139,7 +1139,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                   onChange={e => setExpression(e.target.value as VNExpression)}
                   style={{
                     background: 'rgba(0,0,0,0.35)',
-                    color: '#E2E8F0',
+                    color: 'var(--color-text-primary)',
                     border: '1px solid rgba(255,255,255,0.1)',
                     borderRadius: 6,
                     padding: '4px 5px',
@@ -1147,7 +1147,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                   }}
                 >
                   {VN_EXPRESSION_OPTIONS.map(opt => (
-                    <option key={opt.id} value={opt.id} style={{ background: '#16162A' }}>
+                    <option key={opt.id} value={opt.id} style={{ background: 'var(--color-surface-secondary)' }}>
                       {opt.label}
                     </option>
                   ))}
@@ -1158,7 +1158,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                   onChange={e => setPose(e.target.value as VNPose)}
                   style={{
                     background: 'rgba(0,0,0,0.35)',
-                    color: '#E2E8F0',
+                    color: 'var(--color-text-primary)',
                     border: '1px solid rgba(255,255,255,0.1)',
                     borderRadius: 6,
                     padding: '4px 5px',
@@ -1166,13 +1166,13 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                   }}
                 >
                   {VN_POSE_OPTIONS.map(opt => (
-                    <option key={opt.id} value={opt.id} style={{ background: '#16162A' }}>
+                    <option key={opt.id} value={opt.id} style={{ background: 'var(--color-surface-secondary)' }}>
                       {opt.label}
                     </option>
                   ))}
                 </select>
               </div>
-              <div style={{ fontSize: 9.5, color: '#6E6E8C', textAlign: 'center' }}>
+              <div style={{ fontSize: 9.5, color: 'var(--color-text-muted)', textAlign: 'center' }}>
                 Expressões refletem estado operacional (sem simular emoções).
               </div>
             </div>
@@ -1204,7 +1204,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                   borderRadius: 7,
                   border: '1px solid rgba(255,255,255,0.1)',
                   background: 'rgba(0,0,0,0.28)',
-                  color: '#FFFFFF',
+                  color: 'var(--color-text-primary)',
                   fontSize: 12,
                   outline: 'none',
                 }}
@@ -1218,15 +1218,15 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                   borderRadius: 7,
                   border: '1px solid rgba(255,255,255,0.1)',
                   background: 'rgba(0,0,0,0.28)',
-                  color: '#E2E8F0',
+                  color: 'var(--color-text-primary)',
                   fontSize: 11.5,
                 }}
               >
-                <option value="all" style={{ background: '#16162A' }}>
+                <option value="all" style={{ background: 'var(--color-surface-secondary)' }}>
                   Todas as sessões ({allMessages.length})
                 </option>
                 {sessionOptions.map(sid => (
-                  <option key={sid} value={sid} style={{ background: '#16162A' }}>
+                  <option key={sid} value={sid} style={{ background: 'var(--color-surface-secondary)' }}>
                     {sid === activeSessionId
                       ? `Sessão atual (${sid.slice(0, 10)})`
                       : `Sessão ${sid.slice(0, 10)}`}
@@ -1238,9 +1238,9 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                 style={{
                   padding: '5px 9px',
                   borderRadius: 7,
-                  border: `1px solid ${onlyStarred ? '#FBBF24' : 'rgba(255,255,255,0.1)'}`,
+                  border: `1px solid ${onlyStarred ? 'var(--color-status-warning)' : 'rgba(255,255,255,0.1)'}`,
                   background: onlyStarred ? 'rgba(251, 191, 36, 0.16)' : 'transparent',
-                  color: onlyStarred ? '#FDE68A' : '#A0A0C0',
+                  color: onlyStarred ? '#FDE68A' : 'var(--color-text-secondary)',
                   fontSize: 11.5,
                   cursor: 'pointer',
                 }}
@@ -1258,7 +1258,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                   borderRadius: 7,
                   border: '1px solid rgba(255,255,255,0.08)',
                   background: 'transparent',
-                  color: '#8E8EB0',
+                  color: 'var(--color-text-muted)',
                   fontSize: 11.5,
                   cursor: 'pointer',
                 }}
@@ -1276,7 +1276,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                   <div
                     style={{
                       fontSize: 11.5,
-                      color: '#C4B5FD',
+                      color: 'var(--color-accent-hover)',
                       background: 'rgba(124, 92, 255, 0.14)',
                       border: '1px solid rgba(124, 92, 255, 0.3)',
                       borderRadius: 7,
@@ -1292,12 +1292,12 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                       fontSize: 11.5,
                       color:
                         cancelBanner.kind === 'error'
-                          ? '#FCA5A5'
+                          ? 'var(--color-status-error)'
                           : cancelBanner.kind === 'warning'
                             ? '#FDE68A'
                             : cancelBanner.kind === 'success'
-                              ? '#86EFAC'
-                              : '#93C5FD',
+                              ? 'var(--color-status-success)'
+                              : 'var(--color-accent-hover)',
                       background: 'rgba(255,255,255,0.05)',
                       border: '1px solid rgba(255,255,255,0.12)',
                       borderRadius: 7,
@@ -1337,7 +1337,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
               }}
             >
               {visibleMessages.length === 0 ? (
-                <div style={{ textAlign: 'center', color: '#7878A0', marginTop: 44, fontSize: 13 }}>
+                <div style={{ textAlign: 'center', color: 'var(--color-text-muted)', marginTop: 44, fontSize: 13 }}>
                   {allMessages.length === 0
                     ? `Inicie uma conversa com ${character.name}. As mensagens usam a sessão ${activeSessionId?.slice(0, 12) ?? ''}.`
                     : 'Nenhuma mensagem encontrada para este filtro.'}
@@ -1374,7 +1374,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                             msg.role === 'assistant'
                               ? `1px solid ${msg.status === 'error' ? 'rgba(248,113,113,0.4)' : 'rgba(255,255,255,0.09)'}`
                               : 'none',
-                          color: msg.role === 'user' ? '#121024' : '#FFFFFF',
+                          color: msg.role === 'user' ? 'var(--color-surface-primary)' : 'var(--color-text-primary)',
                           fontSize: 13.5,
                           lineHeight: 1.5,
                           whiteSpace: 'pre-wrap',
@@ -1419,7 +1419,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                             )}
                           </div>
                         ) : isActiveTarget ? (
-                          <div style={{ color: '#A0A0C0', fontStyle: 'italic' }}>
+                          <div style={{ color: 'var(--color-text-secondary)', fontStyle: 'italic' }}>
                             Aguardando resposta...
                           </div>
                         ) : null}
@@ -1434,7 +1434,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                                   padding: '2px 6px',
                                   borderRadius: 4,
                                   background: 'rgba(78, 205, 196, 0.16)',
-                                  color: '#4ECDC4',
+                                  color: 'var(--color-accent-primary)',
                                 }}
                               >
                                 tool: {tool}
@@ -1486,7 +1486,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                           style={{
                             background: 'none',
                             border: 'none',
-                            color: copiedId === msg.id ? '#4ADE80' : '#7A7A9A',
+                            color: copiedId === msg.id ? 'var(--color-status-success)' : 'var(--color-text-muted)',
                             fontSize: 11,
                             cursor: 'pointer',
                           }}
@@ -1499,7 +1499,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                           style={{
                             background: 'none',
                             border: 'none',
-                            color: msg.starred ? '#FBBF24' : '#7A7A9A',
+                            color: msg.starred ? 'var(--color-status-warning)' : 'var(--color-text-muted)',
                             fontSize: 11,
                             cursor: 'pointer',
                           }}
@@ -1525,7 +1525,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                               style={{
                                 background: 'none',
                                 border: 'none',
-                                color: '#93C5FD',
+                                color: 'var(--color-accent-hover)',
                                 fontSize: 11,
                                 cursor: 'pointer',
                               }}
@@ -1568,7 +1568,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                             padding: '3px 8px',
                             borderRadius: 6,
                             background: 'rgba(96, 165, 250, 0.16)',
-                            color: '#93C5FD',
+                            color: 'var(--color-accent-hover)',
                           }}
                         >
                           📎 {att.name}
@@ -1580,7 +1580,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                             style={{
                               background: 'none',
                               border: 'none',
-                              color: '#FCA5A5',
+                              color: 'var(--color-status-error)',
                               cursor: 'pointer',
                               fontSize: 11,
                             }}
@@ -1604,7 +1604,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                           borderRadius: 7,
                           border: '1px solid rgba(255,255,255,0.14)',
                           background: 'rgba(0,0,0,0.3)',
-                          color: '#FFFFFF',
+                          color: 'var(--color-text-primary)',
                           fontSize: 12,
                         }}
                       />
@@ -1615,8 +1615,8 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                           padding: '6px 12px',
                           borderRadius: 7,
                           border: 'none',
-                          background: '#4ECDC4',
-                          color: '#0F172A',
+                          background: 'var(--color-accent-primary)',
+                          color: 'var(--color-surface-primary)',
                           fontWeight: 600,
                           fontSize: 12,
                           cursor: 'pointer',
@@ -1639,7 +1639,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                     borderRadius: 9,
                     border: '1px solid rgba(255,255,255,0.12)',
                     background: 'rgba(255,255,255,0.06)',
-                    color: '#E2E8F0',
+                    color: 'var(--color-text-primary)',
                     cursor: 'pointer',
                     fontSize: 13,
                   }}
@@ -1660,7 +1660,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                     backgroundColor: 'rgba(255,255,255,0.06)',
                     border: '1px solid rgba(255,255,255,0.12)',
                     borderRadius: 10,
-                    color: '#FFFFFF',
+                    color: 'var(--color-text-primary)',
                     fontSize: 13.5,
                     outline: 'none',
                   }}
@@ -1675,7 +1675,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                       borderRadius: 10,
                       border: '1px solid rgba(255,255,255,0.16)',
                       background: 'rgba(255,255,255,0.08)',
-                      color: '#E2E8F0',
+                      color: 'var(--color-text-primary)',
                       fontSize: 12,
                       fontWeight: 600,
                       cursor: 'pointer',
@@ -1695,7 +1695,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                       backgroundColor: '#EF4444',
                       border: 'none',
                       borderRadius: 10,
-                      color: '#FFFFFF',
+                      color: 'var(--color-text-primary)',
                       fontSize: 13,
                       fontWeight: 600,
                       cursor: 'pointer',
@@ -1717,7 +1717,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                       border: 'none',
                       borderRadius: 10,
                       color:
-                        inputText.trim() || pendingAttachments.length > 0 ? '#121024' : '#7878A0',
+                        inputText.trim() || pendingAttachments.length > 0 ? 'var(--color-surface-primary)' : 'var(--color-text-muted)',
                       fontSize: 13,
                       fontWeight: 700,
                       cursor:
@@ -1749,11 +1749,11 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
               }}
             >
               <div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#E2E8F0', marginBottom: 6 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-text-primary)', marginBottom: 6 }}>
                   Configuração Rápida
                 </div>
                 <label
-                  style={{ fontSize: 11, color: '#A0A0C0', display: 'block', marginBottom: 3 }}
+                  style={{ fontSize: 11, color: 'var(--color-text-secondary)', display: 'block', marginBottom: 3 }}
                 >
                   Modelo preferencial
                 </label>
@@ -1769,13 +1769,13 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                     borderRadius: 6,
                     border: '1px solid rgba(255,255,255,0.12)',
                     background: 'rgba(255,255,255,0.05)',
-                    color: '#FFFFFF',
+                    color: 'var(--color-text-primary)',
                     fontSize: 11.5,
                     marginBottom: 8,
                   }}
                 />
                 <label
-                  style={{ fontSize: 11, color: '#A0A0C0', display: 'block', marginBottom: 3 }}
+                  style={{ fontSize: 11, color: 'var(--color-text-secondary)', display: 'block', marginBottom: 3 }}
                 >
                   Personalidade / Diretriz
                 </label>
@@ -1790,7 +1790,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                     borderRadius: 6,
                     border: '1px solid rgba(255,255,255,0.12)',
                     background: 'rgba(255,255,255,0.05)',
-                    color: '#FFFFFF',
+                    color: 'var(--color-text-primary)',
                     fontSize: 11.5,
                     resize: 'vertical',
                     marginBottom: 6,
@@ -1806,7 +1806,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                     borderRadius: 6,
                     border: 'none',
                     background: identity.palette.primary,
-                    color: '#121024',
+                    color: 'var(--color-surface-primary)',
                     fontWeight: 700,
                     fontSize: 11.5,
                     cursor: savingConfig ? 'wait' : 'pointer',
@@ -1822,11 +1822,11 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
               />
 
               <div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#E2E8F0', marginBottom: 6 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-text-primary)', marginBottom: 6 }}>
                   Tarefas & Entregáveis ({characterTasks.length})
                 </div>
                 {characterTasks.length === 0 ? (
-                  <div style={{ fontSize: 11, color: '#7878A0' }}>
+                  <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>
                     Sem tarefas atribuídas a {character.name} / {character.agentId}.
                   </div>
                 ) : (
@@ -1847,7 +1847,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                           }}
                         >
                           <div style={{ fontWeight: 600, color: '#F1F5F9' }}>{task.title}</div>
-                          <div style={{ color: '#94A3B8', fontSize: 10 }}>
+                          <div style={{ color: 'var(--color-text-secondary)', fontSize: 10 }}>
                             Status: {task.status}
                           </div>
                           {expected.map((item, i) => {
@@ -1878,7 +1878,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                                   borderRadius: 5,
                                   border: '1px solid rgba(74, 222, 128, 0.25)',
                                   background: 'rgba(74, 222, 128, 0.08)',
-                                  color: '#86EFAC',
+                                  color: 'var(--color-status-success)',
                                   fontSize: 10.5,
                                   cursor: 'pointer',
                                   overflow: 'hidden',

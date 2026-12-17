@@ -233,7 +233,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ onNotification }) => {
               marginTop: 12,
               padding: 12,
               borderRadius: 10,
-              background: 'rgba(11, 13, 20, 0.72)',
+              background: 'var(--surface-card-background)',
               border: '1px solid var(--border-gold)',
               display: 'flex',
               flexDirection: 'column',
@@ -395,10 +395,10 @@ export const TasksPage: React.FC<TasksPageProps> = ({ onNotification }) => {
                   style={{
                     padding: 10,
                     borderRadius: 8,
-                    background: 'rgba(245, 158, 11, 0.14)',
-                    border: '1px solid rgba(245, 158, 11, 0.4)',
+                    background: 'var(--color-status-warning-bg)',
+                    border: '1px solid rgba(217, 164, 65, 0.38)',
                     fontSize: 12,
-                    color: '#fde68a',
+                    color: 'var(--color-status-warning)',
                   }}
                 >
                   <strong>Aguardando agente elegível / disponível:</strong> {waitingReason}
@@ -473,7 +473,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ onNotification }) => {
                 style={{
                   padding: 12,
                   borderRadius: 10,
-                  background: 'rgba(11, 13, 20, 0.55)',
+                  background: 'var(--surface-input-background)',
                   border: '1px solid var(--border-subtle)',
                 }}
               >
@@ -522,7 +522,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ onNotification }) => {
                   style={{
                     padding: 12,
                     borderRadius: 10,
-                    background: 'rgba(11, 13, 20, 0.55)',
+                    background: 'var(--surface-input-background)',
                     border: '1px solid var(--border-subtle)',
                   }}
                 >
@@ -647,7 +647,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ onNotification }) => {
                                 marginTop: 6,
                                 padding: 8,
                                 borderRadius: 6,
-                                background: 'rgba(11, 13, 20, 0.85)',
+                                background: 'var(--surface-input-background)',
                                 whiteSpace: 'pre-wrap',
                                 fontSize: 11.5,
                                 maxHeight: 240,
@@ -665,7 +665,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ onNotification }) => {
                         style={{
                           padding: 10,
                           borderRadius: 8,
-                          background: 'rgba(11, 13, 20, 0.85)',
+                          background: 'var(--surface-input-background)',
                           whiteSpace: 'pre-wrap',
                           fontSize: 11.5,
                           maxHeight: 220,

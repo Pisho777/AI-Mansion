@@ -7,13 +7,13 @@ extends RefCounted
 ## corners; dark ink nameplates with a colored underline per character. Built only
 ## from StyleBoxFlat so it needs no new art assets.
 
-const INK := Color(0.23, 0.15, 0.09)
-const PARCHMENT := Color(0.99, 0.95, 0.84, 0.96)
-const PARCHMENT_EDGE := Color(0.78, 0.58, 0.26)
-const GOLD := Color(0.96, 0.76, 0.32)
-const GOLD_DEEP := Color(0.66, 0.44, 0.14)
-const NIGHT_INK := Color(0.09, 0.08, 0.17, 0.82)
-const SHADOW := Color(0.10, 0.06, 0.12, 0.35)
+const INK := Color("#111218")
+const PARCHMENT := Color(0.067, 0.071, 0.094, 0.88)
+const PARCHMENT_EDGE := Color("#34353D")
+const GOLD := Color("#C5AA72")
+const GOLD_DEEP := Color("#746344")
+const NIGHT_INK := Color(0.031, 0.035, 0.047, 0.78)
+const SHADOW := Color(0.0, 0.0, 0.0, 0.38)
 
 
 static func _base(bg: Color, radius: int, pad_h: int, pad_v: int) -> StyleBoxFlat:
@@ -56,19 +56,19 @@ static func nameplate(accent: Color) -> StyleBoxFlat:
 
 ## Interaction prompt ("[E] Interagir").
 static func prompt() -> StyleBoxFlat:
-	var sb := _base(Color(0.12, 0.09, 0.18, 0.86), 16, 16, 5)
+	var sb := _base(Color(0.067, 0.071, 0.094, 0.88), 10, 14, 6)
 	sb.border_color = GOLD
-	sb.set_border_width_all(2)
+	sb.set_border_width_all(1)
 	sb.shadow_color = SHADOW
-	sb.shadow_size = 6
-	sb.shadow_offset = Vector2(0, 3)
+	sb.shadow_size = 5
+	sb.shadow_offset = Vector2(0, 2)
 	return sb
 
 
 ## Soft dark ribbon behind the controls hint.
 static func ribbon() -> StyleBoxFlat:
-	var sb := _base(Color(0.08, 0.07, 0.15, 0.55), 14, 14, 4)
-	sb.border_color = Color(1.0, 0.86, 0.55, 0.35)
+	var sb := _base(Color(0.031, 0.035, 0.047, 0.70), 10, 12, 4)
+	sb.border_color = Color(0.141, 0.145, 0.169, 0.9)
 	sb.set_border_width_all(1)
 	return sb
 
@@ -83,9 +83,9 @@ static func gold_button_styles() -> Dictionary:
 	normal.shadow_size = 5
 	normal.shadow_offset = Vector2(0, 3)
 	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = Color(1.0, 0.85, 0.45)
+	hover.bg_color = Color("#D5BD8B")
 	var pressed := normal.duplicate() as StyleBoxFlat
-	pressed.bg_color = Color(0.86, 0.64, 0.24)
+	pressed.bg_color = Color("#746344")
 	pressed.border_width_bottom = 2
 	pressed.content_margin_top = 8
 	pressed.content_margin_bottom = 4

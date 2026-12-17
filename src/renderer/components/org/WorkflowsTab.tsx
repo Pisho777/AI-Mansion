@@ -251,7 +251,7 @@ export const WorkflowsTab: React.FC<WorkflowsTabProps> = ({
     <div style={{ display: 'grid', gridTemplateColumns: '1.15fr 1fr', gap: 12 }}>
       <form onSubmit={e => void handleSave(e)} style={orgPanelStyles.card}>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-          <strong style={{ fontSize: 13, color: '#f8fafc' }}>
+          <strong style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>
             {editingId ? 'Editar Workflow (gera nova versão)' : 'Construtor de Workflow DAG'}
           </strong>
           {editingId && (
@@ -322,7 +322,7 @@ export const WorkflowsTab: React.FC<WorkflowsTabProps> = ({
                 alignItems: 'center',
                 gap: 6,
                 fontSize: 12,
-                color: '#cbd5e1',
+                color: 'var(--color-text-secondary)',
                 paddingTop: 18,
               }}
             >
@@ -361,7 +361,7 @@ export const WorkflowsTab: React.FC<WorkflowsTabProps> = ({
               marginTop: 4,
             }}
           >
-            <strong style={{ fontSize: 12, color: '#cbd5e1' }}>Etapas ({steps.length})</strong>
+            <strong style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Etapas ({steps.length})</strong>
             <button
               type="button"
               onClick={() => setSteps(prev => [...prev, emptyStepDraft(prev.length)])}
@@ -384,8 +384,8 @@ export const WorkflowsTab: React.FC<WorkflowsTabProps> = ({
               <div
                 key={idx}
                 style={{
-                  background: 'rgba(30, 41, 59, 0.65)',
-                  border: '1px solid rgba(148, 163, 184, 0.2)',
+                  background: 'var(--color-surface-secondary)',
+                  border: '1px solid var(--color-border-subtle)',
                   borderRadius: 8,
                   padding: 8,
                   display: 'flex',
@@ -396,7 +396,7 @@ export const WorkflowsTab: React.FC<WorkflowsTabProps> = ({
                 <div
                   style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
                 >
-                  <span style={{ fontSize: 11, fontWeight: 700, color: '#93c5fd' }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-accent-hover)' }}>
                     #{idx + 1} · {step.key}
                   </span>
                   <div style={{ display: 'flex', gap: 4 }}>
@@ -548,7 +548,7 @@ export const WorkflowsTab: React.FC<WorkflowsTabProps> = ({
                     ap =>
                       ap.profile.roleId === step.roleId && ap.effectiveAvailability !== 'disabled'
                   ) && (
-                    <div style={{ fontSize: 11, color: '#fbbf24' }}>
+                    <div style={{ fontSize: 11, color: 'var(--color-status-warning)' }}>
                       Aviso: nenhum agente ativo vinculado ao cargo selecionado — a etapa ficará em
                       espera visível até haver trabalhador compatível.
                     </div>
@@ -564,11 +564,11 @@ export const WorkflowsTab: React.FC<WorkflowsTabProps> = ({
       </form>
 
       <div style={{ ...orgPanelStyles.card, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <strong style={{ fontSize: 13, color: '#f8fafc' }}>
+        <strong style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>
           Workflows & Templates ({snapshot.workflows.length})
         </strong>
         {snapshot.workflows.length === 0 ? (
-          <div style={{ fontSize: 12, color: '#64748b', padding: 12 }}>
+          <div style={{ fontSize: 12, color: 'var(--color-text-muted)', padding: 12 }}>
             Nenhum workflow configurado ainda.
           </div>
         ) : (
@@ -576,8 +576,8 @@ export const WorkflowsTab: React.FC<WorkflowsTabProps> = ({
             <div
               key={wf.id}
               style={{
-                background: 'rgba(30, 41, 59, 0.55)',
-                border: '1px solid rgba(148, 163, 184, 0.14)',
+                background: 'var(--color-surface-secondary)',
+                border: '1px solid var(--color-border-subtle)',
                 borderRadius: 8,
                 padding: 10,
               }}
@@ -592,7 +592,7 @@ export const WorkflowsTab: React.FC<WorkflowsTabProps> = ({
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <strong style={{ color: '#f8fafc', fontSize: 13 }}>{wf.name}</strong>
+                  <strong style={{ color: 'var(--color-text-primary)', fontSize: 13 }}>{wf.name}</strong>
                   <span style={badgeStyle('info')}>v{wf.currentVersion}</span>
                   {wf.isTemplate && <span style={badgeStyle('warning')}>Template</span>}
                   <span style={badgeStyle(wf.active ? 'success' : 'neutral')}>
@@ -632,10 +632,10 @@ export const WorkflowsTab: React.FC<WorkflowsTabProps> = ({
               </div>
 
               {wf.description && (
-                <div style={{ fontSize: 12, color: '#cbd5e1', marginTop: 4 }}>{wf.description}</div>
+                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 4 }}>{wf.description}</div>
               )}
 
-              <div style={{ fontSize: 11, color: '#93c5fd', marginTop: 6 }}>
+              <div style={{ fontSize: 11, color: 'var(--color-accent-hover)', marginTop: 6 }}>
                 Fluxo: {wf.steps.map(s => `${s.name} (${s.stepType})`).join(' -> ')}
               </div>
 
@@ -644,10 +644,10 @@ export const WorkflowsTab: React.FC<WorkflowsTabProps> = ({
                   style={{
                     marginTop: 8,
                     padding: 8,
-                    background: '#020617',
+                    background: 'var(--color-canvas)',
                     borderRadius: 6,
                     fontSize: 11,
-                    color: '#cbd5e1',
+                    color: 'var(--color-text-secondary)',
                   }}
                 >
                   <strong>Histórico imutável de versões:</strong>

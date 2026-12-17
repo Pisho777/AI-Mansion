@@ -395,7 +395,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = ({ onNotification }
                       padding: '8px 10px',
                       borderRadius: 6,
                       background: 'var(--status-danger-bg)',
-                      border: '1px solid rgba(248, 113, 113, 0.45)',
+                      border: '1px solid var(--color-status-error)',
                       color: 'var(--status-danger)',
                       fontSize: 12,
                     }}
@@ -445,7 +445,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = ({ onNotification }
                                   gap: 8,
                                   padding: '8px 10px',
                                   borderRadius: 8,
-                                  background: 'rgba(11, 13, 20, 0.68)',
+                                  background: 'var(--surface-card-background)',
                                   border: `1px solid ${isCapturing ? 'var(--accent-gold)' : 'var(--border-subtle)'}`,
                                 }}
                               >
@@ -495,8 +495,8 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = ({ onNotification }
                     color: 'var(--text-secondary)',
                     padding: '8px 10px',
                     borderRadius: 6,
-                    background: 'rgba(96, 165, 250, 0.1)',
-                    border: '1px solid rgba(96, 165, 250, 0.25)',
+                    background: 'var(--color-status-info-bg)',
+                    border: '1px solid var(--color-accent-soft)',
                   }}
                 >
                   {t.pause.language.aiUntranslatedNote}

@@ -1,17 +1,49 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useMansionStore, type CentralTabId } from '../../store/useMansionStore';
-import { Badge, Breadcrumbs, Button, TabsBar } from '../ui';
+import {
+  AlertBanner,
+  Button,
+  IconAgents,
+  IconAISettings,
+  IconBell,
+  IconChat,
+  IconOrganization,
+  IconOverview,
+  IconPermissions,
+  IconStore,
+  IconSystem,
+  IconTasks,
+  IconWorkflows,
+  PageHeader,
+  SidebarNav,
+  StatusIndicator,
+  Tooltip,
+  type SidebarNavItem,
+} from '../ui';
 import { AgentChatPage } from './AgentChatPage';
 import { AgentsPage } from './AgentsPage';
 import { AISettingsPage } from './AISettingsPage';
 import { OrganizationPage } from './OrganizationPage';
 import { OverviewPage } from './OverviewPage';
-import { StorePage } from './StorePage';
-import { TasksPage } from './TasksPage';
 import { PermissionsPage } from './PermissionsPage';
+import { StorePage } from './StorePage';
 import { SystemPage } from './SystemPage';
+import { TasksPage } from './TasksPage';
 import { TeamWorkflowsPage } from './TeamWorkflowsPage';
+
+const SIDEBAR_STORAGE_KEY = 'ai-mansion.sidebar-collapsed';
+
+function readInitialCollapsed(): boolean {
+  try {
+    const saved = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
+    if (saved === 'true') return true;
+    if (saved === 'false') return false;
+    return window.innerWidth < 920;
+  } catch {
+    return false;
+  }
+}
 
 interface MasterCommandCenterProps {
   onNotification: (msg: string, type: 'info' | 'success' | 'warning' | 'error') => void;
@@ -28,7 +60,6 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
   const centralAgentId = useMansionStore(s => s.centralAgentId);
   const agentDetailSubtab = useMansionStore(s => s.agentDetailSubtab);
   const centralBackStack = useMansionStore(s => s.centralBackStack);
-  const companionMode = useMansionStore(s => s.companionMode);
   const characters = useMansionStore(s => s.characters);
   const pendingApprovals = useMansionStore(s => s.pendingApprovals);
   const usageSummary = useMansionStore(s => s.usageSummary);
@@ -38,39 +69,49 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
   const setCentralTab = useMansionStore(s => s.setCentralTab);
   const navigateCentralBack = useMansionStore(s => s.navigateCentralBack);
   const closeCentral = useMansionStore(s => s.closeCentral);
-  const openCentral = useMansionStore(s => s.openCentral);
 
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readInitialCollapsed);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(sidebarCollapsed));
+    } catch {
+      // Ignore storage errors in restricted environments
+    }
+  }, [sidebarCollapsed]);
 
   if (!centralOpen && !fullscreen) return null;
 
-  const tabs: Array<{ id: CentralTabId; label: string; badge?: number }> = [
-    { id: 'overview', label: t.central.tabs.overview },
-    { id: 'agents', label: t.central.tabs.agents, badge: characters.length },
-    { id: 'conversations', label: t.central.tabs.conversations },
-    { id: 'team', label: t.central.tabs.team },
-    { id: 'organization', label: t.central.tabs.organization },
-    { id: 'tasks', label: t.central.tabs.tasks, badge: tasks.length },
-    { id: 'store', label: t.central.tabs.store },
-    { id: 'ai_settings', label: t.central.tabs.aiSettings },
-    { id: 'permissions', label: t.central.tabs.permissions },
-    { id: 'system', label: t.central.tabs.system },
+  const navItems: Array<SidebarNavItem<CentralTabId>> = [
+    { id: 'overview', label: t.central.tabs.overview, icon: <IconOverview /> },
+    {
+      id: 'agents',
+      label: t.central.tabs.agents,
+      icon: <IconAgents />,
+      badge: characters.length,
+    },
+    { id: 'conversations', label: t.central.tabs.conversations, icon: <IconChat /> },
+    { id: 'team', label: t.central.tabs.team, icon: <IconWorkflows /> },
+    { id: 'organization', label: t.central.tabs.organization, icon: <IconOrganization /> },
+    {
+      id: 'tasks',
+      label: t.central.tabs.tasks,
+      icon: <IconTasks />,
+      badge: tasks.length,
+    },
+    { id: 'store', label: t.central.tabs.store, icon: <IconStore /> },
+    { id: 'ai_settings', label: t.central.tabs.aiSettings, icon: <IconAISettings /> },
+    { id: 'permissions', label: t.central.tabs.permissions, icon: <IconPermissions /> },
+    { id: 'system', label: t.central.tabs.system, icon: <IconSystem /> },
   ];
 
+  const activeNav = navItems.find(item => item.id === centralTab);
   const selectedChar = characters.find(c => c.id === centralAgentId);
-  const breadcrumbs: Array<{ label: string; onClick?: () => void }> = [
-    { label: t.central.title, onClick: () => openCentral('overview') },
-    {
-      label: tabs.find(tb => tb.id === centralTab)?.label ?? centralTab,
-      onClick: () => setCentralTab(centralTab),
-    },
-  ];
-  if (centralTab === 'agents' && selectedChar) {
-    breadcrumbs.push({ label: selectedChar.name });
-    breadcrumbs.push({
-      label: t.central.agents.subtabs[agentDetailSubtab],
-    });
-  }
+  const pageSubtitle =
+    centralTab === 'agents' && selectedChar
+      ? `${selectedChar.name} — ${t.central.agents.subtabs[agentDetailSubtab]}`
+      : undefined;
 
   const totalAlerts = pendingApprovals.length + (usageSummary?.evaluations.length ?? 0);
   const connectedCount = agents.filter(a => a.healthy).length;
@@ -81,149 +122,159 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
       role="region"
       aria-label={t.central.title}
     >
-      {/* Top Unified Header */}
-      <header
-        style={{
-          padding: '14px 20px',
-          borderBottom: '1px solid var(--border-subtle)',
-          background: 'rgba(11, 13, 20, 0.85)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 10,
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 12,
-            flexWrap: 'wrap',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            {centralBackStack.length > 0 && (
-              <Button size="sm" onClick={navigateCentralBack}>
+      <SidebarNav
+        items={navItems}
+        activeId={centralTab}
+        collapsed={sidebarCollapsed}
+        onSelect={tab => setCentralTab(tab)}
+        onToggleCollapse={() => setSidebarCollapsed(v => !v)}
+        footer={
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: sidebarCollapsed ? 'center' : 'space-between',
+              gap: 8,
+            }}
+          >
+            {sidebarCollapsed ? (
+              <Tooltip content={`IAs conectadas: ${connectedCount}/${agents.length}`}>
+                <span
+                  role="status"
+                  tabIndex={0}
+                  aria-label={`IAs conectadas: ${connectedCount}/${agents.length}`}
+                  className="mansion-status-pill"
+                  style={{ cursor: 'pointer' }}
+                >
+                  <span
+                    className="mansion-status-pill__dot"
+                    style={{
+                      background:
+                        connectedCount > 0
+                          ? 'var(--color-status-success)'
+                          : 'var(--color-status-neutral)',
+                    }}
+                    aria-hidden="true"
+                  />
+                </span>
+              </Tooltip>
+            ) : (
+              <StatusIndicator
+                tone={connectedCount > 0 ? 'success' : 'neutral'}
+                label={`IAs conectadas: ${connectedCount}/${agents.length}`}
+              />
+            )}
+            {!sidebarCollapsed && centralTab !== 'conversations' && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setCentralTab('conversations')}
+                aria-label="Conversar com uma IA"
+              >
+                Conversar
+              </Button>
+            )}
+          </div>
+        }
+      />
+
+      <div className="mansion-central-main">
+        <PageHeader
+          title={activeNav?.label ?? t.central.title}
+          subtitle={pageSubtitle}
+          left={
+            centralBackStack.length > 0 ? (
+              <Button size="sm" variant="ghost" onClick={navigateCentralBack}>
                 ← {t.common.back}
               </Button>
-            )}
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <h1 style={{ fontSize: 18, fontWeight: 700, color: 'var(--accent-gold-bright)' }}>
-                  {t.central.title}
-                </h1>
-                {companionMode && <Badge tone="gold">{t.central.companionBadge}</Badge>}
-              </div>
-              <Breadcrumbs items={breadcrumbs} />
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <Badge tone={connectedCount > 0 ? 'success' : 'neutral'}>
-              IA: {connectedCount}/{agents.length}
-            </Badge>
-            {centralTab !== 'conversations' && (
-              <Button size="sm" variant="indigo" onClick={() => setCentralTab('conversations')}>
-                Conversar com uma IA
+            ) : undefined
+          }
+          actions={
+            <>
+              <Button
+                size="sm"
+                variant={totalAlerts > 0 ? 'secondary' : 'ghost'}
+                onClick={() => setAlertsOpen(v => !v)}
+                aria-expanded={alertsOpen}
+              >
+                <IconBell size={14} />
+                <span>
+                  {t.central.alertsTitle} ({totalAlerts})
+                </span>
               </Button>
-            )}
-            <Button
-              size="sm"
-              variant={totalAlerts > 0 ? 'primary' : 'default'}
-              onClick={() => setAlertsOpen(v => !v)}
-            >
-              {t.central.alertsTitle} ({totalAlerts})
-            </Button>
-            <Button size="sm" variant="primary" onClick={() => void closeCentral()}>
-              {t.central.backToMansion}
-            </Button>
-          </div>
-        </div>
+              <Button size="sm" variant="primary" onClick={() => void closeCentral()}>
+                {t.central.backToMansion}
+              </Button>
+            </>
+          }
+        />
 
-        {/* Navigation Tabs */}
-        <TabsBar active={centralTab} onChange={tab => setCentralTab(tab)} tabs={tabs} />
-
-        {/* Collapsible Alerts Drawer */}
         {alertsOpen && (
           <div
             style={{
-              padding: 12,
-              borderRadius: 10,
-              background: 'rgba(24, 28, 43, 0.96)',
-              border: '1px solid var(--border-gold)',
+              padding: '12px clamp(16px, 2vw, 24px)',
+              borderBottom: '1px solid var(--color-border-subtle)',
+              background: 'var(--surface-overlay-background)',
               display: 'flex',
               flexDirection: 'column',
               gap: 8,
             }}
           >
             {totalAlerts === 0 ? (
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
                 {t.central.noAlerts}
               </div>
             ) : (
               <>
                 {pendingApprovals.map(req => (
-                  <div
+                  <AlertBanner
                     key={req.id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 10,
-                      padding: '8px 10px',
-                      borderRadius: 8,
-                      background: 'rgba(251, 191, 36, 0.12)',
-                      border: '1px solid rgba(251, 191, 36, 0.35)',
-                    }}
+                    tone="warning"
+                    action={
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          onClick={() => void resolveApproval(req.id, 'approve')}
+                        >
+                          Aprovar
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          onClick={() => void resolveApproval(req.id, 'reject')}
+                        >
+                          Rejeitar
+                        </Button>
+                      </div>
+                    }
                   >
-                    <div style={{ fontSize: 12 }}>
-                      <strong>{req.agentName}:</strong> {req.preview} ({req.resource})
-                    </div>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        onClick={() => void resolveApproval(req.id, 'approve')}
-                      >
-                        Aprovar
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        onClick={() => void resolveApproval(req.id, 'reject')}
-                      >
-                        Rejeitar
-                      </Button>
-                    </div>
-                  </div>
+                    <strong>{req.agentName}:</strong> {req.preview} ({req.resource})
+                  </AlertBanner>
                 ))}
                 {(usageSummary?.evaluations ?? []).map((ev, i) => (
-                  <div
-                    key={`${ev.limitId}-${i}`}
-                    style={{ fontSize: 12, color: 'var(--status-warning)' }}
-                  >
-                    • {ev.message}
-                  </div>
+                  <AlertBanner key={`${ev.limitId}-${i}`} tone="warning">
+                    {ev.message}
+                  </AlertBanner>
                 ))}
               </>
             )}
           </div>
         )}
-      </header>
 
-      {/* Main Scrollable Content Area */}
-      <main className="mansion-central-scroll">
-        {centralTab === 'overview' && <OverviewPage onNotification={onNotification} />}
-        {centralTab === 'agents' && <AgentsPage onNotification={onNotification} />}
-        {centralTab === 'conversations' && <AgentChatPage onNotification={onNotification} />}
-        {centralTab === 'team' && <TeamWorkflowsPage onNotification={onNotification} />}
-        {centralTab === 'organization' && <OrganizationPage onNotification={onNotification} />}
-        {centralTab === 'tasks' && <TasksPage onNotification={onNotification} />}
-        {centralTab === 'store' && <StorePage onNotification={onNotification} />}
-        {centralTab === 'ai_settings' && <AISettingsPage onNotification={onNotification} />}
-        {centralTab === 'permissions' && <PermissionsPage onNotification={onNotification} />}
-        {centralTab === 'system' && <SystemPage onNotification={onNotification} />}
-      </main>
+        <main className="mansion-central-scroll">
+          {centralTab === 'overview' && <OverviewPage onNotification={onNotification} />}
+          {centralTab === 'agents' && <AgentsPage onNotification={onNotification} />}
+          {centralTab === 'conversations' && <AgentChatPage onNotification={onNotification} />}
+          {centralTab === 'team' && <TeamWorkflowsPage onNotification={onNotification} />}
+          {centralTab === 'organization' && <OrganizationPage onNotification={onNotification} />}
+          {centralTab === 'tasks' && <TasksPage onNotification={onNotification} />}
+          {centralTab === 'store' && <StorePage onNotification={onNotification} />}
+          {centralTab === 'ai_settings' && <AISettingsPage onNotification={onNotification} />}
+          {centralTab === 'permissions' && <PermissionsPage onNotification={onNotification} />}
+          {centralTab === 'system' && <SystemPage onNotification={onNotification} />}
+        </main>
+      </div>
     </div>
   );
 

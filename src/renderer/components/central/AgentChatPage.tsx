@@ -251,7 +251,13 @@ export const AgentChatPage: React.FC<AgentChatPageProps> = ({ onNotification }) 
                       alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start',
                       maxWidth: '85%',
                       background:
-                        m.role === 'user' ? 'rgba(99, 102, 241, 0.22)' : 'rgba(30, 41, 59, 0.6)',
+                        m.role === 'user'
+                          ? 'var(--color-accent-soft)'
+                          : 'var(--color-surface-elevated)',
+                      border:
+                        m.role === 'user'
+                          ? '1px solid rgba(197, 170, 114, 0.24)'
+                          : '1px solid var(--color-border-subtle)',
                       borderRadius: 8,
                       padding: '6px 10px',
                       fontSize: 13,

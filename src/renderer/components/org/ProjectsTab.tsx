@@ -115,7 +115,7 @@ export const ProjectsTab: React.FC<ProjectsTabProps> = ({
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.25fr', gap: 12 }}>
       <form onSubmit={e => void handleSave(e)} style={orgPanelStyles.card}>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-          <strong style={{ fontSize: 13, color: '#f8fafc' }}>
+          <strong style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>
             {editingId ? 'Editar Projeto' : 'Novo Projeto Persistente'}
           </strong>
           {editingId && (
@@ -228,8 +228,8 @@ export const ProjectsTab: React.FC<ProjectsTabProps> = ({
                     alignItems: 'center',
                     gap: 4,
                     fontSize: 11,
-                    color: '#cbd5e1',
-                    background: 'rgba(30, 41, 59, 0.7)',
+                    color: 'var(--color-text-secondary)',
+                    background: 'var(--color-surface-secondary)',
                     padding: '3px 7px',
                     borderRadius: 6,
                   }}
@@ -252,11 +252,11 @@ export const ProjectsTab: React.FC<ProjectsTabProps> = ({
       </form>
 
       <div style={{ ...orgPanelStyles.card, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <strong style={{ fontSize: 13, color: '#f8fafc' }}>
+        <strong style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>
           Projetos & Execuções ({snapshot.projects.length})
         </strong>
         {snapshot.projects.length === 0 ? (
-          <div style={{ fontSize: 12, color: '#64748b', padding: 12 }}>
+          <div style={{ fontSize: 12, color: 'var(--color-text-muted)', padding: 12 }}>
             Nenhum projeto cadastrado ainda.
           </div>
         ) : (
@@ -279,8 +279,8 @@ export const ProjectsTab: React.FC<ProjectsTabProps> = ({
               <div
                 key={proj.id}
                 style={{
-                  background: 'rgba(30, 41, 59, 0.55)',
-                  border: '1px solid rgba(148, 163, 184, 0.14)',
+                  background: 'var(--color-surface-secondary)',
+                  border: '1px solid var(--color-border-subtle)',
                   borderRadius: 8,
                   padding: 10,
                 }}
@@ -295,7 +295,7 @@ export const ProjectsTab: React.FC<ProjectsTabProps> = ({
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <strong style={{ color: '#f8fafc', fontSize: 13 }}>{proj.name}</strong>
+                    <strong style={{ color: 'var(--color-text-primary)', fontSize: 13 }}>{proj.name}</strong>
                     <span style={badgeStyle(tone)}>{proj.status}</span>
                   </div>
                   <div style={{ display: 'flex', gap: 6 }}>
@@ -325,8 +325,8 @@ export const ProjectsTab: React.FC<ProjectsTabProps> = ({
                     </button>
                   </div>
                 </div>
-                <div style={{ fontSize: 12, color: '#cbd5e1', marginTop: 4 }}>{proj.objective}</div>
-                <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 4 }}>
+                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 4 }}>{proj.objective}</div>
+                <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 4 }}>
                   Depto: {deptName ?? '—'} · Workflow: {wfName ?? 'Não vinculado'} · Handoffs:{' '}
                   {projHandoffs.length} · Entregas v.: {projDeliverables.length}
                 </div>
@@ -336,10 +336,10 @@ export const ProjectsTab: React.FC<ProjectsTabProps> = ({
                     style={{
                       marginTop: 8,
                       padding: 8,
-                      background: '#020617',
+                      background: 'var(--color-canvas)',
                       borderRadius: 6,
                       fontSize: 11,
-                      color: '#cbd5e1',
+                      color: 'var(--color-text-secondary)',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: 6,

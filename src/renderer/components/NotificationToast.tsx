@@ -13,10 +13,10 @@ interface NotificationToastProps {
 }
 
 const typeStyles: Record<string, { bg: string; border: string; icon: string }> = {
-  info: { bg: 'rgba(96, 165, 250, 0.15)', border: '#60A5FA', icon: 'ℹ️' },
-  success: { bg: 'rgba(74, 222, 128, 0.15)', border: '#4ADE80', icon: '✅' },
-  warning: { bg: 'rgba(251, 191, 36, 0.15)', border: '#FBBF24', icon: '⚠️' },
-  error: { bg: 'rgba(248, 113, 113, 0.15)', border: '#F87171', icon: '❌' },
+  info: { bg: 'var(--color-status-info-bg)', border: 'var(--color-status-info)', icon: 'ℹ️' },
+  success: { bg: 'var(--color-status-success-bg)', border: 'var(--color-status-success)', icon: '✅' },
+  warning: { bg: 'var(--color-status-warning-bg)', border: 'var(--color-status-warning)', icon: '⚠️' },
+  error: { bg: 'var(--color-status-error-bg)', border: 'var(--color-status-error)', icon: '❌' },
 };
 
 export const NotificationToast: React.FC<NotificationToastProps> = ({ message, type, onClose }) => {
@@ -51,7 +51,7 @@ export const NotificationToast: React.FC<NotificationToastProps> = ({ message, t
       }}
     >
       <span style={{ fontSize: '1.25rem', flexShrink: 0 }}>{styles.icon}</span>
-      <div style={{ flex: 1, color: '#F0F0F5', lineHeight: 1.5 }}>{message}</div>
+      <div style={{ flex: 1, color: 'var(--color-text-primary)', lineHeight: 1.5 }}>{message}</div>
       <button
         onClick={() => {
           setVisible(false);
@@ -60,7 +60,7 @@ export const NotificationToast: React.FC<NotificationToastProps> = ({ message, t
         style={{
           background: 'none',
           border: 'none',
-          color: '#6E6E8C',
+          color: 'var(--color-text-muted)',
           fontSize: '1.25rem',
           cursor: 'pointer',
           padding: '4px',
@@ -68,8 +68,8 @@ export const NotificationToast: React.FC<NotificationToastProps> = ({ message, t
           transition: 'color 0.2s',
           flexShrink: 0,
         }}
-        onMouseOver={e => (e.currentTarget.style.color = '#F0F0F5')}
-        onMouseOut={e => (e.currentTarget.style.color = '#6E6E8C')}
+        onMouseOver={e => (e.currentTarget.style.color = 'var(--color-text-primary)')}
+        onMouseOut={e => (e.currentTarget.style.color = 'var(--color-text-muted)')}
       >
         ✕
       </button>

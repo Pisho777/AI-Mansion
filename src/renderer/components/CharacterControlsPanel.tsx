@@ -14,9 +14,9 @@ interface Props {
 const buttonStyle: React.CSSProperties = {
   padding: '4px 10px',
   borderRadius: '6px',
-  border: '1px solid #2D2D5E',
-  backgroundColor: '#14142B',
-  color: '#E0E0F5',
+  border: '1px solid var(--color-border-strong)',
+  backgroundColor: 'var(--color-surface-secondary)',
+  color: 'var(--color-text-primary)',
   fontSize: '0.75rem',
   cursor: 'pointer',
 };
@@ -110,10 +110,10 @@ export const CharacterControlsPanel: React.FC<Props> = ({ characters, onNotifica
         gap: '6px',
         padding: '8px',
         borderRadius: '8px',
-        border: '1px solid #2D2D5E',
+        border: '1px solid var(--color-border-strong)',
       }}
     >
-      <div style={{ fontSize: '0.75rem', color: '#A0A0B8' }}>
+      <div style={{ fontSize: '0.75rem', color: 'var(--color-text-secondary)' }}>
         Controle por personagem — marque para mensagem em grupo
       </div>
       {characters.map(c => (
@@ -127,10 +127,10 @@ export const CharacterControlsPanel: React.FC<Props> = ({ characters, onNotifica
             checked={selected.has(c.id)}
             onChange={() => toggleSelected(c.id)}
           />
-          <span style={{ flex: 1, color: '#E0E0F5' }}>
+          <span style={{ flex: 1, color: 'var(--color-text-primary)' }}>
             {c.name}
             {paused.has(c.id) ? (
-              <span style={{ marginLeft: 6, color: '#FFB300' }}>· pausada</span>
+              <span style={{ marginLeft: 6, color: 'var(--color-status-warning)' }}>· pausada</span>
             ) : null}
           </span>
           <button
@@ -150,9 +150,9 @@ export const CharacterControlsPanel: React.FC<Props> = ({ characters, onNotifica
         rows={3}
         style={{
           resize: 'vertical',
-          backgroundColor: '#0E0E22',
-          color: '#E0E0F5',
-          border: '1px solid #2D2D5E',
+          backgroundColor: 'var(--color-surface-primary)',
+          color: 'var(--color-text-primary)',
+          border: '1px solid var(--color-border-strong)',
           borderRadius: '6px',
           padding: '6px',
           fontSize: '0.8rem',
@@ -161,7 +161,7 @@ export const CharacterControlsPanel: React.FC<Props> = ({ characters, onNotifica
       <button
         type="button"
         disabled={busy || selected.size === 0 || content.trim() === ''}
-        style={{ ...buttonStyle, backgroundColor: '#7C5CFF', border: 'none', color: '#FFFFFF' }}
+        style={{ ...buttonStyle, backgroundColor: 'var(--color-accent-primary)', border: 'none', color: 'var(--color-text-primary)' }}
         onClick={() => void broadcast()}
       >
         Enviar para {selected.size} selecionada(s)

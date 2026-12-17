@@ -84,7 +84,7 @@ export const HUD: React.FC<HUDProps> = ({ style }) => {
           borderRadius: 999,
           background: 'var(--bg-glass)',
           border: '1px solid var(--border-subtle)',
-          backdropFilter: 'blur(8px)',
+          
           pointerEvents: 'auto',
           color: 'var(--text-primary)',
           fontSize: 12.5,
@@ -130,9 +130,9 @@ export const HUD: React.FC<HUDProps> = ({ style }) => {
             onClick={() => openCentral('overview')}
             className="mansion-btn mansion-btn--sm"
             style={{
-              background: 'rgba(251, 191, 36, 0.2)',
-              borderColor: 'rgba(251, 191, 36, 0.55)',
-              color: '#fde68a',
+              background: 'var(--color-status-warning-bg)',
+              borderColor: 'var(--color-status-warning)',
+              color: 'var(--color-status-warning)',
             }}
           >
             {pendingApprovals.length} {t.hud.approvalsPending}
@@ -142,7 +142,7 @@ export const HUD: React.FC<HUDProps> = ({ style }) => {
         <button
           type="button"
           className="mansion-btn mansion-btn--sm"
-          style={{ background: 'var(--bg-glass)', backdropFilter: 'blur(8px)' }}
+          style={{ background: 'var(--bg-glass)',  }}
           onClick={() => openCentral('overview')}
         >
           {t.hud.tabCentral}
@@ -151,7 +151,7 @@ export const HUD: React.FC<HUDProps> = ({ style }) => {
         <button
           type="button"
           className="mansion-btn mansion-btn--sm"
-          style={{ background: 'var(--bg-glass)', backdropFilter: 'blur(8px)' }}
+          style={{ background: 'var(--bg-glass)',  }}
           onClick={() => setPauseOpen(true, 'menu')}
         >
           {t.hud.escPause}
@@ -168,7 +168,7 @@ export const HUD: React.FC<HUDProps> = ({ style }) => {
             transform: 'translateX(-50%)',
             padding: '8px 18px',
             borderRadius: 999,
-            background: 'rgba(14, 17, 27, 0.92)',
+            background: 'var(--surface-overlay-background)',
             border: '1px solid var(--border-gold)',
             boxShadow: 'var(--shadow-card)',
             color: 'var(--accent-gold-bright)',

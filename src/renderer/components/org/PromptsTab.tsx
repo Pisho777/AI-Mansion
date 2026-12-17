@@ -163,7 +163,7 @@ export const PromptsTab: React.FC<PromptsTabProps> = ({
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ display: 'grid', gridTemplateColumns: '1.15fr 1fr', gap: 12 }}>
         <div style={orgPanelStyles.card}>
-          <strong style={{ fontSize: 13, color: '#f8fafc', display: 'block', marginBottom: 8 }}>
+          <strong style={{ fontSize: 13, color: 'var(--color-text-primary)', display: 'block', marginBottom: 8 }}>
             Editor Versionado de Prompts
           </strong>
 
@@ -262,7 +262,7 @@ export const PromptsTab: React.FC<PromptsTabProps> = ({
         </div>
 
         <div style={{ ...orgPanelStyles.card, display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <strong style={{ fontSize: 13, color: '#f8fafc' }}>
+          <strong style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>
             Histórico & Comparação ({versions.length} versão(ões))
           </strong>
 
@@ -279,7 +279,7 @@ export const PromptsTab: React.FC<PromptsTabProps> = ({
                   </option>
                 ))}
               </select>
-              <span style={{ color: '#94a3b8', fontSize: 12 }}>vs</span>
+              <span style={{ color: 'var(--color-text-secondary)', fontSize: 12 }}>vs</span>
               <select
                 style={{ ...orgPanelStyles.input, flex: 1 }}
                 value={compareToId}
@@ -314,7 +314,7 @@ export const PromptsTab: React.FC<PromptsTabProps> = ({
               <div
                 key={v.id}
                 style={{
-                  background: 'rgba(30, 41, 59, 0.55)',
+                  background: 'var(--color-surface-secondary)',
                   borderRadius: 6,
                   padding: '6px 8px',
                   fontSize: 11,
@@ -324,7 +324,7 @@ export const PromptsTab: React.FC<PromptsTabProps> = ({
                   style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
                 >
                   <div>
-                    <strong style={{ color: '#e2e8f0' }}>v{v.version}</strong> · {v.changeSummary}
+                    <strong style={{ color: 'var(--color-text-primary)' }}>v{v.version}</strong> · {v.changeSummary}
                     {v.restoredFromVersionId && (
                       <span style={{ ...badgeStyle('info'), marginLeft: 6 }}>Restaurada</span>
                     )}
@@ -337,7 +337,7 @@ export const PromptsTab: React.FC<PromptsTabProps> = ({
                     Restaurar
                   </button>
                 </div>
-                <div style={{ color: '#94a3b8', marginTop: 2 }}>
+                <div style={{ color: 'var(--color-text-secondary)', marginTop: 2 }}>
                   Autor: {v.author} · {formatTimestamp(v.createdAt)} · Hash:{' '}
                   <code>{v.contentHash.slice(0, 10)}</code>
                 </div>
@@ -348,8 +348,8 @@ export const PromptsTab: React.FC<PromptsTabProps> = ({
           {comparison && (
             <div
               style={{
-                background: '#020617',
-                border: '1px solid rgba(148, 163, 184, 0.2)',
+                background: 'var(--color-canvas)',
+                border: '1px solid var(--color-border-subtle)',
                 borderRadius: 6,
                 padding: 8,
                 maxHeight: 150,
@@ -358,7 +358,7 @@ export const PromptsTab: React.FC<PromptsTabProps> = ({
                 fontSize: 11,
               }}
             >
-              <div style={{ marginBottom: 4, color: '#cbd5e1' }}>
+              <div style={{ marginBottom: 4, color: 'var(--color-text-secondary)' }}>
                 v{comparison.fromVersion.version} -&gt; v{comparison.toVersion.version}: +
                 {comparison.addedCount} / -{comparison.removedCount}
               </div>
@@ -368,10 +368,10 @@ export const PromptsTab: React.FC<PromptsTabProps> = ({
                   style={{
                     color:
                       line.kind === 'added'
-                        ? '#86efac'
+                        ? 'var(--color-status-success)'
                         : line.kind === 'removed'
-                          ? '#fca5a5'
-                          : '#94a3b8',
+                          ? 'var(--color-status-error)'
+                          : 'var(--color-text-secondary)',
                   }}
                 >
                   {line.kind === 'added' ? '+' : line.kind === 'removed' ? '-' : ' '} {line.text}
@@ -384,7 +384,7 @@ export const PromptsTab: React.FC<PromptsTabProps> = ({
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
         <div style={orgPanelStyles.card}>
-          <strong style={{ fontSize: 13, color: '#f8fafc', display: 'block', marginBottom: 8 }}>
+          <strong style={{ fontSize: 13, color: 'var(--color-text-primary)', display: 'block', marginBottom: 8 }}>
             Composição Hierárquica Efetiva (Preview)
           </strong>
           <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
@@ -430,10 +430,10 @@ export const PromptsTab: React.FC<PromptsTabProps> = ({
               <pre
                 style={{
                   margin: 0,
-                  background: '#020617',
+                  background: 'var(--color-canvas)',
                   padding: 8,
                   borderRadius: 6,
-                  color: '#cbd5e1',
+                  color: 'var(--color-text-secondary)',
                   fontSize: 11,
                   maxHeight: 160,
                   overflowY: 'auto',
@@ -447,7 +447,7 @@ export const PromptsTab: React.FC<PromptsTabProps> = ({
         </div>
 
         <div style={orgPanelStyles.card}>
-          <strong style={{ fontSize: 13, color: '#f8fafc', display: 'block', marginBottom: 8 }}>
+          <strong style={{ fontSize: 13, color: 'var(--color-text-primary)', display: 'block', marginBottom: 8 }}>
             Snapshot Imutável Capturado por Tarefa ({tasksWithSnapshots.length})
           </strong>
           <select
@@ -464,17 +464,17 @@ export const PromptsTab: React.FC<PromptsTabProps> = ({
           </select>
           {taskSnapshot ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div style={{ fontSize: 11, color: '#94a3b8' }}>
+              <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
                 Capturado em {formatTimestamp(taskSnapshot.capturedAt)} · Hash segurança:{' '}
                 <code>{taskSnapshot.securityPreambleHash.slice(0, 12)}</code>
               </div>
               <pre
                 style={{
                   margin: 0,
-                  background: '#020617',
+                  background: 'var(--color-canvas)',
                   padding: 8,
                   borderRadius: 6,
-                  color: '#cbd5e1',
+                  color: 'var(--color-text-secondary)',
                   fontSize: 11,
                   maxHeight: 160,
                   overflowY: 'auto',
@@ -485,7 +485,7 @@ export const PromptsTab: React.FC<PromptsTabProps> = ({
               </pre>
             </div>
           ) : (
-            <div style={{ fontSize: 12, color: '#64748b' }}>
+            <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
               Edições posteriores de prompts nunca modificam o snapshot congelado nas tarefas já
               iniciadas.
             </div>

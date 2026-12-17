@@ -104,21 +104,21 @@ export const OrganizationDrawer: React.FC<OrganizationDrawerProps> = ({ onNotifi
         bottom: 16,
         width: 'min(1120px, 94vw)',
         zIndex: 1120,
-        background: 'rgba(15, 23, 42, 0.94)',
-        backdropFilter: 'blur(14px)',
-        border: '1px solid rgba(96, 165, 250, 0.28)',
+        background: 'var(--surface-overlay-background)',
+        
+        border: '1px solid var(--color-accent-muted)',
         borderRadius: 14,
         boxShadow: '0 24px 64px rgba(0, 0, 0, 0.6)',
         display: 'flex',
         flexDirection: 'column',
-        color: '#f8fafc',
+        color: 'var(--color-text-primary)',
         pointerEvents: 'auto',
       }}
     >
       <div
         style={{
           padding: '12px 16px',
-          borderBottom: '1px solid rgba(148, 163, 184, 0.18)',
+          borderBottom: '1px solid var(--color-border-subtle)',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
@@ -140,7 +140,7 @@ export const OrganizationDrawer: React.FC<OrganizationDrawerProps> = ({ onNotifi
               </span>
             )}
           </div>
-          <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
+          <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 2 }}>
             Departamentos, Cargos, Perfis Isolados, Prompts Versionados, Esteiras DAG, Handoffs,
             Supervisão e Agendamentos Contínuos
           </div>
@@ -167,7 +167,7 @@ export const OrganizationDrawer: React.FC<OrganizationDrawerProps> = ({ onNotifi
       <div
         style={{
           padding: '8px 16px',
-          borderBottom: '1px solid rgba(148, 163, 184, 0.14)',
+          borderBottom: '1px solid var(--color-border-subtle)',
           display: 'flex',
           gap: 6,
           flexWrap: 'wrap',
@@ -181,11 +181,11 @@ export const OrganizationDrawer: React.FC<OrganizationDrawerProps> = ({ onNotifi
               type="button"
               onClick={() => setSection(s.id)}
               style={{
-                background: active ? 'rgba(37, 99, 235, 0.85)' : 'rgba(30, 41, 59, 0.7)',
-                color: active ? '#ffffff' : '#cbd5e1',
+                background: active ? 'var(--color-accent-primary)' : 'var(--color-surface-secondary)',
+                color: active ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
                 border: active
-                  ? '1px solid rgba(147, 197, 253, 0.6)'
-                  : '1px solid rgba(148, 163, 184, 0.2)',
+                  ? '1px solid var(--color-accent-primary)'
+                  : '1px solid var(--color-border-subtle)',
                 borderRadius: 8,
                 padding: '5px 10px',
                 fontSize: 12,
@@ -203,7 +203,7 @@ export const OrganizationDrawer: React.FC<OrganizationDrawerProps> = ({ onNotifi
                     fontSize: 10,
                     padding: '1px 5px',
                     borderRadius: 999,
-                    background: 'rgba(15, 23, 42, 0.55)',
+                    background: 'var(--surface-input-background)',
                   }}
                 >
                   {s.count}

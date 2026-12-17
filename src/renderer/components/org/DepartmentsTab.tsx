@@ -119,7 +119,7 @@ export const DepartmentsTab: React.FC<DepartmentsTabProps> = ({
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.25fr', gap: 12 }}>
       <form onSubmit={e => void handleSave(e)} style={orgPanelStyles.card}>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-          <strong style={{ fontSize: 13, color: '#f8fafc' }}>
+          <strong style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>
             {editingId ? 'Editar Departamento' : 'Novo Departamento'}
           </strong>
           {editingId && (
@@ -199,7 +199,7 @@ export const DepartmentsTab: React.FC<DepartmentsTabProps> = ({
               alignItems: 'center',
               gap: 6,
               fontSize: 12,
-              color: '#cbd5e1',
+              color: 'var(--color-text-secondary)',
             }}
           >
             <input
@@ -216,7 +216,7 @@ export const DepartmentsTab: React.FC<DepartmentsTabProps> = ({
               alignItems: 'center',
               gap: 6,
               fontSize: 12,
-              color: '#cbd5e1',
+              color: 'var(--color-text-secondary)',
             }}
           >
             <input type="checkbox" checked={active} onChange={e => setActive(e.target.checked)} />
@@ -230,11 +230,11 @@ export const DepartmentsTab: React.FC<DepartmentsTabProps> = ({
       </form>
 
       <div style={{ ...orgPanelStyles.card, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <strong style={{ fontSize: 13, color: '#f8fafc' }}>
+        <strong style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>
           Departamentos Cadastrados ({snapshot.departments.length})
         </strong>
         {snapshot.departments.length === 0 ? (
-          <div style={{ fontSize: 12, color: '#64748b', padding: 12 }}>
+          <div style={{ fontSize: 12, color: 'var(--color-text-muted)', padding: 12 }}>
             Nenhum departamento cadastrado ainda.
           </div>
         ) : (
@@ -252,8 +252,8 @@ export const DepartmentsTab: React.FC<DepartmentsTabProps> = ({
               <div
                 key={dept.id}
                 style={{
-                  background: 'rgba(30, 41, 59, 0.55)',
-                  border: '1px solid rgba(148, 163, 184, 0.14)',
+                  background: 'var(--color-surface-secondary)',
+                  border: '1px solid var(--color-border-subtle)',
                   borderRadius: 8,
                   padding: 10,
                 }}
@@ -262,7 +262,7 @@ export const DepartmentsTab: React.FC<DepartmentsTabProps> = ({
                   style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
                 >
                   <div>
-                    <strong style={{ color: '#f8fafc', fontSize: 13 }}>{dept.name}</strong>
+                    <strong style={{ color: 'var(--color-text-primary)', fontSize: 13 }}>{dept.name}</strong>
                     <span
                       style={{ ...badgeStyle(dept.active ? 'success' : 'neutral'), marginLeft: 8 }}
                     >
@@ -294,14 +294,14 @@ export const DepartmentsTab: React.FC<DepartmentsTabProps> = ({
                   </div>
                 </div>
                 {dept.description && (
-                  <p style={{ margin: '6px 0 4px', fontSize: 12, color: '#cbd5e1' }}>
+                  <p style={{ margin: '6px 0 4px', fontSize: 12, color: 'var(--color-text-secondary)' }}>
                     {dept.description}
                   </p>
                 )}
                 <div
                   style={{
                     fontSize: 11,
-                    color: '#94a3b8',
+                    color: 'var(--color-text-secondary)',
                     display: 'flex',
                     gap: 12,
                     flexWrap: 'wrap',

@@ -34,26 +34,26 @@ export const ApprovalPanel: React.FC = () => {
         <div
           key={req.id}
           style={{
-            backgroundColor: 'rgba(26, 26, 46, 0.96)',
-            border: '1px solid #FFB300',
+            backgroundColor: 'var(--surface-overlay-background)',
+            border: '1px solid var(--color-status-warning)',
             borderRadius: '10px',
             padding: '14px',
             boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
-            color: '#F0F0F5',
+            color: 'var(--color-text-primary)',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-            <span style={{ fontWeight: 700, fontSize: '0.875rem', color: '#FFB300' }}>
+            <span style={{ fontWeight: 700, fontSize: '0.875rem', color: 'var(--color-status-warning)' }}>
               Aprovação Necessária ({req.agentName})
             </span>
-            <span style={{ fontSize: '0.75rem', color: '#A0A0B8' }}>{req.type}</span>
+            <span style={{ fontSize: '0.75rem', color: 'var(--color-text-secondary)' }}>{req.type}</span>
           </div>
           <div style={{ fontSize: '0.8125rem', marginBottom: '6px' }}>{req.preview}</div>
           <div
             style={{
               fontSize: '0.75rem',
-              color: '#A0A0B8',
-              backgroundColor: '#0F0F23',
+              color: 'var(--color-text-secondary)',
+              backgroundColor: 'var(--color-surface-primary)',
               padding: '6px 8px',
               borderRadius: '6px',
               marginBottom: '10px',
@@ -71,8 +71,8 @@ export const ApprovalPanel: React.FC = () => {
                 padding: '6px 10px',
                 borderRadius: '6px',
                 border: 'none',
-                backgroundColor: '#00C853',
-                color: '#0F0F23',
+                backgroundColor: 'var(--color-status-success)',
+                color: 'var(--color-surface-primary)',
                 fontWeight: 600,
                 cursor: 'pointer',
               }}
@@ -86,9 +86,9 @@ export const ApprovalPanel: React.FC = () => {
                 flex: 1,
                 padding: '6px 10px',
                 borderRadius: '6px',
-                border: '1px solid #7C5CFF',
+                border: '1px solid var(--color-accent-primary)',
                 backgroundColor: 'transparent',
-                color: '#7C5CFF',
+                color: 'var(--color-accent-primary)',
                 fontWeight: 600,
                 cursor: 'pointer',
               }}
@@ -103,8 +103,8 @@ export const ApprovalPanel: React.FC = () => {
                 padding: '6px 10px',
                 borderRadius: '6px',
                 border: 'none',
-                backgroundColor: '#FF5252',
-                color: '#FFFFFF',
+                backgroundColor: 'var(--color-status-error)',
+                color: 'var(--color-text-primary)',
                 fontWeight: 600,
                 cursor: 'pointer',
               }}

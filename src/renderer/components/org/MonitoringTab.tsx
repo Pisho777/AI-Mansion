@@ -157,7 +157,7 @@ export const MonitoringTab: React.FC<MonitoringTabProps> = ({
       >
         {metricCards.map(card => (
           <div key={card.label} style={orgPanelStyles.card}>
-            <div style={{ fontSize: 11, color: '#94a3b8' }}>{card.label}</div>
+            <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{card.label}</div>
             <div
               style={{
                 display: 'flex',
@@ -166,7 +166,7 @@ export const MonitoringTab: React.FC<MonitoringTabProps> = ({
                 marginTop: 4,
               }}
             >
-              <strong style={{ fontSize: 20, color: '#f8fafc' }}>{card.value}</strong>
+              <strong style={{ fontSize: 20, color: 'var(--color-text-primary)' }}>{card.value}</strong>
               <span style={badgeStyle(card.tone)}>{card.tone}</span>
             </div>
           </div>
@@ -176,7 +176,7 @@ export const MonitoringTab: React.FC<MonitoringTabProps> = ({
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.25fr', gap: 12 }}>
         <form onSubmit={e => void handleSave(e)} style={orgPanelStyles.card}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-            <strong style={{ fontSize: 13, color: '#f8fafc' }}>
+            <strong style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>
               {editingId ? 'Editar Agendamento Contínuo' : 'Novo Agendamento Autônomo'}
             </strong>
             {editingId && (
@@ -234,7 +234,7 @@ export const MonitoringTab: React.FC<MonitoringTabProps> = ({
                   />
                 </div>
               ) : (
-                <div style={{ fontSize: 11, color: '#94a3b8', paddingTop: 18 }}>
+                <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', paddingTop: 18 }}>
                   Dispara imediatamente no próximo ciclo
                 </div>
               )}
@@ -345,7 +345,7 @@ export const MonitoringTab: React.FC<MonitoringTabProps> = ({
         </form>
 
         <div style={{ ...orgPanelStyles.card, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <strong style={{ fontSize: 13, color: '#f8fafc' }}>
+          <strong style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>
             Agendamentos & Histórico Contínuo ({snapshot.schedules.length})
           </strong>
 
@@ -362,7 +362,7 @@ export const MonitoringTab: React.FC<MonitoringTabProps> = ({
               <div
                 key={s.id}
                 style={{
-                  background: 'rgba(30, 41, 59, 0.55)',
+                  background: 'var(--color-surface-secondary)',
                   borderRadius: 8,
                   padding: 9,
                   fontSize: 11,
@@ -378,7 +378,7 @@ export const MonitoringTab: React.FC<MonitoringTabProps> = ({
                   }}
                 >
                   <div>
-                    <strong style={{ color: '#f8fafc', fontSize: 12 }}>{s.name}</strong>
+                    <strong style={{ color: 'var(--color-text-primary)', fontSize: 12 }}>{s.name}</strong>
                     <span
                       style={{ ...badgeStyle(s.active ? 'success' : 'neutral'), marginLeft: 6 }}
                     >
@@ -417,7 +417,7 @@ export const MonitoringTab: React.FC<MonitoringTabProps> = ({
                     </button>
                   </div>
                 </div>
-                <div style={{ color: '#94a3b8', marginTop: 4 }}>
+                <div style={{ color: 'var(--color-text-secondary)', marginTop: 4 }}>
                   Próxima: {formatTimestamp(s.nextRunAt)} · Última: {formatTimestamp(s.lastRunAt)} ·
                   Política: {s.overlapPolicy}
                 </div>
@@ -425,7 +425,7 @@ export const MonitoringTab: React.FC<MonitoringTabProps> = ({
             ))}
           </div>
 
-          <strong style={{ fontSize: 12, color: '#cbd5e1' }}>
+          <strong style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
             Últimos Disparos ({snapshot.scheduleExecutions.length})
           </strong>
           <div
@@ -441,11 +441,11 @@ export const MonitoringTab: React.FC<MonitoringTabProps> = ({
               <div
                 key={ex.id}
                 style={{
-                  background: 'rgba(15, 23, 42, 0.78)',
+                  background: 'var(--surface-input-background)',
                   borderRadius: 6,
                   padding: '5px 8px',
                   fontSize: 11,
-                  color: '#cbd5e1',
+                  color: 'var(--color-text-secondary)',
                 }}
               >
                 <span

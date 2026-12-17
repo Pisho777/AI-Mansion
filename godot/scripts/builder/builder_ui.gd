@@ -1,6 +1,8 @@
 class_name BuilderUI
 extends Control
 
+const MansionNoirTheme := preload("res://scripts/ui/mansion_noir_theme.gd")
+
 ## Compact, non-intrusive Builder Mode UI for AI MANSION (Godot 4.7).
 ## Preserves clear central 3D visibility while providing floor selectors,
 ## architectural tools, catalog browser with category/search, undo/redo,
@@ -99,15 +101,13 @@ func set_floor_view_mode(view_mode: int) -> void:
 		var b := _floor_btns[k] as Button
 		b.button_pressed = (int(k) == view_mode)
 
-func set_status(text: String, color: Color = Color(0.85, 0.92, 1.0)) -> void:
+func set_status(text: String, color: Color = MansionNoirTheme.COLOR_TEXT_PRIMARY) -> void:
 	if _status_label != null:
 		_status_label.text = text
 		_status_label.add_theme_color_override("font_color", color)
 
 func _make_panel_style() -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.08, 0.07, 0.13, 0.88)
-	sb.border_color = Color(0.76, 0.62, 0.28, 0.85)
+	var sb := MansionNoirTheme.make_panel_style(MansionNoirTheme.SURFACE_SIDEBAR_BG, 10, MansionNoirTheme.COLOR_BORDER_SUBTLE)
 	sb.set_border_width_all(1)
 	sb.set_corner_radius_all(6)
 	sb.content_margin_left = 8
@@ -251,7 +251,7 @@ func _build_ui() -> void:
 
 	var cat_title := Label.new()
 	cat_title.text = "Catálogo de Construção"
-	cat_title.add_theme_color_override("font_color", Color(0.95, 0.84, 0.48))
+	cat_title.add_theme_color_override("font_color", MansionNoirTheme.COLOR_ACCENT_PRIMARY)
 	vbox.add_child(cat_title)
 
 	_search_edit = LineEdit.new()

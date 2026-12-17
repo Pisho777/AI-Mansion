@@ -6,36 +6,36 @@
  */
 
 :root {
-  --color-primary: #7C5CFF;
-  --color-primary-dark: #5A3FD6;
-  --color-primary-light: #A78BFF;
-  --color-primary-glow: rgba(124, 92, 255, 0.4);
+  --color-primary: var(--color-accent-primary);
+  --color-primary-dark: var(--color-accent-muted);
+  --color-primary-light: var(--color-accent-hover);
+  --color-primary-glow: var(--color-accent-soft);
 
-  --color-secondary: #D4AF6A;
-  --color-secondary-dark: #A5803D;
+  --color-secondary: var(--color-accent-primary);
+  --color-secondary-dark: var(--color-accent-muted);
 
-  --color-accent-hermes: #FF6B9D;
-  --color-accent-codex: #4ECDC4;
-  --color-accent-antigravity: #FFD93D;
-  --color-accent-local: #6BCB77;
+  --color-accent-hermes: var(--color-accent-primary);
+  --color-accent-codex: var(--color-status-info);
+  --color-accent-antigravity: var(--color-accent-hover);
+  --color-accent-local: var(--color-status-success);
 
-  --color-success: #34D399;
-  --color-warning: #FBBF24;
-  --color-error: #F87171;
-  --color-info: #60A5FA;
+  --color-success: var(--color-status-success);
+  --color-warning: var(--color-status-warning);
+  --color-error: var(--color-status-error);
+  --color-info: var(--color-status-info);
 
-  --color-bg-primary: #0B0D14;
-  --color-bg-secondary: #121521;
-  --color-bg-tertiary: #090B10;
-  --color-surface: #181C2B;
-  --color-surface-hover: #242A40;
-  --color-border: rgba(166, 174, 196, 0.16);
-  --color-border-light: rgba(212, 175, 106, 0.42);
+  --color-bg-primary: var(--color-canvas);
+  --color-bg-secondary: var(--color-surface-primary);
+  --color-bg-tertiary: var(--color-canvas);
+  --color-surface: var(--color-surface-secondary);
+  --color-surface-hover: var(--color-surface-elevated);
+  --color-border: var(--color-border-subtle);
+  --color-border-light: var(--color-border-strong);
 
-  --color-text-primary: #F2F3F7;
-  --color-text-secondary: #A6AEC4;
-  --color-text-muted: #6C748C;
-  --color-text-inverse: #0B0D14;
+  --color-text-primary: #D8D2C5;
+  --color-text-secondary: #A09E9A;
+  --color-text-muted: #85858F;
+  --color-text-inverse: #111218;
 
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
@@ -122,7 +122,7 @@ code, pre {
 }
 
 ::selection {
-  background-color: rgba(212, 175, 106, 0.28);
+  background-color: var(--color-accent-soft);
   color: var(--color-text-primary);
 }
 
@@ -143,7 +143,7 @@ code, pre {
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(212, 175, 106, 0.45);
+  background: var(--color-accent-muted);
 }
 
 @keyframes fadeIn {

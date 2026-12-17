@@ -3159,3 +3159,31 @@ Evidências: `docs/Progress/evidence/visual-e/`.
 | VIS-PERF-02 | Resultado na vista do jardim à noite (1080p, Alta, RTX 4070 SUPER): 9.546 → 4.861 draw calls e 120 → 223 FPS. As primitivas sobem de 1,27 para 1,94 milhão, porque um móvel juntado é desenhado inteiro quando aparece | Medido | log do tour `--screenshot-ambient` |
 
 **Testes:** as 16 suítes do Godot passam (`test_ambient_life` agora 22/22).
+
+
+## 63. Implementação do Design System Mansion Noir e Migração Visual (`ADR-014`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-16 |
+| Agente | Antigravity |
+| ID da tarefa | `DS-NOIR-001` |
+| Estado anterior | Proposta em `docs/arquitetura/Design-System-AI-MANSION.md` |
+| Alteração | Auditoria visual e técnica (`audit_design_system.md`); implementação da fonte única de tokens semânticos Mansion Noir em `src/renderer/styles/tokens.css` e `src/renderer/styles/tokens.ts` (fundo principal preto 70% sem blur, sidebar 75% com blur restrito, champagne `#C5AA72` como único destaque primário, remoção de roxo `#7C5CFF` e azul `#2563EB`); biblioteca compartilhada atualizada em `src/renderer/components/ui/` (`Button`, `StatusIndicator`, `SidebarNav`, `PageHeader`, `Tooltip`, `PopoverMenu`, `AlertBanner`, `LoadingState`, `SwitchField`, `Icons`); adaptação nativa em `godot/scripts/ui/mansion_noir_theme.gd`; migração da navegação para sidebar recolhível em `MasterCommandCenter.tsx`, tela piloto `AISettingsPage.tsx` e migração global de `OrgSharedStyles.ts`, `StorePage.tsx` e `main.css`. |
+| Evidência | `src/renderer/__tests__/design-system.test.ts` (4/4); suíte Vitest (`34 passed | 2 skipped`, `238 passed | 5 skipped`); `eslint --max-warnings 0`; `tsc --noEmit`; `vite build`; capturas Playwright em `1920x1080`, `1280x720` (sidebar recolhida + hover) e `760x720` (responsivo) sobre cenário 3D da mansão. |
+| Validação | Verificado em navegador real (Edge headless via Playwright) com `shellBg=rgba(8, 9, 12, 0.7)`, `shellBlur=none`, `sideBg=rgba(8, 9, 12, 0.75)`, `sideBlur=blur(12px)`, foco de teclado, `prefers-reduced-motion` e ausência de regressões nos fluxos existentes. |
+| Pendências | Migração progressiva opcional dos painéis nativos do Godot para consumir `MansionNoirTheme` e aprovação formal da `ADR-014` pelo Master. |
+
+
+## 64. Reforma Visual Completa Mansion Noir e Análise da Release 1.5.0
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-16 |
+| Agente | Antigravity |
+| ID da tarefa | `DS-REFORM-FULL` |
+| Estado anterior | Migração parcial (apenas `MasterCommandCenter`, `AISettingsPage`, `OrgSharedStyles`, `StorePage`, `main.css`) |
+| Alteração | Auditoria completa de todas as telas React/Electron e interfaces nativas do Godot (`visual-audit-report.md`); consolidação e teste de paridade `tokens.css` ↔ `tokens.ts` ↔ `godot/scripts/ui/mansion_noir_theme.gd`; migração completa das 10 páginas da Central, 8 abas de `org/`, 11 overlays/modais/drawers (`HUD`, `PauseMenuModal`, `VNOverlay`, `vn-overlay.css`, `VNInspectorModal`, `ApprovalPanel`, `NotificationToast`, `ControlDrawer`, `OrganizationDrawer`, `CharacterControlsPanel`, `CharacterMemoryPanel`) e 7 módulos nativos do Godot (`mansion_ui_style.gd`, `command_center_overlay.gd`, `pause_menu_panel.gd`, `graphics_settings_panel.gd`, `conversation_panel.gd`, `builder_ui.gd`); análise técnica da Release `1.5.0` vs `1.5.1`. |
+| Evidência | `docs/Progress/visual-audit-report.md`, `docs/Progress/visual-migration-report.md`, `docs/Progress/visual-validation-report.md`, `docs/Progress/visual-release-report.md`, capturas em `docs/Progress/visual-validation/`, `src/renderer/__tests__/design-system.test.ts`, `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build:renderer`, `npm.cmd test`. |
+| Validação | Multi-resolução (`1920×1080` a `760×720`) e inspeção visual em navegador real com cenário 3D ao fundo; suíte Vitest completa após a última edição. |
+| Bloqueios/Pendências | Publicação da Release corretiva `1.5.1` (recomendada em lugar de sobrescrever `1.5.0` por compatibilidade SemVer do `electron-updater`) aguarda aprovação e reconciliação de branch (`claude/project-thread-5sy2sk` ↔ `main`) pelo Master. |
