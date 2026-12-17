@@ -87,7 +87,8 @@ static func ground_material(tint: Color = Color.WHITE) -> ShaderMaterial:
 	return _ground_mats[key]
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	WorldWind.tick(delta)
 	_update_actors()
 
 
@@ -209,6 +210,15 @@ func get_tuft_positions() -> PackedVector3Array:
 	return out
 
 
+## Sample tuft transforms kept on the CPU side for headless inspection/tests.
+func get_sample_tuft_transforms() -> Array[Transform3D]:
+	var out: Array[Transform3D] = []
+	for b in _blocks.values():
+		var arr: Array[Transform3D] = (b as Dictionary).get("sample_transforms", [] as Array[Transform3D])
+		out.append_array(arr)
+	return out
+
+
 func _block_rect(key: Vector2i) -> Rect2:
 	return Rect2(BLOCK_ORIGIN + Vector2(key) * BLOCK, Vector2(BLOCK, BLOCK))
 
@@ -231,6 +241,7 @@ func _rebuild_block(key: Vector2i, rect: Rect2, sig: int) -> void:
 	var tufts := 0
 	var flower_n := 0
 	var positions := PackedVector3Array()
+	var sample_transforms: Array[Transform3D] = []
 	for gz in range(nz):
 		for gx in range(nx):
 			var px := rect.position.x + (float(gx) + rng.randf_range(0.05, 0.95)) * spacing
@@ -263,16 +274,23 @@ func _rebuild_block(key: Vector2i, rect: Rect2, sig: int) -> void:
 				variant = "tall"
 			elif roll < 0.42:
 				variant = "wild"
-			# Tufts lean with the wind (local +X -> wind direction) with a soft jitter,
-			# so the lawn looks combed instead of a field of radial stars.
-			var basis := Basis(Vector3.UP, comb_angle + rng.randf_range(-0.55, 0.55) + (_noise(px * 0.3, pz * 0.3) - 0.5) * 0.9).scaled(Vector3.ONE * size)
+			# World-space random 360° yaw + subtle individual tilt and non-uniform scale,
+			# completely independent of camera orientation.
+			var yaw := rng.randf() * TAU
+			var tilt_x := rng.randf_range(-0.14, 0.14)
+			var tilt_z := rng.randf_range(-0.14, 0.14)
+			var s_xz := size * rng.randf_range(0.88, 1.12)
+			var s_y := size * rng.randf_range(0.85, 1.18)
+			var basis := Basis.from_euler(Vector3(tilt_x, yaw, tilt_z)).scaled_local(Vector3(s_xz, s_y, s_xz))
 			var xf := Transform3D(basis, Vector3(px, mask.soil_at(px, pz) - 0.01, pz))
-			var custom := Color(rng.randf(), size, rng.randf(), 0.0)
+			var custom := Color(rng.randf(), s_y, rng.randf(), 0.0)
 			var vkey := variant + ("_w" if wild else "")
 			if not per_variant.has(vkey):
 				per_variant[vkey] = []
 			(per_variant[vkey] as Array).append([xf, custom])
 			positions.append(xf.origin)
+			if sample_transforms.size() < 24:
+				sample_transforms.append(xf)
 			tufts += 1
 			# Wild flowers only inside a few soft clumps, away from edges.
 			var bloom := _noise(px * 0.13 + 40.0, pz * 0.13 - 23.0)
@@ -289,7 +307,7 @@ func _rebuild_block(key: Vector2i, rect: Rect2, sig: int) -> void:
 		_add_multimesh(holder, "Tufts_%s" % vkey, GrassTuftMesh.get_tuft(variant), _wild_mat if wild_ground else _grass_mat, per_variant[vkey])
 	for pal in flowers.keys():
 		_add_multimesh(holder, "Flowers_%d" % int(pal), GrassTuftMesh.get_flower(int(pal)), _flower_mat, flowers[pal])
-	_blocks[key] = {"node": holder, "sig": sig, "tufts": tufts, "flowers": flower_n, "positions": positions}
+	_blocks[key] = {"node": holder, "sig": sig, "tufts": tufts, "flowers": flower_n, "positions": positions, "sample_transforms": sample_transforms}
 
 
 func _add_multimesh(parent: Node3D, node_name: String, mesh: Mesh, mat: Material, items: Array) -> void:

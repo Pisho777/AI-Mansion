@@ -37,18 +37,21 @@ void vertex() {
 	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 
 	vec2 dir = pl_wind_dir();
+	vec2 perp = vec2(-dir.y, dir.x);
 	float t = TIME * wind_speed;
+	float phase = INSTANCE_CUSTOM.b * 6.2831853 + pl_noise(root.xz * 0.31) * 4.5;
 	// Big travelling waves: bands perpendicular to the wind sweep across the lawn.
 	float along = dot(root.xz, dir);
-	float wave = sin(along * 0.42 - t * 1.6 + pl_noise(root.xz * 0.08) * 3.0) * 0.5 + 0.5;
+	float wave = sin(along * 0.42 - t * 1.6 + pl_noise(root.xz * 0.08) * 3.0 + phase * 0.25) * 0.5 + 0.5;
 	float gust = smoothstep(0.15, 0.95, pl_noise(root.xz * 0.05 - dir * t * 0.5));
 	wave = wave * (0.35 + 0.65 * gust);
 	v_wave = wave;
-	// Small, fast flutter, de-phased per blade.
-	float flutter = sin(t * 2.4 + INSTANCE_CUSTOM.b * 6.2831 + COLOR.g * 9.0 + world.x * 0.9 + world.z * 0.7);
+	// Small, fast flutter + secondary cross-wind sway, de-phased per tuft and blade.
+	float flutter = sin(t * 2.4 + phase + COLOR.g * 9.0 + world.x * 0.9 + world.z * 0.7);
+	float cross_sway = sin(t * 1.75 + phase * 1.37 + dot(root.xz, perp) * 0.38) * (0.28 + 0.42 * wave);
 	float bend = wind_strength * (0.20 + 0.85 * wave) + wind_strength * flutter * 0.10;
 	float k = bend_amount * h * h * INSTANCE_CUSTOM.g;
-	vec3 offset_world = vec3(dir.x, 0.0, dir.y) * bend * k;
+	vec3 offset_world = (vec3(dir.x, 0.0, dir.y) * bend + vec3(perp.x, 0.0, perp.y) * (wind_strength * cross_sway * 0.32)) * k;
 	offset_world.y = -bend * bend * k * 0.30;
 
 	// Characters part the grass: push outward and press down.
@@ -57,9 +60,8 @@ void vertex() {
 	offset_world.xz += push.xy * actor_bend * h * INSTANCE_CUSTOM.g;
 	offset_world.y -= press * 0.55 * h * h * INSTANCE_CUSTOM.g * 0.35;
 
-	// MultiMesh instances only rotate around Y and scale uniformly: M^-1 v = M^T v / s^2.
-	float s2 = max(0.0001, dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz));
-	VERTEX += (vec4(offset_world, 0.0) * MODEL_MATRIX).xyz / s2;
+	// Exact inverse linear transform so per-tuft tilt and non-uniform scale deform accurately.
+	VERTEX += inverse(mat3(MODEL_MATRIX)) * offset_world;
 	// Normals lean up a lot: the lawn is lit like one painted surface, with a little
 	// per-blade facing left for texture.
 	NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), 0.86));

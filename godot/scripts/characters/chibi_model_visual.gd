@@ -156,15 +156,41 @@ func _apply_direction_suffix(logical: String) -> void:
 			return
 
 
+func _current_camera_yaw_deg() -> float:
+	if is_inside_tree():
+		var vp := get_viewport()
+		if vp != null:
+			var cam := vp.get_camera_3d()
+			if cam != null:
+				var rig := cam.get_parent()
+				if rig != null and rig.has_method("get_target_yaw_deg"):
+					return float(rig.call("get_target_yaw_deg"))
+				var bz := cam.global_transform.basis.z
+				if Vector2(bz.x, bz.z).length_squared() > 0.0001:
+					return rad_to_deg(atan2(bz.x, bz.z))
+	return CAMERA_YAW_DEG
+
+
 ## Sprite facing strings are screen-relative ("south" = toward the camera).
 func face_screen_direction(dir: String) -> void:
 	if DIR_YAW.has(dir):
-		_target_yaw = deg_to_rad(CAMERA_YAW_DEG + float(DIR_YAW[dir]))
+		_target_yaw = deg_to_rad(_current_camera_yaw_deg() + float(DIR_YAW[dir]))
+
+
+## World-space cardinal/intercardinal facing (independent of camera rotation):
+## south=+Z (0°), east=+X (90°), north=-Z (180°), west=-X (-90°).
+func face_world_direction(dir: String) -> void:
+	if DIR_YAW.has(dir):
+		_target_yaw = deg_to_rad(float(DIR_YAW[dir]))
 
 
 func face_world_vector(v: Vector3) -> void:
 	if Vector2(v.x, v.z).length_squared() > 0.0001:
 		_target_yaw = atan2(v.x, v.z)
+
+
+func get_target_yaw() -> float:
+	return _target_yaw
 
 
 func _process(delta: float) -> void:

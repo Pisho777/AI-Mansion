@@ -6,6 +6,7 @@ extends Node3D
 ## toggled via the Y key without restarting the scene, with locked isometric angles.
 
 signal camera_mode_changed(mode_name: String)
+signal camera_rotated(yaw_step: int, target_yaw_deg: float)
 
 enum Mode { FOLLOW, FREE }
 
@@ -15,6 +16,7 @@ const ISO_YAW_DEG := 45.0
 @export var follow_smoothing: float = 8.0
 @export var free_pan_speed: float = 8.5
 @export var zoom_smoothing: float = 10.0
+@export var yaw_smoothing: float = 10.0
 @export var min_ortho_size: float = 4.0
 @export var max_ortho_size: float = 24.0
 @export var bounds_min: Vector2 = Vector2(-20.0, -18.0)
@@ -27,6 +29,10 @@ var camera: Camera3D
 var ortho_size: float = 7.5
 var _target_ortho_size: float = 7.5
 var _dragging := false
+var yaw_step: int = 0
+var _current_yaw_deg: float = ISO_YAW_DEG
+var _target_yaw_deg: float = ISO_YAW_DEG
+var focus_y_override: float = NAN
 
 ## Miniature tilt-shift on wide views (VIS-UI-05): 0 = off (Low/Medium presets),
 ## 1 = High, 1.4 = Ultra. The top and bottom of the screen soften slightly while the
@@ -39,7 +45,7 @@ var _tilt_attrs: CameraAttributesPractical = null
 var _tilt_applied := Vector2(-1.0, -1.0)
 
 func _ready() -> void:
-	rotation_degrees = Vector3(ISO_PITCH_DEG, ISO_YAW_DEG, 0.0)
+	rotation_degrees = Vector3(ISO_PITCH_DEG, _current_yaw_deg, 0.0)
 	if not has_node("Camera3D"):
 		camera = Camera3D.new()
 		camera.name = "Camera3D"
@@ -70,6 +76,32 @@ func toggle_mode() -> void:
 	mode = Mode.FREE if mode == Mode.FOLLOW else Mode.FOLLOW
 	camera_mode_changed.emit(get_mode_name())
 
+func rotate_cw() -> void:
+	set_yaw_step(posmod(yaw_step + 1, 4))
+
+func rotate_ccw() -> void:
+	set_yaw_step(posmod(yaw_step - 1, 4))
+
+func set_yaw_step(step: int, instant: bool = false) -> void:
+	var next_step := posmod(step, 4)
+	var changed := next_step != yaw_step
+	yaw_step = next_step
+	_target_yaw_deg = ISO_YAW_DEG + float(yaw_step) * 90.0
+	if instant:
+		_current_yaw_deg = _target_yaw_deg
+		rotation_degrees = Vector3(ISO_PITCH_DEG, _current_yaw_deg, 0.0)
+	if changed:
+		camera_rotated.emit(yaw_step, _target_yaw_deg)
+
+func get_yaw_step() -> int:
+	return yaw_step
+
+func get_target_yaw_deg() -> float:
+	return _target_yaw_deg
+
+func get_target_cam_back() -> Vector3:
+	return Basis.from_euler(Vector3(deg_to_rad(ISO_PITCH_DEG), deg_to_rad(_target_yaw_deg), 0.0)).z.normalized()
+
 func set_ortho_size(new_size: float) -> void:
 	ortho_size = clampf(new_size, min_ortho_size, max_ortho_size)
 	_target_ortho_size = ortho_size
@@ -94,9 +126,10 @@ func focus_world_point(world_pos: Vector3, desired_zoom: float = -1.0) -> void:
 
 func snap_to_target() -> void:
 	if target_node != null:
+		var desired_y: float = (focus_y_override + 0.7) if not is_nan(focus_y_override) else (target_node.global_position.y + 0.7)
 		global_position = Vector3(
 			clampf(target_node.global_position.x, bounds_min.x, bounds_max.x),
-			target_node.global_position.y + 0.7,
+			desired_y,
 			clampf(target_node.global_position.z, bounds_min.y, bounds_max.y)
 		)
 
@@ -108,6 +141,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		toggle_mode()
 		get_viewport().set_input_as_handled()
 		return
+	if event is InputEventKey:
+		var ke := event as InputEventKey
+		if ke.pressed and not ke.echo and not (ke.ctrl_pressed or ke.alt_pressed or ke.meta_pressed):
+			var kc := ke.keycode if ke.keycode != KEY_NONE else ke.physical_keycode
+			if kc == KEY_COMMA or kc == KEY_BRACKETLEFT or kc == KEY_Q:
+				rotate_ccw()
+				get_viewport().set_input_as_handled()
+				return
+			if kc == KEY_PERIOD or kc == KEY_BRACKETRIGHT:
+				rotate_cw()
+				get_viewport().set_input_as_handled()
+				return
 
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
@@ -170,6 +215,12 @@ func _update_tilt_shift() -> void:
 	_tilt_attrs.dof_blur_amount = 0.06 * amount
 
 func _process(delta: float) -> void:
+	if absf(wrapf(_current_yaw_deg - _target_yaw_deg, -180.0, 180.0)) > 0.01:
+		_current_yaw_deg = rad_to_deg(lerp_angle(deg_to_rad(_current_yaw_deg), deg_to_rad(_target_yaw_deg), clampf(yaw_smoothing * delta, 0.0, 1.0)))
+		if absf(wrapf(_current_yaw_deg - _target_yaw_deg, -180.0, 180.0)) < 0.05:
+			_current_yaw_deg = _target_yaw_deg
+		rotation_degrees = Vector3(ISO_PITCH_DEG, _current_yaw_deg, 0.0)
+
 	_update_tilt_shift()
 	if not is_equal_approx(ortho_size, _target_ortho_size):
 		ortho_size = lerpf(ortho_size, _target_ortho_size, clampf(zoom_smoothing * delta, 0.0, 1.0))
@@ -179,9 +230,10 @@ func _process(delta: float) -> void:
 			camera.size = ortho_size
 
 	if mode == Mode.FOLLOW and target_node != null:
+		var desired_y: float = (focus_y_override + 0.7) if not is_nan(focus_y_override) else (target_node.global_position.y + 0.7)
 		var desired := Vector3(
 			target_node.global_position.x,
-			target_node.global_position.y + 0.7,
+			desired_y,
 			target_node.global_position.z
 		)
 		global_position = global_position.lerp(desired, clampf(follow_smoothing * delta, 0.0, 1.0))

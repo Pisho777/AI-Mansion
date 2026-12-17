@@ -27,6 +27,7 @@ extends Node
 
 signal visibility_mode_changed(mode_name: String)
 signal active_level_changed(level_id: String, storey: int)
+signal floor_mode_changed(auto_mode: bool, displayed_storey: int)
 
 enum VisibilityMode { FULL, SMART, ROOM, CUTAWAY }
 
@@ -64,6 +65,10 @@ var _camera_rig: Node3D = null
 var _focus_actor: Node3D = null
 
 var _active_storey: int = GROUND
+var floor_auto_mode: bool = true
+var manual_storey: int = 0
+var _last_emitted_auto_mode: bool = true
+var _last_emitted_storey: int = GROUND
 var _override_storey: int = GROUND
 var _override_active: bool = false
 var _override_overview: bool = false
@@ -179,6 +184,10 @@ func clear() -> void:
 	_has_last_update = false
 	_last_key = ""
 	_active_storey = GROUND
+	floor_auto_mode = true
+	manual_storey = 0
+	_last_emitted_auto_mode = true
+	_last_emitted_storey = GROUND
 
 
 # ---------------------------------------------------------------- modes
@@ -232,6 +241,75 @@ func clear_view_override() -> void:
 	_override_active = false
 	_override_overview = false
 	_refresh_last(true)
+
+
+# ---------------------------------------------------------------- floor control (Auto / Manual)
+
+func _min_storey() -> int:
+	var m: int = int(MansionPlan.STOREYS[0])
+	for s in MansionPlan.STOREYS:
+		m = mini(m, int(s))
+	return m
+
+
+func _max_storey() -> int:
+	var m: int = int(MansionPlan.STOREYS[0])
+	for s in MansionPlan.STOREYS:
+		m = maxi(m, int(s))
+	return m
+
+
+func set_floor_auto_mode(enabled: bool) -> void:
+	if floor_auto_mode == enabled:
+		return
+	floor_auto_mode = enabled
+	if _has_last_update:
+		_refresh_last(true)
+	else:
+		_last_emitted_auto_mode = floor_auto_mode
+		_last_emitted_storey = _active_storey
+		floor_mode_changed.emit(floor_auto_mode, _active_storey)
+
+
+func set_manual_storey(storey: int) -> void:
+	var clamped := clampi(storey, _min_storey(), _max_storey())
+	var changed := floor_auto_mode or manual_storey != clamped or _active_storey != clamped
+	floor_auto_mode = false
+	manual_storey = clamped
+	if _has_last_update:
+		_refresh_last(true)
+	elif changed:
+		var storey_changed := _active_storey != manual_storey
+		_active_storey = manual_storey
+		_apply_level_visibility()
+		_apply_actor_visibility()
+		if storey_changed:
+			active_level_changed.emit(get_active_level_id(), _active_storey)
+		_last_emitted_auto_mode = floor_auto_mode
+		_last_emitted_storey = _active_storey
+		floor_mode_changed.emit(floor_auto_mode, _active_storey)
+
+
+func step_manual_storey(delta: int) -> void:
+	var base_storey := manual_storey
+	if floor_auto_mode:
+		base_storey = 0 if _active_storey == GROUND else _active_storey
+	var storeys := MansionPlan.STOREYS
+	var idx := storeys.find(base_storey)
+	if idx == -1:
+		idx = storeys.find(0)
+		if idx == -1:
+			idx = 0
+	var next_idx := clampi(idx + delta, 0, storeys.size() - 1)
+	set_manual_storey(int(storeys[next_idx]))
+
+
+func get_displayed_storey() -> int:
+	return _active_storey
+
+
+func is_floor_auto_mode() -> bool:
+	return floor_auto_mode
 
 
 # ---------------------------------------------------------------- queries
@@ -294,10 +372,12 @@ func update_visibility(focus_pos: Vector3, focus_room_id: String, _focus_floor: 
 	var storey: int
 	if _override_active:
 		storey = _override_storey
+	elif not floor_auto_mode:
+		storey = manual_storey
 	else:
 		storey = WorldLevels.storey_for_position(focus_pos, _active_storey)
 	var moved := focus_pos.distance_squared_to(_last_focus_pos) > 0.15 * 0.15
-	var key := "%d|%d|%s|%s|%d" % [mode, storey, str(_override_overview), str(_override_active), int(ortho_size * 2.0)]
+	var key := "%d|%d|%s|%s|%s|%d" % [mode, storey, str(floor_auto_mode), str(_override_overview), str(_override_active), int(ortho_size * 2.0)]
 	if not force and not moved and key == _last_key and cam_back.is_equal_approx(_last_cam_back):
 		return
 	_has_last_update = true
@@ -318,6 +398,10 @@ func update_visibility(focus_pos: Vector3, focus_room_id: String, _focus_floor: 
 	_update_focus_silhouette(cam_back)
 	if storey_changed:
 		active_level_changed.emit(get_active_level_id(), _active_storey)
+	if floor_auto_mode != _last_emitted_auto_mode or _active_storey != _last_emitted_storey:
+		_last_emitted_auto_mode = floor_auto_mode
+		_last_emitted_storey = _active_storey
+		floor_mode_changed.emit(floor_auto_mode, _active_storey)
 
 
 func compute_level_visible(level: BuildingLevel) -> bool:
@@ -351,6 +435,10 @@ func _apply_level_visibility() -> void:
 
 func _camera_back() -> Vector3:
 	if _camera_rig != null and is_instance_valid(_camera_rig):
+		if _camera_rig.has_method("get_target_cam_back"):
+			var tb: Variant = _camera_rig.call("get_target_cam_back")
+			if tb is Vector3 and (tb as Vector3).length_squared() > 0.001:
+				return (tb as Vector3).normalized()
 		var b := _camera_rig.global_transform.basis.z
 		if b.length_squared() > 0.001:
 			return b.normalized()
@@ -467,9 +555,13 @@ func _apply_front_wall_cuts(focus: Vector3, active_pieces: Array[Dictionary], ac
 		var axis: String = first["axis"]
 		var line: float = first["fixed"]
 		if axis == "":
-			var c := (active[int(idxs[0])]["aabb"] as AABB).get_center()
+			var bb0 := active[int(idxs[0])]["aabb"] as AABB
+			var c := bb0.get_center()
 			var ow: Vector3 = first["outward"]
-			axis = "x" if absf(ow.z) >= absf(ow.x) else "z"
+			if ow.length_squared() > 0.01:
+				axis = "x" if absf(ow.z) >= absf(ow.x) else "z"
+			else:
+				axis = "x" if bb0.size.x >= bb0.size.z else "z"
 			line = c.z if axis == "x" else c.x
 		var ahead: float
 		if axis == "x":

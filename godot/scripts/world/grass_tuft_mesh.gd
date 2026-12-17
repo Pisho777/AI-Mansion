@@ -61,12 +61,10 @@ static func _build_tuft(variant: String) -> ArrayMesh:
 		var ang := TAU * (float(i) / float(blades)) + rng.randf_range(-0.45, 0.45)
 		var radius := sqrt(rng.randf()) * spread
 		var height := rng.randf_range(h_min, h_max) * lerpf(1.0, 0.75, radius / maxf(spread, 0.001))
-		var lean := rng.randf_range(0.20, 0.65)
-		var twist := rng.randf_range(-0.7, 0.7)
+		var lean := rng.randf_range(0.16, 0.56)
+		var twist := rng.randf_range(-0.75, 0.75)
 		var blade_id := rng.randf()
-		# Combed look: most blades lean the same way (local +X, aligned with the wind
-		# by GrassField), like the long strokes of a painted meadow seen from above.
-		var lean_ang := rng.randf_range(-0.85, 0.85) if rng.randf() < 0.8 else ang
+		var lean_ang := ang + rng.randf_range(-0.35, 0.35)
 		_add_blade(st, Vector3(cos(ang) * radius, 0.0, sin(ang) * radius), lean_ang, height, w * rng.randf_range(0.75, 1.3), lean, twist, segs, blade_id)
 	st.generate_normals()
 	return st.commit()
