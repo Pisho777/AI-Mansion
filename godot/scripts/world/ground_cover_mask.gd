@@ -25,17 +25,23 @@ const KIND_GRASS := 1
 const KIND_WILD := 2
 const TAG := "ground_cover"
 
+const SMOOTH_RADIUS_CELLS := 6
+
 var origin := Vector2.ZERO
 var width: int = 0
 var height: int = 0
 var kind := PackedByteArray()
 var soil_y := PackedFloat32Array()
 var dist := PackedFloat32Array()
+var wild_blend := PackedFloat32Array()
+var density_scale := PackedFloat32Array()
 var grass_cells: int = 0
 var blocked_cells: int = 0
 ## Path-like rectangles (paths, terraces, plazas) with their top height, for the
 ## worn dirt edge drawn around them.
 var path_rects: Array[Dictionary] = []
+## Allows isolated showcases and unit tests without a Mansion to disable WorldLevels footprints.
+var include_building_footprints: bool = true
 
 
 ## Rebuilds the whole mask from the live estate. `root` must be inside the tree.
@@ -58,11 +64,12 @@ func build(root: Node, surface_layer: SurfaceLayer = null, extra_blockers: Array
 	for pass_kind in [KIND_WILD, KIND_GRASS]:
 		for s in sources:
 			if int(s["kind"]) == pass_kind:
-				_paint(s["rect"], pass_kind, float(s["top"]))
+				_paint(s["rect"], pass_kind, float(s["top"]), float(s.get("density", 1.0)))
 	for r in tagged_blockers:
 		_block(r)
-	for fp: Rect2 in WorldLevels.get_building_footprints():
-		_block(fp)
+	if include_building_footprints:
+		for fp: Rect2 in WorldLevels.get_building_footprints():
+			_block(fp)
 	if surface_layer != null:
 		for t in surface_layer.get_ground_tiles():
 			if str(t["family_id"]) != "grass":
@@ -71,6 +78,7 @@ func build(root: Node, surface_layer: SurfaceLayer = null, extra_blockers: Array
 		_block(r)
 	_block_collision_footprints(root)
 	_block_standing_meshes(root)
+	_smooth_continuous_fields()
 	_compute_distance()
 	grass_cells = 0
 	blocked_cells = 0
@@ -106,6 +114,16 @@ func distance_at(x: float, z: float) -> float:
 	return 0.0 if i < 0 else dist[i]
 
 
+## Smooth wildness blend at world XZ (0.0 = manicured lawn, 1.0 = wild outer lot).
+func wild_blend_at(x: float, z: float) -> float:
+	return _sample_field(wild_blend, x, z, 0.0)
+
+
+## Smooth per-region grass density multiplier at world XZ (1.0 = default density).
+func density_scale_at(x: float, z: float) -> float:
+	return _sample_field(density_scale, x, z, 1.0)
+
+
 ## Grass allowed at the point (used by tests and by other scatter systems).
 func allows_grass(x: float, z: float) -> bool:
 	return kind_at(x, z) != KIND_NONE
@@ -125,7 +143,7 @@ func region_signature(r: Rect2) -> int:
 		var row := z * width
 		for x in range(x0, x1):
 			var i := row + x
-			h = (h * 31 + kind[i] * 7 + int(dist[i] * 8.0)) & 0x3fffffff
+			h = (h * 31 + kind[i] * 7 + int(dist[i] * 8.0) + int(round(wild_blend[i] * 16.0)) * 13 + int(round(density_scale[i] * 16.0)) * 19) & 0x3fffffff
 	return h
 
 
@@ -145,6 +163,12 @@ func _allocate(bounds: Rect2) -> void:
 	dist = PackedFloat32Array()
 	dist.resize(n)
 	dist.fill(0.0)
+	wild_blend = PackedFloat32Array()
+	wild_blend.resize(n)
+	wild_blend.fill(0.0)
+	density_scale = PackedFloat32Array()
+	density_scale.resize(n)
+	density_scale.fill(1.0)
 
 
 func _index(x: float, z: float) -> int:
@@ -165,9 +189,9 @@ func _collect_tagged(node: Node, sources: Array[Dictionary], blockers: Array[Rec
 		var top := box.end.y
 		match str(mi.get_meta(TAG)):
 			"grass":
-				sources.append({"rect": rect, "kind": KIND_GRASS, "top": top})
+				sources.append({"rect": rect, "kind": KIND_GRASS, "top": top, "density": float(mi.get_meta("grass_density", 1.0))})
 			"grass_wild":
-				sources.append({"rect": rect, "kind": KIND_WILD, "top": top})
+				sources.append({"rect": rect, "kind": KIND_WILD, "top": top, "density": float(mi.get_meta("grass_density", 1.0))})
 			"path":
 				blockers.append(rect)
 				path_rects.append({"rect": rect, "top": top})
@@ -186,20 +210,26 @@ func _cells(r: Rect2) -> Rect2i:
 	return Rect2i(x0, z0, x1 - x0, z1 - z0)
 
 
-func _paint(r: Rect2, k: int, top: float) -> void:
+func _paint(r: Rect2, k: int, top: float, dens: float = 1.0) -> void:
 	# Sources use cell centres so neighbouring lots do not bleed into each other.
 	var x0 := clampi(int(round((r.position.x - origin.x) / CELL)), 0, width)
 	var x1 := clampi(int(round((r.end.x - origin.x) / CELL)), 0, width)
 	var z0 := clampi(int(round((r.position.y - origin.y) / CELL)), 0, height)
 	var z1 := clampi(int(round((r.end.y - origin.y) / CELL)), 0, height)
+	var wb := 1.0 if k == KIND_WILD else 0.0
+	var clamped_dens := clampf(dens, 0.05, 3.0)
 	for z in range(z0, z1):
 		var row := z * width
 		for x in range(x0, x1):
+			var idx := row + x
 			# Overlapping ground (estate lawn over lot ground): the higher top is the
 			# visible soil.
-			if kind[row + x] == KIND_NONE or top >= soil_y[row + x]:
-				kind[row + x] = k
-				soil_y[row + x] = maxf(top, soil_y[row + x]) if kind[row + x] == k else top
+			if kind[idx] == KIND_NONE or top >= soil_y[idx]:
+				var prev_kind := kind[idx]
+				kind[idx] = k
+				soil_y[idx] = maxf(top, soil_y[idx]) if prev_kind == k else top
+				wild_blend[idx] = wb
+				density_scale[idx] = clamped_dens
 
 
 func _block(r: Rect2) -> void:
@@ -335,3 +365,157 @@ func _compute_distance() -> void:
 	for z in range(height):
 		dist[z * width] = minf(dist[z * width], CELL * 0.5)
 		dist[z * width + width - 1] = minf(dist[z * width + width - 1], CELL * 0.5)
+
+
+## Fast O(width * height) 2-pass separable box blur (radius = SMOOTH_RADIUS_CELLS)
+## restricted to active grass cells (kind != KIND_NONE) so paths and structures
+## never dilute surrounding lawn values.
+func _smooth_continuous_fields() -> void:
+	if width <= 0 or height <= 0:
+		return
+	var n := width * height
+	var tmp_wild := PackedFloat32Array()
+	tmp_wild.resize(n)
+	var tmp_dens := PackedFloat32Array()
+	tmp_dens.resize(n)
+	var r := SMOOTH_RADIUS_CELLS
+	var h_init := mini(width, r + 1)
+	var v_init := mini(height, r + 1)
+
+	for _pass in range(2):
+		# Horizontal pass: wild_blend / density_scale -> tmp_wild / tmp_dens
+		for z in range(height):
+			var row := z * width
+			var sum_w := 0.0
+			var sum_d := 0.0
+			var cnt := 0
+			for j in range(h_init):
+				var idx := row + j
+				if kind[idx] != KIND_NONE:
+					sum_w += wild_blend[idx]
+					sum_d += density_scale[idx]
+					cnt += 1
+			for x in range(width):
+				var idx := row + x
+				if kind[idx] != KIND_NONE and cnt > 0:
+					var inv := 1.0 / float(cnt)
+					tmp_wild[idx] = sum_w * inv
+					tmp_dens[idx] = sum_d * inv
+				else:
+					tmp_wild[idx] = wild_blend[idx]
+					tmp_dens[idx] = density_scale[idx]
+				var rem_x := x - r
+				if rem_x >= 0:
+					var r_idx := row + rem_x
+					if kind[r_idx] != KIND_NONE:
+						sum_w -= wild_blend[r_idx]
+						sum_d -= density_scale[r_idx]
+						cnt -= 1
+				var add_x := x + r + 1
+				if add_x < width:
+					var a_idx := row + add_x
+					if kind[a_idx] != KIND_NONE:
+						sum_w += wild_blend[a_idx]
+						sum_d += density_scale[a_idx]
+						cnt += 1
+				if cnt == 0:
+					sum_w = 0.0
+					sum_d = 0.0
+
+		# Vertical pass: tmp_wild / tmp_dens -> wild_blend / density_scale
+		for x in range(width):
+			var sum_w := 0.0
+			var sum_d := 0.0
+			var cnt := 0
+			for j in range(v_init):
+				var idx := j * width + x
+				if kind[idx] != KIND_NONE:
+					sum_w += tmp_wild[idx]
+					sum_d += tmp_dens[idx]
+					cnt += 1
+			for z in range(height):
+				var idx := z * width + x
+				if kind[idx] != KIND_NONE and cnt > 0:
+					var inv := 1.0 / float(cnt)
+					wild_blend[idx] = sum_w * inv
+					density_scale[idx] = sum_d * inv
+				var rem_z := z - r
+				if rem_z >= 0:
+					var r_idx := rem_z * width + x
+					if kind[r_idx] != KIND_NONE:
+						sum_w -= tmp_wild[r_idx]
+						sum_d -= tmp_dens[r_idx]
+						cnt -= 1
+				var add_z := z + r + 1
+				if add_z < height:
+					var a_idx := add_z * width + x
+					if kind[a_idx] != KIND_NONE:
+						sum_w += tmp_wild[a_idx]
+						sum_d += tmp_dens[a_idx]
+						cnt += 1
+				if cnt == 0:
+					sum_w = 0.0
+					sum_d = 0.0
+
+
+func _sample_field(field: PackedFloat32Array, x: float, z: float, fallback: float) -> float:
+	if not has_data() or field.size() != width * height:
+		return fallback
+	if x < origin.x or z < origin.y or x >= origin.x + float(width) * CELL or z >= origin.y + float(height) * CELL:
+		return fallback
+	var fx := (x - origin.x) / CELL - 0.5
+	var fz := (z - origin.y) / CELL - 0.5
+	var ix := int(floor(fx))
+	var iz := int(floor(fz))
+	var x0 := clampi(ix, 0, width - 1)
+	var x1 := clampi(ix + 1, 0, width - 1)
+	var z0 := clampi(iz, 0, height - 1)
+	var z1 := clampi(iz + 1, 0, height - 1)
+	var wx := clampf(fx - float(ix), 0.0, 1.0)
+	var wz := clampf(fz - float(iz), 0.0, 1.0)
+	var w00 := (1.0 - wx) * (1.0 - wz)
+	var w10 := wx * (1.0 - wz)
+	var w01 := (1.0 - wx) * wz
+	var w11 := wx * wz
+	var sum := 0.0
+	var wsum := 0.0
+	var i00 := z0 * width + x0
+	if kind[i00] != KIND_NONE:
+		sum += field[i00] * w00
+		wsum += w00
+	var i10 := z0 * width + x1
+	if kind[i10] != KIND_NONE:
+		sum += field[i10] * w10
+		wsum += w10
+	var i01 := z1 * width + x0
+	if kind[i01] != KIND_NONE:
+		sum += field[i01] * w01
+		wsum += w01
+	var i11 := z1 * width + x1
+	if kind[i11] != KIND_NONE:
+		sum += field[i11] * w11
+		wsum += w11
+	if wsum > 0.0001:
+		return sum / wsum
+	var cx := clampi(int(round(fx)), 0, width - 1)
+	var cz := clampi(int(round(fz)), 0, height - 1)
+	var best_d2 := 999999
+	var best_val := fallback
+	var found := false
+	for dz in range(-2, 3):
+		var nz := cz + dz
+		if nz < 0 or nz >= height:
+			continue
+		var row := nz * width
+		for dx in range(-2, 3):
+			var nx := cx + dx
+			if nx < 0 or nx >= width:
+				continue
+			var ni := row + nx
+			if kind[ni] != KIND_NONE:
+				var d2 := dx * dx + dz * dz
+				if not found or d2 < best_d2:
+					best_d2 = d2
+					best_val = field[ni]
+					found = true
+	return best_val

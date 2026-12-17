@@ -13,11 +13,9 @@ uniform float under_shade : hint_range(0.3, 1.0) = 0.82;
 uniform vec3 soil_color : source_color = vec3(0.42, 0.34, 0.20);
 
 varying vec3 v_world;
-varying float v_cloud;
 
 void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	v_cloud = pl_cloud(v_world.xz);
 }
 
 void fragment() {
@@ -39,5 +37,6 @@ void fragment() {
 }
 
 void light() {
-	pl_light(NORMAL, LIGHT, LIGHT_COLOR, ATTENUATION, v_cloud, 0.0, VIEW, ALBEDO, LIGHT_IS_DIRECTIONAL, DIFFUSE_LIGHT);
+	float cloud = LIGHT_IS_DIRECTIONAL ? pl_cloud(v_world.xz) : 0.0;
+	pl_light(NORMAL, LIGHT, LIGHT_COLOR, ATTENUATION, cloud, 0.0, VIEW, ALBEDO, LIGHT_IS_DIRECTIONAL, DIFFUSE_LIGHT);
 }

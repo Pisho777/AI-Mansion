@@ -5,9 +5,9 @@ extends Node3D
 ##
 ## - Unlocked lots: walkable grass ground with collision inside the estate
 ##   NavigationRegion3D, so the navigation mesh grows with the property.
-## - Available lots: lighter wild ground, corner stakes and a sign on the border;
-##   [E] at the sign unlocks the lot without restarting the game.
-## - Locked lots: darker wild ground with trees; not reachable.
+## - Available lots: continuous wild ground with nature props, corner stakes and a
+##   sign on the border; [E] at the sign unlocks the lot without restarting the game.
+## - Locked lots: continuous wild ground with trees; not reachable.
 ## - Border of the usable area: hedges (towards locked lots / map edge) or a low
 ##   wooden fence (towards available lots), both with collision.
 ## The mansion and everything built inside the original estate are never moved:
@@ -279,11 +279,11 @@ func _surface_tint(lot: EstateLot) -> Color:
 	return Color.WHITE
 
 
-## Painted lawn ground (VIS-GRASS), shared with the house lawns; `tint` keeps each
-## lot's character (meadow, grove, fields) and darkens locked lots.
-func _grass_mat(tint: Color) -> Material:
-	# Only a hint of the lot tint: the blades on top use the untinted palette.
-	return GrassField.ground_material(Color.WHITE.lerp(tint, 0.35))
+## Painted lawn ground (VIS-GRASS), shared with the house lawns; always uses the
+## untinted world-space material so unlocked, available, and locked lots form one
+## continuous painted lawn without hard rectangular tint seams.
+func _grass_mat(_tint: Color = Color.WHITE) -> Material:
+	return GrassField.ground_material(Color.WHITE)
 
 
 func _plain_mat(key: String, color: Color, emission: float = 0.0) -> StandardMaterial3D:
@@ -343,7 +343,7 @@ func _build_ground_piece(lot: EstateLot, r: Rect2, node_name: String) -> void:
 	var bm := BoxMesh.new()
 	bm.size = Vector3(r.size.x, 0.30, r.size.y)
 	mi.mesh = bm
-	mi.material_override = _grass_mat(_surface_tint(lot))
+	mi.material_override = _grass_mat()
 	mi.set_meta(GroundCoverMask.TAG, "grass")
 	body.add_child(mi)
 
@@ -361,16 +361,13 @@ func _build_wild_lot(lot: EstateLot, available: bool) -> void:
 	root.set_meta("lot_id", lot.id)
 	_preview_root.add_child(root)
 
-	var tint := _surface_tint(lot)
-	tint = tint * (Color(0.90, 0.88, 0.62) if available else Color(0.46, 0.52, 0.46))
-	tint.a = 1.0
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	# Slightly lower than unlocked ground so the usable edge reads as a step of turf.
+	# Flush with unlocked ground so the painted soil is continuous across lot borders.
 	bm.size = Vector3(r.size.x, 0.30, r.size.y)
 	mi.mesh = bm
-	mi.position = Vector3(r.get_center().x, lot.ground_height - 0.08 - 0.15, r.get_center().y)
-	mi.material_override = _grass_mat(tint)
+	mi.position = Vector3(r.get_center().x, lot.ground_height - 0.15, r.get_center().y)
+	mi.material_override = _grass_mat()
 	mi.set_meta(GroundCoverMask.TAG, "grass_wild")
 	root.add_child(mi)
 
@@ -386,7 +383,7 @@ func _build_wild_lot(lot: EstateLot, available: bool) -> void:
 	for t in range(tree_count):
 		var p := Vector3(
 			r.position.x + rng.randf_range(2.6, r.size.x - 2.6),
-			lot.ground_height - 0.08,
+			lot.ground_height,
 			r.position.y + rng.randf_range(2.6, r.size.y - 2.6)
 		)
 		var rel := NatureProps.pick(NatureProps.TREES_GROVE if grove else NatureProps.TREES_GARDEN, rng)
@@ -396,7 +393,7 @@ func _build_wild_lot(lot: EstateLot, available: bool) -> void:
 		for _i in range(int(e[1])):
 			var q := Vector3(
 				r.position.x + rng.randf_range(1.2, r.size.x - 1.2),
-				lot.ground_height - 0.08,
+				lot.ground_height,
 				r.position.y + rng.randf_range(1.2, r.size.y - 1.2)
 			)
 			NatureProps.spawn(root, NatureProps.pick(e[0], rng), q, rng.randf_range(0.0, 360.0), rng.randf_range(float(e[2]), float(e[3])))
