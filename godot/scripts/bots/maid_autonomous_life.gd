@@ -1,0 +1,1029 @@
+class_name MaidAutonomousLife
+extends Node
+
+## Autonomous everyday life controller for AI Maids (AIAgentNPC, SessionBotNPC)
+## and shared spot-reservation registry with AmbientSimNPC.
+##
+## Design guarantees:
+## - Strictly yields to explicit tasks/navigation, Master interaction, and any busy/
+##   paused/disconnected operational state (owner.can_run_autonomous_life()).
+## - Never invents AI work: uses only honest ambient animations (idle, walk, sitting,
+##   reading, drinking) and never modifies operational_status or visual_state.
+## - Uses shared static reservations + physical occupancy checks so two Maids (or
+##   Master/Clara) never claim or sit on the same seat simultaneously.
+
+enum State { YIELDED, IDLE, WALKING, SITTING, INTERACTING }
+
+const SEAT_GROUP := "mansion_seats"
+const POI_GROUP := "mansion_pois"
+const OCCUPANCY_RADIUS_XZ := 0.75
+const OCCUPANCY_RADIUS_Y := 1.0
+const STALL_TIMEOUT_SEC := 2.2
+
+## Shared spot reservation table across all Maids & Clara: spot_id -> owner_id.
+static var _reserved_spots: Dictionary = {}
+
+var owner_body: Character2DIn3D = null
+var state: State = State.YIELDED
+
+@export var move_speed: float = 1.75
+@export var idle_min_sec: float = 2.5
+@export var idle_max_sec: float = 6.0
+@export var sit_min_sec: float = 8.0
+@export var sit_max_sec: float = 20.0
+@export var interact_min_sec: float = 5.0
+@export var interact_max_sec: float = 11.0
+
+## Optional flag for synthetic tests that want deterministic seat-only or custom selection.
+var allow_room_strolls: bool = true
+var allow_pois: bool = true
+
+var current_spot_id: String = ""
+var _last_spot_id: String = ""
+var _current_activity: Dictionary = {}
+var _waypoints: Array[Vector3] = []
+var _waypoint_index: int = 0
+var _dwell_timer: float = 0.0
+var _stall_timer: float = 0.0
+var _last_progress_pos: Vector3 = Vector3.ZERO
+
+var _is_seated: bool = false
+var _sit_approach_world: Vector3 = Vector3.ZERO
+var _sit_seat_world: Vector3 = Vector3.ZERO
+var _sit_front_world: Vector3 = Vector3(0.0, 0.0, 1.0)
+
+var _rng := RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	_rng.randomize()
+	if owner_body == null and get_parent() is Character2DIn3D:
+		owner_body = get_parent() as Character2DIn3D
+
+
+func setup(p_owner: Character2DIn3D) -> void:
+	owner_body = p_owner
+
+
+func _exit_tree() -> void:
+	release_owner_spots(get_owner_id())
+
+
+# ============================================================================
+# Shared Static Reservation Registry
+# ============================================================================
+
+static func reserve_spot(spot_id: String, owner_id: String) -> bool:
+	if spot_id.is_empty() or owner_id.is_empty():
+		return false
+	if _reserved_spots.has(spot_id) and str(_reserved_spots[spot_id]) != owner_id:
+		return false
+	_reserved_spots[spot_id] = owner_id
+	return true
+
+
+static func release_spot(spot_id: String, owner_id: String = "") -> void:
+	if spot_id.is_empty() or not _reserved_spots.has(spot_id):
+		return
+	if owner_id.is_empty() or str(_reserved_spots[spot_id]) == owner_id:
+		_reserved_spots.erase(spot_id)
+
+
+static func release_owner_spots(owner_id: String) -> void:
+	if owner_id.is_empty():
+		return
+	for k in _reserved_spots.keys():
+		if str(_reserved_spots[k]) == owner_id:
+			_reserved_spots.erase(k)
+
+
+static func is_spot_reserved(spot_id: String, ignore_owner_id: String = "") -> bool:
+	if spot_id.is_empty() or not _reserved_spots.has(spot_id):
+		return false
+	if not ignore_owner_id.is_empty() and str(_reserved_spots[spot_id]) == ignore_owner_id:
+		return false
+	return true
+
+
+static func clear_all_reservations() -> void:
+	_reserved_spots.clear()
+
+
+func get_owner_id() -> String:
+	if owner_body != null and is_instance_valid(owner_body):
+		if not owner_body.character_id.is_empty():
+			return owner_body.character_id
+		return "maid_%d" % owner_body.get_instance_id()
+	return "maid_%d" % get_instance_id()
+
+
+func is_seated() -> bool:
+	return _is_seated
+
+
+# ============================================================================
+# Priority Control & Tick Loop
+# ============================================================================
+
+func _can_run() -> bool:
+	if owner_body == null or not is_instance_valid(owner_body) or not owner_body.is_inside_tree():
+		return false
+	if not owner_body.visible or owner_body.process_mode == Node.PROCESS_MODE_DISABLED:
+		return false
+	if owner_body.has_method("can_run_autonomous_life"):
+		return bool(owner_body.call("can_run_autonomous_life"))
+	return false
+
+
+func enforce_priority() -> void:
+	if not _can_run():
+		yield_control()
+
+
+## Immediately suspends autonomous activity without overriding the owner's operational animation.
+func yield_control() -> void:
+	var oid := get_owner_id()
+	if _is_seated and owner_body != null and is_instance_valid(owner_body):
+		if _sit_approach_world.is_finite():
+			owner_body.global_position = _sit_approach_world
+		_is_seated = false
+	if owner_body != null and is_instance_valid(owner_body) and state == State.WALKING:
+		owner_body.velocity.x = 0.0
+		owner_body.velocity.z = 0.0
+	_waypoints.clear()
+	_waypoint_index = 0
+	_stall_timer = 0.0
+	_dwell_timer = 0.0
+	_current_activity.clear()
+	current_spot_id = ""
+	release_owner_spots(oid)
+	state = State.YIELDED
+
+
+func tick(delta: float) -> void:
+	if not _can_run():
+		yield_control()
+		return
+
+	if state == State.YIELDED:
+		_enter_idle_state()
+		return
+
+	match state:
+		State.IDLE:
+			_tick_idle(delta)
+		State.WALKING:
+			_tick_walking(delta)
+		State.SITTING:
+			_tick_sitting(delta)
+		State.INTERACTING:
+			_tick_interacting(delta)
+
+
+func _enter_idle_state(dwell_override: float = -1.0) -> void:
+	state = State.IDLE
+	_waypoints.clear()
+	_waypoint_index = 0
+	_stall_timer = 0.0
+	_current_activity.clear()
+	current_spot_id = ""
+	release_owner_spots(get_owner_id())
+	if owner_body != null and is_instance_valid(owner_body):
+		owner_body.velocity.x = 0.0
+		owner_body.velocity.z = 0.0
+		if owner_body.current_anim_type != "one_shot" and not owner_body._is_locked_transition:
+			if not owner_body.current_anim_id.begins_with("idle"):
+				owner_body.play_directional_animation(false)
+	_dwell_timer = dwell_override if dwell_override >= 0.0 else _rng.randf_range(idle_min_sec, idle_max_sec)
+
+
+func _tick_idle(delta: float) -> void:
+	if owner_body.current_anim_type != "one_shot" and not owner_body._is_locked_transition:
+		if not owner_body.current_anim_id.begins_with("idle"):
+			owner_body.play_directional_animation(false)
+	_dwell_timer -= delta
+	if _dwell_timer <= 0.0:
+		if not pick_next_activity():
+			_dwell_timer = _rng.randf_range(1.0, 2.2)
+
+
+func _tick_walking(delta: float) -> void:
+	if _waypoint_index >= _waypoints.size():
+		_on_arrived()
+		return
+
+	if not owner_body.is_on_floor():
+		owner_body.velocity.y -= 18.0 * delta
+	else:
+		owner_body.velocity.y = 0.0
+
+	var wp := _waypoints[_waypoint_index]
+	var xz_dist := Vector2(wp.x - owner_body.global_position.x, wp.z - owner_body.global_position.z).length()
+	var y_dist := absf(wp.y - owner_body.global_position.y)
+	var is_last := (_waypoint_index == _waypoints.size() - 1)
+	var arrive_radius := 0.45 if is_last else 0.35
+
+	while xz_dist <= arrive_radius and y_dist <= 0.90:
+		_waypoint_index += 1
+		if _waypoint_index >= _waypoints.size():
+			_on_arrived()
+			return
+		wp = _waypoints[_waypoint_index]
+		is_last = (_waypoint_index == _waypoints.size() - 1)
+		arrive_radius = 0.45 if is_last else 0.35
+		xz_dist = Vector2(wp.x - owner_body.global_position.x, wp.z - owner_body.global_position.z).length()
+		y_dist = absf(wp.y - owner_body.global_position.y)
+		_stall_timer = 0.0
+		_last_progress_pos = owner_body.global_position
+
+	var delta_vec := wp - owner_body.global_position
+	var flat_dir := Vector3(delta_vec.x, 0.0, delta_vec.z)
+	if flat_dir.length_squared() > 0.002:
+		var dir := flat_dir.normalized()
+		owner_body.velocity.x = dir.x * move_speed
+		owner_body.velocity.z = dir.z * move_speed
+		owner_body.facing = _vector_to_8dir(Vector2(dir.x, dir.z))
+		owner_body.play_directional_animation(true)
+		if owner_body.chibi_visual != null:
+			owner_body.chibi_visual.face_world_vector(dir)
+	else:
+		owner_body.velocity.x = 0.0
+		owner_body.velocity.z = 0.0
+
+	owner_body.move_and_slide()
+
+	if owner_body.global_position.distance_to(_last_progress_pos) >= 0.05:
+		_last_progress_pos = owner_body.global_position
+		_stall_timer = 0.0
+	else:
+		_stall_timer += delta
+		if _stall_timer >= STALL_TIMEOUT_SEC:
+			_enter_idle_state(_rng.randf_range(1.0, 2.0))
+
+
+func _on_arrived() -> void:
+	owner_body.velocity = Vector3.ZERO
+	_waypoints.clear()
+	_waypoint_index = 0
+	var act_type := str(_current_activity.get("type", "stroll"))
+
+	if act_type == "sit":
+		var seat_world: Vector3 = _current_activity.get("seat_world", owner_body.global_position)
+		var approach_world: Vector3 = _current_activity.get("approach_world", owner_body.global_position)
+		var front_world: Vector3 = _current_activity.get("front_world", Vector3(0.0, 0.0, 1.0))
+		if _is_position_occupied(seat_world):
+			_enter_idle_state(_rng.randf_range(1.0, 2.0))
+			return
+		_is_seated = true
+		_sit_approach_world = approach_world
+		_sit_seat_world = seat_world
+		_sit_front_world = front_world
+		owner_body.global_position = seat_world
+		owner_body.facing = _vector_to_8dir(Vector2(front_world.x, front_world.z))
+		owner_body.play_state_animation("sitting")
+		if owner_body.chibi_visual != null:
+			owner_body.chibi_visual.face_world_vector(front_world)
+		state = State.SITTING
+		_dwell_timer = _rng.randf_range(sit_min_sec, sit_max_sec)
+		return
+
+	if act_type == "poi":
+		var face_dir: Vector3 = _current_activity.get("face_dir", Vector3(0.0, 0.0, 1.0))
+		var anim: String = str(_current_activity.get("anim", "idle"))
+		if not (anim in ["reading", "drinking", "idle"]):
+			anim = "idle"
+		owner_body.facing = _vector_to_8dir(Vector2(face_dir.x, face_dir.z))
+		if anim == "idle":
+			owner_body.play_directional_animation(false)
+		else:
+			owner_body.play_state_animation(anim)
+		if owner_body.chibi_visual != null:
+			owner_body.chibi_visual.face_world_vector(face_dir)
+		state = State.INTERACTING
+		_dwell_timer = _rng.randf_range(interact_min_sec, interact_max_sec)
+		return
+
+	# Room stroll arrival
+	_enter_idle_state()
+
+
+func _tick_sitting(delta: float) -> void:
+	owner_body.velocity = Vector3.ZERO
+	owner_body.global_position = _sit_seat_world
+	if owner_body.chibi_visual != null:
+		owner_body.chibi_visual.face_world_vector(_sit_front_world)
+	_dwell_timer -= delta
+	if _dwell_timer <= 0.0:
+		owner_body.global_position = _sit_approach_world
+		_is_seated = false
+		owner_body.facing = _vector_to_8dir(Vector2(_sit_front_world.x, _sit_front_world.z))
+		owner_body.play_directional_animation(false)
+		if owner_body.chibi_visual != null:
+			owner_body.chibi_visual.face_world_vector(_sit_front_world)
+		_enter_idle_state()
+
+
+func _tick_interacting(delta: float) -> void:
+	owner_body.velocity.x = 0.0
+	owner_body.velocity.z = 0.0
+	var face_dir: Vector3 = _current_activity.get("face_dir", Vector3(0.0, 0.0, 1.0))
+	if owner_body.chibi_visual != null:
+		owner_body.chibi_visual.face_world_vector(face_dir)
+	_dwell_timer -= delta
+	if _dwell_timer <= 0.0:
+		_enter_idle_state()
+
+
+# ============================================================================
+# Activity Selection (Seats ~45%, POIs ~35%, Room Strolls ~20%)
+# ============================================================================
+
+func pick_next_activity() -> bool:
+	if not _can_run():
+		return false
+
+	var nav_map := _get_navigation_map()
+	var nav_region := _find_navigation_region()
+	var has_nav_region := nav_region != null
+	var nav_mesh_baked := has_nav_region and nav_region.navigation_mesh != null and nav_region.navigation_mesh.get_polygon_count() > 0
+	var nav_ready := nav_mesh_baked and nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > 0
+	if has_nav_region and not nav_ready:
+		return false
+
+	var seats := _collect_seat_candidates()
+	var pois := _collect_poi_candidates() if allow_pois else []
+	var strolls := _collect_stroll_candidates() if allow_room_strolls else []
+
+	var buckets: Array[Dictionary] = []
+	if not seats.is_empty():
+		buckets.append({"weight": 0.45, "items": seats})
+	if not pois.is_empty():
+		buckets.append({"weight": 0.35, "items": pois})
+	if not strolls.is_empty():
+		buckets.append({"weight": 0.20, "items": strolls})
+
+	if buckets.is_empty():
+		return false
+
+	# Try weighted bucket selection, falling back to remaining buckets if paths are blocked.
+	var remaining := buckets.duplicate()
+	while not remaining.is_empty():
+		var total_w := 0.0
+		for b in remaining:
+			total_w += float(b["weight"])
+		var roll := _rng.randf() * total_w
+		var chosen_idx := remaining.size() - 1
+		var acc := 0.0
+		for i in range(remaining.size()):
+			acc += float(remaining[i]["weight"])
+			if roll <= acc:
+				chosen_idx = i
+				break
+
+		var items: Array = (remaining[chosen_idx]["items"] as Array).duplicate()
+		remaining.remove_at(chosen_idx)
+		_shuffle_array(items)
+
+		for cand in items:
+			var act := cand as Dictionary
+			if _try_start_activity(act, nav_map, nav_ready):
+				return true
+
+	return false
+
+
+func _try_start_activity(act: Dictionary, nav_map: RID, nav_ready: bool) -> bool:
+	var spot_id := str(act.get("spot_id", ""))
+	if spot_id.is_empty() or spot_id == _last_spot_id:
+		return false
+
+	var oid := get_owner_id()
+	var needs_reservation := str(act.get("type", "")) in ["sit", "poi"]
+	if needs_reservation and is_spot_reserved(spot_id, oid):
+		return false
+
+	var target_pos: Vector3 = act.get("target_pos", owner_body.global_position)
+	if nav_ready and str(act.get("type", "")) == "stroll":
+		target_pos = NavigationServer3D.map_get_closest_point(nav_map, target_pos)
+	if _is_position_occupied(target_pos):
+		return false
+	if str(act.get("type", "")) == "sit":
+		var seat_world: Vector3 = act.get("seat_world", target_pos)
+		if _is_position_occupied(seat_world):
+			return false
+
+	var wps := _build_waypoints(owner_body.global_position, target_pos, nav_map, nav_ready)
+	if wps.is_empty():
+		return false
+
+	release_owner_spots(oid)
+	if needs_reservation and not reserve_spot(spot_id, oid):
+		return false
+
+	current_spot_id = spot_id
+	_last_spot_id = spot_id
+	_current_activity = act.duplicate(true)
+	_waypoints = wps
+	_waypoint_index = 0
+	_stall_timer = 0.0
+	_last_progress_pos = owner_body.global_position
+	state = State.WALKING
+	return true
+
+
+func _collect_seat_candidates() -> Array:
+	var out: Array = []
+	var tree := owner_body.get_tree()
+	if tree == null:
+		return out
+	var oid := get_owner_id()
+
+	var seat_nodes := tree.get_nodes_in_group(SEAT_GROUP)
+	for raw_n in seat_nodes:
+		if not is_instance_valid(raw_n) or not (raw_n is Node3D):
+			continue
+		var n := raw_n as Node3D
+		if not n.has_meta("seat_info"):
+			continue
+		var info_v: Variant = n.get_meta("seat_info")
+		if not (info_v is Dictionary):
+			continue
+		var info := info_v as Dictionary
+		var sid := "seat:%s" % str(info.get("id", n.name))
+		if sid == _last_spot_id or is_spot_reserved(sid, oid):
+			continue
+
+		var local_seat: Vector3 = info.get("local_seat_offset", Vector3(0.0, 0.16, 0.0))
+		var local_front: Vector3 = info.get("local_front", Vector3(0.0, 0.0, 1.0))
+		var local_approach: Vector3 = info.get("local_approach_offset", local_front * 0.75)
+
+		var seat_world := n.global_transform * local_seat
+		var approach_world := n.global_transform * local_approach
+		var front_world := n.global_transform.basis * local_front
+		front_world.y = 0.0
+		if front_world.length_squared() > 0.0001:
+			front_world = front_world.normalized()
+		else:
+			front_world = Vector3(0.0, 0.0, 1.0)
+
+		if not WorldLevels.is_inside_building(approach_world) and not EstateLotMap.is_point_buildable(approach_world.x, approach_world.z):
+			continue
+		if _is_position_occupied(seat_world) or _is_position_occupied(approach_world):
+			continue
+
+		out.append({
+			"type": "sit",
+			"spot_id": sid,
+			"target_pos": approach_world,
+			"approach_world": approach_world,
+			"seat_world": seat_world,
+			"front_world": front_world,
+		})
+
+	if not seat_nodes.is_empty():
+		return out
+
+	# Fallback to WorldInteractable sitting anchors when mansion_seats is empty (e.g. synthetic tests).
+	for raw_i in tree.get_nodes_in_group("interactables"):
+		if not is_instance_valid(raw_i) or not (raw_i is WorldInteractable):
+			continue
+		var wi := raw_i as WorldInteractable
+		if wi.interact_kind != "anchor":
+			continue
+		var anim := wi.anchor_animation.strip_edges().to_lower()
+		if anim != "sitting" and not anim.begins_with("sitting_"):
+			continue
+		var sid := "seat:%s" % wi.name
+		if sid == _last_spot_id or is_spot_reserved(sid, oid):
+			continue
+
+		var seat_world := wi.global_transform * wi.anchor_local_offset
+		var front_world := _dir_string_to_vector(wi.anchor_facing)
+		var floor_y := seat_world.y - wi.anchor_local_offset.y
+		var approach_world := Vector3(wi.global_position.x, floor_y, wi.global_position.z) + front_world * 0.75
+
+		if not WorldLevels.is_inside_building(approach_world) and not EstateLotMap.is_point_buildable(approach_world.x, approach_world.z):
+			continue
+		if _is_position_occupied(seat_world) or _is_position_occupied(approach_world):
+			continue
+
+		out.append({
+			"type": "sit",
+			"spot_id": sid,
+			"target_pos": approach_world,
+			"approach_world": approach_world,
+			"seat_world": seat_world,
+			"front_world": front_world,
+		})
+
+	return out
+
+
+func _collect_poi_candidates() -> Array:
+	var out: Array = []
+	var tree := owner_body.get_tree()
+	if tree == null:
+		return out
+	var oid := get_owner_id()
+	var seen: Dictionary = {}
+
+	# Curated estate POIs verified against actual estate nodes when MansionEstate is present.
+	var estate := _find_estate_root()
+	if estate != null:
+		var estate_pois := [
+			{"node": "LibShelf_N1", "id": "poi_lib_shelf", "offset": Vector3(0.0, 0.0, 1.05), "face": Vector3(0.0, 0.0, -1.0), "anim": "reading"},
+			{"node": "ReadingShelf_N", "id": "poi_reading_shelf", "offset": Vector3(0.0, 0.0, 1.05), "face": Vector3(0.0, 0.0, -1.0), "anim": "reading"},
+			{"node": "LibGlobe", "id": "poi_lib_globe", "offset": Vector3(0.85, 0.0, 0.75), "face": Vector3(-0.7, 0.0, -0.7), "anim": "idle"},
+			{"node": "LibFireplace", "id": "poi_lib_fireplace", "offset": Vector3(0.0, 0.0, -1.15), "face": Vector3(0.0, 0.0, 1.0), "anim": "idle"},
+			{"node": "LivingFireplace", "id": "poi_living_fireplace", "offset": Vector3(-1.35, 0.0, 0.0), "face": Vector3(1.0, 0.0, 0.0), "anim": "idle"},
+			{"node": "GrandPiano", "id": "poi_grand_piano", "offset": Vector3(-1.1, 0.0, 1.2), "face": Vector3(0.7, 0.0, -0.7), "anim": "idle"},
+			{"node": "BistroTable", "id": "poi_pantry_tea", "offset": Vector3(0.0, 0.0, -1.1), "face": Vector3(0.0, 0.0, 1.0), "anim": "drinking"},
+			{"node": "KitchenIsland_Main", "id": "poi_kitchen_refresh", "offset": Vector3(0.0, 0.0, -1.15), "face": Vector3(0.0, 0.0, 1.0), "anim": "drinking"},
+			{"node": "BelvedereGlobe", "id": "poi_salon_globe", "offset": Vector3(-0.85, 0.0, -0.65), "face": Vector3(0.7, 0.0, 0.7), "anim": "idle"},
+			{"node": "StudioGlobe", "id": "poi_studio_globe", "offset": Vector3(0.85, 0.0, 0.0), "face": Vector3(-1.0, 0.0, 0.0), "anim": "idle"},
+			{"node": "GrandGardenFountain", "id": "poi_grand_fountain", "offset": Vector3(0.0, 0.0, -2.7), "face": Vector3(0.0, 0.0, 1.0), "anim": "idle"},
+			{"node": "BackGardenFountain", "id": "poi_back_fountain", "offset": Vector3(0.0, 0.0, 2.1), "face": Vector3(0.0, 0.0, -1.0), "anim": "idle"},
+			{"node": "IndoorFountain", "id": "poi_conservatory_fountain", "offset": Vector3(0.0, 0.0, 1.8), "face": Vector3(0.0, 0.0, -1.0), "anim": "idle"},
+			{"node": "GardenBench_W", "id": "poi_garden_bench_w", "offset": Vector3(1.1, 0.0, 0.0), "face": Vector3(-1.0, 0.0, 0.0), "anim": "idle"},
+			{"node": "WineRack_0", "id": "poi_cellar_rack", "offset": Vector3(0.0, 0.0, 1.1), "face": Vector3(0.0, 0.0, -1.0), "anim": "idle"},
+		]
+		for spec in estate_pois:
+			var n := estate.find_child(str(spec["node"]), true, false) as Node3D
+			if n == null:
+				continue
+			var sid := "poi:%s" % str(spec["id"])
+			if seen.has(sid) or sid == _last_spot_id or is_spot_reserved(sid, oid):
+				continue
+			var target := n.global_position + (spec["offset"] as Vector3)
+			if not WorldLevels.is_inside_building(target) and not EstateLotMap.is_point_buildable(target.x, target.z):
+				continue
+			if _is_position_occupied(target):
+				continue
+			seen[sid] = true
+			out.append({
+				"type": "poi",
+				"spot_id": sid,
+				"target_pos": target,
+				"face_dir": (spec["face"] as Vector3).normalized(),
+				"anim": str(spec["anim"]),
+			})
+
+	# Also discover any explicit mansion_pois group nodes or storage/info WorldInteractables.
+	for raw_p in tree.get_nodes_in_group(POI_GROUP):
+		if not is_instance_valid(raw_p) or not (raw_p is Node3D):
+			continue
+		var p := raw_p as Node3D
+		var meta_v: Variant = p.get_meta("poi_info", {})
+		var meta: Dictionary = meta_v if meta_v is Dictionary else {}
+		var sid := "poi:%s" % str(meta.get("id", p.name))
+		if seen.has(sid) or sid == _last_spot_id or is_spot_reserved(sid, oid):
+			continue
+		var local_off: Vector3 = meta.get("local_approach_offset", Vector3(0.0, 0.0, 0.9))
+		var target := p.global_transform * local_off
+		var face := (p.global_position - target)
+		face.y = 0.0
+		face = face.normalized() if face.length_squared() > 0.0001 else Vector3(0.0, 0.0, -1.0)
+		var anim := str(meta.get("anim", "idle"))
+		if not (anim in ["reading", "drinking", "idle"]):
+			anim = "idle"
+		if not WorldLevels.is_inside_building(target) and not EstateLotMap.is_point_buildable(target.x, target.z):
+			continue
+		if _is_position_occupied(target):
+			continue
+		seen[sid] = true
+		out.append({
+			"type": "poi",
+			"spot_id": sid,
+			"target_pos": target,
+			"face_dir": face,
+			"anim": anim,
+		})
+
+	for raw_w in tree.get_nodes_in_group("interactables"):
+		if not is_instance_valid(raw_w) or not (raw_w is WorldInteractable):
+			continue
+		var wi := raw_w as WorldInteractable
+		if not (wi.interact_kind in ["info", "storage"]):
+			continue
+		var sid := "poi:%s" % wi.name
+		if seen.has(sid) or sid == _last_spot_id or is_spot_reserved(sid, oid):
+			continue
+		var room_id := MansionEnvironmentBuilder.get_room_id_for_position(wi.global_position)
+		var anim := "idle"
+		var lower_name := wi.name.to_lower()
+		if room_id in ["library", "reading_room"] or lower_name.contains("library") or lower_name.contains("book"):
+			anim = "reading"
+		elif room_id in ["pantry", "kitchen"]:
+			anim = "drinking"
+		var offset := Vector3(0.0, 0.0, 0.95)
+		var r_spec := MansionPlan.get_room(room_id)
+		if not r_spec.is_empty():
+			var rc2 := MansionPlan.room_center(r_spec)
+			var to_center := Vector3(rc2.x - wi.global_position.x, 0.0, rc2.y - wi.global_position.z)
+			if to_center.length_squared() > 0.05:
+				offset = to_center.normalized() * 0.95
+		var target := wi.global_position + offset
+		var face := (wi.global_position - target)
+		face.y = 0.0
+		face = face.normalized() if face.length_squared() > 0.0001 else Vector3(0.0, 0.0, -1.0)
+		if not WorldLevels.is_inside_building(target) and not EstateLotMap.is_point_buildable(target.x, target.z):
+			continue
+		if _is_position_occupied(target):
+			continue
+		seen[sid] = true
+		out.append({
+			"type": "poi",
+			"spot_id": sid,
+			"target_pos": target,
+			"face_dir": face,
+			"anim": anim,
+		})
+
+	return out
+
+
+func _collect_stroll_candidates() -> Array:
+	var out: Array = []
+	for r in MansionPlan.ROOMS:
+		var rid := str(r[0])
+		var storey := int(r[2])
+		var category := str(r[3])
+		if category == "bath":
+			continue
+		var sid := "stroll:%s" % rid
+		if sid == _last_spot_id:
+			continue
+		var c := MansionPlan.room_center(r)
+		var target := Vector3(c.x, WorldLevels.storey_elevation(storey), c.y)
+		if _is_position_occupied(target):
+			continue
+		out.append({
+			"type": "stroll",
+			"spot_id": sid,
+			"target_pos": target,
+			"storey": storey,
+		})
+
+	# Garden & pavilions on ground level
+	var garden_spots := [
+		["garden_front_plaza", Vector3(0.0, 0.0, 17.5)],
+		["garden_back_terrace", Vector3(0.0, 0.0, -8.5)],
+		["conservatory", Vector3(-22.0, 0.1, -11.5)],
+		["gazebo", Vector3(21.0, 0.0, -13.5)],
+		["garden_west_lawn", Vector3(-13.5, 0.0, 18.0)],
+		["garden_east_lawn", Vector3(13.5, 0.0, 18.0)],
+	]
+	for gs in garden_spots:
+		var g_id := "stroll:%s" % str(gs[0])
+		if g_id == _last_spot_id:
+			continue
+		var pt: Vector3 = gs[1]
+		if not EstateLotMap.is_point_buildable(pt.x, pt.z):
+			continue
+		if _is_position_occupied(pt):
+			continue
+		out.append({
+			"type": "stroll",
+			"spot_id": g_id,
+			"target_pos": pt,
+			"storey": 0,
+		})
+
+	return out
+
+
+# ============================================================================
+# Multi-Floor & NavigationServer3D Path Construction
+# ============================================================================
+
+func _classify_zone(pos: Vector3) -> String:
+	if not WorldLevels.is_inside_building(pos):
+		return "ground"
+	var s := clampi(WorldLevels.storey_for_height(pos.y), -1, 1)
+	return "floor_%d" % s
+
+
+func _build_waypoints(from_pos: Vector3, to_pos: Vector3, nav_map: RID, nav_ready: bool) -> Array[Vector3]:
+	var z0 := _classify_zone(from_pos)
+	var z1 := _classify_zone(to_pos)
+
+	if z0 == z1:
+		return _nav_segment_or_direct(from_pos, to_pos, nav_map, nav_ready)
+
+	# Ground <-> Floor 0: try direct navmesh path across porch ramps first; fallback via porch portals.
+	if (z0 == "ground" and z1 == "floor_0") or (z0 == "floor_0" and z1 == "ground"):
+		if nav_ready:
+			var direct := _nav_segment_or_direct(from_pos, to_pos, nav_map, true)
+			if not direct.is_empty():
+				return direct
+		return _route_ground_floor0(from_pos, to_pos, z0 == "ground", nav_map, nav_ready)
+
+	# Multi-step transitions chained through floor_0
+	var chain: Array[Vector3] = []
+	if z0 == "ground":
+		var entry := _nearest_porch_inside(from_pos)
+		var leg_g := _route_ground_floor0(from_pos, entry, true, nav_map, nav_ready)
+		if leg_g.is_empty():
+			return []
+		chain.append_array(leg_g)
+		var rest := _build_waypoints(entry, to_pos, nav_map, nav_ready)
+		if rest.is_empty():
+			return []
+		_append_dedup_waypoints(chain, rest)
+		return chain
+
+	if z1 == "ground":
+		var exit_in := _nearest_porch_inside(to_pos)
+		var leg_in := _build_waypoints(from_pos, exit_in, nav_map, nav_ready)
+		if leg_in.is_empty():
+			return []
+		var leg_out := _route_ground_floor0(exit_in, to_pos, false, nav_map, nav_ready)
+		if leg_out.is_empty():
+			return []
+		chain.append_array(leg_in)
+		_append_dedup_waypoints(chain, leg_out)
+		return chain
+
+	if z0 == "floor_1" and z1 == "floor_-1":
+		var hub := Vector3(-11.2, WorldLevels.storey_elevation(0), 0.4)
+		var l1 := _route_floor0_floor1(from_pos, hub, false, nav_map, nav_ready)
+		var l2 := _route_floor0_cellar(hub, to_pos, true, nav_map, nav_ready)
+		if l1.is_empty() or l2.is_empty():
+			return []
+		chain.append_array(l1)
+		_append_dedup_waypoints(chain, l2)
+		return chain
+
+	if z0 == "floor_-1" and z1 == "floor_1":
+		var hub := Vector3(-11.2, WorldLevels.storey_elevation(0), 0.4)
+		var l1 := _route_floor0_cellar(from_pos, hub, false, nav_map, nav_ready)
+		var l2 := _route_floor0_floor1(hub, to_pos, true, nav_map, nav_ready)
+		if l1.is_empty() or l2.is_empty():
+			return []
+		chain.append_array(l1)
+		_append_dedup_waypoints(chain, l2)
+		return chain
+
+	if (z0 == "floor_0" and z1 == "floor_1") or (z0 == "floor_1" and z1 == "floor_0"):
+		return _route_floor0_floor1(from_pos, to_pos, z0 == "floor_0", nav_map, nav_ready)
+
+	if (z0 == "floor_0" and z1 == "floor_-1") or (z0 == "floor_-1" and z1 == "floor_0"):
+		return _route_floor0_cellar(from_pos, to_pos, z0 == "floor_0", nav_map, nav_ready)
+
+	return []
+
+
+func _route_floor0_floor1(from_pos: Vector3, to_pos: Vector3, going_up: bool, nav_map: RID, nav_ready: bool) -> Array[Vector3]:
+	var f0_y := WorldLevels.storey_elevation(0)
+	var f1_y := WorldLevels.storey_elevation(1)
+	var mid_y := (f0_y + f1_y) * 0.5
+	var stairs: Array = []
+	for st in MansionPlan.STAIRS:
+		if int(st[1]) != 0:
+			continue
+		var p0: Vector3 = st[2]
+		var dir: Vector3 = (st[3] as Vector3).normalized()
+		var run := float(st[4])
+		var foot := Vector3(p0.x, f0_y, p0.z) - dir * 0.6
+		var mid := Vector3(p0.x, mid_y, p0.z) + dir * (run * 0.5)
+		var top := Vector3(p0.x, f1_y, p0.z) + dir * (run + 0.7)
+		stairs.append({"foot": foot, "mid": mid, "top": top})
+
+	stairs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var pa: Vector3 = a["foot"] if going_up else a["top"]
+		var pb: Vector3 = b["foot"] if going_up else b["top"]
+		return from_pos.distance_squared_to(pa) < from_pos.distance_squared_to(pb)
+	)
+
+	for st in stairs:
+		var enter_pt: Vector3 = st["foot"] if going_up else st["top"]
+		var mid_pt: Vector3 = st["mid"]
+		var exit_pt: Vector3 = st["top"] if going_up else st["foot"]
+		var leg1 := _nav_segment_or_direct(from_pos, enter_pt, nav_map, nav_ready)
+		var leg2 := _nav_segment_or_direct(exit_pt, to_pos, nav_map, nav_ready)
+		if not leg1.is_empty() and not leg2.is_empty():
+			var out: Array[Vector3] = []
+			_append_dedup_waypoints(out, leg1)
+			_append_dedup_waypoints(out, [mid_pt, exit_pt])
+			_append_dedup_waypoints(out, leg2)
+			return out
+	return []
+
+
+func _route_floor0_cellar(from_pos: Vector3, to_pos: Vector3, going_down: bool, nav_map: RID, nav_ready: bool) -> Array[Vector3]:
+	var f0_y := WorldLevels.storey_elevation(0)
+	var b1_y := WorldLevels.storey_elevation(-1)
+	var mid_y := (f0_y + b1_y) * 0.5
+
+	var cellar_spec: Array = []
+	for st in MansionPlan.STAIRS:
+		if str(st[0]) == "CellarStair" or int(st[1]) == -1:
+			cellar_spec = st
+			break
+	if cellar_spec.is_empty():
+		return []
+
+	var p0: Vector3 = cellar_spec[2]
+	var dir: Vector3 = (cellar_spec[3] as Vector3).normalized()
+	var run := float(cellar_spec[4])
+	# Bottom approach steps out west into the open cellar floor clear of the north wall.
+	var bottom_step := Vector3(p0.x, b1_y, p0.z + 0.5)
+	var bottom_approach := Vector3(p0.x - 1.1, b1_y, p0.z + 0.5)
+	var mid := Vector3(p0.x, mid_y, p0.z) + dir * (run * 0.5)
+	var top := Vector3(p0.x, f0_y, p0.z) + dir * (run + 0.7)
+
+	var leg1 := _nav_segment_or_direct(from_pos, top if going_down else bottom_approach, nav_map, nav_ready)
+	var leg2 := _nav_segment_or_direct(bottom_approach if going_down else top, to_pos, nav_map, nav_ready)
+	if leg1.is_empty() or leg2.is_empty():
+		return []
+
+	var out: Array[Vector3] = []
+	_append_dedup_waypoints(out, leg1)
+	if going_down:
+		_append_dedup_waypoints(out, [mid, bottom_step, bottom_approach])
+	else:
+		_append_dedup_waypoints(out, [bottom_step, mid, top])
+	_append_dedup_waypoints(out, leg2)
+	return out
+
+
+func _route_ground_floor0(from_pos: Vector3, to_pos: Vector3, going_inside: bool, nav_map: RID, nav_ready: bool) -> Array[Vector3]:
+	var f0_y := WorldLevels.storey_elevation(0)
+	var portals := [
+		{"in": Vector3(0.0, f0_y, 10.4), "out": Vector3(0.0, 0.0, 14.5)},
+		{"in": Vector3(0.0, f0_y, -5.4), "out": Vector3(0.0, 0.0, -9.2)},
+		{"in": Vector3(-19.2, f0_y, 2.25), "out": Vector3(-22.5, 0.0, 2.25)},
+		{"in": Vector3(23.2, f0_y, 2.25), "out": Vector3(26.5, 0.0, 2.25)},
+	]
+	portals.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var pa: Vector3 = a["out"] if going_inside else a["in"]
+		var pb: Vector3 = b["out"] if going_inside else b["in"]
+		return from_pos.distance_squared_to(pa) < from_pos.distance_squared_to(pb)
+	)
+	for pr in portals:
+		var enter_pt: Vector3 = pr["out"] if going_inside else pr["in"]
+		var exit_pt: Vector3 = pr["in"] if going_inside else pr["out"]
+		var leg1 := _nav_segment_or_direct(from_pos, enter_pt, nav_map, nav_ready)
+		var leg2 := _nav_segment_or_direct(exit_pt, to_pos, nav_map, nav_ready)
+		if not leg1.is_empty() and not leg2.is_empty():
+			var out: Array[Vector3] = []
+			_append_dedup_waypoints(out, leg1)
+			_append_dedup_waypoints(out, [exit_pt])
+			_append_dedup_waypoints(out, leg2)
+			return out
+	return []
+
+
+func _nearest_porch_inside(pos: Vector3) -> Vector3:
+	var f0_y := WorldLevels.storey_elevation(0)
+	var candidates := [
+		Vector3(0.0, f0_y, 10.4),
+		Vector3(0.0, f0_y, -5.4),
+		Vector3(-19.2, f0_y, 2.25),
+		Vector3(23.2, f0_y, 2.25),
+	]
+	var best: Vector3 = candidates[0]
+	var best_d := pos.distance_squared_to(best)
+	for c: Vector3 in candidates:
+		var d := pos.distance_squared_to(c)
+		if d < best_d:
+			best_d = d
+			best = c
+	return best
+
+
+func _nav_segment_or_direct(from_pos: Vector3, to_pos: Vector3, nav_map: RID, nav_ready: bool) -> Array[Vector3]:
+	if not nav_ready:
+		return [to_pos]
+	var p_from := NavigationServer3D.map_get_closest_point(nav_map, from_pos)
+	var p_to := NavigationServer3D.map_get_closest_point(nav_map, to_pos)
+	var snap_err := Vector2(p_to.x - to_pos.x, p_to.z - to_pos.z).length()
+	if snap_err > 1.75 or absf(p_to.y - to_pos.y) > 1.25:
+		return []
+	var path := NavigationServer3D.map_get_path(nav_map, p_from, p_to, true)
+	if path.is_empty():
+		return []
+	var last_pt := path[path.size() - 1]
+	if Vector2(last_pt.x - p_to.x, last_pt.z - p_to.z).length() > 1.35 or absf(last_pt.y - p_to.y) > 1.2:
+		return []
+	var pts: Array[Vector3] = []
+	for pt in path:
+		if pts.is_empty() or pts[pts.size() - 1].distance_to(pt) > 0.15:
+			pts.append(pt)
+	if pts.is_empty():
+		pts.append(p_to)
+	else:
+		# Ensure final exact point when very close to snapped destination
+		if pts[pts.size() - 1].distance_to(to_pos) <= 0.85:
+			pts[pts.size() - 1] = Vector3(to_pos.x, p_to.y, to_pos.z)
+	return pts
+
+
+static func _append_dedup_waypoints(dst: Array[Vector3], src: Array) -> void:
+	for p in src:
+		if not (p is Vector3):
+			continue
+		var v := p as Vector3
+		if dst.is_empty() or dst[dst.size() - 1].distance_to(v) > 0.15:
+			dst.append(v)
+
+
+# ============================================================================
+# Scene & Occupancy Helpers
+# ============================================================================
+
+func _get_navigation_map() -> RID:
+	if owner_body == null or not owner_body.is_inside_tree():
+		return RID()
+	return owner_body.get_world_3d().navigation_map
+
+
+func _find_navigation_region() -> NavigationRegion3D:
+	var estate := _find_estate_root()
+	if estate != null:
+		var nr := estate.get_node_or_null("NavigationRegion3D") as NavigationRegion3D
+		if nr != null:
+			return nr
+	if owner_body != null and owner_body.is_inside_tree():
+		return owner_body.get_tree().root.find_child("NavigationRegion3D", true, false) as NavigationRegion3D
+	return null
+
+
+func _find_estate_root() -> Node3D:
+	if owner_body == null or not owner_body.is_inside_tree():
+		return null
+	var tree := owner_body.get_tree()
+	if tree == null or tree.root == null:
+		return null
+	return tree.root.find_child("MansionEstate", true, false) as Node3D
+
+
+func _is_position_occupied(pos: Vector3) -> bool:
+	if owner_body == null or not owner_body.is_inside_tree():
+		return false
+	var tree := owner_body.get_tree()
+	if tree == null:
+		return false
+	for grp in ["master_player", "ai_agents", "session_bots", "ambient_npcs"]:
+		for raw in tree.get_nodes_in_group(grp):
+			if not is_instance_valid(raw) or raw == owner_body or not (raw is Node3D):
+				continue
+			var n := raw as Node3D
+			if not n.visible:
+				continue
+			if absf(n.global_position.y - pos.y) <= OCCUPANCY_RADIUS_Y:
+				if Vector2(n.global_position.x - pos.x, n.global_position.z - pos.z).length() <= OCCUPANCY_RADIUS_XZ:
+					return true
+	return false
+
+
+func _shuffle_array(arr: Array) -> void:
+	for i in range(arr.size() - 1, 0, -1):
+		var j := _rng.randi_range(0, i)
+		var tmp = arr[i]
+		arr[i] = arr[j]
+		arr[j] = tmp
+
+
+static func _dir_string_to_vector(dir_str: String) -> Vector3:
+	match dir_str.strip_edges().to_lower():
+		"north":
+			return Vector3(0.0, 0.0, -1.0)
+		"northeast":
+			return Vector3(1.0, 0.0, -1.0).normalized()
+		"east":
+			return Vector3(1.0, 0.0, 0.0)
+		"southeast":
+			return Vector3(1.0, 0.0, 1.0).normalized()
+		"south":
+			return Vector3(0.0, 0.0, 1.0)
+		"southwest":
+			return Vector3(-1.0, 0.0, 1.0).normalized()
+		"west":
+			return Vector3(-1.0, 0.0, 0.0)
+		"northwest":
+			return Vector3(-1.0, 0.0, -1.0).normalized()
+	return Vector3(0.0, 0.0, 1.0)
+
+
+static func _vector_to_8dir(v: Vector2) -> String:
+	if v.length_squared() < 0.0001:
+		return "south"
+	var a := rad_to_deg(atan2(v.y, v.x))
+	if a < 0.0:
+		a += 360.0
+	if a >= 337.5 or a < 22.5:
+		return "east"
+	elif a < 67.5:
+		return "southeast"
+	elif a < 112.5:
+		return "south"
+	elif a < 157.5:
+		return "southwest"
+	elif a < 202.5:
+		return "west"
+	elif a < 247.5:
+		return "northwest"
+	elif a < 292.5:
+		return "north"
+	return "northeast"

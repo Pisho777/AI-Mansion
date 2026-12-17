@@ -10,6 +10,7 @@ extends Character2DIn3D
 signal bot_interacted(bot: SessionBotNPC)
 
 const DEFAULT_METADATA := "res://assets/characters/hermes/hermes.json"
+const MaidAutonomousLifeScript := preload("res://scripts/bots/maid_autonomous_life.gd")
 const VISUAL_STATES := ["idle", "thinking", "working", "waiting_approval", "error"]
 const STATE_LABELS := {
 	"idle": "ocioso",
@@ -40,6 +41,9 @@ var palette_index: int = 0
 var tint: Color = Color.WHITE
 
 var nameplate: Label3D
+var autonomous_life: MaidAutonomousLifeScript = null
+var autonomous_life_enabled: bool = true
+var is_user_interacting: bool = false
 
 
 ## Maps the backend operationalStatus to the five states the world draws.
@@ -86,6 +90,7 @@ func setup(view: Dictionary) -> void:
 
 
 func _ready() -> void:
+	floor_max_angle = deg_to_rad(46.0)
 	floor_snap_length = 0.25
 	super._ready()
 	add_to_group("interactables")
@@ -95,7 +100,40 @@ func _ready() -> void:
 	if anim_sprite != null:
 		anim_sprite.modulate = tint
 	_build_nameplate()
+	_setup_autonomous_life()
 	apply_session(session, true)
+
+
+func _setup_autonomous_life() -> void:
+	if autonomous_life != null:
+		return
+	autonomous_life = MaidAutonomousLifeScript.new()
+	autonomous_life.name = "MaidAutonomousLife"
+	autonomous_life.setup(self)
+	add_child(autonomous_life)
+
+
+func set_user_interacting(active: bool) -> void:
+	if is_user_interacting == active:
+		return
+	is_user_interacting = active
+	if autonomous_life != null:
+		autonomous_life.enforce_priority()
+		if active and has_live_connection() and visual_state == "idle":
+			play_directional_animation(false)
+
+
+func can_run_autonomous_life() -> bool:
+	return autonomous_life_enabled and visible and process_mode != PROCESS_MODE_DISABLED and not is_user_interacting and has_live_connection() and visual_state == "idle"
+
+
+func _physics_process(delta: float) -> void:
+	if autonomous_life == null:
+		return
+	if not autonomous_life_enabled or not visible or process_mode == PROCESS_MODE_DISABLED:
+		autonomous_life.enforce_priority()
+		return
+	autonomous_life.tick(delta)
 
 
 func _build_nameplate() -> void:
@@ -132,6 +170,8 @@ func apply_session(view: Dictionary, force: bool = false) -> bool:
 	var new_state := map_visual_state(str(session.get("operationalStatus", "")))
 	var changed := new_state != visual_state or force
 	visual_state = new_state
+	if autonomous_life != null:
+		autonomous_life.enforce_priority()
 	if changed:
 		_play_state_animation()
 	_refresh_nameplate()
@@ -142,6 +182,8 @@ func set_backend_online(online: bool) -> void:
 	if backend_online == online:
 		return
 	backend_online = online
+	if autonomous_life != null:
+		autonomous_life.enforce_priority()
 	_refresh_nameplate()
 
 

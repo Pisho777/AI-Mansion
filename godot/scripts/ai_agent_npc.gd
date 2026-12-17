@@ -7,6 +7,7 @@ extends Character2DIn3D
 
 const BackendClientScript := preload("res://scripts/backend_client.gd")
 const EstateBuilderScript := preload("res://scripts/mansion_environment_builder.gd")
+const MaidAutonomousLifeScript := preload("res://scripts/bots/maid_autonomous_life.gd")
 
 signal agent_interacted(agent: AIAgentNPC)
 signal operational_state_changed(status: String, source: String, demo: bool)
@@ -49,6 +50,9 @@ var _last_progress_pos: Vector3 = Vector3.ZERO
 var _active_object_id: String = ""
 var _target_room_id: String = ""
 var _target_floor: int = 0
+var autonomous_life: MaidAutonomousLifeScript = null
+var autonomous_life_enabled: bool = true
+var is_user_interacting: bool = false
 
 func _ready() -> void:
 	character_id = agent_id
@@ -62,8 +66,35 @@ func _ready() -> void:
 	add_to_group(WorldNameplates.GROUP)
 	_setup_nav_and_click()
 	_setup_health_probe()
+	_setup_autonomous_life()
 	_sync_spatial_location()
 	set_operational_state("disconnected", "inicialização", false)
+
+func _setup_autonomous_life() -> void:
+	if autonomous_life != null:
+		return
+	autonomous_life = MaidAutonomousLifeScript.new()
+	autonomous_life.name = "MaidAutonomousLife"
+	autonomous_life.setup(self)
+	add_child(autonomous_life)
+
+func set_user_interacting(active: bool) -> void:
+	if is_user_interacting == active:
+		return
+	is_user_interacting = active
+	if autonomous_life != null:
+		autonomous_life.enforce_priority()
+		if active and not _is_navigating and active_world_action.is_empty() and not is_busy and not is_paused and operational_status == "idle":
+			play_directional_animation(false)
+
+func can_run_autonomous_life() -> bool:
+	if not autonomous_life_enabled or not visible or process_mode == PROCESS_MODE_DISABLED:
+		return false
+	if _is_navigating or not active_world_action.is_empty():
+		return false
+	if is_user_interacting or is_busy or is_paused:
+		return false
+	return operational_status == "idle" and (is_agent_connected or is_demo_mode)
 
 func _setup_nav_and_click() -> void:
 	var nav := NavigationAgent3D.new()
@@ -179,6 +210,8 @@ func _on_backend_event(env: Dictionary) -> void:
 		is_paused = true
 		is_busy = false
 		active_tool = ""
+		if autonomous_life != null:
+			autonomous_life.enforce_priority()
 		play_named_animation("sleeping")
 	elif ev_type == "character.resumed":
 		is_paused = false
@@ -230,6 +263,9 @@ func set_operational_state(status: String, source: String, demo: bool) -> void:
 		is_agent_connected = false
 	elif not demo and is_backend_connected:
 		is_agent_connected = true
+
+	if autonomous_life != null:
+		autonomous_life.enforce_priority()
 
 	if _is_navigating:
 		operational_state_changed.emit(status, source, demo)
@@ -302,6 +338,8 @@ func _physics_process(delta: float) -> void:
 		velocity.y = 0.0
 
 	if not _is_navigating:
+		if autonomous_life != null:
+			autonomous_life.tick(delta)
 		_sync_spatial_location()
 		return
 
@@ -416,6 +454,8 @@ func execute_world_action(action: Dictionary) -> Dictionary:
 	active_world_action = action.duplicate(true)
 	active_world_action["actionId"] = action_id
 	active_world_action["actionType"] = action_type
+	if autonomous_life != null:
+		autonomous_life.enforce_priority()
 	_active_object_id = dest_obj_id
 	_target_room_id = dest_room
 	_target_floor = dest_floor

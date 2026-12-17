@@ -50,6 +50,7 @@ var workstation_provider: Callable = Callable()
 var conversation_panel: Node = null
 var backend_online: bool = false
 var poll_enabled: bool = true
+var autonomous_life_enabled: bool = true
 
 var bots: Dictionary = {} # session_id -> SessionBotNPC
 var fixed_npcs: Dictionary = {} # character_id -> Node3D
@@ -192,6 +193,8 @@ func remove_bot(session_id: String) -> void:
 	bots.erase(session_id)
 	_slots.erase(session_id)
 	if is_instance_valid(bot):
+		if bot.autonomous_life != null:
+			bot.autonomous_life.yield_control()
 		bot.remove_from_group("interactables")
 		bot.remove_from_group("ai_agents")
 		bot.remove_from_group("session_bots")
@@ -204,6 +207,16 @@ func remove_bot(session_id: String) -> void:
 func clear_bots() -> void:
 	for sid in bots.keys():
 		remove_bot(sid)
+
+
+func set_autonomous_life_paused(paused: bool) -> void:
+	autonomous_life_enabled = not paused
+	for sid in bots.keys():
+		var bot := bots[sid] as SessionBotNPC
+		if is_instance_valid(bot):
+			bot.autonomous_life_enabled = autonomous_life_enabled
+			if bot.autonomous_life != null:
+				bot.autonomous_life.enforce_priority()
 
 
 func get_bot(session_id: String) -> SessionBotNPC:
@@ -235,6 +248,7 @@ func _spawn_bot(view: Dictionary, free_ws: Array) -> SessionBotNPC:
 	var bot := SessionBotScript.new() as SessionBotNPC
 	bot.setup(view)
 	bot.backend_online = backend_online
+	bot.autonomous_life_enabled = autonomous_life_enabled
 	var slot := _allocate_slot(sid, str(view.get("characterId", "")), free_ws)
 	bot.workstation_id = str(slot.get("id", "")) if str(slot.get("kind", "")) == "workstation" else ""
 	bot.position = slot.get("position", Vector3.ZERO)

@@ -5,6 +5,8 @@ extends Character2DIn3D
 ## Uses NavigationAgent3D over NavigationRegion3D to stroll between Mansion rooms
 ## and use furniture states (reading, drinking, resting). Never represents real AI execution.
 
+const MaidAutonomousLifeScript := preload("res://scripts/bots/maid_autonomous_life.gd")
+
 @export var walk_speed: float = 2.0
 
 var nav_agent: NavigationAgent3D
@@ -20,11 +22,14 @@ var waypoints: Array[Dictionary] = [
 var _wp_index: int = 0
 var _dwell_timer: float = 3.0
 var _moving: bool = false
+var _reserved_spot_id: String = ""
 
 func _ready() -> void:
 	character_id = "clara_sim"
 	display_name = "Clara [Simulação]"
 	metadata_path = "res://assets/characters/hermes/hermes.json"
+	floor_max_angle = deg_to_rad(46.0)
+	floor_snap_length = 0.25
 	super._ready()
 	add_to_group("ambient_npcs")
 	add_to_group(WorldNameplates.GROUP)
@@ -36,6 +41,9 @@ func _ready() -> void:
 
 	call_deferred("_start_next_waypoint")
 
+func _exit_tree() -> void:
+	MaidAutonomousLifeScript.release_owner_spots(character_id)
+
 func get_nameplate_info() -> Dictionary:
 	var info := super.get_nameplate_info()
 	info["name"] = "Clara"
@@ -46,12 +54,32 @@ func get_nameplate_info() -> Dictionary:
 func _start_next_waypoint() -> void:
 	if not visible or waypoints.is_empty():
 		return
+	MaidAutonomousLifeScript.release_owner_spots(character_id)
+	_reserved_spot_id = ""
+	var chosen := _wp_index
+	for offset in range(waypoints.size()):
+		var idx := (_wp_index + offset) % waypoints.size()
+		var cand: Dictionary = waypoints[idx]
+		var anim := str(cand.get("anim", ""))
+		var pos := cand["pos"] as Vector3
+		var spot_id := _resolve_waypoint_spot_id(idx, pos, anim)
+		if spot_id != "" and (MaidAutonomousLifeScript.is_spot_reserved(spot_id, character_id) or _is_spot_physically_occupied(pos)):
+			continue
+		if spot_id != "" and not MaidAutonomousLifeScript.reserve_spot(spot_id, character_id):
+			continue
+		chosen = idx
+		_reserved_spot_id = spot_id
+		break
+	_wp_index = chosen
 	var wp: Dictionary = waypoints[_wp_index]
 	nav_agent.target_position = wp["pos"] as Vector3
 	_moving = true
 
 func _physics_process(delta: float) -> void:
 	if not visible or process_mode == PROCESS_MODE_DISABLED:
+		if _reserved_spot_id != "":
+			MaidAutonomousLifeScript.release_owner_spots(character_id)
+			_reserved_spot_id = ""
 		return
 	# Gravity: the first floor sits 0.5 m above the garden on the foundation.
 	if not is_on_floor():
@@ -73,8 +101,11 @@ func _physics_process(delta: float) -> void:
 		_moving = false
 		_dwell_timer = 4.5
 		var wp: Dictionary = waypoints[_wp_index]
-		facing = str(wp.get("dir", "south"))
+		var dir_str := str(wp.get("dir", "south"))
+		facing = dir_str
 		play_state_animation(str(wp.get("anim", "idle_south")))
+		if chibi_visual != null:
+			chibi_visual.face_world_vector(MaidAutonomousLifeScript._dir_string_to_vector(dir_str))
 		return
 
 	var next_pt := nav_agent.get_next_path_position()
@@ -86,10 +117,43 @@ func _physics_process(delta: float) -> void:
 		velocity.z = dir.z * walk_speed
 		facing = _dir_to_8way(Vector2(dir.x, dir.z))
 		play_directional_animation(true)
+		if chibi_visual != null:
+			chibi_visual.face_world_vector(dir)
 	else:
 		velocity.x = 0.0
 		velocity.z = 0.0
 	move_and_slide()
+
+func _resolve_waypoint_spot_id(idx: int, pos: Vector3, anim: String) -> String:
+	if not anim.begins_with("sitting"):
+		return ""
+	var tree := get_tree()
+	if tree != null:
+		for raw_s in tree.get_nodes_in_group(MaidAutonomousLifeScript.SEAT_GROUP):
+			if raw_s is Node3D:
+				var n := raw_s as Node3D
+				if absf(n.global_position.y - pos.y) <= 1.0 and Vector2(n.global_position.x - pos.x, n.global_position.z - pos.z).length() <= 1.5:
+					var info: Variant = n.get_meta("seat_info", {})
+					if info is Dictionary:
+						return "seat:%s" % str((info as Dictionary).get("id", n.name))
+					return "seat:%s" % n.name
+	return "seat:clara_wp_%d" % idx
+
+func _is_spot_physically_occupied(pos: Vector3) -> bool:
+	var tree := get_tree()
+	if tree == null:
+		return false
+	for grp in ["master_player", "ai_agents", "session_bots"]:
+		for raw in tree.get_nodes_in_group(grp):
+			if not is_instance_valid(raw) or not (raw is Node3D):
+				continue
+			var n := raw as Node3D
+			if not n.visible:
+				continue
+			if absf(n.global_position.y - pos.y) <= MaidAutonomousLifeScript.OCCUPANCY_RADIUS_Y:
+				if Vector2(n.global_position.x - pos.x, n.global_position.z - pos.z).length() <= MaidAutonomousLifeScript.OCCUPANCY_RADIUS_XZ:
+					return true
+	return false
 
 func _dir_to_8way(v: Vector2) -> String:
 	var a := rad_to_deg(atan2(v.y, v.x))
