@@ -1,6 +1,8 @@
 class_name WorldNameplates
 extends Control
 
+const MansionNoirTheme := preload("res://scripts/ui/mansion_noir_theme.gd")
+
 ## HUD nameplates for everything that carries a name in the world (VIS-UI-01/02):
 ## the Master, Hermes, Clara, every session bot, the "Lote disponível" signs and the
 ## portal markers.
@@ -308,9 +310,9 @@ class Plate:
 		col.add_theme_constant_override("separation", -3)
 		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(col)
-		_name = _make_label(14, Color(1, 1, 1))
-		_state = _make_label(11, Color(0.86, 0.84, 0.92))
-		_sub = _make_label(10, Color(0.74, 0.72, 0.82))
+		_name = _make_label(14, MansionNoirTheme.COLOR_TEXT_PRIMARY)
+		_state = _make_label(11, MansionNoirTheme.COLOR_TEXT_SECONDARY)
+		_sub = _make_label(10, MansionNoirTheme.COLOR_TEXT_MUTED)
 		col.add_child(_name)
 		col.add_child(_state)
 		col.add_child(_sub)

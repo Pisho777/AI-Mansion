@@ -76,7 +76,7 @@
   /* === Sidebar === */
   --sidebar-width-expanded: 232px;
   --sidebar-width-collapsed: 64px;
-  --sidebar-blur: 12px;
+  --sidebar-blur: 6px;
 
   /* === Layers (z-index) === */
   --z-base: 10;
@@ -220,6 +220,7 @@
   background: var(--surface-sidebar-background);
   backdrop-filter: blur(var(--sidebar-blur));
   -webkit-backdrop-filter: blur(var(--sidebar-blur));
+  contain: layout style;
   border-right: 1px solid var(--color-border-subtle);
   display: flex;
   flex-direction: column;
@@ -331,6 +332,14 @@
   padding: var(--space-4) clamp(16px, 2vw, 24px);
   border-bottom: 1px solid var(--color-border-subtle);
   flex-wrap: wrap;
+  -webkit-app-region: drag;
+}
+
+.mansion-page-header button,
+.mansion-page-header input,
+.mansion-page-header select,
+.mansion-page-header a {
+  -webkit-app-region: no-drag;
 }
 
 /* === Cards === */

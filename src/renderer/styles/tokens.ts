@@ -64,7 +64,7 @@ export const mansionNoirTokens = {
   sidebar: {
     expandedWidth: '232px',
     collapsedWidth: '64px',
-    blurRadius: '12px',
+    blurRadius: '6px',
   },
 } as const;
 

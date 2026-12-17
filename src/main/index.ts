@@ -469,7 +469,9 @@ function ensureCompanionCentralWindow(): BrowserWindow | null {
     minHeight: 700,
     title: 'AI MANSION — Central do Master',
     show: false,
-    backgroundColor: '#0b0e14',
+    transparent: true,
+    frame: false,
+    backgroundColor: '#00000000',
     webPreferences: {
       preload: PRELOAD_PATH,
       contextIsolation: true,

@@ -13,6 +13,7 @@ signal panel_visibility_changed(is_open: bool)
 
 const Catalog := preload("res://scripts/appearance/appearance_catalog.gd")
 const Style := preload("res://scripts/ui/mansion_ui_style.gd")
+const MansionNoirTheme := preload("res://scripts/ui/mansion_noir_theme.gd")
 const PetModelVisualScript := preload("res://scripts/pets/pet_model_visual.gd")
 
 const PREVIEW_CLIPS := [["idle", "Parado"], ["walk", "Andar"], ["run", "Correr"],
@@ -536,13 +537,13 @@ func _label(t: String, size: int) -> Label:
 	var l := Label.new()
 	l.text = t
 	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", Style.INK)
+	l.add_theme_color_override("font_color", MansionNoirTheme.COLOR_TEXT_PRIMARY)
 	return l
 
 
 func _section(t: String) -> void:
 	var l := _label(t, 15)
-	l.add_theme_color_override("font_color", Style.GOLD_DEEP)
+	l.add_theme_color_override("font_color", MansionNoirTheme.COLOR_ACCENT_PRIMARY)
 	_editor.add_child(l)
 
 
@@ -566,26 +567,27 @@ func _choice(t: String, selected: bool, cb: Callable) -> Button:
 
 func _style_choice(b: Button, selected: bool) -> void:
 	var n := StyleBoxFlat.new()
-	n.bg_color = Style.GOLD if selected else Color(1.0, 0.98, 0.92)
-	n.border_color = Style.GOLD_DEEP if selected else Color(0.78, 0.66, 0.46)
+	n.bg_color = MansionNoirTheme.COLOR_ACCENT_PRIMARY if selected else MansionNoirTheme.COLOR_SURFACE_SECONDARY
+	n.border_color = MansionNoirTheme.COLOR_ACCENT_HOVER if selected else MansionNoirTheme.COLOR_BORDER_SUBTLE
 	n.set_border_width_all(2 if selected else 1)
-	n.set_corner_radius_all(9)
+	n.set_corner_radius_all(8)
 	n.content_margin_left = 10
 	n.content_margin_right = 10
 	n.content_margin_top = 4
 	n.content_margin_bottom = 4
 	var h := n.duplicate() as StyleBoxFlat
-	h.bg_color = Color(1.0, 0.9, 0.62)
+	h.bg_color = MansionNoirTheme.COLOR_ACCENT_HOVER if selected else MansionNoirTheme.COLOR_SURFACE_ELEVATED
 	var d := n.duplicate() as StyleBoxFlat
-	d.bg_color = Color(0.85, 0.82, 0.76)
+	d.bg_color = Color(MansionNoirTheme.COLOR_SURFACE_SECONDARY, 0.45)
 	for k in ["normal", "pressed", "focus"]:
 		b.add_theme_stylebox_override(k, n)
 	b.add_theme_stylebox_override("hover", h)
 	b.add_theme_stylebox_override("hover_pressed", h)
 	b.add_theme_stylebox_override("disabled", d)
+	var txt_col := MansionNoirTheme.COLOR_TEXT_ON_ACCENT if selected else MansionNoirTheme.COLOR_TEXT_PRIMARY
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
-		b.add_theme_color_override(k, Style.INK)
-	b.add_theme_color_override("font_disabled_color", Color(0.45, 0.4, 0.34))
+		b.add_theme_color_override(k, txt_col)
+	b.add_theme_color_override("font_disabled_color", MansionNoirTheme.COLOR_TEXT_MUTED)
 	b.add_theme_font_size_override("font_size", 14)
 
 
@@ -602,10 +604,10 @@ func _swatch_row(palette: Array, current: Color, cb: Callable) -> Control:
 		var st := StyleBoxFlat.new()
 		st.bg_color = c
 		st.set_corner_radius_all(14)
-		st.border_color = Style.INK if sel else Color(0.6, 0.5, 0.36)
+		st.border_color = MansionNoirTheme.COLOR_ACCENT_PRIMARY if sel else MansionNoirTheme.COLOR_BORDER_SUBTLE
 		st.set_border_width_all(3 if sel else 1)
 		var hv := st.duplicate() as StyleBoxFlat
-		hv.border_color = Style.GOLD_DEEP
+		hv.border_color = MansionNoirTheme.COLOR_ACCENT_HOVER
 		hv.set_border_width_all(3)
 		for k in ["normal", "pressed", "focus"]:
 			sw.add_theme_stylebox_override(k, st)

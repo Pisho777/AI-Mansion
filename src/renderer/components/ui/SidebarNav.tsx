@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { IconSidebarToggle } from './Icons';
+import { IconSidebarToggle } from './icons';
 
 export interface SidebarNavItem<T extends string> {
   id: T;

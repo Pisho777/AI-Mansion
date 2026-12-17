@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { agentStatusBadgeTone, agentStatusLabel, agentStatusTone } from './agent-status';
-import { IconClose, NavIcon, type NavIconName } from './Icons';
+import { IconClose, NavIcon, type NavIconName } from './icons';
 
-export * from './Icons';
+export * from './icons';
 export * from './SidebarNav';
 export { agentStatusBadgeTone, agentStatusLabel, agentStatusTone };
 

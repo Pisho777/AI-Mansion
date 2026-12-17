@@ -104,6 +104,10 @@ body {
   overflow: hidden;
 }
 
+body.mansion-central-only {
+  background-color: transparent !important;
+}
+
 #root, #app-root {
   width: 100%;
   height: 100%;

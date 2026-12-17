@@ -39,6 +39,7 @@ function initApp(): void {
 
   let game: Phaser.Game | null = null;
   if (centralOnly) {
+    document.body.classList.add('mansion-central-only');
     const gameContainer = document.getElementById('game-container');
     if (gameContainer) {
       gameContainer.style.display = 'none';

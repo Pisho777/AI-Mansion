@@ -7,6 +7,16 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.5.1] - 2026-12-16 — Reforma Visual Mansion Noir e Reconciliação
+
+### Adicionado e Corrigido
+- **Design System Mansion Noir (`ADR-014`):** fonte única de tokens em `tokens.css` / `tokens.ts` e paridade nativa no Godot 4.7 (`MansionNoirTheme`), com fundo principal preto 70% sem blur, sidebar 75% com blur restrito e destaque único em champagne (`#C5AA72`).
+- **Navegação em Sidebar Recolhível:** `SidebarNav` (`232px` ↔ `64px`) com ícones SVG unificados, atalhos de teclado e `PageHeader` minimalista sem cabeçalhos redundantes.
+- **Migração visual integral:** todas as páginas da Central do Master (incluindo `NativeAgentsPanel`, `NativeSessionsList` e `AISettingsPage`), as 8 abas de Organização, os 11 overlays/modais/drawers (`VNOverlay`, `HUD`, `PauseMenuModal`, `ApprovalPanel`, `ControlDrawer`, `NotificationToast`) e os 9 módulos nativos do Godot (`PetCustomizerPanel`, `WorldNameplates`, `ConversationPanel`, `BuilderUI`, `PauseMenuPanel`, `GraphicsSettingsPanel`, `CommandCenterOverlay`).
+- **Atualização segura sobre a 1.5.0:** versão corretiva `1.5.1` para compatibilidade SemVer com `electron-updater`, preservando integralmente `%APPDATA%\ai-mansion`.
+
+---
+
 ## [1.5.0] - 2026-12-16 — Claude Code, Codex e Antigravity dentro da mansão
 
 ### Adicionado

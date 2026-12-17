@@ -1219,7 +1219,7 @@ func _apply_fantasy_hud_style() -> void:
 		hud.move_child(vignette, 0)
 	if env_label != null:
 		env_label.add_theme_stylebox_override("normal", MansionUIStyle.banner())
-		env_label.add_theme_color_override("font_color", MansionUIStyle.INK)
+		env_label.add_theme_color_override("font_color", Color("#D8D2C5"))
 		env_label.add_theme_constant_override("outline_size", 0)
 		env_label.add_theme_font_size_override("font_size", 17)
 	var hint_lbl := get_node_or_null("HUD/BottomBar/ControlsHint") as Label
