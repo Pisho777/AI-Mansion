@@ -13,6 +13,10 @@ global uniform vec2 wind_scroll;
 global uniform float wind_phase;
 global uniform float wind_breeze_strength;
 global uniform float wind_gust_strength;
+global uniform float wind_strong_strength;
+global uniform vec2 wind_gust_scroll;
+global uniform vec2 wind_strong_scroll;
+global uniform vec2 wind_gust_offset;
 
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec4 albedo_color : source_color = vec4(1.0);
@@ -45,6 +49,22 @@ float value_noise(vec2 p) {
 		mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 
+float foam_fbm2(vec2 p) {
+	return value_noise(p) * 0.62 + value_noise(p * 2.15 + vec2(7.3, -4.1)) * 0.38;
+}
+
+float foam_front(vec2 p, vec2 dir, vec2 perp) {
+	vec2 warp1 = vec2(foam_fbm2(p * 0.042 + vec2(11.4, -6.2)) - 0.5,
+		foam_fbm2(p * 0.042 + vec2(-18.7, 9.1)) - 0.5) * 7.5;
+	vec2 p2 = p + warp1;
+	vec2 warp2 = vec2(value_noise(p2 * 0.14 + vec2(3.1, 8.7)) - 0.5,
+		value_noise(p2 * 0.14 + vec2(-9.5, -2.4)) - 0.5) * 2.6;
+	vec2 uv = vec2(dot(p2 + warp2, dir) * 0.068, dot(p2 + warp2, perp) * 0.042);
+	float macro_front = foam_fbm2(uv);
+	float tendril = value_noise((p2 + warp2) * 0.17);
+	return smoothstep(0.36, 0.78, macro_front * 0.76 + tendril * 0.24);
+}
+
 void vertex() {
 	float h = clamp(VERTEX.y / max(0.05, model_height), 0.0, 1.0);
 	v_h = h;
@@ -52,32 +72,31 @@ void vertex() {
 		vec3 origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 		vec2 dir = normalize(wind_direction + vec2(0.0001));
 		vec2 perp = vec2(-dir.y, dir.x);
-		vec2 p = origin.xz - wind_scroll;
 
-		// Same coherent gust wave field as the grass: neighbours move together without dir(t)*TIME whipping.
-		float along = dot(origin.xz, dir);
-		float across = dot(origin.xz, perp);
-		float warp = (value_noise(p * 0.065) - 0.5) * 3.2 + sin(across * 0.35 + wind_phase * 0.35) * 1.1;
-		float band = 0.5 + 0.5 * sin((along + warp) * 0.50 - wind_phase * 2.4);
-		float swell = value_noise(p * 0.048 + vec2(17.3, -9.1));
-		float wave = smoothstep(0.22, 0.85, mix(band, band * (0.55 + 0.65 * swell), 0.65));
+		// 3-period ocean-foam wind field matching the lawn (no periodic sine wave bands).
+		float gust_mask = foam_front(origin.xz - wind_gust_scroll + wind_gust_offset, dir, perp) * clamp(wind_gust_strength, 0.0, 2.5);
+		float strong_mask = (0.36 + 0.64 * foam_front((origin.xz - wind_strong_scroll) * 0.80 + vec2(31.0, -17.0), dir, perp)) * clamp(wind_strong_strength, 0.0, 2.5);
 
-		// Slow sway of the whole plant, de-phased per plant, synced with breeze & gust envelope.
+		// Slow sway of the whole plant, de-phased per plant, synced with breeze, moderate gusts & strong surges.
 		float phase = hash21(origin.xz) * 6.2831853;
 		float w_strength = clamp(wind_strength, 0.0, 2.5);
-		float breeze_sway = (0.35 + 0.35 * sin(wind_phase * 0.72 + phase)) * wind_breeze_strength;
-		float gust_lean = wave * (0.38 + 0.62 * wind_gust_strength) * w_strength;
-		float cross_sway = cos(wind_phase * 0.64 + phase * 1.2) * (0.12 + 0.22 * wave) * (0.38 + 0.62 * wind_gust_strength) * w_strength;
+		float breeze_w = clamp(wind_breeze_strength, 0.0, 2.5);
+		float breeze_sway = (0.32 + 0.32 * sin(wind_phase * 0.72 + phase)) * breeze_w;
+		float surge_lean = (gust_mask * 0.85 + strong_mask * 1.15) * (0.55 + 0.45 * w_strength);
+		float curl_n = value_noise((origin.xz - wind_gust_scroll) * 0.12 + vec2(4.2, -7.1)) - 0.5;
+		float cross_sway = (cos(wind_phase * 0.64 + phase * 1.2) * 0.65 + curl_n * 0.70)
+			* (0.12 * breeze_w + 0.24 * (gust_mask + strong_mask));
 
 		float world_h = h * model_height;
 		float bend = pow(h, 2.0);
-		vec3 off = (vec3(dir.x, 0.0, dir.y) * (breeze_sway + gust_lean) + vec3(perp.x, 0.0, perp.y) * cross_sway) * sway * world_h * bend;
+		vec3 off = (vec3(dir.x, 0.0, dir.y) * (breeze_sway + surge_lean) + vec3(perp.x, 0.0, perp.y) * cross_sway) * sway * world_h * bend;
 
-		// Leaf flutter: small, fast, different for every leaf cluster.
+		// Leaf flutter: small, fast, surging with gusts and strong winds.
 		vec3 wv = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 		float f1 = sin(wind_phase * 2.3 + wv.x * 2.3 + wv.z * 1.7 + phase);
 		float f2 = sin(wind_phase * 3.1 + wv.y * 3.1 + wv.x * 1.1);
-		off += vec3(f1, f2 * 0.6, f2) * flutter * leafy * h * w_strength * (0.35 + 0.65 * wave * (0.35 + 0.65 * wind_gust_strength));
+		float flutter_amp = 0.35 * breeze_w + 0.65 * (gust_mask + strong_mask * 1.15);
+		off += vec3(f1, f2 * 0.6, f2) * flutter * leafy * h * (0.5 + 0.5 * w_strength) * flutter_amp;
 
 		VERTEX += inverse(mat3(MODEL_MATRIX)) * off;
 	}

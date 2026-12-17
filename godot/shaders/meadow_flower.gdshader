@@ -23,21 +23,26 @@ void vertex() {
 	vec2 wind_disp = vec2(0.0);
 	if (wind_strength > 0.001) {
 		float w_strength = clamp(wind_strength, 0.0, 2.5);
-		float wave = pl_gust_wave(root_w.xz);
-		float breeze = 0.025 * wind_breeze_strength + sin(wind_phase * 0.95 + phase) * 0.035 * wind_breeze_strength;
-		float gust_weight = (0.38 + 0.62 * wind_gust_strength) * w_strength;
-		float gust_lean = wave * 0.14 * gust_weight;
-		float cross_sway = cos(wind_phase * 0.88 + phase * 1.15) * (0.025 + 0.045 * wave) * gust_weight;
-		float nod = sin(wind_phase * 1.45 + phase * 1.3) * 0.015 * clamp(wind_strength, 0.0, 2.0);
-		wind_disp = (dir * (breeze + gust_lean + nod) + perp * cross_sway) * (bend_amount / 0.10);
+		float gust_mask = 0.0;
+		float strong_mask = 0.0;
+		float field_w = pl_wind_field(root_w.xz, gust_mask, strong_mask);
+		float breeze_w = clamp(wind_breeze_strength, 0.0, 2.5);
+		float breeze = (0.025 + 0.035 * sin(wind_phase * 0.95 + phase)) * breeze_w;
+		float surge_lean = (gust_mask * 0.14 + strong_mask * 0.18) * (0.55 + 0.45 * w_strength);
+		float curl_n = pl_noise((root_w.xz - wind_gust_scroll) * 0.12 + vec2(4.2, -7.1)) - 0.5;
+		float cross_sway = (cos(wind_phase * 0.88 + phase * 1.15) * 0.60 + curl_n * 0.80)
+			* (0.022 * breeze_w + 0.055 * (gust_mask + strong_mask));
+		float nod = sin(wind_phase * 1.45 + phase * 1.3) * 0.015 * (0.4 + 0.6 * field_w);
+		wind_disp = (dir * (breeze + surge_lean + nod) + perp * cross_sway) * (bend_amount / 0.10);
 	}
 
 	vec3 actor_push = pl_actors_push(root_w);
 	vec3 wake_push = pl_wakes_push(root_w);
 	vec2 horiz_w = wind_disp + actor_push.xy * 0.18 + wake_push.xy * 0.10;
+	float max_lean = mix(0.24, 0.30, clamp(wind_strong_strength, 0.0, 1.0));
 	float horiz_len = length(horiz_w);
-	if (horiz_len > 0.24) {
-		horiz_w *= 0.24 / horiz_len;
+	if (horiz_len > max_lean) {
+		horiz_w *= max_lean / horiz_len;
 	}
 	horiz_w *= bend;
 	float drop_y = -min(max(0.0, VERTEX.y) * 0.50, dot(horiz_w, horiz_w) * 0.65);

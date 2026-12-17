@@ -27,6 +27,7 @@ varying float v_fleck;
 varying vec3 v_ground;
 varying float v_sunny;
 varying float v_blade_ao;
+varying float v_wild;
 
 void vertex() {
 	// COLOR.r: 0 root .. 1 tip; COLOR.g: blade id; COLOR.b: stiffness; COLOR.a: blade AO.
@@ -37,6 +38,7 @@ void vertex() {
 	v_h = h;
 	v_variation = INSTANCE_CUSTOM.r;
 	v_blade_ao = blade_ao;
+	v_wild = clamp(max(wildness, INSTANCE_CUSTOM.a), 0.0, 1.0);
 	vec3 root_w = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	v_root = root_w;
 
@@ -51,18 +53,23 @@ void vertex() {
 	if (wind_strength > 0.001) {
 		float w_strength = clamp(wind_strength, 0.0, 2.5);
 		float bend_scale = bend_amount / 0.26;
-		// Layer 1: Continuous soft breeze.
-		float breeze = (0.04 * wind_breeze_strength + sin(wind_phase * freq + phase) * 0.055 * wind_breeze_strength);
-		// Layer 2: Coherent travelling spatial gust waves + organic cross_sway.
-		float wave = pl_gust_wave(root_w.xz);
-		float gust_weight = (0.38 + 0.62 * wind_gust_strength) * w_strength;
-		float gust_lean = wave * 0.24 * gust_weight;
-		float cross_sway = (cos(wind_phase * 0.92 * freq + phase * 1.15) * 0.55
-			+ sin(dot(root_w.xz, perp) * 0.42 - wind_phase * 0.65) * 0.45) * (0.045 + 0.085 * wave) * gust_weight;
-		// Layer 3: Subtle per-blade / per-tuft micro-variation.
-		float micro = sin(wind_phase * 1.55 * freq + phase * 1.7) * 0.024 * clamp(wind_strength, 0.0, 2.0);
-		wind_disp = (dir * (breeze + gust_lean + micro) + perp * cross_sway) * bend_scale;
-		gust_crest = wave * clamp(0.35 + 0.65 * wind_gust_strength, 0.0, 1.0) * clamp(wind_strength, 0.0, 1.5);
+		// 3-period ocean-foam wind field (replaces periodic pl_gust_wave sine stripes).
+		float gust_mask = 0.0;
+		float strong_mask = 0.0;
+		float field_w = pl_wind_field(root_w.xz, gust_mask, strong_mask);
+		// Period 1: Continuous gentle breeze + per-tuft tip flutter.
+		float breeze_w = clamp(wind_breeze_strength, 0.0, 2.5);
+		float breeze = (0.045 + 0.060 * sin(wind_phase * freq + phase)) * breeze_w;
+		// Period 2 & 3: Irregular moderate gust fronts + global strong wind surges.
+		float surge_lean = (gust_mask * 0.22 + strong_mask * 0.26) * (0.55 + 0.45 * w_strength);
+		// Curl-like lateral sway driven by per-tuft phase and spatial foam eddies.
+		float curl_n = pl_noise((root_w.xz - wind_gust_scroll) * 0.12 + vec2(4.2, -7.1)) - 0.5;
+		float cross_sway = (cos(wind_phase * 0.92 * freq + phase * 1.15) * 0.55 + curl_n * 0.90)
+			* (0.035 * breeze_w + 0.095 * (gust_mask + strong_mask * 1.1));
+		// Per-blade / per-tuft micro-flutter.
+		float micro = sin(wind_phase * 1.65 * freq + phase * 1.7) * 0.026 * (0.4 + 0.6 * field_w);
+		wind_disp = (dir * (breeze + surge_lean + micro) + perp * cross_sway) * bend_scale;
+		gust_crest = clamp(gust_mask * 0.72 + strong_mask * 0.85, 0.0, 1.35);
 	}
 	v_gust = gust_crest;
 
@@ -71,12 +78,13 @@ void vertex() {
 	vec3 wake_push = pl_wakes_push(root_w);
 	vec2 push_xz = actor_push.xy * actor_bend + wake_push.xy * (actor_bend * 0.55);
 
-	// Clamp max safe horizontal tip amplitude (<= 0.42 m), apply quadratic bend & stiffness,
-	// and preserve blade arc length via vertical drop_y.
+	// Clamp max safe horizontal tip amplitude (0.42m normal, up to 0.52m in strong surges),
+	// apply quadratic bend & stiffness, and preserve blade arc length via vertical drop_y.
 	vec2 horiz_w = wind_disp + push_xz;
+	float max_lean = mix(0.42, 0.52, clamp(wind_strong_strength, 0.0, 1.0));
 	float horiz_len = length(horiz_w);
-	if (horiz_len > 0.42) {
-		horiz_w *= 0.42 / horiz_len;
+	if (horiz_len > max_lean) {
+		horiz_w *= max_lean / horiz_len;
 	}
 	horiz_w *= bend / stiff;
 	float drop_y = -min(max(0.0, VERTEX.y) * 0.58, dot(horiz_w, horiz_w) * 0.62);
@@ -103,7 +111,7 @@ void fragment() {
 	// Root: darker and cooler, like the shade inside the tuft. Tip: lifted, warmer.
 	vec3 root_col = mix(ground * 0.70, paint_cool * 0.62, 0.20);
 	vec3 tip_col = mix(ground, mix(paint_light, paint_sun, 0.35 + sunny * 0.5), tip_lift);
-	tip_col = mix(tip_col, paint_dry, wildness * 0.45);
+	tip_col = mix(tip_col, paint_dry, v_wild * 0.45);
 	vec3 col = mix(root_col, ground, smoothstep(0.0, 0.45, h));
 	col = mix(col, tip_col, smoothstep(0.40, 1.0, h));
 	col *= v_blade_ao;

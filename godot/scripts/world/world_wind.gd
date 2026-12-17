@@ -1,15 +1,27 @@
 class_name WorldWind
 extends RefCounted
 
-## Shared wind for every vegetation shader (VIS-B). The values live in the global
-## shader uniforms declared in project.godot ([shader_globals]), so grass, bushes and
-## tree canopies sway with the same gusts and one setting changes all of them.
+## Shared wind for every vegetation shader (VIS-B, WorldWind 2.0).
+## The values live in the global shader uniforms declared in project.godot ([shader_globals]),
+## so grass, flowers, bushes and tree canopies sway with the same three wind periods:
+##   1. Brisa Permanente (continuous gentle oscillation)
+##   2. Rajadas Moderadas (intermittent irregular fronts every 8-25 s lasting 3-7 s)
+##   3. Vento Forte Global (rare landscape-wide surges every 45-120 s lasting 5-12 s)
 ##
 ## strength: 0 = no wind, 1 = default breeze, 2 = strong. speed: gust speed multiplier.
 
 const DEFAULT_DIRECTION := Vector2(0.94, 0.34)
 const STRENGTH_PRESETS := {"calm": 0.35, "breeze": 1.0, "windy": 1.6}
 const SPEED_PRESETS := {"slow": 0.6, "normal": 1.0, "fast": 1.6}
+
+const MODERATE_INTERVAL_MIN := 8.0
+const MODERATE_INTERVAL_MAX := 25.0
+const MODERATE_DURATION_MIN := 3.0
+const MODERATE_DURATION_MAX := 7.0
+const STRONG_INTERVAL_MIN := 45.0
+const STRONG_INTERVAL_MAX := 120.0
+const STRONG_DURATION_MIN := 5.0
+const STRONG_DURATION_MAX := 12.0
 
 static var strength: float = 1.0
 static var speed: float = 1.0
@@ -18,29 +30,131 @@ static var base_direction: Vector2 = DEFAULT_DIRECTION
 static var current_strength: float = 1.0
 static var current_direction: Vector2 = DEFAULT_DIRECTION
 static var wind_scroll: Vector2 = Vector2.ZERO
+static var gust_scroll: Vector2 = Vector2.ZERO
+static var strong_scroll: Vector2 = Vector2.ZERO
 static var cloud_scroll: Vector2 = Vector2.ZERO
+static var gust_offset: Vector2 = Vector2.ZERO
 static var wind_phase: float = 0.0
-static var breeze_strength: float = 0.35
+static var breeze_strength: float = 0.28
 static var gust_strength: float = 0.0
+static var strong_strength: float = 0.0
 static var gust_wave_speed: float = 3.4
 static var manual_direction_lock: bool = false
 static var _time: float = 0.0
 
+static var _event_rng := RandomNumberGenerator.new()
+static var _rng_initialized := false
+
+static var _mod_active: bool = false
+static var _mod_cooldown: float = 12.0
+static var _mod_elapsed: float = 0.0
+static var _mod_duration: float = 5.0
+static var _mod_peak: float = 1.0
+
+static var _strong_active: bool = false
+static var _strong_cooldown: float = 65.0
+static var _strong_elapsed: float = 0.0
+static var _strong_duration: float = 8.0
+static var _strong_peak: float = 1.0
+static var _strong_veer_target: float = 0.0
+static var _strong_veer_current: float = 0.0
+
+
+static func _ensure_rng() -> void:
+	if not _rng_initialized:
+		_event_rng.randomize()
+		_rng_initialized = true
+		_reset_period_timers()
+
+
+static func _reset_period_timers() -> void:
+	_mod_active = false
+	_mod_elapsed = 0.0
+	_mod_duration = _event_rng.randf_range(MODERATE_DURATION_MIN, MODERATE_DURATION_MAX)
+	_mod_peak = 1.0
+	_mod_cooldown = _event_rng.randf_range(MODERATE_INTERVAL_MIN, MODERATE_INTERVAL_MAX)
+
+	_strong_active = false
+	_strong_elapsed = 0.0
+	_strong_duration = _event_rng.randf_range(STRONG_DURATION_MIN, STRONG_DURATION_MAX)
+	_strong_peak = 1.0
+	_strong_cooldown = _event_rng.randf_range(STRONG_INTERVAL_MIN, STRONG_INTERVAL_MAX)
+	_strong_veer_target = 0.0
+	_strong_veer_current = 0.0
+	gust_offset = Vector2(_event_rng.randf_range(-80.0, 80.0), _event_rng.randf_range(-80.0, 80.0))
+
+
+static func set_seed(p_seed: int) -> void:
+	_event_rng.seed = p_seed
+	_rng_initialized = true
+	_time = 0.0
+	reset_to_breeze()
+
+
+static func trigger_moderate_gust(duration: float = -1.0, peak: float = 1.0) -> void:
+	_ensure_rng()
+	_mod_active = true
+	_mod_elapsed = 0.0
+	_mod_duration = duration if duration > 0.0 else _event_rng.randf_range(MODERATE_DURATION_MIN, MODERATE_DURATION_MAX)
+	_mod_peak = clampf(peak, 0.0, 2.0)
+	gust_offset = Vector2(_event_rng.randf_range(-80.0, 80.0), _event_rng.randf_range(-80.0, 80.0))
+
+
+static func trigger_strong_wind(duration: float = -1.0, peak: float = 1.0) -> void:
+	_ensure_rng()
+	_strong_active = true
+	_strong_elapsed = 0.0
+	_strong_duration = duration if duration > 0.0 else _event_rng.randf_range(STRONG_DURATION_MIN, STRONG_DURATION_MAX)
+	_strong_peak = clampf(peak, 0.0, 2.0)
+	_strong_veer_target = deg_to_rad(_event_rng.randf_range(-10.0, 10.0))
+
+
+static func reset_to_breeze() -> void:
+	_ensure_rng()
+	_reset_period_timers()
+	gust_strength = 0.0
+	strong_strength = 0.0
+	if strength <= 0.0001 or base_strength <= 0.0001:
+		current_strength = 0.0
+		breeze_strength = 0.0
+	else:
+		breeze_strength = strength * 0.28
+		current_strength = strength * 0.80
+	current_direction = base_direction
+	_push_globals()
+
+
+static func get_period_state() -> Dictionary:
+	return {
+		"breeze": breeze_strength,
+		"moderate": gust_strength,
+		"strong": strong_strength,
+		"mod_active": _mod_active,
+		"mod_cooldown": _mod_cooldown,
+		"strong_active": _strong_active,
+		"strong_cooldown": _strong_cooldown,
+		"gust_offset": gust_offset,
+	}
+
 
 static func apply(p_strength: float, p_speed: float, direction: Vector2 = DEFAULT_DIRECTION) -> void:
+	_ensure_rng()
 	base_strength = clampf(p_strength, 0.0, 2.5)
 	strength = base_strength
 	speed = clampf(p_speed, 0.1, 3.0)
 	base_direction = direction.normalized() if direction.length_squared() > 0.0001 else DEFAULT_DIRECTION.normalized()
 	current_direction = base_direction
+	_reset_period_timers()
 	if strength <= 0.0001:
 		current_strength = 0.0
 		breeze_strength = 0.0
 		gust_strength = 0.0
+		strong_strength = 0.0
 	else:
 		current_strength = base_strength
-		breeze_strength = strength * 0.35
+		breeze_strength = strength * 0.28
 		gust_strength = 0.0
+		strong_strength = 0.0
 	_push_globals()
 
 
@@ -52,33 +166,102 @@ static func set_direction_locked(p_direction: Vector2, locked: bool = true) -> v
 
 
 static func tick(delta: float) -> void:
+	_ensure_rng()
 	var dt := maxf(delta, 0.0)
 	if strength <= 0.0001 or base_strength <= 0.0001:
 		current_strength = 0.0
 		breeze_strength = 0.0
 		gust_strength = 0.0
+		strong_strength = 0.0
+		_mod_active = false
+		_mod_elapsed = 0.0
+		_strong_active = false
+		_strong_elapsed = 0.0
+		_strong_veer_current = 0.0
 		current_direction = base_direction
 		_push_globals()
 		return
 	var s := maxf(0.1, speed)
 	_time += dt * s
+
+	# Period 1 — Brisa Permanente: always active, gentle multi-frequency breathing.
+	breeze_strength = strength * (0.28 + 0.08 * sin(_time * 0.55) + 0.06 * sin(_time * 0.23 + 1.4))
+
+	# Period 2 — Rajadas Moderadas: intermittent fronts (8-25s apart, 3-7s long).
+	var mod_env := 0.0
+	if not _mod_active:
+		_mod_cooldown -= dt
+		if _mod_cooldown <= 0.0:
+			_mod_active = true
+			_mod_elapsed = 0.0
+			_mod_duration = _event_rng.randf_range(MODERATE_DURATION_MIN, MODERATE_DURATION_MAX)
+			_mod_peak = _event_rng.randf_range(0.78, 1.05)
+			gust_offset = Vector2(_event_rng.randf_range(-80.0, 80.0), _event_rng.randf_range(-80.0, 80.0))
+	if _mod_active:
+		_mod_elapsed += dt
+		if _mod_elapsed >= _mod_duration:
+			_mod_active = false
+			_mod_elapsed = 0.0
+			_mod_cooldown = _event_rng.randf_range(MODERATE_INTERVAL_MIN, MODERATE_INTERVAL_MAX)
+			mod_env = 0.0
+		else:
+			var t_norm := clampf(_mod_elapsed / maxf(0.05, _mod_duration), 0.0, 1.0)
+			if t_norm < 0.30:
+				mod_env = smoothstep(0.0, 0.30, t_norm)
+			else:
+				var decay_u := (t_norm - 0.30) / 0.70
+				mod_env = pow(clampf(1.0 - smoothstep(0.0, 1.0, decay_u), 0.0, 1.0), 1.25)
+	gust_strength = mod_env * _mod_peak * strength
+
+	# Period 3 — Vento Forte Global: rare landscape surges (45-120s apart, 5-12s long).
+	var strong_env := 0.0
+	if not _strong_active:
+		_strong_cooldown -= dt
+		if _strong_cooldown <= 0.0:
+			_strong_active = true
+			_strong_elapsed = 0.0
+			_strong_duration = _event_rng.randf_range(STRONG_DURATION_MIN, STRONG_DURATION_MAX)
+			_strong_peak = _event_rng.randf_range(0.82, 1.10)
+			_strong_veer_target = deg_to_rad(_event_rng.randf_range(-10.0, 10.0))
+	if _strong_active:
+		_strong_elapsed += dt
+		if _strong_elapsed >= _strong_duration:
+			_strong_active = false
+			_strong_elapsed = 0.0
+			_strong_cooldown = _event_rng.randf_range(STRONG_INTERVAL_MIN, STRONG_INTERVAL_MAX)
+			_strong_veer_target = 0.0
+			strong_env = 0.0
+		else:
+			var st_norm := clampf(_strong_elapsed / maxf(0.05, _strong_duration), 0.0, 1.0)
+			if st_norm < 0.28:
+				strong_env = smoothstep(0.0, 0.28, st_norm)
+			elif st_norm < 0.62:
+				strong_env = 1.0
+			else:
+				strong_env = 1.0 - smoothstep(0.62, 1.0, st_norm)
+	strong_strength = strong_env * _strong_peak * strength
+
+	# Direction drift: slow organic wander + temporary strong-wind veer, strictly within +/-26 deg.
 	if manual_direction_lock:
+		_strong_veer_current = 0.0
 		current_direction = base_direction
 	else:
-		# Smooth +/-26 deg organic drift via slow incommensurate sine waves.
-		var drift_rad := (sin(_time * 0.14) * 0.65 + sin(_time * 0.06 + 1.4) * 0.35) * deg_to_rad(26.0)
+		_strong_veer_current = lerpf(_strong_veer_current, _strong_veer_target * strong_env, minf(1.0, dt * 1.4))
+		var base_drift := (sin(_time * 0.14) * 0.65 + sin(_time * 0.06 + 1.4) * 0.35) * deg_to_rad(26.0)
+		var max_drift := deg_to_rad(26.0)
+		var drift_rad := clampf(base_drift + _strong_veer_current, -max_drift, max_drift)
 		current_direction = base_direction.rotated(drift_rad).normalized()
-	# Layer 1: continuous soft breeze modulation.
-	breeze_strength = strength * (0.34 + 0.08 * sin(_time * 0.55) + 0.05 * sin(_time * 0.23 + 1.4))
-	# Layer 2: spatial gust envelope.
-	var raw_gust := clampf(0.5 + 0.36 * sin(_time * 0.42) + 0.24 * sin(_time * 0.21 + 1.9), 0.0, 1.0)
-	var gust_env := smoothstep(0.28, 0.90, raw_gust)
-	gust_strength = gust_env * strength
-	# Total strength stays smoothly bounded within [0.72, 1.32] * base_strength.
-	current_strength = clampf(strength * (0.76 + 0.54 * gust_env), strength * 0.72, strength * 1.32)
-	# Monotonic integrated scroll & phase (prevents dir(t) * TIME whipping).
+
+	# Smooth scalar total intensity bounded cleanly in [0.72, 1.32] * base_strength.
+	var ambient_swell := 0.80 + 0.12 * (0.5 + 0.5 * sin(_time * 0.45))
+	var combined_factor := ambient_swell + 0.20 * mod_env + 0.20 * strong_env
+	current_strength = clampf(strength * combined_factor, strength * 0.72, strength * 1.32)
+
+	# Separate monotonic advection scrolls per wind period (prevents dir(t) * TIME whipping).
 	var scroll_speed := maxf(0.25, speed)
-	wind_scroll += current_direction * (gust_wave_speed * (0.65 + 0.55 * gust_env) * scroll_speed) * dt
+	wind_scroll += current_direction * (1.8 * scroll_speed) * dt
+	gust_scroll += current_direction * (4.4 * scroll_speed) * dt
+	strong_scroll += current_direction * (6.2 * scroll_speed) * dt
 	cloud_scroll += current_direction * (0.35 * scroll_speed) * dt
 	wind_phase += dt * (1.35 * scroll_speed)
 	_push_globals()
@@ -89,10 +272,14 @@ static func _push_globals() -> void:
 	RenderingServer.global_shader_parameter_set("wind_strength", current_strength)
 	RenderingServer.global_shader_parameter_set("wind_speed", speed)
 	RenderingServer.global_shader_parameter_set("wind_scroll", wind_scroll)
+	RenderingServer.global_shader_parameter_set("wind_gust_scroll", gust_scroll)
+	RenderingServer.global_shader_parameter_set("wind_strong_scroll", strong_scroll)
 	RenderingServer.global_shader_parameter_set("wind_cloud_scroll", cloud_scroll)
+	RenderingServer.global_shader_parameter_set("wind_gust_offset", gust_offset)
 	RenderingServer.global_shader_parameter_set("wind_phase", wind_phase)
 	RenderingServer.global_shader_parameter_set("wind_breeze_strength", breeze_strength)
 	RenderingServer.global_shader_parameter_set("wind_gust_strength", gust_strength)
+	RenderingServer.global_shader_parameter_set("wind_strong_strength", strong_strength)
 
 
 static func strength_for(preset: String) -> float:
