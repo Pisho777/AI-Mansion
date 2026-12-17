@@ -13,11 +13,21 @@
 global uniform vec2 wind_direction;
 global uniform float wind_strength;
 global uniform float wind_speed;
+global uniform vec2 wind_scroll;
+global uniform vec2 wind_cloud_scroll;
+global uniform float wind_phase;
+global uniform float wind_breeze_strength;
+global uniform float wind_gust_strength;
 // Up to four characters that part the grass: xyz = feet position, w = radius (0 = off).
 global uniform vec4 grass_actor_0;
 global uniform vec4 grass_actor_1;
 global uniform vec4 grass_actor_2;
 global uniform vec4 grass_actor_3;
+// Damped character wake trails behind moving characters: xyz = wake position, w = radius/weight (0 = off).
+global uniform vec4 grass_wake_0;
+global uniform vec4 grass_wake_1;
+global uniform vec4 grass_wake_2;
+global uniform vec4 grass_wake_3;
 
 group_uniforms painted_palette;
 uniform vec3 paint_deep : source_color = vec3(0.20, 0.44, 0.17);
@@ -57,14 +67,16 @@ float pl_fbm(vec2 p) {
 	return v;
 }
 
+const vec2 PL_BRUSH_DIR = vec2(0.94, 0.34);
+
 vec2 pl_wind_dir() {
 	return normalize(wind_direction + vec2(0.0001));
 }
 
-// Brush streaks: noise stretched along the wind, like long strokes of a flat brush.
+// Brush streaks: noise stretched along a fixed painterly stroke direction so ground
+// and grass colours never spin across the world when wind rotates.
 float pl_streaks(vec2 xz) {
-	vec2 d = pl_wind_dir();
-	vec2 q = vec2(dot(xz, d), dot(xz, vec2(-d.y, d.x)));
+	vec2 q = vec2(dot(xz, PL_BRUSH_DIR), dot(xz, vec2(-PL_BRUSH_DIR.y, PL_BRUSH_DIR.x)));
 	return pl_fbm(q * vec2(0.55, 2.6));
 }
 
@@ -90,10 +102,28 @@ vec3 pl_lawn_color(vec2 xz, out float sunny) {
 }
 
 // Slow drifting cloud shadows (0 = clear, 1 = under a cloud), shared by ground and blades.
-float pl_cloud(vec2 xz, float t) {
-	vec2 drift = pl_wind_dir() * t * 0.55;
-	float c = pl_fbm(xz * 0.022 - drift * 0.022);
+float pl_cloud(vec2 xz) {
+	float c = pl_fbm((xz - wind_cloud_scroll) * 0.022);
 	return smoothstep(0.52, 0.70, c) * cloud_shadows;
+}
+
+float pl_cloud(vec2 xz, float _t) {
+	return pl_cloud(xz);
+}
+
+// Travelling directional gust waves: coherent wavy bands ~12.5 m wavelength along wind
+// with ~18 m broad cross-wind fronts and soft noise warp (no dir(t) * TIME whipping).
+float pl_gust_wave(vec2 xz) {
+	vec2 dir = pl_wind_dir();
+	vec2 perp = vec2(-dir.y, dir.x);
+	vec2 p = xz - wind_scroll;
+	float along = dot(xz, dir);
+	float across = dot(xz, perp);
+	float warp = (pl_noise(p * 0.065) - 0.5) * 3.2 + sin(across * 0.35 + wind_phase * 0.35) * 1.1;
+	float band = 0.5 + 0.5 * sin((along + warp) * 0.50 - wind_phase * 2.4);
+	float swell = pl_noise(p * 0.048 + vec2(17.3, -9.1));
+	float combined = mix(band, band * (0.55 + 0.65 * swell), 0.65);
+	return smoothstep(0.22, 0.85, combined);
 }
 
 // Painterly light: wrapped diffuse with a soft terminator, shadows that turn cool blue
@@ -137,4 +167,9 @@ vec3 pl_actor_push(vec4 actor, vec3 root) {
 vec3 pl_actors_push(vec3 root) {
 	return pl_actor_push(grass_actor_0, root) + pl_actor_push(grass_actor_1, root)
 		+ pl_actor_push(grass_actor_2, root) + pl_actor_push(grass_actor_3, root);
+}
+
+vec3 pl_wakes_push(vec3 root) {
+	return pl_actor_push(grass_wake_0, root) + pl_actor_push(grass_wake_1, root)
+		+ pl_actor_push(grass_wake_2, root) + pl_actor_push(grass_wake_3, root);
 }

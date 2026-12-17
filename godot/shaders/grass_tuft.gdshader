@@ -18,74 +18,97 @@ uniform float wildness : hint_range(0.0, 1.0) = 0.0;
 uniform float fleck_rate : hint_range(0.0, 0.2) = 0.045;
 uniform float actor_bend = 0.55;
 
-varying float v_height;
+varying float v_h;
 varying vec3 v_root;
 varying float v_variation;
 varying float v_cloud;
-varying float v_wave;
+varying float v_gust;
 varying float v_fleck;
 varying vec3 v_ground;
 varying float v_sunny;
+varying float v_blade_ao;
 
 void vertex() {
-	// COLOR.r: 0 at the root, 1 at the blade tip; COLOR.g: blade id 0..1 (GrassTuftMesh).
-	float h = COLOR.r;
-	v_height = h;
+	// COLOR.r: 0 root .. 1 tip; COLOR.g: blade id; COLOR.b: stiffness; COLOR.a: blade AO.
+	float h = clamp(COLOR.r, 0.0, 1.0);
+	float blade_id = COLOR.g;
+	float stiff = mix(0.70, 1.30, clamp(COLOR.b, 0.0, 1.0));
+	float blade_ao = mix(0.78, 1.0, clamp(COLOR.a, 0.0, 1.0));
+	v_h = h;
 	v_variation = INSTANCE_CUSTOM.r;
-	vec3 root = MODEL_MATRIX[3].xyz;
-	v_root = root;
-	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_blade_ao = blade_ao;
+	vec3 root_w = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	v_root = root_w;
 
 	vec2 dir = pl_wind_dir();
 	vec2 perp = vec2(-dir.y, dir.x);
-	float t = TIME * wind_speed;
-	float phase = INSTANCE_CUSTOM.b * 6.2831853 + pl_noise(root.xz * 0.31) * 4.5;
-	// Big travelling waves: bands perpendicular to the wind sweep across the lawn.
-	float along = dot(root.xz, dir);
-	float wave = sin(along * 0.42 - t * 1.6 + pl_noise(root.xz * 0.08) * 3.0 + phase * 0.25) * 0.5 + 0.5;
-	float gust = smoothstep(0.15, 0.95, pl_noise(root.xz * 0.05 - dir * t * 0.5));
-	wave = wave * (0.35 + 0.65 * gust);
-	v_wave = wave;
-	// Small, fast flutter + secondary cross-wind sway, de-phased per tuft and blade.
-	float flutter = sin(t * 2.4 + phase + COLOR.g * 9.0 + world.x * 0.9 + world.z * 0.7);
-	float cross_sway = sin(t * 1.75 + phase * 1.37 + dot(root.xz, perp) * 0.38) * (0.28 + 0.42 * wave);
-	float bend = wind_strength * (0.20 + 0.85 * wave) + wind_strength * flutter * 0.10;
-	float k = bend_amount * h * h * INSTANCE_CUSTOM.g;
-	vec3 offset_world = (vec3(dir.x, 0.0, dir.y) * bend + vec3(perp.x, 0.0, perp.y) * (wind_strength * cross_sway * 0.32)) * k;
-	offset_world.y = -bend * bend * k * 0.30;
+	float phase = INSTANCE_CUSTOM.r * 6.2831853 + blade_id * 4.18879;
+	float freq = 0.86 + INSTANCE_CUSTOM.g * 0.28;
+	float bend = pow(h, 2.0);
 
-	// Characters part the grass: push outward and press down.
-	vec3 push = pl_actors_push(root);
-	float press = clamp(push.z, 0.0, 1.0);
-	offset_world.xz += push.xy * actor_bend * h * INSTANCE_CUSTOM.g;
-	offset_world.y -= press * 0.55 * h * h * INSTANCE_CUSTOM.g * 0.35;
+	vec2 wind_disp = vec2(0.0);
+	float gust_crest = 0.0;
+	if (wind_strength > 0.001) {
+		float w_strength = clamp(wind_strength, 0.0, 2.5);
+		float bend_scale = bend_amount / 0.26;
+		// Layer 1: Continuous soft breeze.
+		float breeze = (0.04 * wind_breeze_strength + sin(wind_phase * freq + phase) * 0.055 * wind_breeze_strength);
+		// Layer 2: Coherent travelling spatial gust waves + organic cross_sway.
+		float wave = pl_gust_wave(root_w.xz);
+		float gust_weight = (0.38 + 0.62 * wind_gust_strength) * w_strength;
+		float gust_lean = wave * 0.24 * gust_weight;
+		float cross_sway = (cos(wind_phase * 0.92 * freq + phase * 1.15) * 0.55
+			+ sin(dot(root_w.xz, perp) * 0.42 - wind_phase * 0.65) * 0.45) * (0.045 + 0.085 * wave) * gust_weight;
+		// Layer 3: Subtle per-blade / per-tuft micro-variation.
+		float micro = sin(wind_phase * 1.55 * freq + phase * 1.7) * 0.024 * clamp(wind_strength, 0.0, 2.0);
+		wind_disp = (dir * (breeze + gust_lean + micro) + perp * cross_sway) * bend_scale;
+		gust_crest = wave * clamp(0.35 + 0.65 * wind_gust_strength, 0.0, 1.0) * clamp(wind_strength, 0.0, 1.5);
+	}
+	v_gust = gust_crest;
+
+	// Characters + damped wake part the grass radially with soft falloff.
+	vec3 actor_push = pl_actors_push(root_w);
+	vec3 wake_push = pl_wakes_push(root_w);
+	vec2 push_xz = actor_push.xy * actor_bend + wake_push.xy * (actor_bend * 0.55);
+
+	// Clamp max safe horizontal tip amplitude (<= 0.42 m), apply quadratic bend & stiffness,
+	// and preserve blade arc length via vertical drop_y.
+	vec2 horiz_w = wind_disp + push_xz;
+	float horiz_len = length(horiz_w);
+	if (horiz_len > 0.42) {
+		horiz_w *= 0.42 / horiz_len;
+	}
+	horiz_w *= bend / stiff;
+	float drop_y = -min(max(0.0, VERTEX.y) * 0.58, dot(horiz_w, horiz_w) * 0.62);
+	vec3 offset_world = vec3(horiz_w.x, drop_y, horiz_w.y);
 
 	// Exact inverse linear transform so per-tuft tilt and non-uniform scale deform accurately.
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * offset_world;
 	// Normals lean up a lot: the lawn is lit like one painted surface, with a little
 	// per-blade facing left for texture.
 	NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), 0.86));
-	v_cloud = pl_cloud(root.xz, TIME * wind_speed);
+	v_cloud = pl_cloud(root_w.xz);
 	// The painted field is evaluated once per vertex (constant per tuft): cheap and coherent.
 	float sunny;
-	v_ground = pl_lawn_color(root.xz, sunny);
+	v_ground = pl_lawn_color(root_w.xz, sunny);
 	v_sunny = sunny;
 	// A few blades carry a tiny yellow fleck at the tip (fallen petals, seed heads).
-	v_fleck = step(1.0 - fleck_rate, fract(INSTANCE_CUSTOM.b * 37.0 + COLOR.g * 11.0));
+	v_fleck = step(1.0 - fleck_rate, fract(INSTANCE_CUSTOM.r * 37.0 + blade_id * 11.0));
 }
 
 void fragment() {
 	vec3 ground = v_ground;
 	float sunny = v_sunny;
-	float h = v_height;
+	float h = v_h;
 	// Root: darker and cooler, like the shade inside the tuft. Tip: lifted, warmer.
 	vec3 root_col = mix(ground * 0.70, paint_cool * 0.62, 0.20);
 	vec3 tip_col = mix(ground, mix(paint_light, paint_sun, 0.35 + sunny * 0.5), tip_lift);
 	tip_col = mix(tip_col, paint_dry, wildness * 0.45);
 	vec3 col = mix(root_col, ground, smoothstep(0.0, 0.45, h));
 	col = mix(col, tip_col, smoothstep(0.40, 1.0, h));
-	// Wind waves catch the light: the bending band is brighter (sheen on the lawn).
-	col *= 1.0 + v_wave * h * 0.14 * wind_strength;
+	col *= v_blade_ao;
+	// Travelling gust wave crests catch a subtle warm sunlit sheen without shifting shadow/mid palette.
+	col += vec3(0.055, 0.065, 0.015) * v_gust * smoothstep(0.35, 1.0, h);
 	// Per-tuft value shift, subtle.
 	col *= mix(0.94, 1.05, v_variation);
 	col = mix(col, vec3(0.98, 0.86, 0.30), v_fleck * smoothstep(0.85, 1.0, h) * 0.85);
@@ -98,5 +121,5 @@ void fragment() {
 }
 
 void light() {
-	pl_light(NORMAL, LIGHT, LIGHT_COLOR, ATTENUATION, v_cloud, v_height, VIEW, ALBEDO, LIGHT_IS_DIRECTIONAL, DIFFUSE_LIGHT);
+	pl_light(NORMAL, LIGHT, LIGHT_COLOR, ATTENUATION, v_cloud, v_h, VIEW, ALBEDO, LIGHT_IS_DIRECTIONAL, DIFFUSE_LIGHT);
 }

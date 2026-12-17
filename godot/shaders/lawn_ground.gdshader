@@ -17,7 +17,7 @@ varying float v_cloud;
 
 void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	v_cloud = pl_cloud(v_world.xz, TIME * wind_speed);
+	v_cloud = pl_cloud(v_world.xz);
 }
 
 void fragment() {

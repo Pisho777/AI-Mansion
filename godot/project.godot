@@ -111,3 +111,39 @@ grass_actor_3={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+wind_scroll={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+wind_cloud_scroll={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+wind_phase={
+"type": "float",
+"value": 0.0
+}
+wind_breeze_strength={
+"type": "float",
+"value": 0.35
+}
+wind_gust_strength={
+"type": "float",
+"value": 0.0
+}
+grass_wake_0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+grass_wake_1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+grass_wake_2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+grass_wake_3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
