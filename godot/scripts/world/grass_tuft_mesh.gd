@@ -5,108 +5,221 @@ extends RefCounted
 ## wild flowers. Built once and shared by every MultiMesh, so the lawn costs a handful
 ## of meshes no matter how many tufts are drawn.
 ##
-## Grass vertex COLOR.r = height ratio along the blade (0 root .. 1 tip), read by
-## grass_tuft.gdshader for the gradient and the wind bend.
+## Grass vertex COLOR encoding (strictly [0.0..1.0] per channel):
+## - COLOR.r: normalized height factor t (0.0 root .. 1.0 tip apex) for wind bend & gradient
+## - COLOR.g: normalized blade index (0.0 .. 1.0) for per-blade micro-variation
+## - COLOR.b: encoded blade stiffness ((stiffness - 0.70) / 0.60 in [0.0..1.0])
+## - COLOR.a: root ambient occlusion weight (0.45 at root .. 1.0 at tip)
 ## Flower vertex COLOR = albedo, UV.y = height ratio, read by meadow_flower.gdshader.
 
 const VARIANTS := ["short", "tall", "wild"]
+const GOLDEN_ANGLE := 2.399963229728653 # PI * (3.0 - sqrt(5.0))
 
 static var _cache: Dictionary = {}
 
 
 static func get_tuft(variant: String) -> ArrayMesh:
+	if variant.ends_with("_lod"):
+		return get_tuft_lod(variant.trim_suffix("_lod"))
 	var key := "tuft_" + variant
 	if not _cache.has(key):
-		_cache[key] = _build_tuft(variant)
+		_cache[key] = _build_tuft(variant, false)
 	return _cache[key]
 
 
-static func get_flower(palette_index: int) -> ArrayMesh:
+static func get_tuft_lod(variant: String) -> ArrayMesh:
+	var base := variant.trim_suffix("_lod")
+	var key := "%s_lod" % base
+	if not _cache.has(key):
+		_cache[key] = _build_tuft(base, true)
+	return _cache[key]
+
+
+static func get_tuft_stats(variant: String) -> Dictionary:
+	var mesh := get_tuft_lod(variant) if variant.ends_with("_lod") else get_tuft(variant)
+	var arrays := mesh.surface_get_arrays(0)
+	var verts := arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array
+	var indices := arrays[Mesh.ARRAY_INDEX] as PackedInt32Array
+	var colors := arrays[Mesh.ARRAY_COLOR] as PackedColorArray
+	var min_root_y := INF
+	var max_tip_y := -INF
+	for i in range(verts.size()):
+		var vy := verts[i].y
+		max_tip_y = maxf(max_tip_y, vy)
+		if colors.is_empty() or colors[i].r < 0.001:
+			min_root_y = minf(min_root_y, vy)
+	if min_root_y == INF:
+		min_root_y = 0.0
+	if max_tip_y == -INF:
+		max_tip_y = 0.0
+	var tri_count := indices.size() / 3 if not indices.is_empty() else verts.size() / 3
+	return {
+		"vertices": verts.size(),
+		"triangles": tri_count,
+		"min_root_y": min_root_y,
+		"max_tip_y": max_tip_y,
+	}
+
+
+static func get_flower(palette_index: int = 0) -> ArrayMesh:
 	var key := "flower_%d" % palette_index
 	if not _cache.has(key):
 		_cache[key] = _build_flower(palette_index)
 	return _cache[key]
 
 
-static func _build_tuft(variant: String) -> ArrayMesh:
-	# VIS-GRASS: more, wider blades per tuft (painted strokes), spread on a wider
-	# footprint so neighbouring tufts overlap and the lawn reads as a dense mat.
-	# Short blades use 2 segments (4 triangles), tall ones 3 segments.
+static func get_flower_head(palette_index: int = 0) -> ArrayMesh:
+	var key := "flower_head_%d" % palette_index
+	if not _cache.has(key):
+		_cache[key] = _build_flower_head(palette_index)
+	return _cache[key]
+
+
+static func _build_tuft(variant: String, is_lod: bool = false) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(variant) & 0x7fffffff
-	var blades := 11
-	var h_min := 0.16
-	var h_max := 0.30
-	var w := 0.10
-	var segs := 2
-	var spread := 0.16
+	rng.seed = (hash(variant) ^ (0x517cc1b7 if is_lod else 0)) & 0x7fffffff
+
+	var blades := 3 if is_lod else 5
+	var segs := 2 if is_lod else 3
+	var h_min := 0.15
+	var h_max := 0.24
+	var w_min := 0.042
+	var w_max := 0.072
+	var spread := 0.045
+	var base_ang := 0.35
+
 	match variant:
 		"tall":
-			blades = 9
-			h_min = 0.32
-			h_max = 0.58
-			w = 0.085
-			segs = 3
-			spread = 0.12
+			blades = 4 if is_lod else 6
+			h_min = 0.24
+			h_max = 0.38
+			w_min = 0.044
+			w_max = 0.068
+			spread = 0.055
+			base_ang = 0.42
 		"wild":
-			blades = 13
-			h_min = 0.16
-			h_max = 0.50
-			w = 0.08
-			segs = 3
-			spread = 0.18
+			blades = 4 if is_lod else 7
+			h_min = 0.28
+			h_max = 0.48
+			w_min = 0.042
+			w_max = 0.066
+			spread = 0.070
+			base_ang = 0.32
+
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var next_vert := 0
+
 	for i in range(blades):
-		var ang := TAU * (float(i) / float(blades)) + rng.randf_range(-0.45, 0.45)
-		var radius := sqrt(rng.randf()) * spread
-		var height := rng.randf_range(h_min, h_max) * lerpf(1.0, 0.75, radius / maxf(spread, 0.001))
-		var lean := rng.randf_range(0.16, 0.56)
-		var twist := rng.randf_range(-0.75, 0.75)
-		var blade_id := rng.randf()
-		var lean_ang := ang + rng.randf_range(-0.35, 0.35)
-		_add_blade(st, Vector3(cos(ang) * radius, 0.0, sin(ang) * radius), lean_ang, height, w * rng.randf_range(0.75, 1.3), lean, twist, segs, blade_id)
-	st.generate_normals()
+		var ang := wrapf(base_ang + float(i) * GOLDEN_ANGLE + rng.randf_range(-0.14, 0.14), 0.0, TAU)
+		var radius := sqrt(rng.randf_range(0.08, 1.0)) * spread
+		var root := Vector3(cos(ang) * radius, 0.0, sin(ang) * radius)
+		var lean_ang := ang + rng.randf_range(-0.10, 0.10)
+
+		var height := rng.randf_range(h_min, h_max)
+		if variant == "wild" and not is_lod:
+			# Give wild tufts 2 tall accent blades and varied organic inner heights.
+			if i == 1 or i == 4:
+				height = rng.randf_range(0.42, h_max)
+			else:
+				height = rng.randf_range(h_min, 0.40)
+
+		var width := rng.randf_range(w_min, w_max)
+		var lean := rng.randf_range(0.22, 0.48)
+		var droop := rng.randf_range(0.08, 0.22)
+		var twist := rng.randf_range(-0.35, 0.35)
+		var tilt_sign := 1.0 if (i % 2 == 0) else -1.0
+		var cross_tilt := tilt_sign * rng.randf_range(0.20, 0.42)
+		var stiffness := rng.randf_range(0.70, 1.30)
+		var blade_id := float(i) / maxf(1.0, float(blades - 1))
+
+		next_vert = _append_blade(
+			st, root, lean_ang, height, width, lean, droop,
+			twist, cross_tilt, segs, blade_id, stiffness, next_vert
+		)
+
 	return st.commit()
 
 
-## One tapered, curved blade (2 triangles per segment). COLOR.r = height ratio,
-## COLOR.g = blade id (de-phases the flutter and picks the tip flecks).
-static func _add_blade(st: SurfaceTool, root: Vector3, ang: float, height: float, width: float, lean: float, twist: float, segs: int = 3, blade_id: float = 0.0) -> void:
+## Builds one curved, tapered 3D grass blade rooted strictly at y = 0.0.
+## High detail (segs=3): 7 vertices, 5 triangles. LOD (segs=2): 5 vertices, 3 triangles.
+static func _append_blade(
+	st: SurfaceTool,
+	root: Vector3,
+	ang: float,
+	height: float,
+	width: float,
+	lean: float,
+	droop: float,
+	twist: float,
+	cross_tilt: float,
+	segs: int,
+	blade_id: float,
+	stiffness: float,
+	base_vertex_index: int
+) -> int:
 	var out_dir := Vector3(cos(ang), 0.0, sin(ang))
-	var side := Vector3(-out_dir.z, 0.0, out_dir.x).rotated(Vector3.UP, twist)
-	var pts: Array[Vector3] = []
-	var widths: Array[float] = []
-	for s in range(segs + 1):
-		var t := float(s) / float(segs)
-		# Curve outward more towards the tip (quadratic), like a painted brush stroke.
-		var p := root + out_dir * (lean * height * t * t) + Vector3.UP * (height * (1.0 - 0.18 * t * t))
-		pts.append(p)
-		# Slightly bellied blade: widest a little above the root, sharp tip.
-		widths.append(width * (1.0 - t * t * 0.6 - t * 0.4) * (1.0 + 0.25 * sin(t * PI)) + 0.003)
+	var base_side := Vector3(-out_dir.z, 0.0, out_dir.x)
+	var stiff_enc := clampf((stiffness - 0.70) / 0.60, 0.0, 1.0)
+	var clamped_id := clampf(blade_id, 0.0, 1.0)
+
 	for s in range(segs):
-		var t0 := float(s) / float(segs)
-		var t1 := float(s + 1) / float(segs)
-		var a0 := pts[s] - side * widths[s] * 0.5
-		var b0 := pts[s] + side * widths[s] * 0.5
-		var a1 := pts[s + 1] - side * widths[s + 1] * 0.5
-		var b1 := pts[s + 1] + side * widths[s + 1] * 0.5
-		var c0 := Color(t0, blade_id, 0)
-		var c1 := Color(t1, blade_id, 0)
-		_tri(st, a0, c0, b0, c0, a1, c1)
-		_tri(st, b0, c0, b1, c1, a1, c1)
+		var t := float(s) / float(segs)
+		var y := height * (t - droop * t * t * t)
+		var center := Vector3(root.x, 0.0, root.z) + out_dir * (lean * height * t * t) + Vector3.UP * y
+		var w_t := width * (1.0 - 0.45 * t * t - 0.25 * t) * (1.0 + 0.15 * sin(t * PI))
+		# Zero roll/twist at t = 0.0 keeps both root vertices strictly on y = 0.0.
+		var side_t := base_side.rotated(Vector3.UP, twist * t).rotated(out_dir, cross_tilt * t)
+		var tangent := (out_dir * (2.0 * lean * height * t) + Vector3.UP * (height * (1.0 - 3.0 * droop * t * t))).normalized()
+		var face_n := side_t.cross(tangent).normalized()
+		if face_n.y < 0.0:
+			face_n = -face_n
+		var n := (face_n * 0.30 + Vector3.UP * 0.70).normalized()
+		var col := Color(clampf(t, 0.0, 1.0), clamped_id, stiff_enc, clampf(0.45 + 0.55 * t, 0.0, 1.0))
 
+		st.set_normal(n)
+		st.set_color(col)
+		st.set_uv(Vector2(0.0, 1.0 - t))
+		st.add_vertex(center - side_t * (w_t * 0.5))
 
-static func _tri(st: SurfaceTool, a: Vector3, ca: Color, b: Vector3, cb: Color, c: Vector3, cc: Color) -> void:
-	st.set_color(ca)
-	st.set_uv(Vector2(0.0, ca.r))
-	st.add_vertex(a)
-	st.set_color(cb)
-	st.set_uv(Vector2(1.0, cb.r))
-	st.add_vertex(b)
-	st.set_color(cc)
-	st.set_uv(Vector2(0.5, cc.r))
-	st.add_vertex(c)
+		st.set_normal(n)
+		st.set_color(col)
+		st.set_uv(Vector2(1.0, 1.0 - t))
+		st.add_vertex(center + side_t * (w_t * 0.5))
+
+	# Single sharp tapered apex vertex at t = 1.0.
+	var y_tip := height * (1.0 - droop)
+	var pos_tip := Vector3(root.x, 0.0, root.z) + out_dir * (lean * height) + Vector3.UP * y_tip
+	var side_tip := base_side.rotated(Vector3.UP, twist).rotated(out_dir, cross_tilt)
+	var tangent_tip := (out_dir * (2.0 * lean * height) + Vector3.UP * (height * (1.0 - 3.0 * droop))).normalized()
+	var face_n_tip := side_tip.cross(tangent_tip).normalized()
+	if face_n_tip.y < 0.0:
+		face_n_tip = -face_n_tip
+	var n_tip := (face_n_tip * 0.30 + Vector3.UP * 0.70).normalized()
+	var col_tip := Color(1.0, clamped_id, stiff_enc, 1.0)
+
+	st.set_normal(n_tip)
+	st.set_color(col_tip)
+	st.set_uv(Vector2(0.5, 0.0))
+	st.add_vertex(pos_tip)
+
+	for s in range(segs - 1):
+		var r0 := base_vertex_index + s * 2
+		var r1 := base_vertex_index + (s + 1) * 2
+		st.add_index(r0)
+		st.add_index(r0 + 1)
+		st.add_index(r1)
+		st.add_index(r0 + 1)
+		st.add_index(r1 + 1)
+		st.add_index(r1)
+
+	var r_last := base_vertex_index + (segs - 1) * 2
+	var tip_idx := base_vertex_index + segs * 2
+	st.add_index(r_last)
+	st.add_index(r_last + 1)
+	st.add_index(tip_idx)
+
+	return tip_idx + 1
 
 
 const FLOWER_PALETTES := [
@@ -119,7 +232,7 @@ const FLOWER_PALETTES := [
 ]
 
 
-## A small wild flower: thin stem, four petals and a heart, about 0.25 m tall.
+## A small wild flower: thin stem rooted at y = 0.0, five petals and a heart, about 0.25 m tall.
 static func _build_flower(palette_index: int) -> ArrayMesh:
 	var pal: Array = FLOWER_PALETTES[palette_index % FLOWER_PALETTES.size()]
 	var petal: Color = pal[0]
@@ -128,25 +241,40 @@ static func _build_flower(palette_index: int) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var h := 0.24
-	# Stem as two crossed thin quads.
+	# Stem as two crossed thin quads rooted strictly at y = 0.0.
 	for a in [0.0, PI * 0.5]:
 		var side := Vector3(cos(a), 0.0, sin(a)) * 0.006
-		_quad_col(st, -side, side, Vector3.UP * h + side, Vector3.UP * h - side, stem, 0.0, 1.0)
-	var top := Vector3(0.0, h, 0.0)
+		_quad_col(st, -side, side, Vector3.UP * h + side, Vector3.UP * h - side, stem, 0.0, 0.26)
+	_append_flower_blossom(st, Vector3(0.0, h, 0.0), petal, heart, 0.26)
+	st.generate_normals()
+	return st.commit()
+
+
+static func _build_flower_head(palette_index: int) -> ArrayMesh:
+	var pal: Array = FLOWER_PALETTES[palette_index % FLOWER_PALETTES.size()]
+	var petal: Color = pal[0]
+	var heart: Color = pal[1]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_flower_blossom(st, Vector3.ZERO, petal, heart, 0.02)
+	st.generate_normals()
+	return st.commit()
+
+
+static func _append_flower_blossom(st: SurfaceTool, top: Vector3, petal: Color, heart: Color, uv_scale_y: float) -> void:
 	for i in range(5):
 		var ang := TAU * float(i) / 5.0
 		var d := Vector3(cos(ang), 0.0, sin(ang))
 		var s := Vector3(-d.z, 0.0, d.x) * 0.024
 		var tip := top + d * 0.06 + Vector3.UP * 0.012
-		_quad_col(st, top - s * 0.4, top + s * 0.4, tip + s, tip - s, petal, 1.0, 1.0)
+		_quad_col(st, top - s * 0.4, top + s * 0.4, tip + s, tip - s, petal, 1.0, uv_scale_y)
 	var hs := 0.016
-	_quad_col(st, top + Vector3(-hs, 0.016, -hs), top + Vector3(hs, 0.016, -hs), top + Vector3(hs, 0.016, hs), top + Vector3(-hs, 0.016, hs), heart, 1.0, 1.0)
-	st.generate_normals()
-	return st.commit()
+	_quad_col(st, top + Vector3(-hs, 0.016, -hs), top + Vector3(hs, 0.016, -hs), top + Vector3(hs, 0.016, hs), top + Vector3(-hs, 0.016, hs), heart, 1.0, uv_scale_y)
 
 
-static func _quad_col(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color, _h0: float = 0.0, _h1: float = 1.0) -> void:
+static func _quad_col(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color, _h0: float = 0.0, uv_scale_y: float = 0.26) -> void:
+	var denom := maxf(uv_scale_y, 0.001)
 	for p: Vector3 in [a, b, c, a, c, d]:
 		st.set_color(col)
-		st.set_uv(Vector2(0.0, clampf(p.y / 0.26, 0.0, 1.0)))
+		st.set_uv(Vector2(0.0, clampf(p.y / denom, 0.0, 1.0)))
 		st.add_vertex(p)
