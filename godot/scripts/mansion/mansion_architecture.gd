@@ -543,7 +543,21 @@ func _build_storey(lv: BuildingLevel, storey: int) -> void:
 			var nm := "Floor_%s%s" % [rid, "" if i == 0 else "_%d" % i]
 			if storey == 0:
 				# Visual finish only: the walking surface is the foundation deck.
-				_rect_slab(fin, nm, rr, 0.0, 0.02, floor_mat, false)
+				# Subtract CELLAR_OPENING so floor finishes (reading_room) never seal the cellar stair.
+				var pieces := _subtract([rr], MansionPlan.CELLAR_OPENING)
+				var largest_idx := 0
+				var largest_area := -1.0
+				for pi in range(pieces.size()):
+					var area := pieces[pi].get_area()
+					if area > largest_area:
+						largest_area = area
+						largest_idx = pi
+				var sub_i := 1
+				for pi in range(pieces.size()):
+					var p_nm := nm if pi == largest_idx else "%s_part_%d" % [nm, sub_i]
+					if pi != largest_idx:
+						sub_i += 1
+					_rect_slab(fin, p_nm, pieces[pi], 0.0, 0.02, floor_mat, false)
 			else:
 				_rect_slab(s, nm, rr, slab_b, 0.0, floor_mat, true)
 			i += 1
@@ -914,10 +928,13 @@ func _build_foundation(lv: BuildingLevel) -> void:
 		else:
 			_slab(s, "Plinth_%d" % k, mid - p * 0.5, mid + p * 0.5, a0, a1, -0.05, top + 0.06, _plinth_mat, false)
 		k += 1
-	# Guard rail along the open side of the cellar-stair opening (the other long side
-	# is the wall), open at the top end of the stair (south) so it can be entered.
+	# Guard rail along the open east side of the cellar-stair opening (the west and north
+	# sides sit against the reading room walls), open at the south end so it can be entered.
 	var o := MansionPlan.CELLAR_OPENING
 	_balustrade(s, "CellarOpeningRail_E", Vector3(o.end.x + 0.06, top, o.position.y), Vector3(o.end.x + 0.06, top, o.end.y - 1.4), true)
+	# Subtle stone curb slabs along the north (z = -5.87) and west (x = -11.9) edges of the opening.
+	_slab(s, "CellarOpeningCurb_N", o.position.x, o.end.x + 0.14, o.position.y, o.position.y + 0.12, top, top + 0.08, mats.ivory_stone(), true)
+	_slab(s, "CellarOpeningCurb_W", o.position.x - 0.05, o.position.x + 0.06, o.position.y, o.end.y, top, top + 0.08, mats.ivory_stone(), false)
 
 	# Porches: front (Hall de Entrada), back (Salão to the terrace), side and service
 	# doors. Each has a deck at the térreo level, painted steps and a walkable ramp.

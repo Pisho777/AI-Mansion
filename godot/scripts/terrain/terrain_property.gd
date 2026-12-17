@@ -6,10 +6,17 @@ extends RefCounted
 ## controlled auto-leveling, experimental structure placement, and serialization.
 
 const SCHEMA_VERSION: int = 1
+const CARDINAL_SIDES := {
+	"north": Vector2i(0, -1),
+	"south": Vector2i(0, 1),
+	"east": Vector2i(1, 0),
+	"west": Vector2i(-1, 0),
+}
 
 var regions: Dictionary = {}  # id -> TerrainRegion
 var chunks: Dictionary = {}  # id -> TerrainChunk
 var structures: Dictionary = {}  # id -> Dictionary
+var _obstacles: Dictionary = {}  # id -> {"rect": Rect2, "reason": String}
 var _next_structure_seq: int = 1
 
 
@@ -17,6 +24,7 @@ func setup_default_mvp_property() -> void:
 	regions.clear()
 	chunks.clear()
 	structures.clear()
+	_obstacles.clear()
 	_next_structure_seq = 1
 
 	# 1. Initial unlocked region (0, 0): X in [-8, 8], Z in [-8, 8]
@@ -75,6 +83,55 @@ func setup_default_mvp_property() -> void:
 
 	for region in regions.values():
 		_create_chunks_for_region(region)
+
+
+## Adds the North (0, -1) and West (-1, 0) adjacent expansion regions without changing
+## setup_default_mvp_property() (which test_terrain_mvp.gd expects to have 3 regions).
+func add_adjacent_expansion_regions() -> void:
+	var added: Array[TerrainRegion] = []
+	if not regions.has("region_north"):
+		var r_north := TerrainRegion.new(
+			"region_north",
+			"Bosque Norte (Norte)",
+			Vector2i(0, -1),
+			Rect2(-8.0, -24.0, 16.0, 16.0),
+			false,
+			"north_grove",
+			404
+		)
+		r_north.buildable_areas.append(BuildableArea.new(
+			"area_north_lot",
+			"region_north",
+			"Clareira do Bosque Norte",
+			Rect2(-3.0, -19.0, 6.0, 6.0)
+		))
+		regions[r_north.id] = r_north
+		added.append(r_north)
+	if not regions.has("region_west"):
+		var r_west := TerrainRegion.new(
+			"region_west",
+			"Pomar Oeste (Oeste)",
+			Vector2i(-1, 0),
+			Rect2(-24.0, -8.0, 16.0, 16.0),
+			false,
+			"west_orchard",
+			505
+		)
+		r_west.buildable_areas.append(BuildableArea.new(
+			"area_west_lot",
+			"region_west",
+			"Platô do Pomar Oeste",
+			Rect2(-19.0, -3.0, 6.0, 6.0)
+		))
+		regions[r_west.id] = r_west
+		added.append(r_west)
+	for reg in added:
+		_create_chunks_for_region(reg)
+
+
+func setup_four_way_property() -> void:
+	setup_default_mvp_property()
+	add_adjacent_expansion_regions()
 
 
 func _create_chunks_for_region(region: TerrainRegion) -> void:
@@ -178,15 +235,119 @@ func get_unlocked_regions() -> Array[TerrainRegion]:
 	return out
 
 
+func register_obstacle(id: String, rect: Rect2, reason: String = "Obstáculo bloqueia a expansão deste lado.") -> void:
+	_obstacles[id] = {"rect": rect, "reason": reason}
+
+
+func unregister_obstacle(id: String) -> void:
+	_obstacles.erase(id)
+
+
+func clear_obstacles() -> void:
+	_obstacles.clear()
+
+
+func get_region_block_reason(region: TerrainRegion) -> String:
+	if region == null:
+		return "Região não encontrada."
+	var inner := region.world_bounds.grow(-0.01)
+	for obs_v in _obstacles.values():
+		var obs := obs_v as Dictionary
+		var obs_rect: Rect2 = obs["rect"]
+		if obs_rect.intersects(inner):
+			return str(obs.get("reason", "Obstáculo ocupa a região."))
+
+	var unlocked_neighbors := 0
+	var first_reason := ""
+	var open_border := false
+	for side_name in CARDINAL_SIDES.keys():
+		var delta: Vector2i = CARDINAL_SIDES[side_name]
+		var nreg := _get_region_by_coords(region.grid_coords + delta)
+		if nreg == null or not nreg.unlocked:
+			continue
+		unlocked_neighbors += 1
+		var strip := _shared_region_border_strip(region.world_bounds, delta)
+		var border_reason := ""
+		for obs_v in _obstacles.values():
+			var obs := obs_v as Dictionary
+			var obs_rect: Rect2 = obs["rect"]
+			if obs_rect.intersects(strip):
+				border_reason = str(obs.get("reason", "Obstáculo bloqueia a borda da região."))
+				break
+		if border_reason.is_empty():
+			open_border = true
+		elif first_reason.is_empty():
+			first_reason = border_reason
+	if unlocked_neighbors > 0 and not open_border and not first_reason.is_empty():
+		return first_reason
+	return ""
+
+
+func _get_region_by_coords(coords: Vector2i) -> TerrainRegion:
+	for region in regions.values():
+		var r := region as TerrainRegion
+		if r.grid_coords == coords:
+			return r
+	return null
+
+
+static func _shared_region_border_strip(bounds: Rect2, neighbor_delta: Vector2i) -> Rect2:
+	if neighbor_delta == Vector2i(0, -1):
+		return Rect2(bounds.position.x + 0.1, bounds.position.y - 0.5, bounds.size.x - 0.2, 1.0)
+	if neighbor_delta == Vector2i(0, 1):
+		return Rect2(bounds.position.x + 0.1, bounds.end.y - 0.5, bounds.size.x - 0.2, 1.0)
+	if neighbor_delta == Vector2i(-1, 0):
+		return Rect2(bounds.position.x - 0.5, bounds.position.y + 0.1, 1.0, bounds.size.y - 0.2)
+	return Rect2(bounds.end.x - 0.5, bounds.position.y + 0.1, 1.0, bounds.size.y - 0.2)
+
+
 func get_available_expansion_regions() -> Array[TerrainRegion]:
 	var out: Array[TerrainRegion] = []
 	for region in regions.values():
 		var r := region as TerrainRegion
 		if r.unlocked:
 			continue
-		if _has_unlocked_neighbor(r):
+		if _has_unlocked_neighbor(r) and get_region_block_reason(r).is_empty():
 			out.append(r)
 	out.sort_custom(func(a: TerrainRegion, b: TerrainRegion) -> bool: return a.id < b.id)
+	return out
+
+
+func evaluate_expansion_sides(region_id: String = "region_center") -> Dictionary:
+	var origin := get_region(region_id)
+	if origin == null:
+		return {}
+	var out := {}
+	for side_name in ["north", "south", "east", "west"]:
+		var delta: Vector2i = CARDINAL_SIDES[side_name]
+		var nc: Vector2i = origin.grid_coords + delta
+		var nreg := _get_region_by_coords(nc)
+		if nreg == null:
+			out[side_name] = {
+				"side": side_name,
+				"coords": nc,
+				"region_id": "",
+				"exists": false,
+				"unlocked": false,
+				"available": false,
+				"blocked": true,
+				"reason": "Sem região cadastrada neste lado.",
+				"connected": false,
+			}
+			continue
+		var reason := "" if nreg.unlocked else get_region_block_reason(nreg)
+		var avail := (not nreg.unlocked) and _has_unlocked_neighbor(nreg) and reason.is_empty()
+		out[side_name] = {
+			"side": side_name,
+			"coords": nc,
+			"region_id": nreg.id,
+			"exists": true,
+			"unlocked": nreg.unlocked,
+			"available": avail,
+			"blocked": (not nreg.unlocked) and (not reason.is_empty()),
+			"reason": reason,
+			"connected": origin.unlocked and nreg.unlocked and origin.connections.has(nreg.id),
+		}
 	return out
 
 
@@ -213,6 +374,9 @@ func unlock_region(region_id: String) -> Dictionary:
 		return {"ok": false, "error": "Região já está desbloqueada: %s" % region_id}
 	if not _has_unlocked_neighbor(region):
 		return {"ok": false, "error": "Região não é adjacente a nenhuma região desbloqueada."}
+	var block_reason := get_region_block_reason(region)
+	if not block_reason.is_empty():
+		return {"ok": false, "error": block_reason, "blocked": true}
 
 	region.unlocked = true
 	for other in regions.values():

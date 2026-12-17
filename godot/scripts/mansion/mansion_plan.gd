@@ -176,7 +176,7 @@ const BALCONIES: Array = [
 const STAIRS: Array = [
 	["GrandStair_W", 0, Vector3(-2.6, 0.0, 2.4), Vector3(0, 0, -1), 4.9, 2.0, 22],
 	["GrandStair_E", 0, Vector3(2.6, 0.0, 2.4), Vector3(0, 0, -1), 4.9, 2.0, 22],
-	["CellarStair", -1, Vector3(-11.2, 0.0, -5.7), Vector3(0, 0, 1), 5.4, 1.3, 16],
+	["CellarStair", -1, Vector3(-11.2, 0.0, -5.0), Vector3(0, 0, 1), 4.7, 1.3, 16],
 ]
 
 ## Opening in the térreo deck over the cellar stair (along the west wall of the

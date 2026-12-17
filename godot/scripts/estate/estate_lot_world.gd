@@ -22,10 +22,12 @@ const BORDER_THICKNESS := 0.35
 
 var lot_map: EstateLotMap
 var nav_region: NavigationRegion3D
+var builder_world: Node = null
 var save_path: String = EstateLotMap.DEFAULT_SAVE_PATH
 var persist_enabled: bool = true
 
 var _mats := MansionMaterials.new()
+var _estate_root: Node3D
 var _ground_root: Node3D  # walkable ground, child of nav_region
 var _border_root: Node3D  # border colliders, child of nav_region
 var _preview_root: Node3D  # non-walkable visuals, child of this node
@@ -36,9 +38,12 @@ var _bake_queued: bool = false
 func setup(p_map: EstateLotMap, estate_root: Node3D, p_nav_region: NavigationRegion3D) -> void:
 	name = "EstateLotWorld"
 	lot_map = p_map
+	_estate_root = estate_root
 	nav_region = p_nav_region
 	EstateLotMap.active = lot_map
 	_remove_legacy_perimeter(estate_root)
+	if builder_world != null and lot_map != null:
+		lot_map.custom_blocker_check = Callable(self, "_check_builder_obstacle")
 
 	_ground_root = Node3D.new()
 	_ground_root.name = "LotGround"
@@ -57,6 +62,88 @@ func setup(p_map: EstateLotMap, estate_root: Node3D, p_nav_region: NavigationReg
 func _exit_tree() -> void:
 	if EstateLotMap.active == lot_map:
 		EstateLotMap.active = null
+
+
+func set_obstacle_source(bw: Node) -> void:
+	if builder_world != null and is_instance_valid(builder_world):
+		if builder_world.has_signal("geometry_changed") and builder_world.is_connected("geometry_changed", Callable(self, "_on_builder_geometry_changed")):
+			builder_world.disconnect("geometry_changed", Callable(self, "_on_builder_geometry_changed"))
+	builder_world = bw
+	if lot_map != null:
+		lot_map.custom_blocker_check = Callable(self, "_check_builder_obstacle") if bw != null else Callable()
+	if bw != null and bw.has_signal("geometry_changed"):
+		if not bw.is_connected("geometry_changed", Callable(self, "_on_builder_geometry_changed")):
+			bw.connect("geometry_changed", Callable(self, "_on_builder_geometry_changed"))
+
+
+func _on_builder_geometry_changed() -> void:
+	if _ground_root != null and is_inside_tree():
+		call_deferred("rebuild")
+
+
+func _check_builder_obstacle(lot: EstateLot) -> String:
+	if builder_world == null or not is_instance_valid(builder_world) or lot == null:
+		return ""
+	var inner := lot.world_bounds.grow(-0.01)
+	var blocker_rects: Array[Rect2] = []
+	if builder_world.has_method("get_all_walls"):
+		var walls: Array = builder_world.call("get_all_walls", 0)
+		for w_v in walls:
+			var w := w_v as Dictionary
+			var st_arr: Array = w.get("start", [0.0, 0.0, 0.0])
+			var en_arr: Array = w.get("end", [0.0, 0.0, 0.0])
+			var thick := maxf(float(w.get("thickness", 0.24)), 0.24)
+			var x0 := minf(float(st_arr[0]), float(en_arr[0])) - thick * 0.5
+			var x1 := maxf(float(st_arr[0]), float(en_arr[0])) + thick * 0.5
+			var z0 := minf(float(st_arr[2]), float(en_arr[2])) - thick * 0.5
+			var z1 := maxf(float(st_arr[2]), float(en_arr[2])) + thick * 0.5
+			var w_rect := Rect2(x0, z0, x1 - x0, z1 - z0)
+			if w_rect.intersects(inner):
+				return "Parede do Builder ocupa o lote alvo."
+			var has_door := false
+			for op_v in w.get("openings", []):
+				var op := op_v as Dictionary
+				if str(op.get("kind", "door")) == "door":
+					has_door = true
+					break
+			if not has_door:
+				blocker_rects.append(w_rect)
+	if builder_world.has_method("get_all_objects"):
+		var objs: Array = builder_world.call("get_all_objects")
+		for o_v in objs:
+			var o := o_v as Dictionary
+			if int(o.get("floor", 0)) != 0:
+				continue
+			var pos_arr: Array = o.get("position", [0.0, 0.0, 0.0])
+			var sx := 0.8
+			var sz := 0.8
+			if o.has("footprint") and o["footprint"] is Array and (o["footprint"] as Array).size() >= 2:
+				sx = float((o["footprint"] as Array)[0])
+				sz = float((o["footprint"] as Array)[1])
+			var o_rect := Rect2(float(pos_arr[0]) - sx * 0.5, float(pos_arr[2]) - sz * 0.5, sx, sz)
+			if o_rect.intersects(inner):
+				return "Construção do Builder ocupa o lote alvo."
+			blocker_rects.append(o_rect)
+
+	if not blocker_rects.is_empty() and lot_map != null:
+		var unlocked_neighbors := 0
+		var open_border := false
+		for side_name in EstateLotMap.CARDINAL_SIDES.keys():
+			var delta: Vector2i = EstateLotMap.CARDINAL_SIDES[side_name]
+			if not lot_map.is_coords_unlocked(lot.grid_coords + delta):
+				continue
+			unlocked_neighbors += 1
+			var strip := EstateLotMap._shared_border_strip(lot.world_bounds, delta)
+			var blocked := false
+			for br in blocker_rects:
+				if br.intersects(strip):
+					blocked = true
+					break
+			if not blocked:
+				open_border = true
+		if unlocked_neighbors > 0 and not open_border:
+			return "Construção incompatível bloqueia a borda de transição."
+	return ""
 
 
 ## Old garden balustrades enclosed the original estate; they would cut the
@@ -98,7 +185,30 @@ func rebuild() -> void:
 			signed[nid] = true
 			_build_sign(lot_map.get_lot(nid), edge)
 
+	_sync_south_gate()
 	unlocked_area_changed.emit(lot_map.get_unlocked_bounds())
+
+
+## Removes iron gate bars/rails when the south lot across the gate (lot_1_4) is unlocked,
+## keeping the decorative stone pillars open so the player can walk south into the meadow.
+func _sync_south_gate() -> void:
+	if _estate_root == null or lot_map == null:
+		return
+	if not lot_map.is_coords_unlocked(Vector2i(1, 4)):
+		return
+	_remove_gate_obstructions(_estate_root)
+
+
+func _remove_gate_obstructions(node: Node) -> void:
+	if node == null:
+		return
+	for child in node.get_children():
+		var nm := str(child.name)
+		if nm.begins_with("GateBar_") or nm.begins_with("GateRail_"):
+			child.get_parent().remove_child(child)
+			child.queue_free()
+		else:
+			_remove_gate_obstructions(child)
 
 
 ## Rebakes the estate navigation mesh. If a bake is already running (the estate
@@ -115,6 +225,14 @@ func request_bake() -> void:
 
 func _do_bake() -> void:
 	if nav_region == null or not nav_region.is_inside_tree():
+		_bake_queued = false
+		return
+	if nav_region.is_baking():
+		if not nav_region.bake_finished.is_connected(_do_bake):
+			nav_region.bake_finished.connect(_do_bake, CONNECT_ONE_SHOT)
+		return
+	await get_tree().physics_frame
+	if not is_instance_valid(self) or not is_instance_valid(nav_region) or not nav_region.is_inside_tree():
 		_bake_queued = false
 		return
 	if nav_region.is_baking():
@@ -375,8 +493,10 @@ func _build_sign(lot: EstateLot, edge: Dictionary) -> void:
 	var a: Vector2 = edge["a"]
 	var b: Vector2 = edge["b"]
 	var outward: Vector2 = edge["outward"]
-	# Stand inside the usable area, 1.2 m from the border, so the player can reach it.
-	var p2 := (a + b) * 0.5 - outward * 1.2
+	# Stand inside the usable area, 1.2 m from the border (1.5 m at the south gate so it clears
+	# the iron gate bars at z = 29.2 and stone pillars at x = +/-2.3).
+	var inset := 1.5 if lot.id == "lot_1_4" else 1.2
+	var p2 := (a + b) * 0.5 - outward * inset
 	var sign := EstateLotSign.new()
 	sign.name = "LotSign_%s" % lot.id
 	sign.lot_id = lot.id

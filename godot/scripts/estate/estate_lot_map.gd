@@ -23,17 +23,27 @@ const MAP_MAX := Vector2i(5, 5)
 const CORE_MIN := Vector2i(-1, 0)
 const CORE_MAX := Vector2i(3, 3)
 
+const CARDINAL_SIDES := {
+	"north": Vector2i(0, -1),
+	"south": Vector2i(0, 1),
+	"east": Vector2i(1, 0),
+	"west": Vector2i(-1, 0),
+}
+
 ## The lot map the running game uses. The Builder validators read it through the static
 ## helpers below; when it is null (unit tests of other systems) everything is buildable.
 static var active: EstateLotMap = null
 
 var lots: Dictionary = {}  # id -> EstateLot
 var _by_coords: Dictionary = {}  # Vector2i -> EstateLot
+var _obstacles: Dictionary = {}  # id -> {"rect": Rect2, "reason": String}
+var custom_blocker_check: Callable = Callable()
 
 
 func setup_default() -> void:
 	lots.clear()
 	_by_coords.clear()
+	_obstacles.clear()
 	for j in range(MAP_MIN.y, MAP_MAX.y + 1):
 		for i in range(MAP_MIN.x, MAP_MAX.x + 1):
 			var c := Vector2i(i, j)
@@ -118,7 +128,139 @@ func get_state(lot: EstateLot) -> int:
 		return EstateLot.State.LOCKED
 	if lot.unlocked:
 		return EstateLot.State.UNLOCKED
-	return EstateLot.State.AVAILABLE if _has_unlocked_neighbor(lot.grid_coords) else EstateLot.State.LOCKED
+	if not _has_unlocked_neighbor(lot.grid_coords):
+		return EstateLot.State.LOCKED
+	if not get_block_reason(lot).is_empty():
+		return EstateLot.State.LOCKED
+	return EstateLot.State.AVAILABLE
+
+
+func register_obstacle(id: String, rect: Rect2, reason: String = "Obstáculo bloqueia a expansão deste lado.") -> void:
+	_obstacles[id] = {"rect": rect, "reason": reason}
+
+
+func unregister_obstacle(id: String) -> void:
+	_obstacles.erase(id)
+
+
+func clear_obstacles() -> void:
+	_obstacles.clear()
+
+
+static func _shared_border_strip(bounds: Rect2, neighbor_delta: Vector2i) -> Rect2:
+	if neighbor_delta == Vector2i(0, -1):
+		return Rect2(bounds.position.x + 0.1, bounds.position.y - 0.5, bounds.size.x - 0.2, 1.0)
+	if neighbor_delta == Vector2i(0, 1):
+		return Rect2(bounds.position.x + 0.1, bounds.end.y - 0.5, bounds.size.x - 0.2, 1.0)
+	if neighbor_delta == Vector2i(-1, 0):
+		return Rect2(bounds.position.x - 0.5, bounds.position.y + 0.1, 1.0, bounds.size.y - 0.2)
+	return Rect2(bounds.end.x - 0.5, bounds.position.y + 0.1, 1.0, bounds.size.y - 0.2)
+
+
+func get_block_reason(lot: EstateLot) -> String:
+	if lot == null:
+		return "Lote não encontrado."
+	var inner := lot.world_bounds.grow(-0.01)
+	for obs_v in _obstacles.values():
+		var obs := obs_v as Dictionary
+		var obs_rect: Rect2 = obs["rect"]
+		if obs_rect.intersects(inner):
+			return str(obs.get("reason", "Obstáculo ocupa a área do lote."))
+
+	var unlocked_neighbors := 0
+	var first_border_reason := ""
+	var open_border := false
+	for side_name in CARDINAL_SIDES.keys():
+		var delta: Vector2i = CARDINAL_SIDES[side_name]
+		if not is_coords_unlocked(lot.grid_coords + delta):
+			continue
+		unlocked_neighbors += 1
+		var strip := _shared_border_strip(lot.world_bounds, delta)
+		var border_reason := ""
+		for obs_v in _obstacles.values():
+			var obs := obs_v as Dictionary
+			var obs_rect: Rect2 = obs["rect"]
+			if obs_rect.intersects(strip):
+				border_reason = str(obs.get("reason", "Obstáculo bloqueia a borda de transição."))
+				break
+		if border_reason.is_empty():
+			open_border = true
+		elif first_border_reason.is_empty():
+			first_border_reason = border_reason
+	if unlocked_neighbors > 0 and not open_border and not first_border_reason.is_empty():
+		return first_border_reason
+
+	if custom_blocker_check.is_valid():
+		var custom_reason := str(custom_blocker_check.call(lot))
+		if not custom_reason.is_empty():
+			return custom_reason
+	return ""
+
+
+## Evaluates each cardinal side ("north", "south", "east", "west") around `coords` independently.
+func evaluate_expansion_sides(coords: Vector2i) -> Dictionary:
+	var origin_lot := get_lot_by_coords(coords)
+	var out := {}
+	for side_name in ["north", "south", "east", "west"]:
+		var delta: Vector2i = CARDINAL_SIDES[side_name]
+		var nc: Vector2i = coords + delta
+		var nlot := get_lot_by_coords(nc)
+		if nlot == null:
+			out[side_name] = {
+				"side": side_name,
+				"coords": nc,
+				"lot_id": "",
+				"in_bounds": false,
+				"state": EstateLot.State.LOCKED,
+				"state_name": "out_of_bounds",
+				"unlocked": false,
+				"available": false,
+				"blocked": true,
+				"reason": "Fora dos limites do mapa.",
+				"connected": false,
+			}
+			continue
+		var reason := "" if nlot.unlocked else get_block_reason(nlot)
+		var st := get_state(nlot)
+		var connected := origin_lot != null and origin_lot.unlocked and nlot.unlocked and origin_lot.connections.has(nlot.id)
+		out[side_name] = {
+			"side": side_name,
+			"coords": nc,
+			"lot_id": nlot.id,
+			"in_bounds": true,
+			"state": st,
+			"state_name": get_state_name(nlot),
+			"unlocked": nlot.unlocked,
+			"available": st == EstateLot.State.AVAILABLE,
+			"blocked": not nlot.unlocked and not reason.is_empty(),
+			"reason": reason,
+			"connected": connected,
+		}
+	return out
+
+
+## Evaluates all 4 cardinal expansion sides across the entire unlocked boundary.
+func evaluate_all_expansion_sides() -> Dictionary:
+	var out := {
+		"north": [],
+		"south": [],
+		"east": [],
+		"west": [],
+	}
+	var ids := lots.keys()
+	ids.sort()
+	for id in ids:
+		var lot := lots[id] as EstateLot
+		if not lot.unlocked:
+			continue
+		var sides := evaluate_expansion_sides(lot.grid_coords)
+		for side_name in ["north", "south", "east", "west"]:
+			var entry: Dictionary = (sides[side_name] as Dictionary).duplicate()
+			if not bool(entry["in_bounds"]) or bool(entry["unlocked"]):
+				continue
+			entry["from_lot_id"] = lot.id
+			(out[side_name] as Array).append(entry)
+	return out
 
 
 func get_state_name(lot: EstateLot) -> String:
@@ -215,6 +357,9 @@ func check_requirements(lot_id: String) -> Dictionary:
 					return {"ok": false, "reason": "Exige %d lotes desbloqueados." % need}
 			_:
 				return {"ok": false, "reason": "Requisito desconhecido: %s" % str(req.get("type", ""))}
+	var block_reason := get_block_reason(lot)
+	if not block_reason.is_empty():
+		return {"ok": false, "reason": block_reason, "blocked": true}
 	return {"ok": true, "reason": ""}
 
 
