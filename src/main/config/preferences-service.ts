@@ -129,6 +129,10 @@ export function buildDefaultPreferences(): AppPreferences {
       renderScale: 1.0,
       shadowQuality: 'high',
     },
+    worldTime: {
+      mode: 'game',
+      speed: 'normal',
+    },
     controls: buildDefaultControls(),
     ui: {
       centralLastTab: 'overview',
@@ -151,6 +155,7 @@ export class PreferencesService {
       language: saved.language,
       audio: { ...defaults.audio, ...saved.audio },
       graphics: { ...defaults.graphics, ...saved.graphics },
+      worldTime: { ...defaults.worldTime!, ...(saved.worldTime ?? {}) },
       controls: { ...defaults.controls, ...saved.controls },
       ui: { ...defaults.ui, ...saved.ui },
       updatedAt: saved.updatedAt,
@@ -185,10 +190,12 @@ export class PreferencesService {
       }
     }
 
+    const currentWorldTime = current.worldTime ?? { mode: 'game', speed: 'normal' };
     const updated: AppPreferences = {
       language: patch.language ?? current.language,
       audio: { ...current.audio, ...(patch.audio ?? {}) },
       graphics: { ...current.graphics, ...(patch.graphics ?? {}) },
+      worldTime: { ...currentWorldTime, ...(patch.worldTime ?? {}) },
       controls: mergedControls,
       ui: { ...current.ui, ...(patch.ui ?? {}) },
       updatedAt: Date.now(),

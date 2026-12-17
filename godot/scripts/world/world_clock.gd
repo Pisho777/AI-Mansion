@@ -30,6 +30,7 @@ const PERIODS := [8.0, 13.5, 18.0, 21.5]
 var mode: String = MODE_GAME
 var speed_preset: String = "normal"
 var hours: float = 14.0
+var _saved_game_hours: float = 14.0
 
 var _travel_from: float = 0.0
 var _travel_span: float = 0.0
@@ -48,12 +49,39 @@ static func system_hours() -> float:
 
 
 func configure(p_mode: String, p_speed: String, saved_hours: float = -1.0) -> void:
+	var prev_mode := mode
 	mode = p_mode if MODES.has(p_mode) else MODE_GAME
 	speed_preset = p_speed if SPEED_PRESETS.has(p_speed) else "normal"
 	if saved_hours >= 0.0:
-		hours = fposmod(saved_hours, 24.0)
+		_saved_game_hours = fposmod(saved_hours, 24.0)
+		hours = _saved_game_hours
+	elif prev_mode == MODE_GAME and mode == MODE_REALTIME:
+		_saved_game_hours = fposmod(hours, 24.0)
+	elif prev_mode == MODE_REALTIME and mode == MODE_GAME:
+		hours = fposmod(_saved_game_hours, 24.0)
 	if mode == MODE_REALTIME:
 		hours = system_hours()
+		_travel_t = 1.0
+
+
+## Switches between "game" and "realtime" live without losing the saved game hour.
+func set_mode(new_mode: String, new_speed: String = "") -> void:
+	var target_mode := new_mode if MODES.has(new_mode) else MODE_GAME
+	if new_speed != "" and SPEED_PRESETS.has(new_speed):
+		speed_preset = new_speed
+	if target_mode == mode:
+		if mode == MODE_REALTIME:
+			hours = system_hours()
+			_travel_t = 1.0
+		return
+	if target_mode == MODE_REALTIME:
+		_saved_game_hours = fposmod(hours, 24.0)
+		mode = MODE_REALTIME
+		hours = system_hours()
+		_travel_t = 1.0
+	else:
+		mode = MODE_GAME
+		hours = fposmod(_saved_game_hours, 24.0)
 		_travel_t = 1.0
 
 
@@ -68,11 +96,13 @@ func tick(delta: float) -> float:
 		# Ease in and out, always moving forward in time.
 		var e := _travel_t * _travel_t * (3.0 - 2.0 * _travel_t)
 		hours = fposmod(_travel_from + _travel_span * e, 24.0)
+		_saved_game_hours = hours
 		return hours
 	if mode == MODE_REALTIME:
 		hours = system_hours()
 	else:
 		hours = fposmod(hours + delta * speed_for(speed_preset), 24.0)
+		_saved_game_hours = hours
 	return hours
 
 
@@ -100,4 +130,6 @@ func next_period() -> float:
 ## Sets the hour at once (tours, tests, saved state).
 func set_hours(h: float) -> void:
 	hours = fposmod(h, 24.0)
+	if mode == MODE_GAME:
+		_saved_game_hours = hours
 	_travel_t = 1.0

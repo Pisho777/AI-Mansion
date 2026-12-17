@@ -4,6 +4,9 @@ import type {
   DiagnosticsReport,
   ExternalAppAvailability,
   UpdateStatus,
+  WorldTimeMode,
+  WorldTimePreferences,
+  WorldTimeSpeed,
 } from '@shared/types';
 import { Badge, Button, EmptyState, FormField, Modal, PanelCard } from '../ui';
 
@@ -61,16 +64,24 @@ export const SystemPage: React.FC<SystemPageProps> = ({ onNotification }) => {
   const [confirmText, setConfirmText] = useState('');
   const [restoreCredentials, setRestoreCredentials] = useState(false);
   const [pendingRestore, setPendingRestore] = useState(false);
+  const [worldTime, setWorldTime] = useState<WorldTimePreferences>({
+    mode: 'game',
+    speed: 'normal',
+  });
 
   const refresh = useCallback(async () => {
-    const [u, b, p] = await Promise.all([
+    const [u, b, p, prefs] = await Promise.all([
       api.updates.status(),
       api.backups.list(),
       api.backups.pendingRestore(),
+      api.prefs.get(),
     ]);
     setUpdate(u);
     setBackups(b);
     setPendingRestore(p);
+    if (prefs.worldTime) {
+      setWorldTime(prefs.worldTime);
+    }
   }, [api]);
 
   const refreshDiagnostics = useCallback(async () => {
@@ -114,6 +125,14 @@ export const SystemPage: React.FC<SystemPageProps> = ({ onNotification }) => {
       }
       const res = await api.updates.install(force);
       if (!res.ok) onNotification(res.error ?? 'Instalação não iniciada', 'error');
+    });
+
+  const updateWorldTime = (patch: Partial<WorldTimePreferences>) =>
+    run('worldTime', async () => {
+      const next: WorldTimePreferences = { ...worldTime, ...patch };
+      const updated = await api.prefs.update({ worldTime: next });
+      setWorldTime(updated.worldTime ?? next);
+      onNotification('Horário do mundo 3D atualizado.', 'success');
     });
 
   return (
@@ -302,6 +321,39 @@ export const SystemPage: React.FC<SystemPageProps> = ({ onNotification }) => {
             </label>
           </div>
         )}
+      </PanelCard>
+
+      {/* ---------------------------------------------------------- World Time 3D */}
+      <PanelCard
+        title="Horário do Mundo 3D"
+        subtitle="Sincroniza o ciclo de dia e noite da mansão com o relógio próprio do jogo ou com o horário real do computador."
+      >
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <FormField label="Modo de Horário">
+            <select
+              className="mansion-input"
+              value={worldTime.mode}
+              disabled={busy !== null}
+              onChange={e => void updateWorldTime({ mode: e.target.value as WorldTimeMode })}
+            >
+              <option value="game">Ciclo do Jogo</option>
+              <option value="realtime">Sincronizado com Horário Real</option>
+            </select>
+          </FormField>
+          <FormField label="Velocidade do Ciclo">
+            <select
+              className="mansion-input"
+              value={worldTime.speed}
+              disabled={busy !== null || worldTime.mode === 'realtime'}
+              onChange={e => void updateWorldTime({ speed: e.target.value as WorldTimeSpeed })}
+            >
+              <option value="paused">Pausado</option>
+              <option value="slow">Lento (48 min/dia)</option>
+              <option value="normal">Normal (24 min/dia)</option>
+              <option value="fast">Rápido (6 min/dia)</option>
+            </select>
+          </FormField>
+        </div>
       </PanelCard>
 
       {/* ---------------------------------------------------------- Backups */}

@@ -445,6 +445,27 @@ export class LocalBridgeServer {
         return;
       }
 
+      if (method === 'POST' && pathname === '/v1/world/locate') {
+        const raw = (await this.readJsonBody(req)) as {
+          sessionId?: unknown;
+          characterId?: unknown;
+          agentId?: unknown;
+          mode?: unknown;
+        } | null;
+        const mode = raw?.mode === 'teleport' ? 'teleport' : raw?.mode === 'focus' || raw?.mode === undefined ? 'focus' : null;
+        if (!mode) {
+          throw new ValidationError('mode must be "focus" or "teleport"');
+        }
+        const result = this.runtime.requestWorldLocateAgent({
+          sessionId: typeof raw?.sessionId === 'string' ? raw.sessionId : undefined,
+          characterId: typeof raw?.characterId === 'string' ? raw.characterId : undefined,
+          agentId: typeof raw?.agentId === 'string' ? raw.agentId : undefined,
+          mode,
+        });
+        this.sendJson(res, 200, result);
+        return;
+      }
+
       if (method === 'GET' && pathname === '/v1/events/recovery') {
         const sinceRaw = url.searchParams.get('sinceSequence');
         const sinceSequence = sinceRaw ? Math.max(0, Number.parseInt(sinceRaw, 10) || 0) : 0;

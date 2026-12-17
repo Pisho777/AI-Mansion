@@ -79,6 +79,7 @@ func sync_from_settings() -> void:
 	_select_by_metadata(_time_mode_opt, _settings.time_mode)
 	_select_by_metadata(_time_speed_opt, _settings.time_speed)
 	_refresh_pixel_scale_visibility()
+	_refresh_time_speed_state()
 
 func _build_ui() -> void:
 	if _ui_built:
@@ -206,12 +207,14 @@ func _build_ui() -> void:
 		var md: Array = [["Jogo (relógio próprio)", "game"], ["Tempo real (relógio do PC)", "realtime"]][i]
 		_time_mode_opt.add_item(md[0], i)
 		_time_mode_opt.set_item_metadata(i, md[1])
+	_time_mode_opt.item_selected.connect(func(_idx: int) -> void: _on_time_option_changed())
 	root.add_child(_make_row("Horário do mundo:", _time_mode_opt))
 	_time_speed_opt = OptionButton.new()
 	for i in range(4):
 		var td: Array = [["Parado", "paused"], ["Lento (48 min/dia)", "slow"], ["Normal (24 min/dia)", "normal"], ["Rápido (6 min/dia)", "fast"]][i]
 		_time_speed_opt.add_item(td[0], i)
 		_time_speed_opt.set_item_metadata(i, td[1])
+	_time_speed_opt.item_selected.connect(func(_idx: int) -> void: _on_time_option_changed())
 	root.add_child(_make_row("Velocidade do dia (modo Jogo):", _time_speed_opt))
 
 	_runtime_info_lbl = Label.new()
@@ -258,6 +261,19 @@ func _refresh_pixel_scale_visibility() -> void:
 		return
 	var selected_style := str(_selected_meta(_style_opt, GraphicsSettingsScript.RENDER_STYLE_NATIVE))
 	_pixel_scale_row.visible = (selected_style == GraphicsSettingsScript.RENDER_STYLE_PIXELATED)
+
+func _refresh_time_speed_state() -> void:
+	if _time_speed_opt == null or _time_mode_opt == null:
+		return
+	var is_realtime := str(_selected_meta(_time_mode_opt, "game")) == "realtime"
+	_time_speed_opt.disabled = is_realtime
+
+func _on_time_option_changed() -> void:
+	_refresh_time_speed_state()
+	if _settings != null:
+		_settings.time_mode = str(_selected_meta(_time_mode_opt, "game"))
+		_settings.time_speed = str(_selected_meta(_time_speed_opt, "normal"))
+	apply_requested.emit()
 
 func _make_row(label_text: String, ctrl: Control) -> HBoxContainer:
 	var row := HBoxContainer.new()

@@ -53,6 +53,26 @@ const resolveApprovalInputSchema = z.object({
   adapterId: nonEmptyStringSchema.optional(),
 });
 
+const locateInWorldInputSchema = z.object({
+  sessionId: nonEmptyStringSchema.optional(),
+  characterId: nonEmptyStringSchema.optional(),
+  agentId: nonEmptyStringSchema.optional(),
+  mode: z.enum(['focus', 'teleport']).default('focus'),
+});
+
+export interface WorldLocateRequest {
+  sessionId?: string;
+  characterId?: string;
+  agentId?: string;
+  mode: 'focus' | 'teleport';
+}
+
+export interface WorldLocateResult {
+  ok: boolean;
+  deliveredClients: number;
+  message: string;
+}
+
 export interface EventSender {
   send(channel: string, payload: unknown): void;
 }
@@ -64,6 +84,7 @@ export interface AgentIPCHandlersDeps {
   getEventSender: () => EventSender | null;
   eventBus?: EventBus;
   usageTracker?: UsageTracker;
+  onLocateInWorld?: (req: WorldLocateRequest) => WorldLocateResult;
 }
 
 export interface SessionMapping {
@@ -78,6 +99,7 @@ export class AgentIPCHandlers {
   private readonly getEventSender: () => EventSender | null;
   private readonly eventBus?: EventBus;
   private readonly usageTracker?: UsageTracker;
+  private worldLocateHandler?: (req: WorldLocateRequest) => WorldLocateResult;
   private readonly sessions = new Map<string, SessionMapping>();
   private readonly activeTurnSessions = new Map<string, { runId: string; adapterId: AdapterId }>();
   private readonly completedTurnSessions = new Set<string>();
@@ -93,6 +115,30 @@ export class AgentIPCHandlers {
     this.getEventSender = deps.getEventSender;
     this.eventBus = deps.eventBus;
     this.usageTracker = deps.usageTracker;
+    this.worldLocateHandler = deps.onLocateInWorld;
+  }
+
+  setWorldLocateHandler(handler: (req: WorldLocateRequest) => WorldLocateResult): void {
+    this.worldLocateHandler = handler;
+  }
+
+  locateInWorld(rawPayload: unknown): WorldLocateResult {
+    const parsed = locateInWorldInputSchema.safeParse(rawPayload);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        deliveredClients: 0,
+        message: parsed.error.issues[0]?.message ?? 'Parâmetros inválidos para localizar agente.',
+      };
+    }
+    if (!this.worldLocateHandler) {
+      return {
+        ok: false,
+        deliveredClients: 0,
+        message: 'Ponte do mundo 3D indisponível no momento.',
+      };
+    }
+    return this.worldLocateHandler(parsed.data);
   }
 
   listAgents(): AdapterPublicInfo[] {

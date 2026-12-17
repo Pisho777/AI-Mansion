@@ -509,10 +509,19 @@ export interface GraphicsPreferencesSnapshot {
   shadowQuality: 'low' | 'medium' | 'high';
 }
 
+export type WorldTimeMode = 'game' | 'realtime';
+export type WorldTimeSpeed = 'paused' | 'slow' | 'normal' | 'fast';
+
+export interface WorldTimePreferences {
+  mode: WorldTimeMode;
+  speed: WorldTimeSpeed;
+}
+
 export interface AppPreferences {
   language: SupportedLocale;
   audio: AudioPreferences;
   graphics: GraphicsPreferencesSnapshot;
+  worldTime?: WorldTimePreferences;
   controls: Record<string, ControlBinding>;
   ui: {
     centralLastTab?: string;

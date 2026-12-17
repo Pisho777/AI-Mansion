@@ -12,6 +12,7 @@ const MansionNoirTheme := preload("res://scripts/ui/mansion_noir_theme.gd")
 signal input_focus_changed(active: bool)
 signal panel_visibility_changed(is_open: bool)
 signal open_character_settings_requested(character_id: String)
+signal locate_agent_requested(payload: Dictionary)
 
 var _client: BackendClientScript = null
 
@@ -36,6 +37,8 @@ var backend_status_label: Label
 var agent_status_label: Label
 var operational_status_label: Label
 var reconnect_btn: Button
+var locate_btn: Button
+var teleport_btn: Button
 var settings_btn: Button
 var manage_ai_btn: Button
 var actions_menu_btn: MenuButton
@@ -48,6 +51,7 @@ var providers_cache: Array = []
 var _model_choices: Array = [] # Array of { providerConfigId, modelId, label }
 var tool_activity_label: Label
 var error_banner_label: Label
+var locate_feedback_label: Label
 var messages_scroll: ScrollContainer
 var messages_vbox: VBoxContainer
 var approval_card: PanelContainer
@@ -217,6 +221,20 @@ func _build_ui() -> void:
 	character_selector.item_selected.connect(_on_character_selected)
 	header.add_child(character_selector)
 
+	locate_btn = Button.new()
+	locate_btn.text = "◎ Localizar"
+	locate_btn.custom_minimum_size = Vector2(92, 28)
+	locate_btn.tooltip_text = "Focar a câmera nesta personagem na mansão"
+	locate_btn.pressed.connect(func() -> void: _emit_locate_request("focus"))
+	header.add_child(locate_btn)
+
+	teleport_btn = Button.new()
+	teleport_btn.text = "➤ Ir até"
+	teleport_btn.custom_minimum_size = Vector2(78, 28)
+	teleport_btn.tooltip_text = "Teletransportar o Master para perto desta personagem"
+	teleport_btn.pressed.connect(func() -> void: _emit_locate_request("teleport"))
+	header.add_child(teleport_btn)
+
 	settings_btn = Button.new()
 	settings_btn.text = "⚙"
 	settings_btn.custom_minimum_size = Vector2(30, 28)
@@ -345,6 +363,12 @@ func _build_ui() -> void:
 	error_banner_label.add_theme_font_size_override("font_size", 11)
 	error_banner_label.add_theme_color_override("font_color", Color(1.0, 0.56, 0.56))
 	root.add_child(error_banner_label)
+
+	locate_feedback_label = Label.new()
+	locate_feedback_label.visible = false
+	locate_feedback_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	locate_feedback_label.add_theme_font_size_override("font_size", 11)
+	root.add_child(locate_feedback_label)
 
 	# 4. Independent Narrative Dialogue Scroll Area
 	messages_scroll = ScrollContainer.new()
@@ -537,6 +561,7 @@ func bind_backend_client(client: BackendClientScript) -> void:
 func open_for_character(character_id: String = "hermes") -> void:
 	if character_id != "":
 		current_character_id = character_id
+	show_locate_feedback(true, "")
 	visible = true
 	_layout_responsive_stage()
 	panel_visibility_changed.emit(true)
@@ -570,6 +595,7 @@ func open_for_session(session_id: String, character_id: String = "", title: Stri
 		_client.fetch_session_messages(session_id)
 
 func close_panel() -> void:
+	show_locate_feedback(true, "")
 	if message_input != null and message_input.has_focus():
 		message_input.release_focus()
 	input_focus_changed.emit(false)
@@ -636,6 +662,7 @@ func _on_character_selected(idx: int) -> void:
 	var ch: Dictionary = characters[idx]
 	current_character_id = BackendClientScript.safe_str(ch, "id", "hermes")
 	current_session_id = ""
+	show_locate_feedback(true, "")
 	_render_session_selector()
 	_render_messages()
 	_refresh_status_header()
@@ -1193,6 +1220,42 @@ func _refresh_controls() -> void:
 		var backend_ok := _client != null and _client.is_backend_connected
 		var agent_ok := backend_ok and BackendClientScript.safe_bool(ch, "connected", false)
 		reconnect_btn.visible = not agent_ok
+
+func show_locate_feedback(ok: bool, message: String) -> void:
+	if locate_feedback_label == null:
+		return
+	var trimmed := message.strip_edges()
+	if trimmed == "":
+		locate_feedback_label.visible = false
+		locate_feedback_label.text = ""
+		return
+	locate_feedback_label.text = trimmed
+	locate_feedback_label.add_theme_color_override(
+		"font_color",
+		Color(0.58, 0.92, 0.70) if ok else Color(1.0, 0.68, 0.44)
+	)
+	locate_feedback_label.visible = true
+
+func _emit_locate_request(mode: String) -> void:
+	var normalized_mode := "teleport" if mode == "teleport" else "focus"
+	var active_session: Dictionary = {}
+	for raw_s in sessions_by_character.get(current_character_id, []):
+		if raw_s is Dictionary and BackendClientScript.safe_str(raw_s, "id") == current_session_id:
+			active_session = raw_s
+			break
+	var ch := _get_current_character_snapshot()
+	var resolved_character_id := BackendClientScript.safe_str(active_session, "characterId", current_character_id)
+	var resolved_agent_id := BackendClientScript.safe_str(active_session, "agentProfileId")
+	if resolved_agent_id == "":
+		resolved_agent_id = BackendClientScript.safe_str(active_session, "agentId")
+	if resolved_agent_id == "":
+		resolved_agent_id = BackendClientScript.safe_str(ch, "agentId", resolved_character_id)
+	locate_agent_requested.emit({
+		"sessionId": current_session_id,
+		"characterId": resolved_character_id,
+		"agentId": resolved_agent_id,
+		"mode": normalized_mode,
+	})
 
 func _show_error(text: String) -> void:
 	active_error_text = text

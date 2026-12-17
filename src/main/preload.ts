@@ -458,6 +458,12 @@ contextBridge.exposeInMainWorld('aiMansion', {
     cancel: (sessionId: string) => ipc.invoke('conversation:cancel', sessionId),
     messages: (sessionId: string) => ipc.invoke('conversation:messages', sessionId),
     activeSessions: () => ipc.invoke('conversation:activeSessions'),
+    locateInWorld: (input: {
+      sessionId?: string;
+      characterId?: string;
+      agentId?: string;
+      mode: 'focus' | 'teleport';
+    }) => ipc.invoke('agentChat:locateInWorld', input),
     onSessionState: (listener: (event: { session: unknown }) => void) =>
       ipc.on('conversation:sessionState', (_e, data) => listener(data as { session: unknown })),
   },

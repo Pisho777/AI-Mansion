@@ -156,6 +156,12 @@ export const appPreferencesPatchSchema = z.object({
     })
     .optional(),
   controls: z.record(controlBindingSchema).optional(),
+  worldTime: z
+    .object({
+      mode: z.enum(['game', 'realtime']).optional(),
+      speed: z.enum(['paused', 'slow', 'normal', 'fast']).optional(),
+    })
+    .optional(),
   ui: z
     .object({
       centralLastTab: z.string().trim().max(64).optional(),

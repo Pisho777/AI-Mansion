@@ -96,6 +96,7 @@ export const IPC_CHANNELS = {
   SYSTEM_SHUTDOWN_STATUS: 'system:shutdownStatus',
   UI_CENTRAL_CLOSE: 'ui:centralClose',
   UI_CENTRAL_STATE: 'ui:centralState',
+  AGENT_CHAT_LOCATE: 'agentChat:locateInWorld',
 } as const;
 
 // ============================================================================

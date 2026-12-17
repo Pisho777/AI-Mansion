@@ -23,6 +23,16 @@ interface ChatMessage {
   metadata?: Record<string, unknown>;
 }
 
+type LocateInWorldResult = { ok: boolean; deliveredClients: number; message: string };
+type AgentChatApiWithLocate = typeof window.aiMansion.agentChat & {
+  locateInWorld?: (req: {
+    sessionId?: string;
+    characterId?: string;
+    agentId?: string;
+    mode: 'focus' | 'teleport';
+  }) => Promise<LocateInWorldResult>;
+};
+
 const POLL_ACTIVE_MS = 350;
 
 /**
@@ -41,7 +51,7 @@ export const AgentChatPage: React.FC<AgentChatPageProps> = ({ onNotification }) 
   const [busy, setBusy] = useState(false);
   const listRef = useRef<HTMLDivElement | null>(null);
 
-  const api = window.aiMansion.agentChat;
+  const api = window.aiMansion.agentChat as AgentChatApiWithLocate;
   const session = sessions.find(s => s.id === sessionId);
   const view = live.sessions.find(s => s.sessionId === sessionId);
   const sessionAgent = agents.find(a => a.id === session?.agentProfileId);
@@ -148,6 +158,28 @@ export const AgentChatPage: React.FC<AgentChatPageProps> = ({ onNotification }) 
     }
   };
 
+  const handleLocateInWorld = async (mode: 'focus' | 'teleport') => {
+    if (!session) return;
+    if (typeof api.locateInWorld !== 'function') {
+      onNotification('Localização 3D indisponível nesta sessão.', 'warning');
+      return;
+    }
+    try {
+      const res = await api.locateInWorld({
+        sessionId: session.id,
+        characterId: session.characterId,
+        agentId: session.agentProfileId ?? view?.agentId ?? session.agentId,
+        mode,
+      });
+      onNotification(res.message, res.ok ? 'success' : 'warning');
+    } catch (error) {
+      onNotification(
+        error instanceof Error ? error.message : 'Falha ao localizar agente na mansão 3D.',
+        'error'
+      );
+    }
+  };
+
   const agentOption = (a: OperationalAgentSummary) =>
     `${a.name} — ${a.providerName ?? a.adapterId}${a.modelId ? ` · ${a.modelId}` : ''}${
       a.executable ? '' : ` (indisponível: ${a.unavailableReason ?? 'desconectado'})`
@@ -205,21 +237,39 @@ export const AgentChatPage: React.FC<AgentChatPageProps> = ({ onNotification }) 
         }
         right={
           session && (
-            <select
-              className="mansion-input"
-              value={session.agentProfileId ?? ''}
-              disabled={streaming}
-              onChange={e => void handleSwitchAgent(e.target.value)}
-              title="Trocar o agente desta conversa (o histórico é mantido)"
-              style={{ maxWidth: 320 }}
-            >
-              <option value="">(Agente padrão do personagem)</option>
-              {executableAgents.map(a => (
-                <option key={a.id} value={a.id} disabled={!a.executable}>
-                  {agentOption(a)}
-                </option>
-              ))}
-            </select>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <Button
+                size="sm"
+                variant="ghost"
+                title="Centralizar a câmera nesta personagem na mansão 3D"
+                onClick={() => void handleLocateInWorld('focus')}
+              >
+                Localizar
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                title="Teletransportar o Master para perto desta personagem na mansão 3D"
+                onClick={() => void handleLocateInWorld('teleport')}
+              >
+                Ir até
+              </Button>
+              <select
+                className="mansion-input"
+                value={session.agentProfileId ?? ''}
+                disabled={streaming}
+                onChange={e => void handleSwitchAgent(e.target.value)}
+                title="Trocar o agente desta conversa (o histórico é mantido)"
+                style={{ maxWidth: 280 }}
+              >
+                <option value="">(Agente padrão do personagem)</option>
+                {executableAgents.map(a => (
+                  <option key={a.id} value={a.id} disabled={!a.executable}>
+                    {agentOption(a)}
+                  </option>
+                ))}
+              </select>
+            </div>
           )
         }
       >

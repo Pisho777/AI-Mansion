@@ -9,6 +9,7 @@ extends Character2DIn3D
 signal interact_requested(target_node: Node)
 signal nearby_prompt_changed(prompt_text: String)
 signal step_taken
+signal footstep_triggered(world_pos: Vector3, is_running: bool)
 
 @export var move_speed: float = 4.0
 @export var interact_radius: float = 1.75
@@ -18,7 +19,10 @@ var is_using_anchor: bool = false
 var _anchor_restore_pos: Vector3 = Vector3.ZERO
 var _last_prompt: String = ""
 var _nearby_target: Node = null
-var _step_timer: float = 0.0
+var _prev_anim_phase: float = -1.0
+var _prev_anim_name: String = ""
+var _stride_dist_acc: float = 0.0
+var _prev_foot_pos: Vector3 = Vector3.ZERO
 
 func _ready() -> void:
 	character_id = "master"
@@ -27,6 +31,7 @@ func _ready() -> void:
 	floor_max_angle = deg_to_rad(46.0)
 	floor_snap_length = 0.25
 	super._ready()
+	_prev_foot_pos = global_position
 	add_to_group("master_player")
 	add_to_group(WorldNameplates.GROUP)
 
@@ -102,13 +107,7 @@ func _physics_process(delta: float) -> void:
 		velocity.z = move_dir.z * move_speed
 		facing = _vector_to_8dir(input_vec)
 		play_directional_animation(true)
-
-		_step_timer += delta
-		if _step_timer >= 0.34:
-			_step_timer = 0.0
-			step_taken.emit()
 	else:
-		_step_timer = 0.25
 		velocity.x = move_toward(velocity.x, 0.0, move_speed * 10.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, move_speed * 10.0 * delta)
 		if not is_using_anchor:
@@ -116,7 +115,56 @@ func _physics_process(delta: float) -> void:
 
 	if not is_using_anchor:
 		move_and_slide()
+	_update_footsteps()
 	_update_proximity()
+
+func _update_footsteps() -> void:
+	var horiz_speed := Vector2(velocity.x, velocity.z).length()
+	var moving_on_floor := not is_using_anchor and is_on_floor() and horiz_speed > 0.35
+	if not moving_on_floor:
+		_prev_anim_phase = -1.0
+		_prev_anim_name = ""
+		_stride_dist_acc = 0.0
+		_prev_foot_pos = global_position
+		return
+
+	var anim_driven := false
+	if chibi_visual != null and chibi_visual.anim_player != null and chibi_visual.anim_player.is_playing():
+		var cur_anim := str(chibi_visual.anim_player.current_animation)
+		var bare := ChibiModelVisual._bare(cur_anim)
+		if bare == "walk" or bare == "run":
+			var anim_len := chibi_visual.anim_player.current_animation_length
+			if anim_len > 0.05:
+				anim_driven = true
+				var phase := fposmod(chibi_visual.anim_player.current_animation_position / anim_len, 1.0)
+				if cur_anim != _prev_anim_name or _prev_anim_phase < 0.0:
+					_prev_anim_name = cur_anim
+					_prev_anim_phase = phase
+				else:
+					var crossed := _phase_crossed(_prev_anim_phase, phase, 0.22) or _phase_crossed(_prev_anim_phase, phase, 0.72)
+					_prev_anim_phase = phase
+					if crossed:
+						_emit_footstep(bare == "run" or horiz_speed >= 2.8)
+
+	if not anim_driven:
+		_prev_anim_phase = -1.0
+		_prev_anim_name = ""
+		var step_dist := Vector2(global_position.x - _prev_foot_pos.x, global_position.z - _prev_foot_pos.z).length()
+		_stride_dist_acc += step_dist
+		if _stride_dist_acc >= 0.88:
+			_stride_dist_acc = fmod(_stride_dist_acc, 0.88)
+			_emit_footstep(horiz_speed >= 2.8)
+
+	_prev_foot_pos = global_position
+
+static func _phase_crossed(prev_p: float, cur_p: float, target_p: float) -> bool:
+	if cur_p >= prev_p:
+		return prev_p < target_p and cur_p >= target_p
+	return prev_p < target_p or cur_p >= target_p
+
+func _emit_footstep(is_running: bool) -> void:
+	footstep_triggered.emit(global_position, is_running)
+	step_taken.emit()
 
 func _update_proximity() -> void:
 	if is_using_anchor:

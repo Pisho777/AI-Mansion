@@ -29,6 +29,7 @@ signal shutdown_status_received(status: Dictionary)
 signal central_state_changed(state: Dictionary)
 signal providers_loaded(providers: Array)
 signal agent_model_bound(result: Dictionary)
+signal agent_locate_requested(payload: Dictionary)
 signal request_error(action: String, code: String, message: String, status_code: int)
 ## Emitted when the Electron supervisor asks the client to save and exit (app quit / update).
 signal shutdown_requested(reason: String)
@@ -338,6 +339,15 @@ func _dispatch_envelope(env: Dictionary) -> void:
 		fetch_store_snapshot()
 	elif event_type == "preferences.updated":
 		fetch_preferences()
+	elif event_type == "world.locate_agent":
+		var loc := payload.duplicate(true)
+		if not loc.has("characterId") and safe_str(env, "character_id") != "":
+			loc["characterId"] = safe_str(env, "character_id")
+		if not loc.has("sessionId") and safe_str(env, "session_id") != "":
+			loc["sessionId"] = safe_str(env, "session_id")
+		if not loc.has("agentId") and safe_str(env, "agent_id") != "":
+			loc["agentId"] = safe_str(env, "agent_id")
+		agent_locate_requested.emit(loc)
 
 # ============================================================================
 # Authenticated HTTP REST Commands

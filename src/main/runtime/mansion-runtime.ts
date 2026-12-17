@@ -3118,9 +3118,65 @@ export class MansionRuntime {
         language: updated.language,
         audio: updated.audio,
         graphics: updated.graphics,
+        worldTime: updated.worldTime,
       },
     });
     return updated;
+  }
+
+  requestWorldLocateAgent(req: {
+    sessionId?: string;
+    characterId?: string;
+    agentId?: string;
+    mode: 'focus' | 'teleport';
+  }): { ok: boolean; deliveredClients: number; message: string } {
+    const mode: 'focus' | 'teleport' = req.mode === 'teleport' ? 'teleport' : 'focus';
+    const sessionId = nonEmpty(req.sessionId) ?? null;
+    const session = sessionId ? this.database.getSessionRecord(sessionId) : null;
+    const characterId = nonEmpty(req.characterId) ?? nonEmpty(session?.characterId) ?? null;
+    const agentId =
+      nonEmpty(req.agentId) ?? nonEmpty(session?.agentProfileId) ?? nonEmpty(session?.agentId) ?? 'system';
+
+    if (!characterId && !sessionId && agentId === 'system') {
+      return {
+        ok: false,
+        deliveredClients: 0,
+        message: 'Nenhum agente ou personagem identificado para localizar.',
+      };
+    }
+
+    this.publishEnvelope({
+      eventType: 'world.locate_agent' as BridgeEventType,
+      sourceEventType: 'world:locate_agent',
+      agentId,
+      characterId,
+      sessionId,
+      reliability: 'confirmed',
+      payload: {
+        sessionId: sessionId ?? '',
+        characterId: characterId ?? '',
+        agentId,
+        mode,
+      },
+    });
+
+    const deliveredClients = this.bridgeClientCountProvider();
+    if (deliveredClients <= 0) {
+      return {
+        ok: false,
+        deliveredClients: 0,
+        message: 'Mansão 3D (Godot) não está conectada no momento.',
+      };
+    }
+
+    return {
+      ok: true,
+      deliveredClients,
+      message:
+        mode === 'teleport'
+          ? 'Master teletransportado até o agente na mansão 3D.'
+          : 'Câmera centralizada no agente na mansão 3D.',
+    };
   }
 
   resetControls(): AppPreferences {

@@ -67,6 +67,8 @@ var _gfx_scale_slider: HSlider
 var _gfx_scale_val: Label
 var _gfx_fx_chk: CheckButton
 var _gfx_msaa_opt: OptionButton
+var _gfx_time_mode_opt: OptionButton
+var _gfx_time_speed_opt: OptionButton
 var _gfx_info_label: Label
 var _gfx_apply_btn: Button
 var _gfx_reset_btn: Button
@@ -267,6 +269,16 @@ func _sync_graphics_controls() -> void:
 		"4x": msaa_idx = 3
 		"8x": msaa_idx = 4
 	_gfx_msaa_opt.selected = msaa_idx
+
+	if _gfx_time_mode_opt != null:
+		_gfx_time_mode_opt.selected = 1 if _graphics_settings.time_mode == "realtime" else 0
+	if _gfx_time_speed_opt != null:
+		match _graphics_settings.time_speed:
+			"paused": _gfx_time_speed_opt.selected = 0
+			"slow": _gfx_time_speed_opt.selected = 1
+			"fast": _gfx_time_speed_opt.selected = 3
+			_: _gfx_time_speed_opt.selected = 2
+		_gfx_time_speed_opt.disabled = (_graphics_settings.time_mode == "realtime")
 
 func _sync_audio_controls() -> void:
 	_aud_enabled_chk.button_pressed = _audio_settings.enabled
@@ -696,6 +708,30 @@ func _build_graphics_tab() -> void:
 	_gfx_msaa_opt.add_item("MSAA 8x", 4)
 	tab.add_child(_make_labeled_row("MSAA 3D:", _gfx_msaa_opt))
 
+	_gfx_time_mode_opt = OptionButton.new()
+	_gfx_time_mode_opt.add_item("Ciclo do Jogo", 0)
+	_gfx_time_mode_opt.set_item_metadata(0, "game")
+	_gfx_time_mode_opt.add_item("Sincronizado com Horário Real", 1)
+	_gfx_time_mode_opt.set_item_metadata(1, "realtime")
+	_gfx_time_mode_opt.item_selected.connect(func(_idx: int) -> void:
+		_on_pause_time_setting_changed()
+	)
+	tab.add_child(_make_labeled_row("Modo de Horário:", _gfx_time_mode_opt))
+
+	_gfx_time_speed_opt = OptionButton.new()
+	_gfx_time_speed_opt.add_item("Pausado", 0)
+	_gfx_time_speed_opt.set_item_metadata(0, "paused")
+	_gfx_time_speed_opt.add_item("Lento", 1)
+	_gfx_time_speed_opt.set_item_metadata(1, "slow")
+	_gfx_time_speed_opt.add_item("Normal", 2)
+	_gfx_time_speed_opt.set_item_metadata(2, "normal")
+	_gfx_time_speed_opt.add_item("Rápido", 3)
+	_gfx_time_speed_opt.set_item_metadata(3, "fast")
+	_gfx_time_speed_opt.item_selected.connect(func(_idx: int) -> void:
+		_on_pause_time_setting_changed()
+	)
+	tab.add_child(_make_labeled_row("Velocidade do Ciclo:", _gfx_time_speed_opt))
+
 	_gfx_info_label = Label.new()
 	_gfx_info_label.add_theme_font_size_override("font_size", 11)
 	_gfx_info_label.add_theme_color_override("font_color", Color(0.65, 0.85, 0.96))
@@ -736,8 +772,24 @@ func _on_graphics_apply_clicked() -> void:
 	_graphics_settings.visual_effects_enabled = _gfx_fx_chk.button_pressed
 	_graphics_settings.render_scale = clampf(_gfx_scale_slider.value / 100.0, 0.7, 1.0)
 	_graphics_settings.msaa_override = ["auto", "off", "2x", "4x", "8x"][clampi(_gfx_msaa_opt.selected, 0, 4)]
+	if _gfx_time_mode_opt != null:
+		_graphics_settings.time_mode = "realtime" if _gfx_time_mode_opt.selected == 1 else "game"
+	if _gfx_time_speed_opt != null:
+		_graphics_settings.time_speed = ["paused", "slow", "normal", "fast"][clampi(_gfx_time_speed_opt.selected, 0, 3)]
+		_gfx_time_speed_opt.disabled = (_graphics_settings.time_mode == "realtime")
 	graphics_apply_requested.emit()
 	preferences_sync_requested.emit()
+
+func _on_pause_time_setting_changed() -> void:
+	var mode_str: String = "realtime" if (_gfx_time_mode_opt != null and _gfx_time_mode_opt.selected == 1) else "game"
+	var speed_str: String = str(["paused", "slow", "normal", "fast"][clampi(_gfx_time_speed_opt.selected if _gfx_time_speed_opt != null else 2, 0, 3)])
+	if _gfx_time_speed_opt != null:
+		_gfx_time_speed_opt.disabled = (mode_str == "realtime")
+	if _graphics_settings != null:
+		_graphics_settings.time_mode = mode_str
+		_graphics_settings.time_speed = speed_str
+		graphics_apply_requested.emit()
+		preferences_sync_requested.emit()
 
 func _build_audio_tab() -> void:
 	var tab := VBoxContainer.new()
