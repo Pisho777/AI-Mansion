@@ -3458,4 +3458,18 @@ Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 
 | Evidências & Performance | Antes vs. Depois (`--screenshot-vegetation` 1280×720 Vulkan RTX 4070 SUPER): `tufts` `92763 -> 92700`, `avg_fps` `192.8 -> 197.4 FPS` (`+4.6 FPS`), `primitives` `1.844.949 -> 1.677.508` (`-9.1%`), `draw_calls` `2859 -> 2860`. Comparações visuais antes/depois e 18 capturas dos 10 cenários em `docs/Progress/grass-validation/{before,after,showcase}/`. Testes headless: 7/8 suítes exit 0 (`test_grass_wind_refinement.gd`, `test_vegetation.gd` 32/32, `test_camera_floors_grass.gd`, `test_ambient_life.gd`, `test_world_levels.gd`, `test_estate_lots.gd`, `test_mansion_refinement_e2e.gd`); `test_world_time.gd` apresentou 2 falhas pré-existentes por `user://graphics_settings.json` estar em `realtime`. |
 
 
+## 77. Continuidade Visual Entre Lotes e WorldWind 2.0 (`GRASS-LOT-CONT-001`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-17 |
+| Agente | Antigravity (Coordenador Técnico) + 4 Agentes Especializados (1, 2, 3, 4) |
+| IDs das tarefas | `GRASS-SURF-1` (`EstateLotWorld`/`lawn_ground`/`GroundCoverMask`), `GRASS-CONT-2` (`GrassField` global & LOD estocástico), `WORLDWIND-20-3` (`WorldWind` 3 períodos & espuma do mar C²), `GRASS-VAL-4` (`grass_lot_continuity_showcase` & testes) |
+| Branch / Commits | `claude/project-thread-5sy2sk` (`89ad558`, `ab631b9`, `7e0e191` + commit final de testes/docs) |
+| Diagnóstico & Correções | Eliminadas todas as causas reais das divisas poligonais entre lotes: tints por lote e degrau vertical `-0.08m` em `estate_lot_world.gd`, nuvem por vértice em `lawn_ground.gdshader`, reinício de seed e sobreposição de colunas na grade local + corte reto de LOD (`>26m`) + flip binário de material em `grass_field.gd`, e vincos geométricos cúbicos (`3f²-2f³`) em `pl_noise` substituídos por ruído gradiente 2D sem trigonometria com curva quíntica C². No `WorldWind`, faixas senoidais periódicas deram lugar a 3 períodos independentes aleatorizados (brisa permanente, rajadas `8–25s` por `3–7s` com `gust_offset` único e vento forte global `45–120s` por `5–12s`) e campo procedural em espuma do mar (`pl_foam_front` + `pl_wind_field`) compartilhado por grama, flores e árvores. |
+| Arquivos principais | `godot/project.godot`, `godot/scripts/estate/estate_lot_world.gd`, `godot/scripts/world/{ground_cover_mask,grass_field,world_wind,grass_lot_continuity_showcase}.gd`, `godot/scenes/grass_lot_continuity_showcase.tscn`, `godot/shaders/{lawn_ground.gdshader,painted_lawn.gdshaderinc,grass_tuft.gdshader,meadow_flower.gdshader,foliage_wind.gdshader}`, `godot/tests/{test_grass_lot_continuity_and_wind2,capture_lot_continuity_and_wind2}.gd`, `docs/Reports/grass-lot-continuity-report.md`. |
+| Evidências & Performance | 8/8 suítes Godot exit 0 após a última edição (`test_grass_lot_continuity_and_wind2.gd`, `test_grass_wind_refinement.gd`, `test_vegetation.gd` com `93.518` tufos em `352` MultiMesh `<400`, `test_camera_floors_grass.gd`, `test_ambient_life.gd`, `test_estate_lots.gd`, `test_world_levels.gd`, `test_mansion_refinement_e2e.gd`); showcase 4-lotes com `0` duplicatas e diferença de densidade borda/interior de apenas `0.6%` (`16.12` vs `16.21/m²`). Benchmark `--screenshot-vegetation`: `avg_fps = 216.9 FPS` (acima dos `197.4 FPS` anteriores), `perf = 233 FPS`, `primitives = 1.670.952` (`-9.4%` vs baseline), `draw_calls = 2.844`. Comparações visuais antes/depois e 18 capturas em `docs/Progress/grass-continuity-validation/`. |
+
+
+
 
