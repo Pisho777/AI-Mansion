@@ -163,3 +163,27 @@ wind_gust_offset={
 "type": "vec2",
 "value": Vector2(0, 0)
 }
+wind_base_direction={
+"type": "vec2",
+"value": Vector2(0.94, 0.34)
+}
+wind_gust_front={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 18)
+}
+wind_strong_front={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 16)
+}
+wind_front_dirs={
+"type": "vec4",
+"value": Vector4(0.94, 0.34, 0.94, 0.34)
+}
+wind_event_params={
+"type": "vec4",
+"value": Vector4(0, 0, 8, 14)
+}
+water_quality={
+"type": "float",
+"value": 1.0
+}

@@ -33,8 +33,11 @@ var _sub_vp: SubViewport
 
 var _wall_start_pt: Variant = null
 var _void_start_pt: Variant = null
+var _pool_start_pt: Variant = null
+var _pool_erase_mod: bool = false
 var _selected_object_id: String = ""
 var _last_eval: Dictionary = {}
+var _last_cursor_world := Vector3.ZERO
 
 var _preview_root: Node3D
 var _grid_mesh: MeshInstance3D
@@ -214,6 +217,7 @@ func select_tool(mode: int) -> void:
 	current_tool = mode
 	_wall_start_pt = null
 	_void_start_pt = null
+	_pool_start_pt = null
 	_selected_object_id = ""
 	_ui.set_active_tool(mode)
 	_clear_preview()
@@ -329,6 +333,7 @@ func load_construction(path: String = BuilderPersistence.DEFAULT_SAVE_PATH) -> D
 func cancel_current_action() -> void:
 	_wall_start_pt = null
 	_void_start_pt = null
+	_pool_start_pt = null
 	_selected_object_id = ""
 	_clear_preview()
 	_ui.set_status("Operação cancelada")
@@ -387,6 +392,13 @@ func handle_input_event(event: InputEvent) -> bool:
 			if k.ctrl_pressed and k.keycode == KEY_Y:
 				redo()
 				return true
+			if current_tool in [BuilderConstants.ToolMode.POOL, BuilderConstants.ToolMode.POOL_STAIR]:
+				if k.keycode in [KEY_EQUAL, KEY_KP_ADD, KEY_PAGEDOWN]:
+					change_pool_depth(_last_cursor_world, BuilderConstants.POOL_DEPTH_STEP)
+					return true
+				if k.keycode in [KEY_MINUS, KEY_KP_SUBTRACT, KEY_PAGEUP]:
+					change_pool_depth(_last_cursor_world, -BuilderConstants.POOL_DEPTH_STEP)
+					return true
 
 	if not is_active:
 		return false
@@ -394,6 +406,7 @@ func handle_input_event(event: InputEvent) -> bool:
 	if event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
 		var wpos := _get_cursor_world(mm.position)
+		_last_cursor_world = wpos
 		_update_preview_at(wpos)
 		if _is_dragging_surface and current_tool == BuilderConstants.ToolMode.SURFACE:
 			_place_surface_drag_to(wpos)
@@ -411,6 +424,7 @@ func handle_input_event(event: InputEvent) -> bool:
 				_is_dragging_surface = false
 				_last_surface_cell = null
 				return false
+			_pool_erase_mod = mb.shift_pressed
 			return _handle_left_click(_get_cursor_world(mb.position))
 
 	return false
@@ -471,6 +485,40 @@ func _update_preview_at(world_pos: Vector3) -> void:
 			_show_box_preview(p + Vector3(0, float(dim.get("y", 0.8)) * 0.5, 0), Vector3(float(dim.get("x", 0.8)), float(dim.get("y", 0.8)), float(dim.get("z", 0.8))), float(ev["rotation_deg"]), mat)
 			_ui.set_status(str(ev.get("reason", "")), Color(0.45, 0.95, 0.55) if ev["valid"] else Color(1.0, 0.4, 0.4))
 
+		BuilderConstants.ToolMode.POOL:
+			if floor_idx != 0:
+				_ui.set_status("Piscinas só no térreo", Color(1.0, 0.4, 0.4))
+				return
+			var start: Vector3 = _pool_start_pt if _pool_start_pt != null else world_pos
+			var rect := _pool_rect_from(start, world_pos)
+			var erase := Input.is_key_pressed(KEY_SHIFT)
+			var plan := plan_pool_rect(rect, erase)
+			var ok := bool((plan["check"] as Dictionary)["ok"])
+			_show_box_preview(Vector3(rect.get_center().x, 0.05, rect.get_center().y), Vector3(rect.size.x, 0.1, rect.size.y), 0.0, (_mat_snapped if erase else _mat_valid) if ok else _mat_invalid)
+			var verb := "Apagar" if erase else "Piscina"
+			if _pool_start_pt == null:
+				_ui.set_status("%s: clique no primeiro canto ([Shift] apaga, [+]/[-] profundidade)" % verb)
+			else:
+				_ui.set_status("%s %.1f × %.1f m: %s" % [verb, rect.size.x, rect.size.y, str((plan["check"] as Dictionary)["reason"])], Color(0.45, 0.95, 0.55) if ok else Color(1.0, 0.4, 0.4))
+
+		BuilderConstants.ToolMode.POOL_STAIR:
+			var pid := _world.find_pool_at(world_pos, 0.8)
+			if pid == "":
+				_ui.set_status("Escada da piscina: aponte para a borda de uma piscina")
+				return
+			var pd := _world.get_pool_data(pid)
+			var anchor := PoolShape.nearest_wall_anchor(pd, Vector2(world_pos.x, world_pos.z), 1.2)
+			if anchor.is_empty():
+				return
+			anchor["width"] = 1.5
+			var sv := PoolShape.stair_cells(pd, anchor)
+			if bool(sv["ok"]):
+				var r: Rect2 = sv["rect"]
+				_show_box_preview(Vector3(r.get_center().x, float(pd["rim_y"]) - 0.3, r.get_center().y), Vector3(r.size.x, 0.6, r.size.y), 0.0, _mat_valid)
+				_ui.set_status("Escada da piscina (%d degraus): clique para adicionar ou remover" % int(sv["steps"]), Color(0.45, 0.95, 0.55))
+			else:
+				_ui.set_status(str(sv["reason"]), Color(1.0, 0.4, 0.4))
+
 		BuilderConstants.ToolMode.SURFACE:
 			if _world.surface_layer == null or _world.surface_catalog == null:
 				return
@@ -485,6 +533,117 @@ func _update_preview_at(world_pos: Vector3) -> void:
 			var ok := bool(chk.get("ok", false))
 			_show_box_preview(pos, Vector3(cfg.tile_size_meters.x, 0.03, cfg.tile_size_meters.y), current_rotation_deg, _mat_valid if ok else _mat_invalid)
 			_ui.set_status("%s: %s" % [cfg.display_name, str(chk.get("reason", ""))], Color(0.45, 0.95, 0.55) if ok else Color(1.0, 0.4, 0.4))
+
+func _pool_rect_from(start: Vector3, cur: Vector3) -> Rect2:
+	var c := PoolShape.CELL
+	var x0 := floorf(minf(start.x, cur.x) / c) * c
+	var z0 := floorf(minf(start.z, cur.z) / c) * c
+	var x1 := (floorf(maxf(start.x, cur.x) / c) + 1.0) * c
+	var z1 := (floorf(maxf(start.z, cur.z) / c) + 1.0) * c
+	return Rect2(x0, z0, x1 - x0, z1 - z0)
+
+
+## Pool data after adding (or, erase=true, cutting) `rect`. Adds to the pool the rect
+## touches, or starts a new one. Returns {"id", "before", "after", "check"}.
+func plan_pool_rect(rect: Rect2, erase: bool) -> Dictionary:
+	var target := ""
+	for p in _world.get_all_pools():
+		var pd := p as Dictionary
+		for r in PoolShape.ground_cutouts(pd):
+			if r.intersects(rect.grow(0.01)):
+				target = str(pd["id"])
+				break
+		if target != "":
+			break
+	if erase and target == "":
+		return {"id": "", "check": {"ok": false, "reason": "Nenhuma piscina sob a área para apagar."}}
+	var before: Dictionary = _world.get_pool_data(target) if target != "" else {}
+	var after: Dictionary
+	if before.is_empty():
+		after = {
+			"rects": [[rect.position.x, rect.position.y, rect.size.x, rect.size.y]],
+			"rim_y": BuilderConstants.get_floor_elevation(0),
+			"depth": PoolShape.DEFAULT_DEPTH,
+		}
+	else:
+		after = before.duplicate(true)
+		var cells := PoolShape.cells_of(before)
+		for cc in PoolShape.cells_in_rect(rect):
+			if erase:
+				cells.erase(cc)
+			else:
+				cells[cc] = true
+		after["rects"] = PoolShape.rects_from_cells(cells)
+		# Stairs that no longer fit are dropped with the cells under them.
+		var kept: Array = []
+		for st in after.get("stairs", []):
+			if bool(PoolShape.stair_cells(after, st as Dictionary, cells)["ok"]):
+				kept.append(st)
+		after["stairs"] = kept
+	if erase and PoolShape.cells_of(after).is_empty():
+		return {"id": target, "before": before, "after": {}, "check": {"ok": true, "reason": "Piscina removida."}}
+	var check: Dictionary = _world.validate_pool(after, target)
+	return {"id": target, "before": before, "after": after, "check": check}
+
+
+func apply_pool_rect(rect: Rect2, erase: bool) -> Dictionary:
+	var plan := plan_pool_rect(rect, erase)
+	var check: Dictionary = plan["check"]
+	if not bool(check["ok"]):
+		return check
+	var pid := str(plan["id"])
+	if pid == "":
+		pid = _world.reserve_id("pool")
+	var cmd := BuilderCommandStack.SetPoolCommand.new(pid, plan["before"], plan["after"], "Pool Shape")
+	command_stack.execute_command(cmd, _world)
+	return {"ok": true, "reason": "Piscina atualizada.", "id": pid}
+
+
+## Adds a stair on the pool wall nearest to `world_pos`, or removes the stair there.
+func toggle_pool_stair(world_pos: Vector3) -> Dictionary:
+	var pid := _world.find_pool_at(world_pos, 0.8)
+	if pid == "":
+		return {"ok": false, "reason": "Clique na borda de uma piscina."}
+	var before := _world.get_pool_data(pid)
+	var after := before.duplicate(true)
+	var stairs: Array = after.get("stairs", [])
+	var p2 := Vector2(world_pos.x, world_pos.z)
+	for i in range(stairs.size()):
+		var sv := PoolShape.stair_cells(before, stairs[i] as Dictionary)
+		if bool(sv["ok"]) and (sv["rect"] as Rect2).grow(0.3).has_point(p2):
+			stairs.remove_at(i)
+			after["stairs"] = stairs
+			command_stack.execute_command(BuilderCommandStack.SetPoolCommand.new(pid, before, after, "Pool Stair"), _world)
+			return {"ok": true, "reason": "Escada da piscina removida."}
+	var anchor := PoolShape.nearest_wall_anchor(before, p2, 1.2)
+	if anchor.is_empty():
+		return {"ok": false, "reason": "Clique perto de uma parede da piscina."}
+	anchor["width"] = 1.5
+	var sv2 := PoolShape.stair_cells(before, anchor)
+	if not bool(sv2["ok"]):
+		return {"ok": false, "reason": str(sv2["reason"])}
+	stairs.append(anchor)
+	after["stairs"] = stairs
+	command_stack.execute_command(BuilderCommandStack.SetPoolCommand.new(pid, before, after, "Pool Stair"), _world)
+	return {"ok": true, "reason": "Escada adicionada à piscina."}
+
+
+## Deepens (step > 0) or raises the floor of the pool under `world_pos`.
+func change_pool_depth(world_pos: Vector3, step: float) -> Dictionary:
+	var pid := _world.find_pool_at(world_pos, 0.8)
+	if pid == "":
+		_ui.set_status("Aponte para uma piscina para mudar a profundidade", Color(1.0, 0.8, 0.3))
+		return {"ok": false}
+	var before := _world.get_pool_data(pid)
+	var after := before.duplicate(true)
+	var depth := clampf(float(before.get("depth", PoolShape.DEFAULT_DEPTH)) + step, PoolShape.MIN_DEPTH, PoolShape.MAX_DEPTH)
+	if is_equal_approx(depth, float(before.get("depth", 0.0))):
+		return {"ok": false}
+	after["depth"] = depth
+	command_stack.execute_command(BuilderCommandStack.SetPoolCommand.new(pid, before, after, "Pool Depth"), _world)
+	_ui.set_status("Profundidade da piscina: %.1f m" % depth, Color(0.45, 0.95, 0.55))
+	return {"ok": true, "depth": depth}
+
 
 func _handle_left_click(world_pos: Vector3) -> bool:
 	var floor_idx := _floor_mgr.active_floor
@@ -642,6 +801,26 @@ func _handle_left_click(world_pos: Vector3) -> bool:
 			_ui.set_status("Área de pé-direito duplo registrada", Color(0.45, 0.95, 0.55))
 			return true
 
+		BuilderConstants.ToolMode.POOL:
+			if floor_idx != 0:
+				_ui.set_status("Piscinas só no térreo", Color(1.0, 0.4, 0.4))
+				return true
+			if _pool_start_pt == null:
+				_pool_start_pt = world_pos
+				_ui.set_status("Piscina: clique no canto oposto ([Shift] apaga)")
+				return true
+			var prect := _pool_rect_from(_pool_start_pt, world_pos)
+			_pool_start_pt = null
+			var res := apply_pool_rect(prect, _pool_erase_mod)
+			_clear_preview()
+			_ui.set_status(str(res["reason"]), Color(0.45, 0.95, 0.55) if bool(res["ok"]) else Color(1.0, 0.4, 0.4))
+			return true
+
+		BuilderConstants.ToolMode.POOL_STAIR:
+			var sres := toggle_pool_stair(world_pos)
+			_ui.set_status(str(sres["reason"]), Color(0.45, 0.95, 0.55) if bool(sres["ok"]) else Color(1.0, 0.4, 0.4))
+			return true
+
 		BuilderConstants.ToolMode.SURFACE:
 			_is_dragging_surface = true
 			_last_surface_cell = null
@@ -672,6 +851,13 @@ func _handle_left_click(world_pos: Vector3) -> bool:
 				command_stack.execute_command(cmd, _world)
 				_ui.set_status("Parede (e aberturas dependentes) removida", Color(0.95, 0.78, 0.35))
 				return true
+			if floor_idx == 0:
+				var rpid := _world.find_pool_at(world_pos)
+				if rpid != "":
+					var cmd_p := BuilderCommandStack.SetPoolCommand.new(rpid, _world.get_pool_data(rpid), {}, "Remove Pool")
+					command_stack.execute_command(cmd_p, _world)
+					_ui.set_status("Piscina removida (fundo, paredes, escadas e água)", Color(0.95, 0.78, 0.35))
+					return true
 			return true
 
 	return false

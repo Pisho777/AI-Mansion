@@ -79,7 +79,7 @@ func _run() -> void:
 			break
 	_assert(leaf_mat != null and leaf_mat.get_shader_parameter("albedo_texture") != null, "The original leaf texture is kept (art unchanged)")
 	var wind_src := FileAccess.get_file_as_string("res://shaders/foliage_wind.gdshader")
-	_assert(ProjectSettings.has_setting("shader_globals/wind_strength") and wind_src.contains("global uniform float wind_strength"), "Foliage reads the same global wind as the grass")
+	_assert(ProjectSettings.has_setting("shader_globals/wind_strength") and (wind_src.contains("global uniform float wind_strength") or (wind_src.contains("res://shaders/wind_field.gdshaderinc") and FileAccess.get_file_as_string("res://shaders/wind_field.gdshaderinc").contains("global uniform float wind_strength"))), "Foliage reads the same global wind as the grass")
 
 	# Fountains.
 	var grand := estate.find_child("GrandGardenFountain", true, false) as Node3D

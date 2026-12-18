@@ -180,6 +180,8 @@ func _build_ui() -> void:
 		[BuilderConstants.ToolMode.OBJECT, "Objeto"],
 		[BuilderConstants.ToolMode.SURFACE, "Piso"],
 		[BuilderConstants.ToolMode.VOID_ZONE, "Vazio 2P"],
+		[BuilderConstants.ToolMode.POOL, "Piscina"],
+		[BuilderConstants.ToolMode.POOL_STAIR, "Escada Piscina"],
 		[BuilderConstants.ToolMode.REMOVE, "Remover"],
 	]
 	for td in tool_defs:

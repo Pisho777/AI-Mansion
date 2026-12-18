@@ -15,25 +15,26 @@ void vertex() {
 	float h = clamp(UV.y, 0.0, 1.0);
 	v_height = h;
 	vec3 root_w = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	vec2 dir = pl_wind_dir();
-	vec2 perp = vec2(-dir.y, dir.x);
-	float phase = (INSTANCE_CUSTOM.r + INSTANCE_CUSTOM.b) * 6.2831853 + pl_hash21(root_w.xz) * 6.2831853;
+	// Flowers: a little heavier than grass (head on a stem), same coherent field.
+	const float FLOWER_LAG = 0.16;
+	const float FLOWER_OMEGA = 1.55;
 	float bend = pow(h, 2.0);
 
 	vec2 wind_disp = vec2(0.0);
 	if (wind_strength > 0.001) {
-		float w_strength = clamp(wind_strength, 0.0, 2.5);
 		float gust_mask = 0.0;
 		float strong_mask = 0.0;
-		float field_w = pl_wind_field(root_w.xz, gust_mask, strong_mask);
-		float breeze_w = clamp(wind_breeze_strength, 0.0, 2.5);
-		float breeze = (0.025 + 0.035 * sin(wind_phase * 0.95 + phase)) * breeze_w;
-		float surge_lean = (gust_mask * 0.14 + strong_mask * 0.18) * (0.55 + 0.45 * w_strength);
-		float curl_n = pl_noise((root_w.xz - wind_gust_scroll) * 0.12 + vec2(4.2, -7.1)) - 0.5;
-		float cross_sway = (cos(wind_phase * 0.88 + phase * 1.15) * 0.60 + curl_n * 0.80)
-			* (0.022 * breeze_w + 0.055 * (gust_mask + strong_mask));
-		float nod = sin(wind_phase * 1.45 + phase * 1.3) * 0.015 * (0.4 + 0.6 * field_w);
-		wind_disp = (dir * (breeze + surge_lean + nod) + perp * cross_sway) * (bend_amount / 0.10);
+		float field_w = pl_wind_field(root_w.xz, FLOWER_LAG, gust_mask, strong_mask);
+		float breeze_w = clamp(wind_breeze_strength, 0.0, 2.5) * wf_breeze_patch(root_w.xz);
+		vec2 ldir = wf_lean_dir(gust_mask, strong_mask);
+		vec2 lperp = vec2(-ldir.y, ldir.x);
+		float ph = wf_phase(root_w.xz) + (INSTANCE_CUSTOM.r + INSTANCE_CUSTOM.b - 1.0) * 0.8;
+		float t = wind_phase * FLOWER_OMEGA;
+		float lean = 0.030 * breeze_w + 0.13 * gust_mask + 0.18 * strong_mask;
+		float amp = 0.050 * breeze_w + 0.030 * gust_mask + 0.045 * strong_mask;
+		// Heads nod a touch more where the air is busier.
+		float nod = amp * (0.8 + 0.4 * field_w);
+		wind_disp = (ldir * (lean + nod * sin(t + ph)) + lperp * (amp * 0.5 * sin(t * 0.79 + ph * 1.2 + 0.6))) * (bend_amount / 0.10);
 	}
 
 	vec3 actor_push = pl_actors_push(root_w);

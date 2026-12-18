@@ -10,6 +10,8 @@ extends RefCounted
 ##
 ## - sources: MeshInstance3D nodes tagged with meta "ground_cover" = "grass" or
 ##   "grass_wild" (lawn, lot ground). Their top face is the soil height.
+## - "ignore": meshes that must not count at all (pool parts; the pool adds exact
+##   per-rectangle "floor" markers instead).
 ## - blockers: nodes tagged "path" / "floor" (paths, terraces, plazas), building
 ##   footprints (WorldLevels), SurfaceLayer tiles of non-grass families on the ground
 ##   floor, and collision shapes standing on the soil (walls, foundations, fountains,
@@ -195,6 +197,10 @@ func _collect_tagged(node: Node, sources: Array[Dictionary], blockers: Array[Rec
 			"path":
 				blockers.append(rect)
 				path_rects.append({"rect": rect, "top": top})
+			"ignore":
+				# Parts of a structure that registers its own footprint markers
+				# (pools: their bounding box would also cover a notch of lawn).
+				pass
 			_:
 				blockers.append(rect)
 	for c in node.get_children():

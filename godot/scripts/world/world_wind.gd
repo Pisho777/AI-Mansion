@@ -1,12 +1,20 @@
 class_name WorldWind
 extends RefCounted
 
-## Shared wind for every vegetation shader (VIS-B, WorldWind 2.0).
-## The values live in the global shader uniforms declared in project.godot ([shader_globals]),
-## so grass, flowers, bushes and tree canopies sway with the same three wind periods:
-##   1. Brisa Permanente (continuous gentle oscillation)
-##   2. Rajadas Moderadas (intermittent irregular fronts every 8-25 s lasting 3-7 s)
-##   3. Vento Forte Global (rare landscape-wide surges every 45-120 s lasting 5-12 s)
+## Shared wind for every vegetation and water shader (VIS-B, WorldWind 2.0, WorldWind 3).
+## The values live in the global shader uniforms declared in project.godot ([shader_globals])
+## and are read by shaders/wind_field.gdshaderinc, so grass, flowers, bushes, tree canopies
+## and the pool water answer the same three wind periods:
+##   1. Brisa Permanente (continuous gentle oscillation, always on)
+##   2. Rajadas Moderadas (intermittent local fronts every 8-25 s lasting 3-7 s)
+##   3. Vento Forte Global (rare map-wide fronts every 70-150 s lasting 14-24 s)
+##
+## WorldWind 3 (ENV-WIND-WATER): every gust/strong event is a front with its own origin,
+## direction and head distance (wind_gust_front, wind_strong_front, wind_front_dirs).
+## Fronts are born upwind of `focus` (the camera target) so they cross what is on screen.
+## The direction of a front is fixed when it is born: before, the pattern was sampled with
+## the drifting direction around the world origin, with an arm as long as the whole
+## distance the wind had travelled, and the grass trembled more the longer the game ran.
 ##
 ## strength: 0 = no wind, 1 = default breeze, 2 = strong. speed: gust speed multiplier.
 
@@ -18,10 +26,19 @@ const MODERATE_INTERVAL_MIN := 8.0
 const MODERATE_INTERVAL_MAX := 25.0
 const MODERATE_DURATION_MIN := 3.0
 const MODERATE_DURATION_MAX := 7.0
-const STRONG_INTERVAL_MIN := 45.0
-const STRONG_INTERVAL_MAX := 120.0
-const STRONG_DURATION_MIN := 5.0
-const STRONG_DURATION_MAX := 12.0
+const STRONG_INTERVAL_MIN := 70.0
+const STRONG_INTERVAL_MAX := 150.0
+const STRONG_DURATION_MIN := 14.0
+const STRONG_DURATION_MAX := 24.0
+
+## Front kinematics (m/s at speed 1). A moderate gust is a local cell; a strong front
+## starts far upwind and sweeps the whole map.
+const GUST_FRONT_SPEED := 8.0
+const STRONG_FRONT_SPEED := 14.0
+const STRONG_FRONT_REACH := 95.0
+const STRONG_FRONT_LEAD := 16.0
+## Maximum slow drift of the breeze direction around base_direction.
+const DRIFT_MAX_DEG := 18.0
 
 static var strength: float = 1.0
 static var speed: float = 1.0
@@ -40,6 +57,17 @@ static var gust_strength: float = 0.0
 static var strong_strength: float = 0.0
 static var gust_wave_speed: float = 3.4
 static var manual_direction_lock: bool = false
+## World XZ point the fronts are aimed at (main.gd feeds the camera target).
+static var focus: Vector2 = Vector2.ZERO
+static var gust_dir: Vector2 = DEFAULT_DIRECTION.normalized()
+static var gust_origin: Vector2 = Vector2.ZERO
+static var gust_head: float = 0.0
+static var gust_half_width: float = 18.0
+static var gust_seed: float = 0.0
+static var strong_dir: Vector2 = DEFAULT_DIRECTION.normalized()
+static var strong_origin: Vector2 = Vector2.ZERO
+static var strong_head: float = 0.0
+static var strong_seed: float = 0.0
 static var _time: float = 0.0
 
 static var _event_rng := RandomNumberGenerator.new()
@@ -84,6 +112,30 @@ static func _reset_period_timers() -> void:
 	gust_offset = Vector2(_event_rng.randf_range(-80.0, 80.0), _event_rng.randf_range(-80.0, 80.0))
 
 
+## A new moderate gust: a local front born upwind of the focus, aimed so its edge
+## reaches the focus about a third of the way into the event.
+static func _start_gust_front() -> void:
+	gust_offset = Vector2(_event_rng.randf_range(-80.0, 80.0), _event_rng.randf_range(-80.0, 80.0))
+	gust_dir = current_direction.normalized() if current_direction.length_squared() > 0.0001 else DEFAULT_DIRECTION.normalized()
+	var perp := Vector2(-gust_dir.y, gust_dir.x)
+	var approach := GUST_FRONT_SPEED * maxf(0.1, speed) * _mod_duration * 0.35 + _event_rng.randf_range(-4.0, 6.0)
+	gust_origin = focus - gust_dir * approach + perp * _event_rng.randf_range(-14.0, 14.0)
+	gust_head = 0.0
+	gust_half_width = _event_rng.randf_range(14.0, 24.0)
+	gust_seed = fposmod(gust_offset.x * 0.37 + gust_offset.y * 0.11, 97.0)
+	gust_scroll = Vector2.ZERO
+
+
+## A new strong front: born far upwind so it sweeps across the whole visible map.
+static func _start_strong_front() -> void:
+	strong_dir = current_direction.normalized() if current_direction.length_squared() > 0.0001 else DEFAULT_DIRECTION.normalized()
+	var perp := Vector2(-strong_dir.y, strong_dir.x)
+	strong_origin = focus - strong_dir * STRONG_FRONT_REACH + perp * _event_rng.randf_range(-20.0, 20.0)
+	strong_head = 0.0
+	strong_seed = _event_rng.randf_range(0.0, 97.0)
+	strong_scroll = Vector2.ZERO
+
+
 static func set_seed(p_seed: int) -> void:
 	_event_rng.seed = p_seed
 	_rng_initialized = true
@@ -97,7 +149,7 @@ static func trigger_moderate_gust(duration: float = -1.0, peak: float = 1.0) -> 
 	_mod_elapsed = 0.0
 	_mod_duration = duration if duration > 0.0 else _event_rng.randf_range(MODERATE_DURATION_MIN, MODERATE_DURATION_MAX)
 	_mod_peak = clampf(peak, 0.0, 2.0)
-	gust_offset = Vector2(_event_rng.randf_range(-80.0, 80.0), _event_rng.randf_range(-80.0, 80.0))
+	_start_gust_front()
 
 
 static func trigger_strong_wind(duration: float = -1.0, peak: float = 1.0) -> void:
@@ -107,6 +159,7 @@ static func trigger_strong_wind(duration: float = -1.0, peak: float = 1.0) -> vo
 	_strong_duration = duration if duration > 0.0 else _event_rng.randf_range(STRONG_DURATION_MIN, STRONG_DURATION_MAX)
 	_strong_peak = clampf(peak, 0.0, 2.0)
 	_strong_veer_target = deg_to_rad(_event_rng.randf_range(-10.0, 10.0))
+	_start_strong_front()
 
 
 static func reset_to_breeze() -> void:
@@ -134,6 +187,12 @@ static func get_period_state() -> Dictionary:
 		"strong_active": _strong_active,
 		"strong_cooldown": _strong_cooldown,
 		"gust_offset": gust_offset,
+		"gust_dir": gust_dir,
+		"gust_origin": gust_origin,
+		"gust_head": gust_head,
+		"strong_dir": strong_dir,
+		"strong_origin": strong_origin,
+		"strong_head": strong_head,
 	}
 
 
@@ -196,7 +255,7 @@ static func tick(delta: float) -> void:
 			_mod_elapsed = 0.0
 			_mod_duration = _event_rng.randf_range(MODERATE_DURATION_MIN, MODERATE_DURATION_MAX)
 			_mod_peak = _event_rng.randf_range(0.78, 1.05)
-			gust_offset = Vector2(_event_rng.randf_range(-80.0, 80.0), _event_rng.randf_range(-80.0, 80.0))
+			_start_gust_front()
 	if _mod_active:
 		_mod_elapsed += dt
 		if _mod_elapsed >= _mod_duration:
@@ -223,6 +282,7 @@ static func tick(delta: float) -> void:
 			_strong_duration = _event_rng.randf_range(STRONG_DURATION_MIN, STRONG_DURATION_MAX)
 			_strong_peak = _event_rng.randf_range(0.82, 1.10)
 			_strong_veer_target = deg_to_rad(_event_rng.randf_range(-10.0, 10.0))
+			_start_strong_front()
 	if _strong_active:
 		_strong_elapsed += dt
 		if _strong_elapsed >= _strong_duration:
@@ -233,12 +293,13 @@ static func tick(delta: float) -> void:
 			strong_env = 0.0
 		else:
 			var st_norm := clampf(_strong_elapsed / maxf(0.05, _strong_duration), 0.0, 1.0)
-			if st_norm < 0.28:
-				strong_env = smoothstep(0.0, 0.28, st_norm)
-			elif st_norm < 0.62:
+			# Gradual entry (the front is still crossing the map) and a long, soft exit.
+			if st_norm < 0.30:
+				strong_env = smoothstep(0.0, 0.30, st_norm)
+			elif st_norm < 0.60:
 				strong_env = 1.0
 			else:
-				strong_env = 1.0 - smoothstep(0.62, 1.0, st_norm)
+				strong_env = 1.0 - smoothstep(0.60, 1.0, st_norm)
 	strong_strength = strong_env * _strong_peak * strength
 
 	# Direction drift: slow organic wander + temporary strong-wind veer, strictly within +/-26 deg.
@@ -247,7 +308,7 @@ static func tick(delta: float) -> void:
 		current_direction = base_direction
 	else:
 		_strong_veer_current = lerpf(_strong_veer_current, _strong_veer_target * strong_env, minf(1.0, dt * 1.4))
-		var base_drift := (sin(_time * 0.14) * 0.65 + sin(_time * 0.06 + 1.4) * 0.35) * deg_to_rad(26.0)
+		var base_drift := (sin(_time * 0.11) * 0.65 + sin(_time * 0.047 + 1.4) * 0.35) * deg_to_rad(DRIFT_MAX_DEG)
 		var max_drift := deg_to_rad(26.0)
 		var drift_rad := clampf(base_drift + _strong_veer_current, -max_drift, max_drift)
 		current_direction = base_direction.rotated(drift_rad).normalized()
@@ -260,10 +321,15 @@ static func tick(delta: float) -> void:
 	# Separate monotonic advection scrolls per wind period (prevents dir(t) * TIME whipping).
 	var scroll_speed := maxf(0.25, speed)
 	wind_scroll += current_direction * (1.8 * scroll_speed) * dt
-	gust_scroll += current_direction * (4.4 * scroll_speed) * dt
-	strong_scroll += current_direction * (6.2 * scroll_speed) * dt
 	cloud_scroll += current_direction * (0.35 * scroll_speed) * dt
 	wind_phase += dt * (1.35 * scroll_speed)
+	# Fronts travel along the direction they were born with (no swing around the origin).
+	var gust_step := GUST_FRONT_SPEED * scroll_speed * dt
+	var strong_step := STRONG_FRONT_SPEED * scroll_speed * dt
+	gust_head += gust_step
+	strong_head += strong_step
+	gust_scroll += gust_dir * gust_step
+	strong_scroll += strong_dir * strong_step
 	_push_globals()
 
 
@@ -280,6 +346,12 @@ static func _push_globals() -> void:
 	RenderingServer.global_shader_parameter_set("wind_breeze_strength", breeze_strength)
 	RenderingServer.global_shader_parameter_set("wind_gust_strength", gust_strength)
 	RenderingServer.global_shader_parameter_set("wind_strong_strength", strong_strength)
+	RenderingServer.global_shader_parameter_set("wind_base_direction", base_direction)
+	RenderingServer.global_shader_parameter_set("wind_gust_front", Vector4(gust_origin.x, gust_origin.y, gust_head, gust_half_width))
+	RenderingServer.global_shader_parameter_set("wind_strong_front", Vector4(strong_origin.x, strong_origin.y, strong_head, STRONG_FRONT_LEAD))
+	RenderingServer.global_shader_parameter_set("wind_front_dirs", Vector4(gust_dir.x, gust_dir.y, strong_dir.x, strong_dir.y))
+	var sp := maxf(0.25, speed)
+	RenderingServer.global_shader_parameter_set("wind_event_params", Vector4(gust_seed, strong_seed, GUST_FRONT_SPEED * sp, STRONG_FRONT_SPEED * sp))
 
 
 static func strength_for(preset: String) -> float:

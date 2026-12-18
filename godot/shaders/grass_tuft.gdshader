@@ -4,8 +4,9 @@
 // Look: every tuft takes its colour from the painted lawn field at its root (the same
 // field the ground under it uses), so tufts melt into the soil like brush strokes; the
 // blade only adds a lighter, warmer tip. Light wraps softly and shadows turn cool.
-// Motion: travelling wind waves (the whole lawn ripples in bands), per-tuft flutter,
-// and tufts part around nearby characters.
+// Motion (WorldWind 3): coherent breeze waves, gust fronts that travel across the
+// lawn with a jagged foam-like edge (pl_wind_field; the old pl_gust_wave bands are
+// gone), a slow swing with inertia, and tufts part around nearby characters.
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_disabled;
 
@@ -42,34 +43,37 @@ void vertex() {
 	vec3 root_w = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	v_root = root_w;
 
-	vec2 dir = pl_wind_dir();
-	vec2 perp = vec2(-dir.y, dir.x);
-	float phase = INSTANCE_CUSTOM.r * 6.2831853 + blade_id * 4.18879;
-	float freq = 0.86 + INSTANCE_CUSTOM.g * 0.28;
+	// Inertia of a grass blade: it answers a passing front ~0.1 s late.
+	const float GRASS_LAG = 0.10;
+	// Natural sway frequency (wind_phase advances ~1.35 per second at normal speed).
+	const float GRASS_OMEGA = 1.75;
+	// One frequency for every tuft: per-tuft frequencies drift apart over minutes of
+	// play until neighbours swing at random (the old shimmer). Only phases differ.
 	float bend = pow(h, 2.0);
 
 	vec2 wind_disp = vec2(0.0);
 	float gust_crest = 0.0;
 	if (wind_strength > 0.001) {
-		float w_strength = clamp(wind_strength, 0.0, 2.5);
 		float bend_scale = bend_amount / 0.26;
-		// 3-period ocean-foam wind field (replaces periodic pl_gust_wave sine stripes).
+		// WorldWind 3 field (replaces the swinging pl_gust_wave pattern): period 2 and 3
+		// fronts sampled with the blade's lag; period 1 as drifting breeze patches.
 		float gust_mask = 0.0;
 		float strong_mask = 0.0;
-		float field_w = pl_wind_field(root_w.xz, gust_mask, strong_mask);
-		// Period 1: Continuous gentle breeze + per-tuft tip flutter.
-		float breeze_w = clamp(wind_breeze_strength, 0.0, 2.5);
-		float breeze = (0.045 + 0.060 * sin(wind_phase * freq + phase)) * breeze_w;
-		// Period 2 & 3: Irregular moderate gust fronts + global strong wind surges.
-		float surge_lean = (gust_mask * 0.22 + strong_mask * 0.26) * (0.55 + 0.45 * w_strength);
-		// Curl-like lateral sway driven by per-tuft phase and spatial foam eddies.
-		float curl_n = pl_noise((root_w.xz - wind_gust_scroll) * 0.12 + vec2(4.2, -7.1)) - 0.5;
-		float cross_sway = (cos(wind_phase * 0.92 * freq + phase * 1.15) * 0.55 + curl_n * 0.90)
-			* (0.035 * breeze_w + 0.095 * (gust_mask + strong_mask * 1.1));
-		// Per-blade / per-tuft micro-flutter.
-		float micro = sin(wind_phase * 1.65 * freq + phase * 1.7) * 0.026 * (0.4 + 0.6 * field_w);
-		wind_disp = (dir * (breeze + surge_lean + micro) + perp * cross_sway) * bend_scale;
-		gust_crest = clamp(gust_mask * 0.72 + strong_mask * 0.85, 0.0, 1.35);
+		pl_wind_field(root_w.xz, GRASS_LAG, gust_mask, strong_mask);
+		float breeze_w = clamp(wind_breeze_strength, 0.0, 2.5) * wf_breeze_patch(root_w.xz);
+		vec2 ldir = wf_lean_dir(gust_mask, strong_mask);
+		vec2 lperp = vec2(-ldir.y, ldir.x);
+		// Coherent phase: neighbouring tufts sway almost together (soft waves), with a
+		// little per-tuft and per-blade offset so a tuft never looks like one stiff card.
+		float ph = wf_phase(root_w.xz) + (INSTANCE_CUSTOM.r - 0.5) * 0.9 + blade_id * 0.35;
+		float t = wind_phase * GRASS_OMEGA;
+		// Steady lean grows with the air pushing it; the swing rides on top of it.
+		float lean = 0.060 * breeze_w + 0.20 * gust_mask + 0.30 * strong_mask;
+		float amp = 0.090 * breeze_w + 0.050 * gust_mask + 0.075 * strong_mask;
+		float sway = sin(t + ph);
+		float cross_sway = sin(t * 0.83 + ph * 1.3 + 1.7);
+		wind_disp = (ldir * (lean + amp * sway) + lperp * (amp * 0.45 * cross_sway)) * bend_scale;
+		gust_crest = clamp(gust_mask * 0.80 + strong_mask * 0.75, 0.0, 1.35);
 	}
 	v_gust = gust_crest;
 

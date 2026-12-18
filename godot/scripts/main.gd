@@ -240,6 +240,11 @@ func _process(delta: float) -> void:
 				or absf(wrapf(time_of_day_hours - _last_light_apply_hours, -12.0, 12.0)) >= LIGHT_APPLY_JUMP_HOURS:
 			_apply_day_night_lighting()
 
+	# WorldWind 3: new gust/strong fronts are born upwind of what the camera looks at.
+	if cam_rig != null:
+		var cam_focus := cam_rig.global_position
+		WorldWind.focus = Vector2(cam_focus.x, cam_focus.z)
+
 	_refresh_hermes_badge()
 	_update_room_indicator()
 	_update_smart_walls(false)
@@ -714,6 +719,8 @@ func apply_graphics_settings(apply_window_geometry: bool = true, persist: bool =
 	_apply_day_night_lighting()
 	if grass_field != null and is_instance_valid(grass_field):
 		grass_field.set_quality(graphics_settings.quality_preset)
+	# Water (ENV-WIND-WATER): lite shader on "low", refraction + caustics otherwise.
+	WaterBody.set_quality(graphics_settings.quality_preset)
 	if garden_ambience != null and is_instance_valid(garden_ambience):
 		garden_ambience.set_quality(graphics_settings.quality_preset)
 	Character2DIn3D.readability_lights_enabled = graphics_settings.quality_preset != GraphicsSettingsScript.QUALITY_LOW
@@ -1082,6 +1089,8 @@ func _setup_builder_system() -> void:
 
 	builder_world = BuilderWorld.new()
 	builder_world.name = "BuilderWorld"
+	# Pools are Builder structures (ENV-POOL): the Builder seeds the mansion pool.
+	MansionArchitecture.pools_from_builder = true
 
 	builder_ui = BuilderUI.new()
 	$HUD.add_child(builder_ui)
@@ -1116,6 +1125,7 @@ func _attach_builder_world_to_estate() -> void:
 	if builder_world.get_parent() != null:
 		builder_world.get_parent().remove_child(builder_world)
 	target_parent.add_child(builder_world)
+	builder_world.seed_default_pools(MansionArchitecture.default_pools())
 
 	if floor_manager != null:
 		floor_manager.clear_registered_nodes()
