@@ -43,6 +43,7 @@ import { TraceContext } from '../observability/trace-context';
 import { ChannelScopeError, isPathInside } from '../channels/channel-scope';
 import type { MansionDatabase } from '../persistence/database';
 import type { ApprovalManager } from '../security/approval-manager';
+import { inferAdapterApprovalType } from '../security/ceo-approval-gate';
 import { PathValidator } from '../security/path-validator';
 import type { PermissionManager } from '../security/permission-manager';
 import { verifyDeliverables } from './deliverable-verifier';
@@ -1119,18 +1120,23 @@ export class OrchestratorEngine {
               if (this.approvalManager) {
                 const reqApprovalId = enriched.payload.approvalId;
                 void this.approvalManager
-                  .request({
+                  .requestDetailed({
                     id: reqApprovalId,
                     agentId: assignedAgent,
-                    type: 'command_exec',
+                    type: inferAdapterApprovalType(enriched.payload.tool),
                     resource: enriched.payload.tool,
                     preview: enriched.payload.preview,
+                    details: enriched.payload.input ? { input: enriched.payload.input } : undefined,
                     correlationId: runId,
                   })
-                  .then(async decision => {
+                  .then(async ({ decision, reason }) => {
                     const adapterDecision = decision === 'reject' ? 'reject' : 'approve';
                     await adapter
-                      .resolveApproval(reqApprovalId, adapterDecision, 'Orchestrator approval')
+                      .resolveApproval(
+                        reqApprovalId,
+                        adapterDecision,
+                        reason ?? 'Orchestrator approval'
+                      )
                       .catch(() => undefined);
                   });
               }

@@ -145,6 +145,7 @@ export const typedAgentEventSchema = z.discriminatedUnion('type', [
       tool: z.string(),
       preview: z.string(),
       toolCallId: z.string(),
+      input: z.string().optional(),
     }),
     source: adapterIdSchema,
     timestamp: z.number(),

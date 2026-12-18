@@ -904,6 +904,7 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
         tool: toolName,
         preview: JSON.stringify(rawInput).slice(0, 180) || toolName,
         toolCallId,
+        input: JSON.stringify(rawInput).slice(0, 4000),
       },
       source: this._id,
       timestamp: Date.now(),

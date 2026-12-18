@@ -98,6 +98,8 @@ import { FarmToolPathsStore, type FarmToolPaths } from './farm/tool-paths';
 import { PersonalityService } from './orchestration/personality-service';
 import { ScheduleManager } from './orchestration/schedule-manager';
 import { ApprovalManager } from './security/approval-manager';
+import { ceoVerdictToDecision, evaluateApprovalAsCeo } from './security/ceo-approval-gate';
+import { resolveOperationsPolicy } from './operations/operations-policy';
 import { PathValidator } from './security/path-validator';
 import { PermissionManager, type PermissionProfileUpdate } from './security/permission-manager';
 import { SecretsManager } from './security/secrets-manager';
@@ -2090,6 +2092,19 @@ function startBackgroundServices(): void {
 
   approvalManager = new ApprovalManager({
     logger: logger.child('approval-manager'),
+    // CEO gate: routine tool permissions are decided by the CEO on the Master's behalf; only
+    // irreversible/external actions (publish, payments, deletion, system changes) reach the
+    // Master. The autonomy level is the OPS-AUTO operations policy (Blueprint governance).
+    delegate: request => {
+      const verdict = evaluateApprovalAsCeo(
+        request,
+        resolveOperationsPolicy(database).autonomyLevel
+      );
+      const decision = ceoVerdictToDecision(verdict);
+      return decision
+        ? { decision, reason: verdict.reason, decidedBy: 'ceo', rule: verdict.rule }
+        : null;
+    },
     onRequest: request => {
       broadcastToRenderers(AGENT_IPC_CHANNELS.APPROVAL_REQUEST, request);
       mansionRuntime?.handleApprovalRequest(request);

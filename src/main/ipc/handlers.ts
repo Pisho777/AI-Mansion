@@ -9,7 +9,6 @@ import type {
   AdapterId,
   AdapterPublicInfo,
   ApprovalDecision,
-  ApprovalType,
   BuildingFloorCapacityView,
   HealthCheckResult,
   MessageOptions,
@@ -32,6 +31,7 @@ import type { UsageTracker } from '../events/usage-tracker';
 import type { StructuredLogger } from '../observability/structured-logger';
 import { TraceContext } from '../observability/trace-context';
 import type { ApprovalManager } from '../security/approval-manager';
+import { inferAdapterApprovalType } from '../security/ceo-approval-gate';
 import { AGENT_IPC_CHANNELS } from './channels';
 
 const nonEmptyStringSchema = z.string().trim().min(1);
@@ -79,7 +79,10 @@ export interface OfficePresenceHandlers {
   getOfficePresence: () => OfficePresenceSnapshot;
   getOfficeCapacities: () => BuildingFloorCapacityView[];
   updateOfficeSpace: (config: OfficeSpaceConfig) => OfficeSpaceConfig;
-  assignWorkstation: (profileId: string, workstationId: string | null) => OrganizationalAgentProfile;
+  assignWorkstation: (
+    profileId: string,
+    workstationId: string | null
+  ) => OrganizationalAgentProfile;
   autoAssignWorkstations: (channelId?: string) => OrganizationalAgentProfile[];
 }
 
@@ -708,15 +711,16 @@ export class AgentIPCHandlers {
     this.pendingExternalApprovals.set(approvalId, { adapterId, resolved: false });
 
     void this.approvalManager
-      .request({
+      .requestDetailed({
         id: approvalId,
         agentId: event.source,
-        type: inferApprovalType(tool),
+        type: inferAdapterApprovalType(tool),
         resource: tool,
         preview,
+        details: event.payload.input ? { input: event.payload.input } : undefined,
         correlationId: event.correlationId,
       })
-      .then(async decision => {
+      .then(async ({ decision, reason }) => {
         const entry = this.pendingExternalApprovals.get(approvalId);
         if (!entry || entry.resolved) return;
         entry.resolved = true;
@@ -726,7 +730,11 @@ export class AgentIPCHandlers {
         if (!adapter) return;
         const adapterDecision = decision === 'reject' ? 'reject' : 'approve';
         try {
-          await adapter.resolveApproval(approvalId, adapterDecision, 'ApprovalManager resolution');
+          await adapter.resolveApproval(
+            approvalId,
+            adapterDecision,
+            reason ?? 'ApprovalManager resolution'
+          );
         } catch (err) {
           this.logger.warn({
             action: 'external_approval_forward_failed',
@@ -817,16 +825,4 @@ function sanitizeErrorMessage(raw: string): string {
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
     .replace(/\b(sk|hermes|api|token)[_-]?[A-Za-z0-9]{12,}\b/gi, '[REDACTED_SECRET]')
     .slice(0, 600);
-}
-
-function inferApprovalType(tool: string): ApprovalType {
-  const lower = tool.toLowerCase();
-  if (lower.includes('delete') || lower.includes('remove')) return 'delete';
-  if (lower.includes('write') || lower.includes('file') || lower.includes('patch')) {
-    return 'file_write';
-  }
-  if (lower.includes('net') || lower.includes('http') || lower.includes('fetch')) {
-    return 'network_request';
-  }
-  return 'command_exec';
 }

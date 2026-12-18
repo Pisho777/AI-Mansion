@@ -1120,7 +1120,16 @@ export default class AntigravityAdapter implements AgentAdapter {
 
     const approvalEvent: TypedAgentEvent = {
       type: 'approval_request',
-      payload: { approvalId, tool, preview, toolCallId },
+      payload: {
+        approvalId,
+        tool,
+        preview,
+        toolCallId,
+        input: [toolCall?.title, toolCall?.rawInput ? JSON.stringify(toolCall.rawInput) : '']
+          .filter(Boolean)
+          .join('\n')
+          .slice(0, 4000),
+      },
       source: this._id,
       timestamp: Date.now(),
       sessionId: mansionSessionId,

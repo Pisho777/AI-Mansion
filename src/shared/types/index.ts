@@ -127,7 +127,14 @@ export type TypedAgentEvent =
     }
   | {
       type: 'approval_request';
-      payload: { approvalId: string; tool: string; preview: string; toolCallId: string };
+      payload: {
+        approvalId: string;
+        tool: string;
+        preview: string;
+        toolCallId: string;
+        /** Full tool input (capped), used by the CEO approval gate; preview stays short for UI */
+        input?: string;
+      };
       source: AdapterId;
       timestamp: number;
       sessionId?: string;

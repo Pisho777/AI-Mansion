@@ -75,6 +75,8 @@ export interface ApprovalResolution {
   reason?: string;
   resolvedAt: number;
   timedOut: boolean;
+  /** Who decided: 'master' (human), 'ceo' (CEO gate on the Master's behalf) or 'timeout' */
+  decidedBy?: string;
 }
 
 /** Options for path validation */

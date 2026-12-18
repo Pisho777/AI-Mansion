@@ -222,6 +222,8 @@ export class MansionRuntime {
     { characterId: string; sessionId?: string }
   >();
   private readonly emittedApprovalRequests = new Set<string>();
+  /** Approvals already decided (CEO gate, Master or timeout): a late request event must not reopen them */
+  private readonly settledApprovalIds = new Set<string>();
   private readonly worldActions = new Map<string, WorldActionRecord>();
 
   private environmentContext: EnvironmentContextSnapshot | null = null;
@@ -1234,9 +1236,7 @@ export class MansionRuntime {
     const worldSim = this.officePresenceService.getWorldSimulationPreferences();
     const effectiveLimit =
       limit ??
-      (worldSim.npcLimitMode === 'unlimited'
-        ? Number.MAX_SAFE_INTEGER
-        : worldSim.maxVisibleNpcs);
+      (worldSim.npcLimitMode === 'unlimited' ? Number.MAX_SAFE_INTEGER : worldSim.maxVisibleNpcs);
     const max =
       Number.isFinite(effectiveLimit) && effectiveLimit < 100_000
         ? Math.max(1, Math.floor(effectiveLimit))
@@ -1874,7 +1874,7 @@ export class MansionRuntime {
   }
 
   handleApprovalRequest(request: ApprovalRequest): void {
-    if (this.emittedApprovalRequests.has(request.id)) {
+    if (this.emittedApprovalRequests.has(request.id) || this.settledApprovalIds.has(request.id)) {
       return;
     }
     this.emittedApprovalRequests.add(request.id);
@@ -1915,6 +1915,11 @@ export class MansionRuntime {
 
   handleApprovalResolved(resolution: ApprovalResolution): void {
     this.emittedApprovalRequests.delete(resolution.approvalId);
+    this.settledApprovalIds.add(resolution.approvalId);
+    if (this.settledApprovalIds.size > 1000) {
+      const oldest = this.settledApprovalIds.values().next().value;
+      if (oldest) this.settledApprovalIds.delete(oldest);
+    }
     const pending = this.findActiveTurnForAnyAgent();
     const agentId = pending?.agentId ?? 'hermes';
     const characterId = pending?.characterId ?? this.resolveCharacterIdForAgent(agentId);
@@ -1938,6 +1943,7 @@ export class MansionRuntime {
         reason: resolution.reason,
         resolvedAt: resolution.resolvedAt,
         timedOut: resolution.timedOut,
+        decidedBy: resolution.decidedBy,
       },
     });
     this.publishOfficePresenceUpdated('approval_resolved');
@@ -3359,7 +3365,10 @@ export class MansionRuntime {
     const session = sessionId ? this.database.getSessionRecord(sessionId) : null;
     const characterId = nonEmpty(req.characterId) ?? nonEmpty(session?.characterId) ?? null;
     const agentId =
-      nonEmpty(req.agentId) ?? nonEmpty(session?.agentProfileId) ?? nonEmpty(session?.agentId) ?? 'system';
+      nonEmpty(req.agentId) ??
+      nonEmpty(session?.agentProfileId) ??
+      nonEmpty(session?.agentId) ??
+      'system';
 
     if (!characterId && !sessionId && agentId === 'system') {
       return {
