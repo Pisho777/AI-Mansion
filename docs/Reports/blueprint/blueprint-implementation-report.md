@@ -94,3 +94,40 @@ worktree por motivos que não vêm do Blueprint:
 No lugar do hook, foram verificados: `prettier --check` só nos arquivos novos ou alterados por esta
 etapa (os que falhavam foram formatados; `docs/Progress/progresso.md` já falhava na `main` e não foi
 reformatado), `npm run typecheck`, `npm run lint` e os 23 testes novos.
+
+## 5. Validação no app: Hermes num workflow real (2026-12-18)
+
+App do worktree com o cliente 3D (Godot 4.7.2), sobre uma **cópia isolada** dos dados do Bruno
+(banco, configuração e chave do Hermes; originais intactos) e o Hermes local real (`127.0.0.1:8642`,
+v1.0.3). Pasta de trabalho de teste: `D:\AI MANSION Testes\blueprint-hermes`. Evidências em
+`hermes-workflow/`.
+
+Montado só pelo Blueprint (`blueprint:apply`): departamento "Estúdio YouTube", cargos "Roteirista
+YouTube" (saída `roteiro.v1`) e "Revisor de Roteiro" (entrada `roteiro.v1`), agentes "Hermes
+Roteirista" e "Hermes Revisor" (mesma conta Hermes, perfis e sessões separados), hierarquia (Revisor
+supervisiona o Roteirista e chefia o departamento) e o workflow "Roteiro de vídeo YouTube" com 2
+etapas (execução e revisão). Resultado: versão 6, 0 erros.
+
+Execução (projeto "Vídeo: 5 hábitos que mudam sua produtividade"):
+
+1. Hermes Roteirista entregou o roteiro completo (v1, 8,6 mil caracteres): título, 3 thumbnails,
+   gancho, blocos com falas e B-roll, CTA do meio e final, descrição com timestamps.
+2. Hermes Revisor (outro chat) analisou e pediu revisão com 3 problemas concretos (timestamp 4:00
+   duplicado, CTA do meio quebrando o ritmo, falta de notas de áudio/edição).
+3. Hermes Roteirista entregou a v2 corrigindo os pontos (notas de EDIÇÃO/ÁUDIO por bloco,
+   timestamps).
+4. Hermes Revisor pediu nova revisão (erro "muita mais foco", CTA cedo demais), mas escreveu o JSON
+   com aspas sem escape; o motor não conseguiu ler a decisão e **escalou para o Master**. A tarefa
+   está em "Aguardando aprovação" com os botões Aprovar / Solicitar revisão / Rejeitar.
+
+Achados:
+
+- Corrigido nesta validação: "Organizar" e a posição automática empilhavam agentes (linhas de
+  110–140 px para blocos de ~150 px). Agora 180 px (`10-blueprint-organizar-corrigido.png`).
+- 1ª rodada descartada: a pasta de trabalho de teste estava em `AppData`, que o validador de
+  caminhos bloqueia ("protected system directory"); falha do ambiente de teste, não do app.
+- O cabeçalho mostra "Alertas e Aprovações (0)" com uma tarefa aguardando aprovação.
+- Respostas de revisão com JSON quase válido (aspas sem escape) são escaladas; um parser tolerante
+  ou um pedido de reenvio ao mesmo agente evitaria a escalada.
+- O canvas ainda não mostra o estado da execução nas etapas (Etapa D) e os agentes novos não
+  aparecem como personagens na mansão 3D (sem `characterId`).

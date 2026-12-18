@@ -204,6 +204,8 @@ export function searchNodes(graph: BlueprintGraph, query: string): BlueprintNode
 export const NODE_WIDTH = 236;
 const H_GAP = 64;
 const V_GAP = 120;
+/** Agent blocks show five ports: rows closer than this overlap. */
+const AGENT_ROW = 180;
 
 /**
  * Layered layout: organization graph by hierarchy depth (organization → orchestrator →
@@ -263,7 +265,7 @@ export function autoLayout(
     const c = dept ? departments.findIndex(d => d.key === dept) : departments.length;
     const r = rowsByCol.get(c) ?? 0;
     rowsByCol.set(c, r + 1);
-    positions.set(a.key, { x: c * col, y: 3 * V_GAP + 90 + r * (V_GAP - 10) });
+    positions.set(a.key, { x: c * col, y: 3 * V_GAP + 90 + r * AGENT_ROW });
   }
   roles.forEach((r, i) =>
     positions.set(r.key, { x: -col - 40, y: 2 * V_GAP + 60 + i * (V_GAP - 20) })

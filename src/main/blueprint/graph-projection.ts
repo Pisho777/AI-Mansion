@@ -61,6 +61,9 @@ export interface ProjectionInput {
 const inScope = (channelId: string | undefined, entityChannel: string | undefined): boolean =>
   (channelId ?? null) === (entityChannel ?? null);
 
+/** Agent blocks show five ports: rows closer than this overlap. */
+const AGENT_ROW = 180;
+
 function place(
   layout: Map<string, BlueprintNodeLayout>,
   key: string,
@@ -178,7 +181,7 @@ export function projectOrganizationGraph(input: ProjectionInput): BlueprintGraph
       subtitle: agentSubtitle(a, roleById),
       status: readiness.status,
       ports: isOrch ? NODE_PORTS.orchestrator : NODE_PORTS.agent,
-      ...place(layout, key, isOrch ? { x: 0, y: 180 } : { x: col * COL, y: 540 + row * 140 }),
+      ...place(layout, key, isOrch ? { x: 0, y: 180 } : { x: col * COL, y: 540 + row * AGENT_ROW }),
       ...(a.characterId ? { badges: ['Personagem 3D'] } : {}),
     });
     if (!readiness.ready) {
