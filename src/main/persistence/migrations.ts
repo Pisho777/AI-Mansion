@@ -15,6 +15,12 @@ interface MigrationDefinition {
   version: number;
   name: string;
   sql: string;
+  /**
+   * Table rebuilds (SQLite cannot drop a UNIQUE constraint in place) must run with foreign keys
+   * off, or dropping the old table would fire ON DELETE SET NULL on every referencing row.
+   * The runner turns them off outside the transaction and checks integrity before committing.
+   */
+  rebuildsTables?: boolean;
 }
 
 const MIGRATIONS: MigrationDefinition[] = [
@@ -670,6 +676,129 @@ const MIGRATIONS: MigrationDefinition[] = [
       CREATE INDEX IF NOT EXISTS idx_audit_logs_channel ON audit_logs(channel_id, timestamp DESC);
     `,
   },
+  {
+    version: 11,
+    name: 'v11_blueprint_organization',
+    // Blueprint Visual Organization (docs/Reports/blueprint/blueprint-architecture-report.md).
+    // Departments and roles become organization-scoped (channel_id) and their names unique per
+    // organization instead of across the whole app. Every row is copied 1:1; ids never change.
+    rebuildsTables: true,
+    sql: `
+      CREATE TABLE departments_v11 (
+        id TEXT PRIMARY KEY,
+        channel_id TEXT,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        manager_profile_id TEXT,
+        workflow_ids_json TEXT NOT NULL DEFAULT '[]',
+        settings_json TEXT NOT NULL DEFAULT '{}',
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      INSERT INTO departments_v11 (
+        id, channel_id, name, description, manager_profile_id, workflow_ids_json, settings_json,
+        active, created_at, updated_at
+      )
+      SELECT id, NULL, name, description, manager_profile_id, workflow_ids_json, settings_json,
+        active, created_at, updated_at
+      FROM departments;
+      DROP TABLE departments;
+      ALTER TABLE departments_v11 RENAME TO departments;
+      CREATE INDEX IF NOT EXISTS idx_departments_active ON departments(active, name);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_departments_scope_name
+        ON departments(COALESCE(channel_id, ''), lower(name));
+
+      CREATE TABLE organizational_roles_v11 (
+        id TEXT PRIMARY KEY,
+        channel_id TEXT,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        department_id TEXT REFERENCES departments(id) ON DELETE SET NULL,
+        superior_role_id TEXT REFERENCES organizational_roles(id) ON DELETE SET NULL,
+        is_supervisor_role INTEGER NOT NULL DEFAULT 0,
+        data_json TEXT NOT NULL,
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      INSERT INTO organizational_roles_v11 (
+        id, channel_id, name, description, department_id, superior_role_id, is_supervisor_role,
+        data_json, active, created_at, updated_at
+      )
+      SELECT id, NULL, name, description, department_id, superior_role_id, is_supervisor_role,
+        data_json, active, created_at, updated_at
+      FROM organizational_roles;
+      DROP TABLE organizational_roles;
+      ALTER TABLE organizational_roles_v11 RENAME TO organizational_roles;
+      CREATE INDEX IF NOT EXISTS idx_org_roles_dept ON organizational_roles(department_id, active);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_org_roles_scope_name
+        ON organizational_roles(COALESCE(channel_id, ''), lower(name));
+      CREATE INDEX IF NOT EXISTS idx_departments_channel ON departments(channel_id, active);
+      CREATE INDEX IF NOT EXISTS idx_org_roles_channel ON organizational_roles(channel_id, active);
+
+      -- Visual-only state of the editor. A node's position never affects identity or execution.
+      CREATE TABLE IF NOT EXISTS blueprint_layouts (
+        scope_id TEXT NOT NULL,
+        node_key TEXT NOT NULL,
+        x REAL NOT NULL,
+        y REAL NOT NULL,
+        width REAL,
+        height REAL,
+        collapsed INTEGER NOT NULL DEFAULT 0,
+        group_key TEXT,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY(scope_id, node_key)
+      );
+
+      -- Structure snapshots per organization (scope 'global' = Organização principal).
+      CREATE TABLE IF NOT EXISTS organization_versions (
+        id TEXT PRIMARY KEY,
+        scope_id TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        author_type TEXT NOT NULL,
+        author_id TEXT NOT NULL,
+        summary TEXT NOT NULL DEFAULT '',
+        snapshot_json TEXT NOT NULL,
+        restored_from_version_id TEXT,
+        created_at INTEGER NOT NULL,
+        UNIQUE(scope_id, version)
+      );
+      CREATE INDEX IF NOT EXISTS idx_org_versions_scope
+        ON organization_versions(scope_id, version DESC);
+
+      -- Auditable administrative change log (who asked, who executed, before/after, approval).
+      CREATE TABLE IF NOT EXISTS organization_changes (
+        id TEXT PRIMARY KEY,
+        scope_id TEXT NOT NULL,
+        version_id TEXT,
+        batch_id TEXT NOT NULL,
+        actor_type TEXT NOT NULL,
+        actor_id TEXT NOT NULL,
+        requested_by TEXT,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        operation TEXT NOT NULL,
+        before_json TEXT,
+        after_json TEXT,
+        justification TEXT,
+        approval_id TEXT,
+        result TEXT NOT NULL,
+        reverted_by_batch_id TEXT,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_org_changes_scope
+        ON organization_changes(scope_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_org_changes_batch ON organization_changes(batch_id);
+
+      -- Autonomy, independent permissions and budget per organization.
+      CREATE TABLE IF NOT EXISTS governance_policies (
+        scope_id TEXT PRIMARY KEY,
+        data_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+    `,
+  },
 ];
 
 /** Highest schema version this build knows how to apply. */
@@ -691,7 +820,10 @@ export function listPendingMigrationVersions(db: Database.Database): number[] {
   return MIGRATIONS.filter(m => !applied.has(m.version)).map(m => m.version);
 }
 
-export function runDatabaseMigrations(db: Database.Database): SchemaMigrationRecord[] {
+export function runDatabaseMigrations(
+  db: Database.Database,
+  options: { upToVersion?: number } = {}
+): SchemaMigrationRecord[] {
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       version INTEGER PRIMARY KEY,
@@ -709,16 +841,38 @@ export function runDatabaseMigrations(db: Database.Database): SchemaMigrationRec
     if (appliedSet.has(migration.version)) {
       continue;
     }
+    if (options.upToVersion !== undefined && migration.version > options.upToVersion) {
+      break;
+    }
 
     const applyTx = db.transaction(() => {
       db.exec(migration.sql);
+      if (migration.rebuildsTables) {
+        const broken = db.pragma('foreign_key_check') as unknown[];
+        if (broken.length > 0) {
+          throw new Error(
+            `Migration ${migration.version} left ${broken.length} broken foreign key reference(s); rolled back.`
+          );
+        }
+      }
       db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)').run(
         migration.version,
         migration.name,
         Date.now()
       );
     });
-    applyTx();
+    if (migration.rebuildsTables) {
+      // PRAGMA foreign_keys is a no-op inside a transaction: toggle it around the transaction.
+      const fkWasOn = Number(db.pragma('foreign_keys', { simple: true })) === 1;
+      db.pragma('foreign_keys = OFF');
+      try {
+        applyTx();
+      } finally {
+        if (fkWasOn) db.pragma('foreign_keys = ON');
+      }
+    } else {
+      applyTx();
+    }
   }
 
   return listAppliedMigrations(db);

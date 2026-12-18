@@ -1145,3 +1145,4 @@ export * from './central';
 export * from './desktop';
 export * from './channel';
 export * from './native-agents';
+export * from './blueprint';

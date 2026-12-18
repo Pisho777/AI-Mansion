@@ -1,0 +1,90 @@
+[
+  {
+    "taskId": "986fa66f-5ad3-442d-9415-c51d9a7115bd",
+    "projectId": "cabbcbb4-fca8-412e-b6e7-cfecf2a067a7",
+    "deliverableVersionId": "1fb81328-e5f6-4bac-9923-56e36a9ce6c2",
+    "executionId": "0611f2ed-5d65-46df-a5b1-d23a7f092c46",
+    "workflowRunId": "91e3eea1-4631-4ee0-881d-2f82baed565d",
+    "decision": "approved",
+    "summary": "Entrega validada (8310 caracteres; critérios: Roteiro completo do gancho ao CTA final; Falas do apresentador e indicações de B-roll; Descrição com timestamps).",
+    "issues": [],
+    "reviewerType": "supervisor",
+    "reviewerProfileId": "supervisor",
+    "reviewerAdapterId": "hermes",
+    "attempt": 1,
+    "id": "33e47a38-dc9c-4d8a-9270-85cacab5b886",
+    "createdAt": 1797574726290
+  },
+  {
+    "taskId": "6acc927a-31b3-4f8a-8e73-60c3369cdaa5",
+    "projectId": "cabbcbb4-fca8-412e-b6e7-cfecf2a067a7",
+    "deliverableVersionId": "4ed0751b-0ae7-4bd1-a81a-879e315b3990",
+    "executionId": "1097e8be-0b58-456e-a1a9-533a5c630f9d",
+    "workflowRunId": "91e3eea1-4631-4ee0-881d-2f82baed565d",
+    "decision": "revision_requested",
+    "summary": "Roteiro estruturado e completo do gancho ao CTA final, com cinco hábitos claros, público-alvo bem definido e descrição com timestamps. Não está aprovado porque há problemas concretos de ritmo e navegação que precisam ser corrigidos antes da produção.",
+    "justification": "O roteiro atende à estrutura básica, mas tem falhas que prejudicam a experiência do espectador: timestamp duplicado na descrição e CTA de inscrição no meio do vídeo com apenas 20 segundos, interrompendo a sequência dos hábitos.",
+    "issues": [
+      {
+        "severity": "medium",
+        "description": "Timestamp 4:00 duplicado na descrição (Inscreva-se no canal e Hábito 3: A lista de três), o que confunde o espectador e prejudica a navegação pelo vídeo.",
+        "requiredChange": "Corrigir os timestamps da descrição (ex.: CTA do meio em 3:40, Hábito 3 em 4:00) e alinhá-los exatamente com os marcadores do roteiro."
+      },
+      {
+        "severity": "medium",
+        "description": "Chamada para inscrição no meio do vídeo (3:40 - 4:00) dura apenas 20 segundos e interrompe a sequência dos hábitos, quebrando o ritmo logo antes do Hábito 3.",
+        "requiredChange": "Mover o CTA de inscrição para após o Hábito 1 ou unificá-lo com o CTA final; se quiser manter um pedido no meio, dê a ele um segmento próprio e mais longo, fora da sequência dos hábitos."
+      },
+      {
+        "severity": "low",
+        "description": "Não há indicações de áudio (música de fundo, efeitos sonoros) nem orientações de corte/edição além do B-roll, deixando a execução aberta demais para o editor.",
+        "requiredChange": "Adicionar notas de áudio e ritmo (música, silêncios, cortes) para cada bloco do roteiro."
+      }
+    ],
+    "nextAssignee": "roteiro",
+    "reviewerType": "supervisor",
+    "reviewerProfileId": "863794cc-e7a2-4e79-82b5-f2e71dbd5948",
+    "reviewerAdapterId": "hermes",
+    "attempt": 1,
+    "id": "79afb2b9-b9d9-4906-bf0f-33dda1c0ad5b",
+    "createdAt": 1797574756416
+  },
+  {
+    "taskId": "986fa66f-5ad3-442d-9415-c51d9a7115bd",
+    "projectId": "cabbcbb4-fca8-412e-b6e7-cfecf2a067a7",
+    "deliverableVersionId": "c7b7710a-181b-4d89-b05c-8d501e6a95d3",
+    "executionId": "0e493cee-a313-4206-bda7-2a42f71eb01e",
+    "workflowRunId": "91e3eea1-4631-4ee0-881d-2f82baed565d",
+    "decision": "approved",
+    "summary": "Entrega validada (7822 caracteres; critérios: Roteiro completo do gancho ao CTA final; Falas do apresentador e indicações de B-roll; Descrição com timestamps).",
+    "issues": [],
+    "reviewerType": "supervisor",
+    "reviewerProfileId": "supervisor",
+    "reviewerAdapterId": "hermes",
+    "attempt": 2,
+    "id": "5cf26bd6-0e95-4f67-9d3b-9aaf8c8397f4",
+    "createdAt": 1797574856905
+  },
+  {
+    "taskId": "6acc927a-31b3-4f8a-8e73-60c3369cdaa5",
+    "projectId": "cabbcbb4-fca8-412e-b6e7-cfecf2a067a7",
+    "deliverableVersionId": "a5bc9b55-98a6-4895-9d99-ccd7d9e9e490",
+    "executionId": "0c26bcc5-7be5-4df8-95e2-2355c2ead267",
+    "workflowRunId": "91e3eea1-4631-4ee0-881d-2f82baed565d",
+    "decision": "escalated",
+    "summary": "Avaliação inconclusiva da etapa de revisão/supervisão: resposta sem decisão JSON estruturada. Encaminhada para intervenção.",
+    "issues": [
+      {
+        "severity": "medium",
+        "description": "Saída da revisão não retornou decisão estruturada válida.",
+        "requiredChange": "Reavaliar manualmente ou solicitar nova revisão estruturada."
+      }
+    ],
+    "reviewerType": "supervisor",
+    "reviewerProfileId": "863794cc-e7a2-4e79-82b5-f2e71dbd5948",
+    "reviewerAdapterId": "hermes",
+    "attempt": 2,
+    "id": "48373363-6226-41ac-8ba1-6588a9b50d9f",
+    "createdAt": 1797574890207
+  }
+]

@@ -139,6 +139,7 @@ export interface TranslationDictionary {
       agents: string;
       conversations: string;
       team: string;
+      blueprint: string;
       organization: string;
       tasks: string;
       store: string;
@@ -452,6 +453,7 @@ export const MESSAGES: Record<SupportedLocale, TranslationDictionary> = {
         agents: 'Agentes',
         conversations: 'Conversas',
         team: 'IAs & Workflows',
+        blueprint: 'Blueprint',
         organization: 'Organização',
         tasks: 'Tarefas',
         store: 'Loja',
@@ -777,6 +779,7 @@ export const MESSAGES: Record<SupportedLocale, TranslationDictionary> = {
         agents: 'Agents',
         conversations: 'Conversations',
         team: 'AIs & Workflows',
+        blueprint: 'Blueprint',
         organization: 'Organization',
         tasks: 'Tasks',
         store: 'Store',

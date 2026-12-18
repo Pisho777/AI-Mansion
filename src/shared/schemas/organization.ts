@@ -17,6 +17,7 @@ export const departmentSettingsSchema = z.object({
 
 export const departmentInputSchema = z.object({
   id: z.string().trim().min(1).max(128).optional(),
+  channelId: z.string().trim().min(1).max(128).optional(),
   name: nonEmptyTrimmed.max(120),
   description: z.string().max(2000).default(''),
   managerProfileId: z.string().trim().min(1).max(128).optional(),
@@ -60,6 +61,7 @@ export const roleCategorySchema = z.enum(['executor', 'reviewer', 'supervisor', 
 
 export const organizationalRoleInputSchema = z.object({
   id: z.string().trim().min(1).max(128).optional(),
+  channelId: z.string().trim().min(1).max(128).optional(),
   name: nonEmptyTrimmed.max(120),
   description: z.string().max(2000).default(''),
   roleCategory: roleCategorySchema.optional(),

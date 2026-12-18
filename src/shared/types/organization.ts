@@ -28,6 +28,8 @@ export interface DepartmentSettings {
 
 export interface Department {
   id: string;
+  /** Owning organization/channel (ADR-013, Blueprint); absent = Organização principal */
+  channelId?: string;
   name: string;
   description: string;
   managerProfileId?: string;
@@ -49,6 +51,8 @@ export interface RoleExecutionLimits {
 
 export interface OrganizationalRole {
   id: string;
+  /** Organization-specific role; absent = shared role library (usable by every organization) */
+  channelId?: string;
   name: string;
   description: string;
   roleCategory?: RoleCategory;
@@ -530,6 +534,7 @@ export interface OrganizationMonitoringSnapshot {
 
 export interface DepartmentInput {
   id?: string;
+  channelId?: string;
   name: string;
   description?: string;
   managerProfileId?: string;
@@ -540,6 +545,7 @@ export interface DepartmentInput {
 
 export interface OrganizationalRoleInput {
   id?: string;
+  channelId?: string;
   name: string;
   description?: string;
   roleCategory?: RoleCategory;
