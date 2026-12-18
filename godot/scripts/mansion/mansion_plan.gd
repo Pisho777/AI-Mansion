@@ -1,198 +1,206 @@
 class_name MansionPlan
 extends RefCounted
 
-## The mansion floor plan as data (VIS-C), read from `Referencia/Planta da mansão.png`
-## with the decisions the Master approved on 2026-12-11:
-## - room measurements are the reliable data: the house is about 46 x 24 m;
-## - core of 5 x 4 lots (60 x 48 m, X -30..30, Z -18..30);
-## - the basement stays (wine cellar), the belvedere (3rd storey) is removed;
-## - the 2nd floor follows the approved layout (Auditoria-Visual-Etapa-A, section 7);
-## - room ids that still name the same room are kept (grand_hall, library, tech_study,
-##   dining_room, living_room, kitchen, master_suite, conservatory, cellar); new rooms get
-##   new ids and LEGACY_ROOM_IDS maps the ids that no longer exist.
+## Grand Mansion floor plan as data (AI MANSION Luxury Estate — 3 storeys:
+## Subsolo -1, 1º Andar 0, 2º Andar 1).
 ##
-## Coordinates: 1 unit = 1 m, X east, Z south (front of the house, towards the camera),
-## origin on the Grand Hall axis. Rects are Rect2(x, z, width, depth).
-## Everything else (walls, floors, doors, windows, roofs, room lookup, the room list sent
-## to the backend) is generated from this file.
+## Coordinates: 1 unit = 1 m, +X east, +Z south (toward Avenida Principal),
+## origin (0,0) on the Grand Hall axis. Rects are Rect2(x, z, width, depth).
+## Everything else (walls, floors, doors, windows, roofs, room lookup, backend
+## snapshot) is generated from this file.
 
-## Storeys: -1 basement, 0 first floor (térreo), 1 second floor.
+## Storeys: -1 basement (Subsolo), 0 first floor (1º Andar), 1 second floor (2º Andar).
 const STOREYS := [-1, 0, 1]
 
 ## Building footprints that stand on the foundation.
 const FOOTPRINTS: Array[Rect2] = [
-	Rect2(-20.0, -6.0, 44.0, 17.0),  # main body: west wing, centre, east wing
-	Rect2(-20.0, 11.0, 6.0, 3.0),    # south-west annex (lavatory + bath)
-	Rect2(6.0, 11.0, 18.0, 0.5),     # east wing south edge (dining, wine row)
-	Rect2(11.0, 11.5, 15.0, 6.0),    # service wing
+	Rect2(-20.0, -12.0, 40.0, 24.0), # main mansion block (40 x 24 m = 960 m² per floor)
+	Rect2(-12.0, -15.0, 4.0, 3.0),   # north-west poolside changing pavilion
 ]
+
+## Structural elevator shaft spanning -1, 0, 1 (door faces South at Z = +1.5).
+const ELEVATOR_SHAFT := Rect2(8.0, -1.5, 3.0, 3.0)
+
+## Stairwell floor openings.
+const CELLAR_OPENING := Rect2(-11.35, -1.15, 1.65, 4.40)
+const UPPER_STAIR_OPENING := Rect2(-9.65, -1.20, 1.70, 4.40)
+
+## Full luxury property bounds (X -30..30, Z -24..30 -> 60 x 54 m).
+const ESTATE_BOUNDS := Rect2(-30.0, -24.0, 60.0, 54.0)
+
+## Open double-height void of the Grand Hall on the 2nd floor (surrounded by gallery balustrades).
+const VOIDS := {1: [Rect2(-5.5, -7.5, 11.0, 9.5)]}
+
+## Subsolo excavation envelope (880 m², minus ELEVATOR_SHAFT = 871 m² net rooms).
+const BASEMENT_RECT := Rect2(-20.0, -10.0, 40.0, 22.0)
 
 ## id, display name, storey, category, rects, floor finish, wall finish
 const ROOMS: Array = [
-	# ---------------------------------------------------------------- basement
-	["cellar", "Adega Subterrânea", -1, "storage", [Rect2(-20.0, -6.0, 14.0, 7.0)], "flagstone", "ashlar"],
-	# ---------------------------------------------------------------- térreo: west wing
-	["library", "Biblioteca Principal", 0, "study", [Rect2(-20.0, -6.0, 8.0, 7.0)], "walnut_parquet", "wood_panel"],
-	["reading_room", "Sala de Leitura", 0, "study", [Rect2(-12.0, -6.0, 6.0, 7.0)], "oak_planks", "plaster_sage"],
-	["west_corridor", "Corredor Oeste", 0, "corridor", [Rect2(-20.0, 1.0, 14.0, 2.5)], "marble_cream", "plaster_ivory"],
-	["tech_study", "Escritório Tecnológico", 0, "office", [Rect2(-20.0, 3.5, 8.0, 7.5)], "walnut_parquet", "plaster_sky"],
-	["meeting_room", "Sala de Reuniões", 0, "office", [Rect2(-12.0, 3.5, 6.0, 5.0), Rect2(-9.0, 8.5, 3.0, 2.5)], "oak_planks", "plaster_ivory"],
-	["powder_room", "Lavabo Social", 0, "bath", [Rect2(-12.0, 8.5, 3.0, 2.5)], "marble_checker", "plaster_rose"],
-	["west_lavatory", "Lavabo", 0, "bath", [Rect2(-20.0, 11.0, 3.0, 3.0)], "marble_checker", "plaster_sky"],
-	["west_bath", "Banho", 0, "bath", [Rect2(-17.0, 11.0, 3.0, 3.0)], "marble_cream", "plaster_sky"],
-	# ---------------------------------------------------------------- térreo: centre
-	["grand_hall", "Salão Principal", 0, "hall", [Rect2(-6.0, -6.0, 12.0, 10.0)], "marble_cream", "plaster_ivory"],
-	["entrance_hall", "Hall de Entrada", 0, "hall", [Rect2(-6.0, 4.0, 12.0, 7.0)], "marble_checker", "plaster_ivory"],
-	# ---------------------------------------------------------------- térreo: east wing
-	["music_room", "Sala de Música", 0, "lounge", [Rect2(6.0, -6.0, 7.0, 7.0)], "oak_planks", "plaster_rose"],
-	["living_room", "Sala de Estar Principal", 0, "lounge", [Rect2(13.0, -6.0, 11.0, 7.0)], "oak_planks", "plaster_ivory"],
-	["east_corridor", "Corredor Leste", 0, "corridor", [Rect2(6.0, 1.0, 18.0, 2.5)], "marble_cream", "plaster_ivory"],
-	["dining_room", "Sala de Jantar Formal", 0, "dining", [Rect2(6.0, 3.5, 7.0, 8.0)], "walnut_parquet", "plaster_rose"],
-	["pantry", "Copa", 0, "kitchen", [Rect2(13.0, 3.5, 4.0, 5.0)], "terracotta", "plaster_ivory"],
-	["kitchen", "Cozinha Principal", 0, "kitchen", [Rect2(17.0, 3.5, 7.0, 5.0)], "marble_checker", "plaster_ivory"],
-	["wine_room", "Adega", 0, "storage", [Rect2(13.0, 8.5, 6.0, 3.0)], "terracotta", "ashlar"],
-	["larder", "Despensa", 0, "storage", [Rect2(19.0, 8.5, 2.5, 3.0)], "terracotta", "plaster_ivory"],
-	["prep_room", "Área de Preparo", 0, "kitchen", [Rect2(21.5, 8.5, 2.5, 3.0)], "terracotta", "plaster_ivory"],
-	# ---------------------------------------------------------------- térreo: service wing
-	["service_corridor", "Corredor de Serviço", 0, "corridor", [Rect2(11.0, 11.5, 15.0, 2.0)], "terracotta", "plaster_ivory"],
-	["storage_room", "Depósito", 0, "storage", [Rect2(11.0, 13.5, 3.0, 4.0)], "terracotta", "plaster_ivory"],
-	["laundry", "Lavanderia", 0, "service", [Rect2(14.0, 13.5, 4.5, 4.0)], "marble_checker", "plaster_sky"],
-	["staff_room", "Quarto de Funcionários", 0, "bedroom", [Rect2(18.5, 13.5, 3.5, 4.0)], "oak_planks", "plaster_sage"],
-	["staff_bath", "Banho de Serviço", 0, "bath", [Rect2(22.0, 13.5, 2.0, 4.0)], "marble_checker", "plaster_sky"],
-	["machine_room", "Sala de Máquinas", 0, "service", [Rect2(24.0, 13.5, 2.0, 4.0)], "flagstone", "ashlar"],
-	# ---------------------------------------------------------------- 2º andar: west wing
-	["master_suite", "Suíte Master", 1, "bedroom", [Rect2(-20.0, -6.0, 8.0, 7.0)], "oak_planks", "plaster_rose"],
-	["master_closet", "Closet da Suíte Master", 1, "bedroom", [Rect2(-12.0, -6.0, 3.0, 7.0)], "oak_planks", "wood_panel"],
-	["master_bath", "Banho da Suíte Master", 1, "bath", [Rect2(-9.0, -6.0, 3.0, 7.0)], "marble_cream", "plaster_sky"],
-	["upper_west_corridor", "Corredor Superior Oeste", 1, "corridor", [Rect2(-20.0, 1.0, 14.0, 2.5)], "walnut_parquet", "plaster_ivory"],
-	["guest_suite", "Suíte de Hóspedes", 1, "bedroom", [Rect2(-20.0, 3.5, 8.0, 7.5)], "oak_planks", "plaster_sage"],
-	["bedroom_3", "Quarto 3", 1, "bedroom", [Rect2(-12.0, 3.5, 6.0, 7.5)], "oak_planks", "plaster_sky"],
-	["guest_bath", "Banho da Suíte de Hóspedes", 1, "bath", [Rect2(-20.0, 11.0, 6.0, 3.0)], "marble_cream", "plaster_sky"],
-	# ---------------------------------------------------------------- 2º andar: centre
-	["gallery", "Galeria do Salão", 1, "hall", [Rect2(-6.0, -6.0, 12.0, 3.5), Rect2(-6.0, -2.5, 2.0, 6.5), Rect2(4.0, -2.5, 2.0, 6.5)], "marble_cream", "plaster_ivory"],
-	["upper_salon", "Salão do 2º Andar", 1, "lounge", [Rect2(-6.0, 4.0, 12.0, 7.0)], "walnut_parquet", "plaster_ivory"],
-	# ---------------------------------------------------------------- 2º andar: east wing
-	["studio", "Estúdio / Ateliê", 1, "studio", [Rect2(6.0, -6.0, 7.0, 7.0)], "oak_planks", "plaster_sage"],
-	["east_suite", "Suíte Leste", 1, "bedroom", [Rect2(13.0, -6.0, 11.0, 7.0)], "oak_planks", "plaster_rose"],
-	["upper_east_corridor", "Corredor Superior Leste", 1, "corridor", [Rect2(6.0, 1.0, 18.0, 2.5)], "walnut_parquet", "plaster_ivory"],
-	["family_lounge", "Estar Íntimo / Cinema", 1, "lounge", [Rect2(6.0, 3.5, 7.0, 8.0)], "walnut_parquet", "plaster_sky"],
-	["linen_room", "Rouparia", 1, "storage", [Rect2(13.0, 3.5, 4.0, 2.5)], "oak_planks", "plaster_ivory"],
-	["east_bath", "Banho Leste", 1, "bath", [Rect2(13.0, 6.0, 4.0, 2.5)], "marble_cream", "plaster_sky"],
-	["bedroom_5", "Quarto 5", 1, "bedroom", [Rect2(17.0, 3.5, 7.0, 5.0)], "oak_planks", "plaster_sage"],
+	# ---------------------------------------------------------------- Subsolo (-1)
+	["machine_room", "Casa de Máquinas & Infraestrutura", -1, "service", [Rect2(-20.0, -10.0, 8.5, 11.5)], "basalt_dark", "ashlar"],
+	["vault_gallery", "Galeria Cofre & Coleções", -1, "storage", [Rect2(-11.5, -10.0, 9.5, 8.0), Rect2(-8.0, -2.0, 6.0, 3.5)], "nero_marquina", "wood_panel"],
+	["tech_laundry", "Lavanderia & Rouparia Técnica", -1, "service", [Rect2(-2.0, -10.0, 6.0, 11.5)], "travertine_warm", "plaster_ivory"],
+	["private_spa", "Spa Privativo & Sauna", -1, "lounge", [Rect2(4.0, -10.0, 16.0, 8.5), Rect2(4.0, -1.5, 4.0, 3.0), Rect2(11.0, -1.5, 9.0, 3.0)], "travertine_warm", "cedar_sauna"],
+	["stairwell_b1", "Caixa da Escada (Subsolo)", -1, "corridor", [Rect2(-11.5, -2.0, 3.5, 6.5)], "calacatta_oro", "plaster_ivory"],
+	["basement_hall", "Hall Subterrâneo", -1, "corridor", [Rect2(-20.0, 1.5, 8.5, 3.0), Rect2(-8.0, 1.5, 28.0, 3.0)], "calacatta_oro", "plaster_ivory"],
+	["cellar", "Adega & Sala de Degustação", -1, "storage", [Rect2(-20.0, 4.5, 12.0, 7.5)], "basalt_dark", "ashlar"],
+	["private_cinema", "Cinema Privativo", -1, "lounge", [Rect2(-8.0, 4.5, 16.0, 7.5)], "cinema_carpet", "wood_panel"],
+	["private_gym", "Academia & Wellness", -1, "lounge", [Rect2(8.0, 4.5, 12.0, 7.5)], "gym_rubber", "plaster_ivory"],
+	# ---------------------------------------------------------------- 1º Andar (0)
+	["grand_hall", "Salão Principal", 0, "hall", [Rect2(-8.0, -12.0, 16.0, 16.5)], "calacatta_oro", "plaster_ivory"],
+	["entrance_hall", "Hall de Entrada", 0, "hall", [Rect2(-6.0, 4.5, 12.0, 7.5)], "calacatta_oro", "plaster_ivory"],
+	["library", "Biblioteca & Escritório", 0, "study", [Rect2(-20.0, -12.0, 12.0, 10.0)], "walnut_parquet", "wood_panel"],
+	["pool_changing", "Vestiário da Piscina", 0, "bath", [Rect2(-12.0, -15.0, 4.0, 3.0)], "travertine_warm", "plaster_ivory"],
+	["pet_lounge", "Pet Lounge", 0, "lounge", [Rect2(-20.0, -2.0, 8.5, 4.0)], "travertine_warm", "plaster_sage"],
+	["stairwell_f1", "Caixa da Escada (1º Andar)", 0, "corridor", [Rect2(-11.5, -2.0, 3.5, 6.0)], "calacatta_oro", "plaster_ivory"],
+	["living_room", "Sala de Estar", 0, "lounge", [Rect2(-20.0, 2.0, 8.5, 10.0), Rect2(-11.5, 4.0, 3.5, 8.0), Rect2(-8.0, 4.5, 2.0, 7.5)], "walnut_parquet", "plaster_ivory"],
+	["kitchen", "Cozinha Gourmet", 0, "kitchen", [Rect2(8.0, -12.0, 12.0, 10.5)], "calacatta_oro", "plaster_ivory"],
+	["pantry", "Despensa & Serviço", 0, "service", [Rect2(11.0, -1.5, 9.0, 3.0), Rect2(13.5, 1.5, 6.5, 3.5)], "travertine_warm", "plaster_ivory"],
+	["elevator_hall_f1", "Hall do Elevador (1º Andar)", 0, "corridor", [Rect2(8.0, 1.5, 5.5, 3.5), Rect2(6.0, 4.5, 2.0, 3.0), Rect2(8.0, 5.0, 2.0, 2.5)], "calacatta_oro", "plaster_ivory"],
+	["powder_room", "Lavabo Social", 0, "bath", [Rect2(6.0, 7.5, 4.0, 4.5)], "nero_marquina", "plaster_rose"],
+	["dining_room", "Sala de Jantar", 0, "dining", [Rect2(10.0, 5.0, 10.0, 7.0)], "walnut_parquet", "plaster_ivory"],
+	# ---------------------------------------------------------------- 2º Andar (1)
+	["master_suite", "Suíte Master", 1, "bedroom", [Rect2(-20.0, -12.0, 12.0, 10.0)], "walnut_parquet", "plaster_ivory"],
+	["master_closet", "Closet Master", 1, "bedroom", [Rect2(-20.0, -2.0, 8.5, 6.0)], "walnut_parquet", "wood_panel"],
+	["stairwell_f2", "Caixa da Escada (2º Andar)", 1, "corridor", [Rect2(-11.5, -2.0, 3.5, 6.0)], "calacatta_oro", "plaster_ivory"],
+	["master_bath", "Banho Master", 1, "bath", [Rect2(-20.0, 4.0, 10.0, 8.0)], "calacatta_oro", "plaster_ivory"],
+	["master_office", "Escritório / Estúdio Master", 1, "office", [Rect2(-10.0, 4.0, 2.0, 8.0), Rect2(-8.0, 5.0, 2.0, 7.0)], "walnut_parquet", "wood_panel"],
+	["gallery", "Mezanino & Galeria", 1, "hall", [Rect2(-8.0, -12.0, 16.0, 4.5), Rect2(-8.0, -7.5, 2.5, 9.5), Rect2(5.5, -7.5, 2.5, 9.5), Rect2(-8.0, 2.0, 16.0, 3.0)], "calacatta_oro", "plaster_ivory"],
+	["upper_salon", "Salão Íntimo / Lounge", 1, "lounge", [Rect2(-6.0, 5.0, 12.0, 7.0)], "walnut_parquet", "plaster_ivory"],
+	["guest_suite_1", "Suíte VIP 1 (Norte)", 1, "bedroom", [Rect2(8.0, -12.0, 12.0, 6.5)], "walnut_parquet", "plaster_sage"],
+	["maids_lounge", "Estar das Maids", 1, "lounge", [Rect2(8.0, -5.5, 12.0, 4.0), Rect2(11.0, -1.5, 9.0, 3.0)], "oak_planks", "plaster_rose"],
+	["elevator_hall_f2", "Hall do Elevador (2º Andar)", 1, "corridor", [Rect2(8.0, 1.5, 4.0, 3.5)], "calacatta_oro", "plaster_ivory"],
+	["maid_suite_1", "Suíte Maid 1", 1, "bedroom", [Rect2(12.0, 1.5, 8.0, 4.5)], "oak_planks", "plaster_rose"],
+	["maid_suite_2", "Suíte Maid 2", 1, "bedroom", [Rect2(12.0, 6.0, 8.0, 6.0)], "oak_planks", "plaster_sky"],
+	["guest_suite_2", "Suíte VIP 2 (Sul)", 1, "bedroom", [Rect2(6.0, 5.0, 6.0, 7.0)], "walnut_parquet", "plaster_sage"],
 ]
 
-## Open space of the double-height Grand Hall on the 2nd floor (no floor, no walls to
-## the gallery: a balustrade instead).
-const VOIDS := {1: [Rect2(-4.0, -2.5, 8.0, 6.5)]}
-
-## Rooms outside the house (garden pavilions), on the Solo.
+## Outdoor garden pavilions on the Solo level.
+## Indices: 0 conservatory, 1 gazebo, 2 gourmet_pergola, 3 fire_pit.
 const PAVILIONS: Array = [
-	["conservatory", "Estufa / Conservatório", "sunroom", Rect2(-26.0, -16.0, 8.0, 6.0)],
-	["gazebo", "Gazebo", "outdoor", Rect2(18.0, -16.0, 6.0, 5.0)],
-	["back_terrace", "Terraço Posterior", "outdoor", Rect2(-6.0, -10.0, 12.0, 4.0)],
+	["conservatory", "Conservatório de Vidro", "sunroom", Rect2(-28.0, -18.0, 8.0, 6.0)],
+	["gazebo", "Gazebo Lounge", "outdoor", Rect2(20.5, -20.5, 6.5, 5.5)],
+	["gourmet_pergola", "Pérgola Gourmet Externa", "outdoor", Rect2(14.0, -18.0, 6.0, 5.5)],
+	["fire_pit", "Lounge Lareira Externa", "outdoor", Rect2(21.0, -11.0, 6.5, 6.5)],
 ]
 
-## Doors: storey, rooms (second "" = outside), centre point on the wall line, width,
-## kind (door, arch, portal), head height.
+## Doors: storey, rooms (second "" = outside, "#elevator" = elevator landing),
+## centre point on the wall line, width, kind (door, arch, portal), head height.
 const DOORS: Array = [
-	# térreo — exterior
-	[0, ["entrance_hall", ""], Vector2(0.0, 11.0), 3.2, "portal", 3.1],
-	[0, ["grand_hall", ""], Vector2(0.0, -6.0), 2.8, "portal", 3.1],
-	[0, ["west_corridor", ""], Vector2(-20.0, 2.25), 1.6, "door", 2.7],
-	[0, ["east_corridor", ""], Vector2(24.0, 2.25), 1.6, "door", 2.7],
-	[0, ["service_corridor", ""], Vector2(11.0, 12.5), 1.4, "door", 2.6],
-	[0, ["service_corridor", ""], Vector2(26.0, 12.5), 1.4, "door", 2.6],
-	# térreo — west wing
-	[0, ["library", "west_corridor"], Vector2(-16.0, 1.0), 1.6, "door", 2.7],
-	[0, ["reading_room", "west_corridor"], Vector2(-9.0, 1.0), 1.4, "door", 2.7],
-	[0, ["library", "reading_room"], Vector2(-12.0, -2.5), 1.6, "arch", 2.9],
-	[0, ["tech_study", "west_corridor"], Vector2(-16.0, 3.5), 1.6, "door", 2.7],
-	[0, ["meeting_room", "west_corridor"], Vector2(-9.0, 3.5), 1.4, "door", 2.7],
-	[0, ["powder_room", "meeting_room"], Vector2(-10.5, 8.5), 0.9, "door", 2.4],
-	[0, ["tech_study", "west_lavatory"], Vector2(-18.5, 11.0), 0.9, "door", 2.4],
-	[0, ["tech_study", "west_bath"], Vector2(-15.5, 11.0), 0.9, "door", 2.4],
-	[0, ["west_corridor", "grand_hall"], Vector2(-6.0, 2.25), 2.0, "arch", 3.0],
-	[0, ["meeting_room", "entrance_hall"], Vector2(-6.0, 7.5), 1.4, "door", 2.7],
-	# térreo — centre
-	[0, ["entrance_hall", "grand_hall"], Vector2(0.0, 4.0), 2.8, "arch", 3.3],
-	# térreo — east wing
-	[0, ["east_corridor", "grand_hall"], Vector2(6.0, 2.25), 2.0, "arch", 3.0],
-	[0, ["music_room", "east_corridor"], Vector2(9.5, 1.0), 1.4, "door", 2.7],
-	[0, ["living_room", "east_corridor"], Vector2(18.5, 1.0), 1.8, "door", 2.7],
-	[0, ["music_room", "living_room"], Vector2(13.0, -2.5), 1.6, "arch", 2.9],
-	[0, ["dining_room", "east_corridor"], Vector2(9.5, 3.5), 1.6, "door", 2.7],
-	[0, ["dining_room", "entrance_hall"], Vector2(6.0, 7.5), 1.6, "door", 2.7],
-	[0, ["pantry", "east_corridor"], Vector2(15.0, 3.5), 1.2, "door", 2.6],
-	[0, ["kitchen", "east_corridor"], Vector2(20.5, 3.5), 1.4, "door", 2.6],
-	[0, ["pantry", "kitchen"], Vector2(17.0, 6.0), 1.4, "arch", 2.7],
-	[0, ["dining_room", "pantry"], Vector2(13.0, 6.0), 1.2, "door", 2.6],
-	[0, ["wine_room", "dining_room"], Vector2(13.0, 10.75), 1.0, "door", 2.4],
-	[0, ["wine_room", "larder"], Vector2(19.0, 10.75), 0.9, "door", 2.4],
-	[0, ["larder", "prep_room"], Vector2(21.5, 10.0), 0.9, "door", 2.4],
-	[0, ["prep_room", "kitchen"], Vector2(22.75, 8.5), 1.0, "door", 2.4],
-	[0, ["prep_room", "service_corridor"], Vector2(22.75, 11.5), 1.0, "door", 2.4],
-	[0, ["dining_room", "service_corridor"], Vector2(12.0, 11.5), 1.0, "door", 2.4],
-	# térreo — service wing
-	[0, ["storage_room", "service_corridor"], Vector2(12.5, 13.5), 0.9, "door", 2.4],
-	[0, ["laundry", "service_corridor"], Vector2(16.25, 13.5), 1.0, "door", 2.4],
-	[0, ["staff_room", "service_corridor"], Vector2(20.25, 13.5), 0.9, "door", 2.4],
-	[0, ["staff_bath", "service_corridor"], Vector2(23.0, 13.5), 0.8, "door", 2.4],
-	[0, ["machine_room", "service_corridor"], Vector2(25.0, 13.5), 0.8, "door", 2.4],
-	# 2º andar
-	[1, ["gallery", "upper_west_corridor"], Vector2(-6.0, 2.25), 2.0, "arch", 3.0],
-	[1, ["gallery", "upper_east_corridor"], Vector2(6.0, 2.25), 2.0, "arch", 3.0],
-	[1, ["gallery", "upper_salon"], Vector2(-5.0, 4.0), 1.6, "door", 2.7],
-	[1, ["gallery", "upper_salon"], Vector2(5.0, 4.0), 1.6, "door", 2.7],
-	[1, ["upper_salon", ""], Vector2(0.0, 11.0), 2.4, "door", 2.9],
-	[1, ["master_suite", "upper_west_corridor"], Vector2(-16.0, 1.0), 1.4, "door", 2.7],
-	[1, ["master_suite", "master_closet"], Vector2(-12.0, -2.5), 1.2, "door", 2.6],
-	[1, ["master_closet", "master_bath"], Vector2(-9.0, -2.5), 1.0, "door", 2.6],
-	[1, ["master_suite", ""], Vector2(-16.0, -6.0), 1.6, "door", 2.8],
-	[1, ["guest_suite", "upper_west_corridor"], Vector2(-16.0, 3.5), 1.4, "door", 2.7],
-	[1, ["bedroom_3", "upper_west_corridor"], Vector2(-9.0, 3.5), 1.4, "door", 2.7],
-	[1, ["guest_suite", "guest_bath"], Vector2(-17.0, 11.0), 1.0, "door", 2.5],
-	[1, ["studio", "upper_east_corridor"], Vector2(9.5, 1.0), 1.4, "door", 2.7],
-	[1, ["east_suite", "upper_east_corridor"], Vector2(18.5, 1.0), 1.4, "door", 2.7],
-	[1, ["east_suite", ""], Vector2(24.0, -2.5), 1.6, "door", 2.8],
-	[1, ["family_lounge", "upper_east_corridor"], Vector2(9.5, 3.5), 1.6, "door", 2.7],
-	[1, ["linen_room", "upper_east_corridor"], Vector2(15.0, 3.5), 1.0, "door", 2.5],
-	[1, ["bedroom_5", "upper_east_corridor"], Vector2(20.5, 3.5), 1.4, "door", 2.7],
-	[1, ["east_bath", "linen_room"], Vector2(15.0, 6.0), 0.9, "door", 2.4],
-	[1, ["east_bath", "bedroom_5"], Vector2(17.0, 7.25), 0.9, "door", 2.4],
+	# Subsolo (-1)
+	[-1, ["basement_hall", "#elevator"], Vector2(9.5, 1.5), 2.0, "arch", 2.75],
+	[-1, ["basement_hall", "stairwell_b1"], Vector2(-11.5, 3.0), 2.2, "arch", 2.9],
+	[-1, ["basement_hall", "stairwell_b1"], Vector2(-8.0, 3.0), 2.2, "arch", 2.9],
+	[-1, ["machine_room", "basement_hall"], Vector2(-15.75, 1.5), 1.4, "door", 2.6],
+	[-1, ["vault_gallery", "basement_hall"], Vector2(-5.0, 1.5), 1.8, "arch", 2.8],
+	[-1, ["tech_laundry", "basement_hall"], Vector2(1.0, 1.5), 1.4, "door", 2.6],
+	[-1, ["private_spa", "basement_hall"], Vector2(15.5, 1.5), 1.8, "arch", 2.8],
+	[-1, ["cellar", "basement_hall"], Vector2(-14.0, 4.5), 1.8, "arch", 2.8],
+	[-1, ["private_cinema", "basement_hall"], Vector2(0.0, 4.5), 2.0, "door", 2.7],
+	[-1, ["private_gym", "basement_hall"], Vector2(14.0, 4.5), 2.0, "arch", 2.8],
+	# 1º Andar (0) — exterior
+	[0, ["entrance_hall", ""], Vector2(0.0, 12.0), 3.6, "portal", 3.2],
+	[0, ["grand_hall", ""], Vector2(0.0, -12.0), 5.2, "portal", 3.3],
+	[0, ["pet_lounge", ""], Vector2(-20.0, 0.0), 2.0, "portal", 2.9],
+	[0, ["pantry", ""], Vector2(20.0, 1.0), 2.0, "portal", 2.9],
+	[0, ["kitchen", ""], Vector2(18.0, -12.0), 2.4, "portal", 3.0],
+	[0, ["pool_changing", ""], Vector2(-10.0, -15.0), 1.2, "door", 2.6],
+	[0, ["pool_changing", ""], Vector2(-8.0, -13.5), 1.2, "door", 2.6],
+	# 1º Andar (0) — interior
+	[0, ["entrance_hall", "grand_hall"], Vector2(0.0, 4.5), 4.0, "arch", 3.4],
+	[0, ["library", "grand_hall"], Vector2(-8.0, -7.0), 2.2, "arch", 3.0],
+	[0, ["stairwell_f1", "grand_hall"], Vector2(-8.0, -1.0), 1.6, "arch", 2.7],
+	[0, ["library", "pet_lounge"], Vector2(-16.0, -2.0), 1.6, "door", 2.7],
+	[0, ["pet_lounge", "stairwell_f1"], Vector2(-11.5, 0.0), 1.8, "arch", 2.8],
+	[0, ["pet_lounge", "living_room"], Vector2(-16.0, 2.0), 1.8, "arch", 2.8],
+	[0, ["living_room", "stairwell_f1"], Vector2(-9.75, 4.0), 2.4, "arch", 2.8],
+	[0, ["living_room", "entrance_hall"], Vector2(-6.0, 8.25), 2.4, "arch", 3.0],
+	[0, ["grand_hall", "kitchen"], Vector2(8.0, -6.75), 2.4, "arch", 3.0],
+	[0, ["grand_hall", "elevator_hall_f1"], Vector2(8.0, 3.0), 2.2, "arch", 3.0],
+	[0, ["entrance_hall", "elevator_hall_f1"], Vector2(6.0, 6.0), 2.0, "arch", 2.9],
+	[0, ["elevator_hall_f1", "#elevator"], Vector2(9.5, 1.5), 2.0, "arch", 2.75],
+	[0, ["elevator_hall_f1", "powder_room"], Vector2(8.0, 7.5), 1.1, "door", 2.5],
+	[0, ["kitchen", "pantry"], Vector2(15.5, -1.5), 1.8, "arch", 2.8],
+	[0, ["pantry", "elevator_hall_f1"], Vector2(13.5, 3.25), 1.6, "door", 2.7],
+	[0, ["pantry", "dining_room"], Vector2(16.75, 5.0), 2.0, "arch", 2.9],
+	[0, ["elevator_hall_f1", "dining_room"], Vector2(10.0, 6.25), 1.8, "arch", 2.9],
+	# 2º Andar (1) — exterior balconies
+	[1, ["upper_salon", ""], Vector2(0.0, 12.0), 2.8, "portal", 2.9],
+	[1, ["gallery", ""], Vector2(0.0, -12.0), 3.6, "portal", 2.9],
+	[1, ["master_suite", ""], Vector2(-14.0, -12.0), 2.0, "portal", 2.8],
+	[1, ["guest_suite_1", ""], Vector2(14.25, -12.0), 1.8, "portal", 2.8],
+	[1, ["maids_lounge", ""], Vector2(20.0, -2.25), 1.8, "portal", 2.8],
+	# 2º Andar (1) — interior
+	[1, ["gallery", "master_suite"], Vector2(-8.0, -9.75), 1.6, "door", 2.7],
+	[1, ["master_suite", "master_closet"], Vector2(-15.75, -2.0), 1.6, "door", 2.7],
+	[1, ["master_closet", "stairwell_f2"], Vector2(-11.5, 1.0), 1.6, "door", 2.7],
+	[1, ["master_closet", "master_bath"], Vector2(-15.75, 4.0), 1.4, "door", 2.6],
+	[1, ["master_bath", "master_office"], Vector2(-10.0, 8.0), 1.4, "door", 2.7],
+	[1, ["stairwell_f2", "master_office"], Vector2(-9.0, 4.0), 1.4, "door", 2.7],
+	[1, ["gallery", "master_office"], Vector2(-7.0, 5.0), 1.4, "door", 2.7],
+	[1, ["gallery", "upper_salon"], Vector2(0.0, 5.0), 3.6, "arch", 3.1],
+	[1, ["gallery", "guest_suite_1"], Vector2(8.0, -9.75), 1.6, "door", 2.7],
+	[1, ["gallery", "maids_lounge"], Vector2(8.0, -3.5), 1.8, "arch", 2.8],
+	[1, ["guest_suite_1", "maids_lounge"], Vector2(14.0, -5.5), 1.4, "door", 2.7],
+	[1, ["gallery", "elevator_hall_f2"], Vector2(8.0, 3.25), 2.0, "arch", 2.9],
+	[1, ["elevator_hall_f2", "#elevator"], Vector2(9.5, 1.5), 2.0, "arch", 2.75],
+	[1, ["elevator_hall_f2", "maid_suite_1"], Vector2(12.0, 3.25), 1.4, "door", 2.7],
+	[1, ["maids_lounge", "maid_suite_1"], Vector2(16.0, 1.5), 1.6, "door", 2.7],
+	[1, ["maid_suite_1", "maid_suite_2"], Vector2(16.0, 6.0), 1.4, "door", 2.7],
+	[1, ["elevator_hall_f2", "guest_suite_2"], Vector2(10.0, 5.0), 1.6, "door", 2.7],
+	[1, ["guest_suite_2", "maid_suite_2"], Vector2(12.0, 8.5), 1.4, "door", 2.7],
+	[1, ["upper_salon", "guest_suite_2"], Vector2(6.0, 8.5), 1.4, "door", 2.7],
 ]
 
-## Balconies (2nd floor): rect on the Solo plane, rail sides.
+## Balconies (2º Andar): node name, XZ rect, rail sides.
 const BALCONIES: Array = [
-	["Balcony_South", Rect2(-4.0, 11.0, 8.0, 2.6), ["south", "west", "east"]],
-	["Balcony_MasterNorth", Rect2(-18.0, -7.6, 4.0, 1.6), ["north", "west", "east"]],
-	["Balcony_East", Rect2(24.0, -4.5, 1.6, 4.0), ["east", "north", "south"]],
+	["Balcony_South", Rect2(-5.0, 12.0, 10.0, 2.8), ["south", "west", "east"]],
+	["Balcony_NorthMirante", Rect2(-5.5, -14.5, 11.0, 2.5), ["north", "west", "east"]],
+	["Balcony_MasterNorth", Rect2(-16.5, -14.0, 5.0, 2.0), ["north", "west", "east"]],
+	["Balcony_GuestVIP1North", Rect2(12.0, -14.0, 4.5, 2.0), ["north", "west", "east"]],
+	["Balcony_MaidsEast", Rect2(20.0, -4.5, 2.0, 4.5), ["east", "north", "south"]],
 ]
 
-## Twin flights of the Grand Hall (térreo -> galeria) and the cellar stair.
-## name, storey it starts from, start (floor-relative), direction, run, width, steps.
-## The grand flights start at z 2.4, leaving a 1.4 m landing in front of the Salão's
-## south wall (z 4.0) so the foot can be reached from the arch and from the side
-## (STAIR-ACCESS-01: with the foot at z 3.0 the rails closed it against the wall).
+## Stairs: name, storey it starts from, start (floor-relative), direction, run, width, steps.
 const STAIRS: Array = [
-	["GrandStair_W", 0, Vector3(-2.6, 0.0, 2.4), Vector3(0, 0, -1), 4.9, 2.0, 22],
-	["GrandStair_E", 0, Vector3(2.6, 0.0, 2.4), Vector3(0, 0, -1), 4.9, 2.0, 22],
-	["CellarStair", -1, Vector3(-11.2, 0.0, -5.0), Vector3(0, 0, 1), 4.7, 1.3, 16],
+	["GrandStair_W", 0, Vector3(-4.3, 0.0, -1.9), Vector3(0, 0, -1), 5.6, 2.2, 22],
+	["GrandStair_E", 0, Vector3(4.3, 0.0, -1.9), Vector3(0, 0, -1), 5.6, 2.2, 22],
+	["CellarStair", -1, Vector3(-10.55, 0.0, -1.00), Vector3(0, 0, 1), 4.25, 1.40, 18],
+	["WestStair_Up", 0, Vector3(-8.85, 0.0, 3.05), Vector3(0, 0, -1), 4.25, 1.40, 18],
 ]
 
-## Opening in the térreo deck over the cellar stair (along the west wall of the
-## Sala de Leitura). The cellar sits under the north-west of the house so that the
-## house, not the raised garden, is in front of it from the default camera.
-const CELLAR_OPENING := Rect2(-11.9, -5.87, 1.4, 5.55)
-
-## Ids that no longer exist, mapped to the room that took their place (for saved data
-## and backend messages that still use them).
+## Legacy ids mapped to current rooms for backwards compatibility.
 const LEGACY_ROOM_IDS := {
-	"belvedere": "studio",
+	"belvedere": "upper_salon",
 	"roof": "gallery",
+	"reading_room": "library",
+	"west_corridor": "living_room",
+	"tech_study": "library",
+	"meeting_room": "master_office",
+	"west_lavatory": "powder_room",
+	"west_bath": "powder_room",
+	"music_room": "grand_hall",
+	"east_corridor": "elevator_hall_f1",
+	"wine_room": "cellar",
+	"larder": "pantry",
+	"prep_room": "pantry",
+	"service_corridor": "pantry",
+	"storage_room": "pantry",
+	"laundry": "tech_laundry",
+	"staff_room": "maid_suite_1",
+	"staff_bath": "powder_room",
+	"upper_west_corridor": "gallery",
+	"guest_suite": "guest_suite_1",
+	"bedroom_3": "guest_suite_2",
+	"guest_bath": "master_bath",
+	"studio": "master_office",
+	"east_suite": "guest_suite_1",
+	"upper_east_corridor": "maids_lounge",
+	"family_lounge": "upper_salon",
+	"linen_room": "maids_lounge",
+	"east_bath": "master_bath",
+	"bedroom_5": "maid_suite_2",
 }
-
-## Lot area of the property (core lots 5 x 4).
-const ESTATE_BOUNDS := Rect2(-30.0, -18.0, 60.0, 48.0)
 
 
 static func room_ids() -> Array[String]:
@@ -287,8 +295,7 @@ static func storey_rects(storey: int) -> Array[Rect2]:
 ## {axis "x"|"z", fixed, a0, a1, a: room on the -side, b: room on the +side}
 ## axis "x" = wall along X at Z = fixed (a = north room, b = south room);
 ## axis "z" = wall along Z at X = fixed (a = west room, b = east room).
-## "" = outside, "#void" = the open double height. Consecutive pieces with the same
-## pair of rooms are merged.
+## "" = outside, "#void" = the open double height, "#elevator" = elevator shaft.
 static func wall_segments(storey: int) -> Array:
 	var cells: Array = [] # [rect, id]
 	for r in rooms_on_storey(storey):
@@ -296,6 +303,8 @@ static func wall_segments(storey: int) -> Array:
 			cells.append([rr, str(r[0])])
 	for v: Rect2 in VOIDS.get(storey, []):
 		cells.append([v, "#void"])
+	if ELEVATOR_SHAFT.get_area() > 0.0:
+		cells.append([ELEVATOR_SHAFT, "#elevator"])
 	return segments_for_cells(cells)
 
 

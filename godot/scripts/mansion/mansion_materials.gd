@@ -44,6 +44,13 @@ const FINISHES := {
 	"ashlar": [7, 1.0, Color(0.90, 0.85, 0.76), Color(0.82, 0.76, 0.66), Color(0.64, 0.58, 0.50), Color(0.78, 0.74, 0.68), 0.025, 0.9, 0.88, 0.25],
 	"slate_roof": [8, 1.0, Color(0.40, 0.46, 0.62), Color(0.33, 0.38, 0.53), Color(0.20, 0.22, 0.30), Color(0.4, 0.46, 0.6), 0.0, 0.8, 0.62, 0.4],
 	"soil": [9, 1.0, Color(0.62, 0.50, 0.36), Color(0.52, 0.41, 0.29), Color(0.40, 0.31, 0.22), Color(0.78, 0.74, 0.66), 0.0, 0.7, 0.95, 0.2],
+	"calacatta_oro": [3, 1.4, Color(0.95, 0.93, 0.89), Color(0.89, 0.85, 0.78), Color(0.76, 0.65, 0.44), Color(0.82, 0.70, 0.46), 0.004, 0.22, 0.16, 0.65],
+	"basalt_dark": [3, 1.2, Color(0.20, 0.21, 0.24), Color(0.16, 0.17, 0.20), Color(0.32, 0.30, 0.28), Color(0.55, 0.48, 0.34), 0.006, 0.45, 0.55, 0.38],
+	"travertine_warm": [0, 1.2, Color(0.87, 0.82, 0.74), Color(0.81, 0.76, 0.67), Color(0.68, 0.62, 0.53), Color(0.79, 0.73, 0.62), 0.012, 0.4, 0.45, 0.42],
+	"nero_marquina": [3, 1.2, Color(0.13, 0.13, 0.15), Color(0.10, 0.10, 0.12), Color(0.72, 0.62, 0.42), Color(0.86, 0.84, 0.80), 0.004, 0.2, 0.18, 0.68],
+	"cinema_carpet": [6, 1.0, Color(0.22, 0.13, 0.16), Color(0.18, 0.10, 0.13), Color(0.15, 0.08, 0.10), Color(0.45, 0.28, 0.22), 0.0, 0.65, 0.92, 0.08],
+	"gym_rubber": [6, 0.8, Color(0.17, 0.18, 0.20), Color(0.14, 0.15, 0.17), Color(0.12, 0.12, 0.14), Color(0.32, 0.34, 0.38), 0.0, 0.5, 0.82, 0.15],
+	"cedar_sauna": [2, 1.0, Color(0.62, 0.41, 0.24), Color(0.55, 0.36, 0.20), Color(0.32, 0.20, 0.11), Color(0.70, 0.48, 0.28), 0.01, 0.5, 0.65, 0.30],
 }
 ## Lawn tint on top of grass_warm.png, a warmer spring-green recolor of grass.png
 ## (VIS-AFK-01). Kept as a constant so the estate lots use the same lawn.
@@ -206,8 +213,23 @@ func walnut_wood() -> StandardMaterial3D:
 func crimson_velvet() -> StandardMaterial3D:
 	return get_pbr_mat("crimson_velvet", Color(0.48, 0.10, 0.18), 0.90, 0.0)
 
+func champagne_metal() -> StandardMaterial3D:
+	return get_pbr_mat("champagne_metal", Color(0.78, 0.66, 0.42), 0.28, 0.78)
+
 func tech_cyan_glow() -> StandardMaterial3D:
 	return get_pbr_mat("tech_cyan_glow", Color(0.25, 0.85, 1.0), 0.25, 0.1, Color(0.20, 0.78, 0.98), 1.4)
+
+## Warm gate & garden lantern glass registered in night_glow_materials.
+func lantern_warm_glass() -> StandardMaterial3D:
+	var mat := get_pbr_mat("lantern_warm_glass", Color(1.0, 0.86, 0.55), 0.18, 0.05, Color(1.0, 0.76, 0.38), 1.6)
+	if not mat.has_meta("night_glow"):
+		mat.set_meta("night_glow", true)
+		mat.set_meta("day_albedo", Color(0.88, 0.84, 0.74))
+		mat.set_meta("night_albedo", Color(1.0, 0.88, 0.58))
+		mat.set_meta("base_emission", 1.6)
+		night_glow_materials.append(mat)
+		apply_night_glow(_last_night, [mat])
+	return mat
 
 ## Window glass: cool reflective glass by day, warm lit rooms at night. The glow
 ## follows the continuous night factor (apply_night_glow, VIS-D).

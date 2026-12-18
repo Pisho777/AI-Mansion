@@ -12,7 +12,7 @@ extends RefCounted
 const FOOTPRINT := Rect2(46.0, -8.0, 28.0, 26.0)
 const LOT_BOUNDS := Rect2(42.0, -18.0, 36.0, 48.0)
 ## Combined initial city campus (Mansion + Alameda Central + Office HQ + South Avenue):
-const CAMPUS_BOUNDS := Rect2(-30.0, -18.0, 108.0, 60.0)
+const CAMPUS_BOUNDS := Rect2(-30.0, -30.0, 108.0, 72.0)
 
 ## id, display name, storey, category, rects, floor finish, wall finish
 const ROOMS: Array = [

@@ -46,7 +46,7 @@ func _run_tests() -> void:
 	_assert(lot_world != null and lot_world.builder_world != null, "EstateLotWorld receives builder_world obstacle source")
 
 	# 1. Floor selector Auto/Manual without moving Master
-	master.global_position = Vector3(0.0, WorldLevels.storey_elevation(0), 1.8)
+	master.global_position = Vector3(0.0, WorldLevels.storey_elevation(0), 2.0)
 	master.velocity = Vector3.ZERO
 	cam_rig.snap_to_target()
 	main_node.call("_update_smart_walls", true)
@@ -71,9 +71,9 @@ func _run_tests() -> void:
 	cam_rig.set_yaw_step(0, true)
 
 	# 3. Footstep surface resolution triggered through master signal
-	var wood_pos := Vector3(-15.0, WorldLevels.storey_elevation(0), -2.0) # Library walnut_parquet
-	var stone_pos := Vector3(0.0, WorldLevels.storey_elevation(0), 1.8)   # Grand Hall marble_cream
-	var grass_pos := Vector3(-15.0, 0.0, 15.0)                            # Lawn
+	var wood_pos := Vector3(-15.0, WorldLevels.storey_elevation(0), -7.0) # Library walnut_parquet
+	var stone_pos := Vector3(0.0, WorldLevels.storey_elevation(0), 2.0)   # Grand Hall calacatta_oro
+	var grass_pos := Vector3(-18.0, 0.0, 18.0)                            # West South Lawn
 	var mask: GroundCoverMask = main_node.get("grass_field").mask
 	_assert(FootstepController.detect_surface(wood_pos, mask) == "wood", "Library floor detects wood footsteps")
 	_assert(FootstepController.detect_surface(stone_pos, mask) == "stone", "Grand Hall floor detects stone footsteps")
@@ -122,8 +122,8 @@ func _run_tests() -> void:
 	var bot_alpha := bot_mgr.get_bot("sess_alpha")
 	var bot_beta := bot_mgr.get_bot("sess_beta")
 	_assert(bot_alpha != null and bot_beta != null, "Both same-model agents spawned cleanly")
-	bot_alpha.global_position = Vector3(-9.0, WorldLevels.storey_elevation(0), 6.0)
-	bot_beta.global_position = Vector3(19.0, WorldLevels.storey_elevation(1), -2.5)
+	bot_alpha.global_position = Vector3(-9.0, WorldLevels.storey_elevation(0), -4.0)
+	bot_beta.global_position = Vector3(15.0, WorldLevels.storey_elevation(1), -8.5)
 	await physics_frame
 
 	# Focus by agentId on Beta (2nd floor)

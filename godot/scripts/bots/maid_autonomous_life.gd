@@ -733,13 +733,14 @@ func _collect_stroll_candidates() -> Array:
 
 	# Garden & pavilions on ground level
 	var garden_spots := [
-		["garden_front_plaza", Vector3(0.0, 0.0, 17.5)],
-		["garden_back_terrace", Vector3(0.0, 0.0, -8.5)],
-		["conservatory", Vector3(-22.0, 0.1, -11.5)],
-		["gazebo", Vector3(21.0, 0.0, -13.5)],
-		["garden_west_lawn", Vector3(-13.5, 0.0, 18.0)],
-		["garden_east_lawn", Vector3(13.5, 0.0, 18.0)],
-		["alameda_central", Vector3(37.0, 0.0, 10.5)],
+		["garden_front_plaza", Vector3(0.0, 0.0, 18.0)],
+		["pool_terrace", Vector3(0.0, 0.0, -14.2)],
+		["conservatory", Vector3(-24.0, 0.1, -15.0)],
+		["gourmet_pergola", Vector3(17.0, 0.0, -15.2)],
+		["fire_pit", Vector3(24.2, 0.0, -7.8)],
+		["garden_west_lawn", Vector3(-24.5, 0.0, 12.0)],
+		["garden_east_lawn", Vector3(24.5, 0.0, 12.0)],
+		["alameda_central", Vector3(37.0, 0.0, 2.5)],
 		["city_avenue_plaza", Vector3(61.0, 0.0, 26.0)],
 	]
 	for gs in garden_spots:
@@ -951,11 +952,12 @@ func _route_floor0_cellar(from_pos: Vector3, to_pos: Vector3, going_down: bool, 
 	var p0: Vector3 = cellar_spec[2]
 	var dir: Vector3 = (cellar_spec[3] as Vector3).normalized()
 	var run := float(cellar_spec[4])
-	# Bottom approach steps out west into the open cellar floor clear of the north wall.
-	var bottom_step := Vector3(p0.x, b1_y, p0.z + 0.5)
-	var bottom_approach := Vector3(p0.x - 1.1, b1_y, p0.z + 0.5)
+	# Bottom approach steps north onto the open 0.90m landing, east into stairwell_b1 aisle, and south into basement_hall.
+	var bottom_step := Vector3(p0.x, b1_y, p0.z - 0.50)
+	var turn_pt := Vector3(-8.8, b1_y, bottom_step.z)
+	var bottom_approach := Vector3(-8.8, b1_y, 2.2)
 	var mid := Vector3(p0.x, mid_y, p0.z) + dir * (run * 0.5)
-	var top := Vector3(p0.x, f0_y, p0.z) + dir * (run + 0.7)
+	var top := Vector3(p0.x, f0_y, p0.z) + dir * (run + 0.45)
 
 	var leg1 := _nav_segment_or_direct(from_pos, top if going_down else bottom_approach, nav_map, nav_ready)
 	var leg2 := _nav_segment_or_direct(bottom_approach if going_down else top, to_pos, nav_map, nav_ready)
@@ -965,9 +967,9 @@ func _route_floor0_cellar(from_pos: Vector3, to_pos: Vector3, going_down: bool, 
 	var out: Array[Vector3] = []
 	_append_dedup_waypoints(out, leg1)
 	if going_down:
-		_append_dedup_waypoints(out, [mid, bottom_step, bottom_approach])
+		_append_dedup_waypoints(out, [mid, bottom_step, turn_pt, bottom_approach])
 	else:
-		_append_dedup_waypoints(out, [bottom_step, mid, top])
+		_append_dedup_waypoints(out, [turn_pt, bottom_step, mid, top])
 	_append_dedup_waypoints(out, leg2)
 	return out
 
@@ -975,10 +977,10 @@ func _route_floor0_cellar(from_pos: Vector3, to_pos: Vector3, going_down: bool, 
 func _route_ground_floor0(from_pos: Vector3, to_pos: Vector3, going_inside: bool, nav_map: RID, nav_ready: bool) -> Array[Vector3]:
 	var f0_y := WorldLevels.storey_elevation(0)
 	var portals := [
-		{"in": Vector3(0.0, f0_y, 10.4), "out": Vector3(0.0, 0.0, 14.5)},
-		{"in": Vector3(0.0, f0_y, -5.4), "out": Vector3(0.0, 0.0, -9.2)},
-		{"in": Vector3(-19.2, f0_y, 2.25), "out": Vector3(-22.5, 0.0, 2.25)},
-		{"in": Vector3(23.2, f0_y, 2.25), "out": Vector3(26.5, 0.0, 2.25)},
+		{"in": Vector3(0.0, f0_y, 11.2), "out": Vector3(0.0, 0.0, 15.2)},
+		{"in": Vector3(0.0, f0_y, -11.2), "out": Vector3(0.0, 0.0, -14.8)},
+		{"in": Vector3(-19.0, f0_y, 0.0), "out": Vector3(-22.5, 0.0, 0.0)},
+		{"in": Vector3(19.0, f0_y, 1.0), "out": Vector3(22.5, 0.0, 1.0)},
 	]
 	portals.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var pa: Vector3 = a["out"] if going_inside else a["in"]
@@ -1032,10 +1034,10 @@ func _nearest_office_outside(pos: Vector3) -> Vector3:
 func _nearest_porch_inside(pos: Vector3) -> Vector3:
 	var f0_y := WorldLevels.storey_elevation(0)
 	var candidates := [
-		Vector3(0.0, f0_y, 10.4),
-		Vector3(0.0, f0_y, -5.4),
-		Vector3(-19.2, f0_y, 2.25),
-		Vector3(23.2, f0_y, 2.25),
+		Vector3(0.0, f0_y, 11.2),
+		Vector3(0.0, f0_y, -11.2),
+		Vector3(-19.0, f0_y, 0.0),
+		Vector3(19.0, f0_y, 1.0),
 	]
 	var best: Vector3 = candidates[0]
 	var best_d := pos.distance_squared_to(best)

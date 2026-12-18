@@ -25,8 +25,14 @@ func _run() -> void:
 	for id in ids:
 		unique[id] = true
 	_assert(unique.size() == ids.size(), "Room ids are unique (%d rooms)" % ids.size())
-	_assert(MansionPlan.rooms_on_storey(0).size() == 25, "Térreo has the 25 rooms of the plan")
-	_assert(MansionPlan.rooms_on_storey(1).size() >= 14, "2nd floor has the approved rooms (%d)" % MansionPlan.rooms_on_storey(1).size())
+	_assert(MansionPlan.rooms_on_storey(0).size() == 12, "Térreo has the 12 grand wings of the new plan (%d)" % MansionPlan.rooms_on_storey(0).size())
+	_assert(MansionPlan.rooms_on_storey(1).size() == 13, "2nd floor has the 13 upper suites & galleries (%d)" % MansionPlan.rooms_on_storey(1).size())
+	_assert(MansionPlan.rooms_on_storey(-1).size() == 9, "Basement has all 9 rooms (%d)" % MansionPlan.rooms_on_storey(-1).size())
+	var has_checker := false
+	for r in MansionPlan.ROOMS:
+		if str(r[5]) == "marble_checker":
+			has_checker = true
+	_assert(not has_checker, "Zero rooms use marble_checker in the new Mansion")
 	var inside := true
 	var overlap := ""
 	for storey in MansionPlan.STOREYS:
@@ -58,12 +64,12 @@ func _run() -> void:
 
 	# Room lookup by position.
 	_assert(MansionEnvironmentBuilder.get_room_id_for_position(Vector3(0.0, 0.5, 0.0)) == "grand_hall", "Salão at the centre")
-	_assert(MansionEnvironmentBuilder.get_room_id_for_position(Vector3(-16.0, 0.5, 7.0)) == "tech_study", "Tech study in the west wing")
-	_assert(MansionEnvironmentBuilder.get_room_id_for_position(Vector3(-16.0, 4.5, -2.5)) == "master_suite", "Master suite above the library")
+	_assert(MansionEnvironmentBuilder.get_room_id_for_position(Vector3(-15.0, 0.5, -7.0)) == "library", "Library in the north-west wing")
+	_assert(MansionEnvironmentBuilder.get_room_id_for_position(Vector3(-15.0, 4.5, -7.0)) == "master_suite", "Master suite above the library")
 	_assert(MansionEnvironmentBuilder.get_room_id_for_position(Vector3(0.0, 4.5, 0.0)) == "grand_hall", "The open double height belongs to the Salão")
-	_assert(MansionEnvironmentBuilder.get_room_id_for_position(Vector3(-14.0, -3.5, -2.0)) == "cellar", "Cellar under the west wing")
+	_assert(MansionEnvironmentBuilder.get_room_id_for_position(Vector3(-15.0, -3.5, 7.0)) == "cellar", "Cellar under the south-west wing")
 	_assert(MansionEnvironmentBuilder.get_room_id_for_position(Vector3(0.0, 0.0, 22.0)) == "garden", "Fountain plaza is the garden")
-	_assert(MansionEnvironmentBuilder.get_room_label_for_position(Vector3(20.0, 0.5, 6.0)).ends_with("Cozinha Principal"), "Kitchen label from the plan")
+	_assert(MansionEnvironmentBuilder.get_room_label_for_position(Vector3(15.0, 0.5, -7.0)).ends_with("Cozinha Gourmet"), "Gourmet kitchen label from the plan")
 
 	# Every door sits on a wall between the two rooms it names.
 	var bad_doors: Array[String] = []
@@ -101,8 +107,12 @@ func _run() -> void:
 			if not r.has(k):
 				keys_ok = false
 	_assert(keys_ok, "Room entries keep the contract keys")
-	_assert(doors.size() == MansionPlan.DOORS.size(), "Snapshot lists every door (%d)" % doors.size())
-	_assert(stairs.size() == 2 and str(stairs[0]["id"]) == "estate_imperial_stair_west" and str(stairs[1]["id"]) == "estate_imperial_stair_east", "Stair ids of the contract kept (west and east flights)")
+	var surface_doors := 0
+	for d in MansionPlan.DOORS:
+		if int(d[0]) >= 0:
+			surface_doors += 1
+	_assert(doors.size() == surface_doors, "Snapshot lists every surface/upper door (%d)" % doors.size())
+	_assert(stairs.size() >= 2 and str(stairs[0]["id"]) == "estate_imperial_stair_west" and str(stairs[1]["id"]) == "estate_imperial_stair_east", "Stair ids of the contract kept (west and east flights)")
 
 	if _failed == 0:
 		print("ALL MANSION PLAN TESTS PASSED!")

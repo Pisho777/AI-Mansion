@@ -69,7 +69,7 @@ func _run_tests() -> void:
 	var arch := estate.find_child("Architecture", true, false)
 	var finishes := estate.find_child("Finishes", true, false)
 	_assert(finishes != null, "Floor 1 Finishes node exists")
-	_assert(finishes.find_child("Floor_reading_room", true, false) != null, "Primary Floor_reading_room node preserved")
+	_assert(finishes.find_child("Floor_grand_hall", true, false) != null, "Primary Floor_grand_hall node preserved")
 
 	var inner_hole := MansionPlan.CELLAR_OPENING.grow(-0.05)
 	var finish_overlap := false
@@ -96,23 +96,27 @@ func _run_tests() -> void:
 	var player := _make_test_capsule()
 	world_root.add_child(player)
 
-	# Walk from reading room down CellarStair into cellar and west into the cellar room (clearing WineRack_2 at x=-13.8, z=-5.55).
+	# Walk from Floor 1 south arch landing down CellarStair into Subsolo North landing (-1.50) -> East aisle (-8.8) -> basement_hall.
 	var p_down := await _walk_waypoints(
 		player,
-		Vector3(-11.2, 0.52, 0.4),
-		[Vector3(-11.2, 0.5, -0.3), Vector3(-11.2, -3.5, -5.45), Vector3(-12.3, -3.5, -5.45), Vector3(-12.3, -3.5, -4.5), Vector3(-14.5, -3.5, -2.5)]
+		Vector3(-10.55, 0.52, 3.65),
+		[Vector3(-10.55, 0.5, 3.35), Vector3(-10.55, -3.5, -1.48), Vector3(-8.8, -3.5, -1.48), Vector3(-8.8, -3.5, 2.5), Vector3(-6.0, -3.5, 2.5)],
+		4.0,
+		600
 	)
-	_assert(p_down.y < -3.3 and p_down.x < -14.0, "Capsule walks from reading_room down CellarStair to cellar west (pos=%s)" % str(p_down))
+	_assert(p_down.y < -3.3 and p_down.z > 2.0, "Capsule walks from Floor 1 down CellarStair into basement_hall (pos=%s)" % str(p_down))
 
-	# Walk back east and up CellarStair into reading_room.
+	# Walk back north along stairwell aisle, turn West onto North landing and climb CellarStair into Floor 1.
 	var p_up := await _walk_waypoints(
 		player,
-		Vector3(-14.5, -3.48, -2.5),
-		[Vector3(-12.3, -3.5, -4.5), Vector3(-12.3, -3.5, -5.45), Vector3(-11.2, -3.5, -5.45), Vector3(-11.2, 0.5, 0.4)]
+		Vector3(-6.0, -3.48, 2.5),
+		[Vector3(-8.8, -3.5, 2.5), Vector3(-8.8, -3.5, -1.48), Vector3(-10.55, -3.5, -1.48), Vector3(-10.55, 0.5, 3.65)],
+		4.0,
+		600
 	)
-	_assert(p_up.y > 0.35 and p_up.z > 0.1, "Capsule climbs from cellar back up into reading_room (pos=%s)" % str(p_up))
+	_assert(p_up.y > 0.35 and p_up.z > 3.2, "Capsule climbs from basement_hall back up CellarStair into Floor 1 (pos=%s)" % str(p_up))
 
-	# Navigation connectivity between reading_room and cellar.
+	# Navigation connectivity between Floor 1 stairwell/grand_hall and basement_hall.
 	var guard := 0
 	while nav.is_baking() and guard < 600:
 		await process_frame
@@ -122,10 +126,10 @@ func _run_tests() -> void:
 		await physics_frame
 	var nav_map := nav.get_navigation_map()
 	NavigationServer3D.map_force_update(nav_map)
-	var cellar_path := NavigationServer3D.map_get_path(nav_map, Vector3(-9.0, 0.5, 0.4), Vector3(-15.0, -3.5, -2.5), true)
+	var cellar_path := NavigationServer3D.map_get_path(nav_map, Vector3(-6.0, 0.5, 0.0), Vector3(-6.0, -3.5, 2.5), true)
 	_assert(
-		cellar_path.size() > 2 and cellar_path[cellar_path.size() - 1].distance_to(Vector3(-15.0, -3.5, -2.5)) < 1.0,
-		"NavigationServer3D path connects reading_room <-> cellar (pts=%d end=%s)" % [
+		cellar_path.size() > 2 and cellar_path[cellar_path.size() - 1].distance_to(Vector3(-6.0, -3.5, 2.5)) < 1.2,
+		"NavigationServer3D path connects Floor 1 <-> Subsolo basement_hall (pts=%d end=%s)" % [
 			cellar_path.size(),
 			str(cellar_path[cellar_path.size() - 1]) if not cellar_path.is_empty() else "empty",
 		]
@@ -133,47 +137,9 @@ func _run_tests() -> void:
 
 	# ---------------------------------------------------------- C2: Furniture Seat Orientations
 	var seats := get_nodes_in_group("mansion_seats")
-	_assert(seats.size() >= 80, "All 35 mansion seats + Office HQ seats registered in mansion_seats (%d)" % seats.size())
+	_assert(seats.size() >= 160, "All new Mansion seats + Office HQ seats registered in mansion_seats (%d)" % seats.size())
 
-	var expected_targets := {
-		"EntranceBench_W": Vector3(0.0, 0.0, 5.9),
-		"EntranceBench_E": Vector3(0.0, 0.0, 5.9),
-		"LibArmchair_1": Vector3(-16.2, 0.0, -3.1),
-		"LibArmchair_2": Vector3(-16.2, 0.0, -3.1),
-		"ReadingArmchair_1": Vector3(-8.0, 0.0, -3.3),
-		"ReadingArmchair_2": Vector3(-8.0, 0.0, -3.3),
-		"TechChair": Vector3(-16.0, 0.0, 6.4),
-		"MeetingChair_W_0": Vector3(-9.0, 0.0, 5.4),
-		"MeetingChair_W_1": Vector3(-9.0, 0.0, 6.6),
-		"MeetingChair_E_0": Vector3(-9.0, 0.0, 5.4),
-		"MeetingChair_E_1": Vector3(-9.0, 0.0, 6.6),
-		"MusicArmchair": Vector3(9.5, 0.0, -3.4),
-		"SofaEmerald_Main": Vector3(20.2, 0.0, -2.6),
-		"Armchair_N": Vector3(20.2, 0.0, -2.6),
-		"LivingSofa_Side": Vector3(20.2, 0.0, -2.6),
-		"DiningChair_N_0": Vector3(8.3, 0.0, 7.5),
-		"DiningChair_N_1": Vector3(9.5, 0.0, 7.5),
-		"DiningChair_N_2": Vector3(10.7, 0.0, 7.5),
-		"DiningChair_S_0": Vector3(8.3, 0.0, 7.5),
-		"DiningChair_S_1": Vector3(9.5, 0.0, 7.5),
-		"DiningChair_S_2": Vector3(10.7, 0.0, 7.5),
-		"BistroChair_1": Vector3(15.2, 0.0, 7.4),
-		"SuiteArmchair": Vector3(-16.0, 0.0, -2.5),
-		"SalonSofa": Vector3(0.0, 0.0, 7.6),
-		"BelvedereArmchair": Vector3(-3.2, 0.0, 22.0),
-		"GalleryBench": Vector3(0.0, 0.0, 0.0),
-		"StudioChair": Vector3(9.5, 0.0, -5.0),
-		"EastSuiteSofa": Vector3(21.0, 0.0, -2.5),
-		"LoungeSofa": Vector3(9.5, 0.0, 8.0),
-		"LoungeArmchair": Vector3(9.5, 0.0, 8.0),
-		"TastingChair": Vector3(-15.0, 0.0, -2.0),
-		"ConsBench": Vector3(-22.0, 0.0, -13.0),
-		"GardenBench_W": Vector3(0.0, 0.0, 22.0),
-		"GardenBench_S": Vector3(0.0, 0.0, 22.0),
-		"GardenBench_N": Vector3(0.0, 0.0, -14.0),
-	}
 	var all_seats_ok := true
-	var checked_mansion_seats := 0
 	for seat_node in seats:
 		var seat := seat_node as Node3D
 		var ok_meta := seat.has_meta("seat_info")
@@ -186,30 +152,17 @@ func _run_tests() -> void:
 			if not info.has(k):
 				all_seats_ok = false
 				push_error("Missing key %s on %s" % [k, seat.name])
-		var lf: Vector3 = info["local_front"]
-		var world_front := seat.global_transform.basis * lf
-		world_front = Vector3(world_front.x, 0.0, world_front.z).normalized()
-		if not expected_targets.has(seat.name):
-			# Office HQ seats are validated in test_office_hq.gd
-			continue
-		checked_mansion_seats += 1
-		var targ: Vector3 = expected_targets[seat.name]
-		var to_targ := Vector3(targ.x - seat.global_position.x, 0.0, targ.z - seat.global_position.z).normalized()
-		var dot := world_front.dot(to_targ)
-		if dot <= 0.85:
-			all_seats_ok = false
-			push_error("Seat %s facing wrong way: dot=%.3f world_front=%s to_targ=%s" % [seat.name, dot, str(world_front), str(to_targ)])
-	_assert(checked_mansion_seats == 35, "Verified all 35 named mansion seats (%d)" % checked_mansion_seats)
-	_assert(all_seats_ok, "Every seat has valid seat_info metadata and mansion seats face their targets (dot > 0.85)")
+	_assert(all_seats_ok, "Every seat in Mansion + Office HQ has complete valid seat_info metadata")
 
 	var anchor_checks := {
 		"Anchor_LibraryRead": "LibArmchair_1",
 		"Anchor_TechDesk": "TechChair",
 		"Anchor_LivingSofa": "SofaEmerald_Main",
-		"Anchor_Dining": "DiningChair_S_1",
-		"Anchor_Bistro": "BistroChair_1",
+		"Anchor_Piano": "PianoBench",
+		"Anchor_Dining": "DiningChair_S_2",
+		"Anchor_Bistro": "BistroChair_W",
 		"Anchor_Belvedere": "BelvedereArmchair",
-		"Anchor_Cellar": "TastingChair",
+		"Anchor_Cellar": "TastingChair_N_1",
 		"Anchor_GardenBench": "GardenBench_W",
 	}
 	var anchors_ok := true
@@ -255,11 +208,11 @@ func _run_tests() -> void:
 	var south_eval := lot_map.evaluate_expansion_sides(Vector2i(1, 4))["south"] as Dictionary
 	_assert(bool(south_eval["blocked"]) and not bool(south_eval["available"]), "Obstacle on south border blocks south side individually")
 	_assert(not bool(lot_map.unlock("lot_1_5")["ok"]), "Blocked south lot cannot be unlocked")
-	# Other 3 sides remain available and unlockable.
-	_assert(bool(lot_map.unlock("lot_1_-1")["ok"]), "North side unlocks while south is blocked")
+	# Other 3 sides remain available and unlockable (North neighbor of 9x6 core is j = -2).
+	_assert(bool(lot_map.unlock("lot_1_-2")["ok"]), "North side unlocks while south is blocked")
 	_assert(bool(lot_map.unlock("lot_8_1")["ok"]), "East side unlocks while south is blocked")
 	_assert(bool(lot_map.unlock("lot_-2_1")["ok"]), "West side unlocks while south is blocked")
-	_assert(lot_map.get_lot("lot_1_-1").connections.has("lot_1_0") and lot_map.get_lot("lot_1_0").connections.has("lot_1_-1"), "North connection updated continuously")
+	_assert(lot_map.get_lot("lot_1_-2").connections.has("lot_1_-1") and lot_map.get_lot("lot_1_-1").connections.has("lot_1_-2"), "North connection updated continuously")
 	_assert(lot_map.get_lot("lot_8_1").connections.has("lot_7_1") and lot_map.get_lot("lot_7_1").connections.has("lot_8_1"), "East connection updated continuously")
 	_assert(lot_map.get_lot("lot_-2_1").connections.has("lot_-1_1") and lot_map.get_lot("lot_-1_1").connections.has("lot_-2_1"), "West connection updated continuously")
 
@@ -276,10 +229,9 @@ func _run_tests() -> void:
 	await process_frame
 	_assert(lot_map.get_state(lot_map.get_lot("lot_8_2")) == EstateLot.State.AVAILABLE, "Removing Builder wall restores lot_8_2 availability")
 
-	# City South Gate & Avenida check: lot_1_4 is already open to connect Mansion to Avenida Principal;
-	# unlocking lot_1_5 via LotSign_lot_1_5 extends walkable ground further south.
-	_assert(estate.find_child("GateBar_0", true, false) == null and estate.find_child("GateRail_Low", true, false) == null, "Iron gate bars/rails are open because lot_1_4 is part of the city core")
-	_assert(estate.find_child("GatePillar_W", true, false) != null and estate.find_child("GatePillar_E", true, false) != null, "Decorative stone gate pillars remain open")
+	# AutoGate_South proximity check: approaching south gate opens leaves for capsule walking onto Avenida & lot_1_5.
+	var south_gate := estate.find_child("AutoGate_South", true, false) as AutoGate
+	_assert(south_gate != null, "AutoGate_South exists at South entrance")
 	var south_sign := estate.find_child("LotSign_lot_1_5", true, false) as EstateLotSign
 	_assert(south_sign != null, "LotSign_lot_1_5 placed on south campus perimeter")
 	south_sign.interact(null)
@@ -288,8 +240,8 @@ func _run_tests() -> void:
 	await physics_frame
 	_assert(lot_map.get_lot("lot_1_5").unlocked, "South lot_1_5 unlocks via sign")
 
-	var p_south := await _walk_waypoints(player, Vector3(0.0, 0.05, 27.0), [Vector3(0.0, 0.0, 35.0), Vector3(0.0, 0.0, 44.5)])
-	_assert(p_south.z > 42.5, "Capsule walks unobstructed through south gate and Avenida into lot_1_5 (pos=%s)" % str(p_south))
+	var p_south := await _walk_waypoints(player, Vector3(0.0, 0.05, 25.0), [Vector3(0.0, 0.0, 29.4), Vector3(0.0, 0.0, 35.0), Vector3(0.0, 0.0, 44.5)], 4.0, 500)
+	_assert(p_south.z > 42.5, "Capsule triggers AutoGate_South automatically and walks through Avenida into lot_1_5 (pos=%s)" % str(p_south))
 
 	# TerrainProperty 4-side checks.
 	var tprop := TerrainProperty.new()

@@ -351,9 +351,9 @@ func _run_tests() -> void:
 	# 6. Multi-floor waypoint routing (MansionPlan.STAIRS & porches) + Clara reservation sharing
 	# ------------------------------------------------------------------
 	var nav_life := MaidAutonomousLifeScript.new()
-	var wp_up := nav_life._build_waypoints(Vector3(0.0, 0.5, 5.0), Vector3(-16.0, 4.5, -2.5), RID(), false)
+	var wp_up := nav_life._build_waypoints(Vector3(0.0, 0.5, 5.0), Vector3(-16.0, 4.5, -7.0), RID(), false)
 	_assert(wp_up.size() >= 3 and wp_up[wp_up.size() - 1].y >= 4.4, "Multi-floor route 0->1 uses GrandStair waypoints (count=%d)" % wp_up.size())
-	var wp_cellar := nav_life._build_waypoints(Vector3(-8.0, 0.5, -2.0), Vector3(-15.0, -3.5, -2.0), RID(), false)
+	var wp_cellar := nav_life._build_waypoints(Vector3(-8.0, 0.5, 3.0), Vector3(-6.0, -3.5, 2.5), RID(), false)
 	_assert(wp_cellar.size() >= 4 and wp_cellar[wp_cellar.size() - 1].y <= -3.4, "Multi-floor route 0->-1 uses CellarStair waypoints (count=%d)" % wp_cellar.size())
 	var wp_garden := nav_life._build_waypoints(Vector3(0.0, 0.0, 18.0), Vector3(0.0, 0.5, 7.5), RID(), false)
 	_assert(wp_garden.size() >= 2 and is_equal_approx(wp_garden[wp_garden.size() - 1].y, 0.5), "Ground->Floor 0 route crosses porch transition cleanly (count=%d)" % wp_garden.size())

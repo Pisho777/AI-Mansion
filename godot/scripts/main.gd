@@ -16,6 +16,8 @@ const InputSettingsScript := preload("res://scripts/settings/input_settings.gd")
 const PauseMenuPanelScript := preload("res://scripts/settings/pause_menu_panel.gd")
 const LocalizationScript := preload("res://scripts/i18n/localization_manager.gd")
 const FloorSelectorHUDScript := preload("res://scripts/world/floor_selector_hud.gd")
+const ElevatorHUDScript := preload("res://scripts/world/elevator_hud.gd")
+const ElevatorSystemScript := preload("res://scripts/world/elevator_system.gd")
 const FootstepControllerScript := preload("res://scripts/audio/footstep_controller.gd")
 
 const STATE_PATH := "user://godot_state.json"
@@ -94,6 +96,7 @@ var grass_field: GrassField
 var garden_ambience: GardenAmbience
 var interaction_ring: InteractionRing
 var floor_selector_hud: FloorSelectorHUDScript
+var elevator_hud: ElevatorHUDScript
 var footstep_controller: FootstepControllerScript
 
 func _ready() -> void:
@@ -134,6 +137,7 @@ func _ready() -> void:
 	_setup_wall_button()
 	_setup_builder_system()
 	_setup_floor_selector_hud()
+	_setup_elevator_hud()
 	_apply_fantasy_hud_style()
 	_sync_master_input_state()
 
@@ -334,11 +338,11 @@ func load_environment(env_id: String, spawn_pos: Vector3, save_after: bool = tru
 
 	hermes.visible = true
 	hermes.process_mode = Node.PROCESS_MODE_INHERIT
-	# Hermes starts beside his command desk (Escritório Tecnológico, térreo, VIS-C).
-	hermes.position = Vector3(-14.8, WorldLevels.storey_elevation(0), 8.6)
+	# Hermes starts beside her command desk (Biblioteca & Gabinete, 1º andar).
+	hermes.position = Vector3(-12.5, WorldLevels.storey_elevation(0), -6.5)
 	clara_sim.visible = true
 	clara_sim.process_mode = Node.PROCESS_MODE_INHERIT
-	clara_sim.position = Vector3(-7.0, WorldLevels.storey_elevation(0), 0.2)
+	clara_sim.position = Vector3(-2.5, WorldLevels.storey_elevation(0), 2.0)
 
 	env_root.add_child(_active_env_node)
 	_attach_builder_world_to_estate()
@@ -346,6 +350,7 @@ func load_environment(env_id: String, spawn_pos: Vector3, save_after: bool = tru
 	_attach_grass_field()
 	_attach_garden_ambience()
 	_connect_world_interactables(_active_env_node)
+	_connect_elevators(_active_env_node)
 	if environment_context != null:
 		environment_context.bind_systems(
 			_active_env_node,
@@ -1369,7 +1374,7 @@ func _save_state() -> void:
 const SPAWN_GRAND_HALL := Vector3(0.0, 0.5, 1.8)
 ## Layout id written with the save. A position saved with another layout (the old
 ## 28 x 18 m house) could now be inside a wall, so it is not restored.
-const WORLD_PLAN_ID := "vis-c-1"
+const WORLD_PLAN_ID := "mansion-v2"
 
 func _load_state() -> void:
 	if not FileAccess.file_exists(STATE_PATH):
@@ -2072,6 +2077,50 @@ func _setup_floor_selector_hud() -> void:
 		else:
 			cam_rig.rotate_ccw()
 	)
+	_sync_floor_selector_hud()
+
+
+func _setup_elevator_hud() -> void:
+	var hud := get_node_or_null("HUD")
+	if hud == null:
+		return
+	elevator_hud = ElevatorHUDScript.new()
+	hud.add_child(elevator_hud)
+
+
+func _connect_elevators(node: Node) -> void:
+	if node == null:
+		return
+	var first_elev: ElevatorSystemScript = null
+	for child in node.get_children():
+		if child is ElevatorSystemScript:
+			var elev := child as ElevatorSystemScript
+			if first_elev == null:
+				first_elev = elev
+			if not elev.cabin_occupancy_changed.is_connected(_on_elevator_occupancy_changed):
+				elev.cabin_occupancy_changed.connect(_on_elevator_occupancy_changed)
+			if not elev.cabin_moved.is_connected(_on_elevator_cabin_moved):
+				elev.cabin_moved.connect(_on_elevator_cabin_moved)
+	if elevator_hud != null and first_elev != null:
+		elevator_hud.bind_elevator(first_elev)
+
+
+func _on_elevator_occupancy_changed(inside: bool, elev: ElevatorSystemScript) -> void:
+	if elevator_hud == null:
+		return
+	if inside and elev != null:
+		elevator_hud.bind_elevator(elev)
+	else:
+		elevator_hud.visible = false
+	_refresh_prompt_visibility()
+
+
+func _on_elevator_cabin_moved(_world_y: float, player_inside: bool) -> void:
+	if not player_inside:
+		return
+	_update_room_indicator()
+	_update_smart_walls(true)
+	_sync_camera_focus_y_for_floor_mode()
 	_sync_floor_selector_hud()
 
 

@@ -39,10 +39,10 @@ func _run_tests() -> void:
 	var m := EstateLotMap.new()
 	m.setup_default()
 	_assert(m.lots.size() == 15 * 11, "Map has 15 x 11 = 165 lots")
-	_assert(m.count_unlocked() == 45, "45 core lots (9 x 5) start unlocked")
+	_assert(m.count_unlocked() == 54, "54 core lots (9 x 6) start unlocked")
 	var core := m.get_unlocked_bounds()
-	_assert(core == Rect2(-30.0, -18.0, 108.0, 60.0), "Core covers X[-30,78] Z[-18,42]")
-	_assert(core.encloses(Rect2(-26.0, -17.0, 54.0, 46.5)), "Core contains the whole mansion of the plan and its garden")
+	_assert(core == Rect2(-30.0, -30.0, 108.0, 72.0), "Core covers X[-30,78] Z[-30,42]")
+	_assert(core.encloses(MansionPlan.ESTATE_BOUNDS), "Core contains the whole 60x54m mansion estate and its resort grounds")
 	_assert(core.encloses(OfficeHQPlan.LOT_BOUNDS), "Core contains the whole Office HQ campus")
 	var all_on_grid := true
 	for lot_v in m.lots.values():
@@ -62,17 +62,17 @@ func _run_tests() -> void:
 	# 3. States
 	_assert(m.get_state(m.get_lot("lot_8_1")) == EstateLot.State.AVAILABLE, "Neighbour east of campus core is available")
 	_assert(m.get_state(m.get_lot("lot_9_1")) == EstateLot.State.LOCKED, "Second ring east is locked")
-	_assert(m.get_lots_in_state(EstateLot.State.AVAILABLE).size() == 28, "28 lots available around the 9x5 core")
+	_assert(m.get_lots_in_state(EstateLot.State.AVAILABLE).size() == 30, "30 lots available around the 9x6 core")
 	var bad := m.unlock("lot_9_1")
 	_assert(not bool(bad["ok"]), "Cannot unlock a non-adjacent lot")
 	_assert(not bool(m.unlock("lot_1_1")["ok"]), "Cannot unlock an already unlocked lot")
 
 	# 4. Unlock in four directions
-	for id in ["lot_8_2", "lot_-2_1", "lot_1_-1", "lot_1_5"]:
+	for id in ["lot_8_2", "lot_-2_1", "lot_1_-2", "lot_1_5"]:
 		_assert(bool(m.unlock(id)["ok"]), "Unlock %s" % id)
 	_assert(m.get_state(m.get_lot("lot_9_2")) == EstateLot.State.AVAILABLE, "Unlocking expands availability (lot_9_2)")
 	_assert(m.get_lot("lot_8_2").connections.has("lot_7_2"), "Unlocked lot connects to its neighbour")
-	_assert(m.get_unlocked_bounds() == Rect2(-42.0, -30.0, 132.0, 84.0), "Usable bounds grow in all directions")
+	_assert(m.get_unlocked_bounds() == Rect2(-42.0, -42.0, 132.0, 96.0), "Usable bounds grow in all directions")
 	_assert(m.is_rect_unlocked(Rect2(77.0, 7.0, 2.0, 2.0)), "Footprint across core/new lot edge is buildable")
 	_assert(not m.is_rect_unlocked(Rect2(77.0, -5.0, 2.0, 2.0)), "Footprint crossing into a locked lot is not")
 	_assert(m.unlock("lot_9_2")["ok"] and m.unlock("lot_9_3")["ok"], "Chain unlock further east")
@@ -121,7 +121,7 @@ func _run_tests() -> void:
 	await physics_frame
 	await physics_frame
 
-	_assert(estate.find_child("GardenFence_*", true, false) == null, "Old perimeter fences removed")
+	_assert(estate.find_child("MansionPerimeter_*", true, false) != null and estate.find_child("GardenFence_*", true, false) == null, "New MansionPerimeter built and legacy GardenFence removed")
 	_assert(hall.global_position == hall_pos_before, "Mansion geometry not moved")
 	_assert(EstateLotMap.active == m3, "Lot world registers the active map")
 	var space := (world_root.get_world_3d() as World3D).direct_space_state

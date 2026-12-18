@@ -73,7 +73,7 @@ func _run() -> void:
 
 	var lot_map := EstateLotMap.new()
 	lot_map.setup_default()
-	_assert(lot_map.lots.size() == 165 and lot_map.count_unlocked() == 45, "City-ready EstateLotMap initializes 165 lots with 45 core lots")
+	_assert(lot_map.lots.size() == 165 and lot_map.count_unlocked() == 54, "City-ready EstateLotMap initializes 165 lots with 54 core lots")
 	_assert(lot_map.is_point_unlocked(60.0, 6.0) and lot_map.is_point_unlocked(37.0, 5.0) and lot_map.is_point_unlocked(20.0, 35.0), "Office HQ, Alameda Central, and Avenida Principal start unlocked")
 	# Legacy save migration must keep starter campus unlocked
 	var legacy_saved := {

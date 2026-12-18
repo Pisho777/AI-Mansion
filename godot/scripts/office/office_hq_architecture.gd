@@ -196,8 +196,8 @@ func _build_city_paths_and_avenue(lv: BuildingLevel) -> void:
 	var paths: Array = [
 		# Alameda Central north-south promenade + cross links between Mansion and Office HQ
 		["Alameda_Spine", Rect2(35.0, -10.5, 4.0, 40.5), cobble, 0.014],
-		["Alameda_MansionEastLink", Rect2(28.5, 1.2, 6.6, 2.0), cobble, 0.015],
-		["Alameda_MansionServiceLink", Rect2(26.8, 11.6, 8.3, 1.8), cobble, 0.015],
+		["Alameda_MansionEastLink", Rect2(29.4, 1.5, 5.8, 2.0), cobble, 0.015],
+		["Alameda_MansionServiceLink", Rect2(30.2, 11.6, 4.9, 1.8), cobble, 0.015],
 		["Alameda_OfficeWestLink", Rect2(39.0, 9.0, 5.6, 3.0), cobble, 0.016],
 		# Office perimeter walkways & plazas
 		["Office_Walk_North", Rect2(44.0, -10.5, 32.5, 2.0), cobble, 0.014],
@@ -210,7 +210,7 @@ func _build_city_paths_and_avenue(lv: BuildingLevel) -> void:
 		["CityAve_Roadway", Rect2(-30.0, 31.5, 108.0, 7.0), road_mat, 0.012],
 		["CityAve_Sidewalk_S", Rect2(-30.0, 38.4, 108.0, 1.6), sidewalk_mat, 0.022],
 		# Connect Mansion front gate & Alameda to Boulevard North sidewalk
-		["CityAve_MansionGateLink", Rect2(-2.2, 29.0, 4.4, 1.2), cobble, 0.017],
+		["CityAve_MansionGateLink", Rect2(-2.6, 29.0, 5.2, 1.2), cobble, 0.017],
 	]
 	for p in paths:
 		var r: Rect2 = p[1]

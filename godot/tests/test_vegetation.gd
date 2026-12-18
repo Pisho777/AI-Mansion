@@ -42,12 +42,12 @@ func _run_tests() -> void:
 		_debug_point(mask, Vector2(-8.5, 17.5))
 
 	# Mask: lawns are grass, paths, plaza, terrace and the house are not.
-	_assert(mask.allows_grass(-14.5, 18.0), "South lawn west grows grass")
-	_assert(mask.allows_grass(10.0, 18.5), "South lawn east grows grass")
-	_assert(not mask.allows_grass(0.0, 18.0), "No grass on the north-south path")
-	_assert(not mask.allows_grass(-6.0, 15.5), "No grass on the east-west path (front plaza)")
-	_assert(not mask.allows_grass(0.0, 12.0), "No grass on the fountain plaza")
-	_assert(not mask.allows_grass(-6.0, 5.0), "No grass on the front terrace")
+	_assert(mask.allows_grass(-18.0, 18.0), "South lawn west grows grass")
+	_assert(mask.allows_grass(18.0, 18.5), "South lawn east grows grass")
+	_assert(not mask.allows_grass(0.0, 18.0), "No grass on the north-south driveway")
+	_assert(not mask.allows_grass(-6.0, 15.5), "No grass on the arrival court")
+	_assert(not mask.allows_grass(0.0, 21.5), "No grass on the south fountain pool")
+	_assert(not mask.allows_grass(-6.0, -16.0), "No grass on the north pool deck")
 	_assert(not mask.allows_grass(0.0, -5.0), "No grass inside the house footprint")
 
 	# Tufts: thousands, drawn with few MultiMesh instances, none on a blocked cell.
@@ -75,16 +75,16 @@ func _run_tests() -> void:
 	var bc := _main.get("builder_controller") as BuilderController
 	bw.clear_all()
 	await _wait(0.3)
-	var probe := Vector2(-14.5, 18.0)
+	var probe := Vector2(-19.5, 19.0)
 	var before := _tufts_near(grass, probe, 0.9)
-	for gz in range(32, 40, 2):
-		bc.command_stack.execute_command(BuilderCommandStack.PlaceSurfaceTileCommand.new("stone", 0, Vector2i(-29, gz)), bw)
+	for gz in range(36, 40, 2):
+		bc.command_stack.execute_command(BuilderCommandStack.PlaceSurfaceTileCommand.new("stone", 0, Vector2i(-39, gz)), bw)
 	await _wait(0.4)
 	_assert(not mask.allows_grass(probe.x, probe.y), "Grass mask follows a placed stone surface")
 	_assert(grass.last_rebuilt_blocks <= 2, "Only the touched lawn blocks were rebuilt (%d)" % grass.last_rebuilt_blocks)
-	# Measured on the path itself (tile -29 spans x -14.5..-14.0): with the denser lawn
+	# Measured on the path itself (tile -39 spans x -19.5..-19.0): with the denser lawn
 	# (VIS-GRASS) tufts may stand just outside the edge band, 0.16 m from the stones.
-	var after := _tufts_near(grass, Vector2(-14.25, 18.0), 0.2)
+	var after := _tufts_near(grass, Vector2(-19.25, 19.0), 0.2)
 	_assert(before > 0 and after == 0, "Tufts left the new path (%d -> %d)" % [before, after])
 	bw.clear_all()
 	await _wait(0.4)

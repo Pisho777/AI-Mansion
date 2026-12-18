@@ -19,8 +19,8 @@ const GRID_ORIGIN := Vector2(-18.0, -18.0)
 const MAP_MIN := Vector2i(-4, -3)
 const MAP_MAX := Vector2i(10, 7)
 ## Inclusive grid ranges of the initial city campus (Mansion + Alameda + Office HQ + Avenida Sul):
-## 9 x 5 = 45 lots (X -30..78, Z -18..42).
-const CORE_MIN := Vector2i(-1, 0)
+## 9 x 6 = 54 lots (X -30..78, Z -30..42).
+const CORE_MIN := Vector2i(-1, -1)
 const CORE_MAX := Vector2i(7, 4)
 
 const CARDINAL_SIDES := {

@@ -6,6 +6,8 @@ extends RefCounted
 ## 2nd floor, cellar, twin staircase, garden pavilions), MansionRooms (furniture, decor,
 ## lighting, anchors), and NavigationRegion3D into one continuous MansionEstate.
 
+const ElevatorSystemScript := preload("res://scripts/world/elevator_system.gd")
+
 static func build_continuous_estate(wall_system: SmartWallSystem = null) -> Node3D:
 	var root := Node3D.new()
 	root.name = "MansionEstate"
@@ -31,6 +33,48 @@ static func build_continuous_estate(wall_system: SmartWallSystem = null) -> Node
 	rooms.populate_all(levels)
 	OfficeHQArchitecture.new(arch).build_into()
 	OfficeHQRooms.new().populate_into(levels)
+
+	# Keep dynamic AutoGate assemblies as children of MansionEstate (outside NavigationRegion3D)
+	# so closed sliding leaves block CharacterBody3D physics on layer 1 without sealing static NavMesh paths.
+	for g_any in nav_region.find_children("*", "AutoGate", true, false):
+		var gate := g_any as Node3D
+		if gate != null and gate.get_parent() != null:
+			var g_pos := gate.position
+			gate.get_parent().remove_child(gate)
+			root.add_child(gate)
+			gate.position = g_pos
+
+	var stair_rail_cols := Node3D.new()
+	stair_rail_cols.name = "StairHandrailColliders"
+	root.add_child(stair_rail_cols)
+	for sb_any in nav_region.find_children("*", "StaticBody3D", true, false):
+		var sb := sb_any as StaticBody3D
+		if sb != null and bool(sb.get_meta("nav_exclude", false)) and sb.get_parent() != null:
+			var xf := sb.transform
+			var cur := sb.get_parent() as Node3D
+			while cur != null and cur != root:
+				xf = cur.transform * xf
+				cur = cur.get_parent() as Node3D
+			sb.get_parent().remove_child(sb)
+			stair_rail_cols.add_child(sb)
+			sb.transform = xf
+
+	var elevator := ElevatorSystemScript.new()
+	root.add_child(elevator)
+	elevator.add_to_group("elevators")
+	elevator.setup(
+		"MansionElevator",
+		MansionPlan.ELEVATOR_SHAFT.get_center(),
+		Vector3(0.0, 0.0, 1.0),
+		[
+			{"storey": -1, "label": "Subsolo (-1)", "short": "-1", "elevation": WorldLevels.storey_elevation(-1)},
+			{"storey": 0, "label": "1º Andar (Térreo)", "short": "1º", "elevation": WorldLevels.storey_elevation(0)},
+			{"storey": 1, "label": "2º Andar (Superior)", "short": "2º", "elevation": WorldLevels.storey_elevation(1)},
+		],
+		wall_system,
+		nav_region
+	)
+
 	root.set_meta("levels", levels)
 
 	# Bake navigation mesh only after entering the SceneTree to avoid root-not-in-tree errors
@@ -61,7 +105,7 @@ static func get_room_id_for_position(pos: Vector3) -> String:
 	# Inside a footprint but outside every room of that storey (e.g. the térreo deck
 	# under a low roof, or the basement outside the cellar): nearest storey room.
 	if storey == -1:
-		return "cellar"
+		return "basement_hall"
 	id = MansionPlan.room_at(pos.x, pos.z, 0)
 	return id if id != "" else "grand_hall"
 
@@ -82,8 +126,8 @@ static func get_room_label_for_position(pos: Vector3) -> String:
 			return "Cidade — Alameda Central"
 		if absf(pos.x) < 5.5 and pos.z > 17.5 and pos.z < 26.0:
 			return "Solo — Jardim, Praça da Fonte"
-		if absf(pos.x) < 4.5 and pos.z < -10.0:
-			return "Solo — Jardim, Fonte dos Fundos"
+		if pos.z < -12.0 and absf(pos.x) < 18.0:
+			return "Solo — Piscina Borda Infinita & Terraço"
 		if pos.z > 21.5 and absf(pos.x) > 4.5:
 			return "Solo — Jardim, Parterres"
 		return "Solo — Jardim & Pátio Externo"
