@@ -128,6 +128,7 @@ export function buildDefaultPreferences(): AppPreferences {
       vsync: true,
       renderScale: 1.0,
       shadowQuality: 'high',
+      maxFps: 0,
     },
     worldTime: {
       mode: 'game',

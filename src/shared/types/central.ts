@@ -507,6 +507,8 @@ export interface GraphicsPreferencesSnapshot {
   vsync: boolean;
   renderScale: number;
   shadowQuality: 'low' | 'medium' | 'high';
+  /** Frame-rate cap (Godot Engine.max_fps); 0 = unlimited. Independent from VSync. */
+  maxFps: 0 | 30 | 60 | 120 | 144 | 240;
 }
 
 export type WorldTimeMode = 'game' | 'realtime';

@@ -17,6 +17,7 @@ const PauseMenuPanelScript := preload("res://scripts/settings/pause_menu_panel.g
 const LocalizationScript := preload("res://scripts/i18n/localization_manager.gd")
 const FloorSelectorHUDScript := preload("res://scripts/world/floor_selector_hud.gd")
 const FootstepControllerScript := preload("res://scripts/audio/footstep_controller.gd")
+const PerformanceOverlayScript := preload("res://scripts/ui/performance_overlay.gd")
 
 const STATE_PATH := "user://godot_state.json"
 const PetManagerScript := preload("res://scripts/pets/pet_manager.gd")
@@ -107,6 +108,11 @@ var garden_ambience: GardenAmbience
 var interaction_ring: InteractionRing
 var floor_selector_hud: FloorSelectorHUDScript
 var footstep_controller: FootstepControllerScript
+## PERF-001: diagnostic overlay (FPS, frame time, render CPU/GPU) — off unless enabled.
+var perf_overlay: PerformanceOverlayScript
+## Monitor the frame cap was resolved for (moving the window to another screen re-applies it).
+var _frame_limit_screen: int = -1
+var _frame_limit_hz: float = -1.0
 
 func _ready() -> void:
 	cam_rig.target_node = master
@@ -218,6 +224,7 @@ func _process(delta: float) -> void:
 	if _persist_timer >= 1.5:
 		_persist_timer = 0.0
 		_save_state()
+		_check_frame_limit_monitor()
 
 	var is_world_paused := (pause_menu != null and pause_menu.visible) or (command_center_overlay != null and command_center_overlay.visible)
 	if day_night_cycle_enabled and not is_world_paused:
@@ -659,6 +666,11 @@ func _setup_graphics_system() -> void:
 	graphics_panel.panel_visibility_changed.connect(func(_is_open: bool) -> void:
 		_sync_master_input_state()
 	)
+	graphics_panel.frame_settings_changed.connect(_on_frame_settings_changed)
+
+	perf_overlay = PerformanceOverlayScript.new()
+	perf_overlay.measured_viewport = sub_viewport
+	$HUD.add_child(perf_overlay)
 
 	var bottom_bar := $HUD/BottomBar
 	if bottom_bar != null:
@@ -702,6 +714,7 @@ func apply_graphics_settings(apply_window_geometry: bool = true, persist: bool =
 	Character2DIn3D.readability_lights_enabled = graphics_settings.quality_preset != GraphicsSettingsScript.QUALITY_LOW
 	if cam_rig != null:
 		cam_rig.set_tilt_shift_strength(GraphicsSettingsScript.tilt_shift_for(graphics_settings.quality_preset, graphics_settings.visual_effects_enabled))
+	_refresh_frame_limit_state()
 	if persist:
 		graphics_settings.save_to_disk()
 	if graphics_panel != null:
@@ -713,6 +726,44 @@ func apply_graphics_settings(apply_window_geometry: bool = true, persist: bool =
 			graphics_settings.get_runtime_summary(root_win, sub_viewport)
 		)
 		pause_menu.sync_all_from_settings()
+
+## Frame-rate cap / performance overlay changed in a menu: applied immediately (no window
+## re-layout, no restart) and saved.
+func _on_frame_settings_changed() -> void:
+	if graphics_settings == null:
+		return
+	graphics_settings.apply_frame_limit()
+	_refresh_frame_limit_state()
+	if _persist_graphics_enabled:
+		graphics_settings.save_to_disk()
+	if pause_menu != null:
+		pause_menu.sync_frame_limit_controls()
+	if graphics_panel != null:
+		graphics_panel.sync_frame_limit_controls()
+
+func _refresh_frame_limit_state() -> void:
+	if graphics_settings == null:
+		return
+	_frame_limit_screen = DisplayServer.window_get_current_screen() if DisplayServer.get_name() != "headless" else -1
+	_frame_limit_hz = graphics_settings.get_monitor_refresh_rate()
+	if perf_overlay != null:
+		perf_overlay.set_enabled(graphics_settings.perf_overlay_enabled)
+		perf_overlay.frame_limit_text = "%s · Engine.max_fps=%d" % [graphics_settings.describe_frame_limit(), Engine.max_fps]
+
+## The cap depends on the monitor's refresh rate when VSync is on; re-resolve it when the
+## window lands on a screen with another frequency.
+func _check_frame_limit_monitor() -> void:
+	if graphics_settings == null or DisplayServer.get_name() == "headless":
+		return
+	var scr := DisplayServer.window_get_current_screen()
+	if scr == _frame_limit_screen and is_equal_approx(DisplayServer.screen_get_refresh_rate(scr), _frame_limit_hz):
+		return
+	graphics_settings.apply_frame_limit()
+	_refresh_frame_limit_state()
+	if pause_menu != null:
+		pause_menu.sync_frame_limit_controls()
+	if graphics_panel != null:
+		graphics_panel.sync_frame_limit_controls()
 
 func _on_root_viewport_resized() -> void:
 	if graphics_settings == null:
@@ -785,6 +836,7 @@ func _setup_pause_and_central_ui() -> void:
 		if graphics_panel != null:
 			graphics_panel.sync_from_settings()
 	)
+	pause_menu.graphics_frame_settings_changed.connect(_on_frame_settings_changed)
 	pause_menu.graphics_reset_requested.connect(func() -> void:
 		graphics_settings.reset_defaults()
 		apply_graphics_settings(true, _persist_graphics_enabled)
@@ -863,6 +915,7 @@ func _sync_preferences_to_backend() -> void:
 			"qualityPreset": graphics_settings.quality_preset,
 			"msaaOverride": graphics_settings.msaa_override,
 			"vsync": graphics_settings.vsync_enabled,
+			"maxFps": graphics_settings.max_fps,
 			"renderScale": graphics_settings.render_scale,
 			"shadowQuality": graphics_settings.shadow_quality,
 		},

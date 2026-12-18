@@ -30,6 +30,7 @@ const DEFAULT_GRAPHICS: GraphicsPreferencesSnapshot = {
   vsync: true,
   renderScale: 1,
   shadowQuality: 'high',
+  maxFps: 0,
 };
 
 const DEFAULT_AUDIO: AudioPreferences = {
