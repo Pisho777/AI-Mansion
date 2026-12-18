@@ -97,6 +97,28 @@ export const governancePolicyInputSchema = z.object({
       fallbackPolicy: z.enum(['none', 'cheaper_model', 'ask_master']).optional(),
     })
     .optional(),
+  /** OPS-AUTO: autonomy level and limits of the Autonomous Operations Manager */
+  operations: z
+    .object({
+      autonomyLevel: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).optional(),
+      supervisorIntervalMs: z.number().int().min(1_000).max(3_600_000).optional(),
+      maxRecoveryAttemptsPerTask: z.number().int().min(0).max(20).optional(),
+      maxRecoveryDepthPerRun: z.number().int().min(0).max(200).optional(),
+      maxTaskWallClockMs: z
+        .number()
+        .int()
+        .min(10_000)
+        .max(7 * 24 * 3_600_000)
+        .optional(),
+      stalePendingMs: z
+        .number()
+        .int()
+        .min(1_000)
+        .max(24 * 3_600_000)
+        .optional(),
+      maxModelCallsPerDay: z.number().int().min(0).max(1_000_000).nullable().optional(),
+    })
+    .optional(),
 });
 
 export type GovernancePolicyInput = z.infer<typeof governancePolicyInputSchema>;

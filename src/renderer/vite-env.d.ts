@@ -103,6 +103,9 @@ import type {
   ActiveSessionView,
   ConversationSession,
   SendConversationMessageResult,
+  OperationsIncident,
+  OperationsStatusSnapshot,
+  TaskContract,
 } from '@shared/types';
 
 declare module '*.css' {
@@ -258,6 +261,11 @@ declare global {
         listMessages: (taskId?: string) => Promise<unknown[]>;
         listValidations: (taskId?: string) => Promise<unknown[]>;
         onOrchestrationEvent: (listener: (event: unknown) => void) => () => void;
+        operationsStatus: () => Promise<OperationsStatusSnapshot | null>;
+        listOperationsIncidents: () => Promise<OperationsIncident[]>;
+        getTaskContract: (taskId: string) => Promise<TaskContract | null>;
+        approveOperationsIncident: (incidentId: string) => Promise<OperationsIncident | null>;
+        onOperationsIncident: (listener: (incident: unknown) => void) => () => void;
       };
       blueprint: {
         listScopes: () => Promise<BlueprintScopeSummary[]>;

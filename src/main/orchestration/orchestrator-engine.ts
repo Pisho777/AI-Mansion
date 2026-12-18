@@ -47,6 +47,7 @@ import { PathValidator } from '../security/path-validator';
 import type { PermissionManager } from '../security/permission-manager';
 import { verifyDeliverables } from './deliverable-verifier';
 import { HandoffManager } from './handoff-manager';
+import type { OrchestratorOperationsHooks } from './operations-hooks';
 import type { OrganizationService } from './organization-service';
 import {
   analyzeAndPlanGoal,
@@ -151,6 +152,8 @@ export class OrchestratorEngine {
   private readonly launchingTasks = new Set<string>();
   private scheduling = false;
   private stopped = false;
+  /** Autonomous Operations layer (OPS-AUTO); absent = legacy behaviour */
+  private operationsHooks?: OrchestratorOperationsHooks;
 
   constructor(options: OrchestratorEngineOptions) {
     this.registry = options.registry;
@@ -189,6 +192,16 @@ export class OrchestratorEngine {
 
   private isStopped(): boolean {
     return this.stopped;
+  }
+
+  /** Attach the Autonomous Operations layer (Supervisor, contracts, independent validation). */
+  setOperationsHooks(hooks: OrchestratorOperationsHooks | undefined): void {
+    this.operationsHooks = hooks;
+  }
+
+  /** True while the task is launching or running in this process (not just marked running). */
+  isTaskActive(taskId: string): boolean {
+    return this.activeRuns.has(taskId) || this.launchingTasks.has(taskId);
   }
 
   /** Reconcile stale running tasks left from previous session crash/exit */
@@ -440,6 +453,7 @@ export class OrchestratorEngine {
           stepInstructions,
           expectedDeliverables: step.expectedDeliverables,
           validationCommands: step.validationCommands,
+          ...(step.contract ? { stepContract: step.contract } : {}),
           stepTimeoutMs: step.retryPolicy.timeoutMs,
           maxRevisions: step.retryPolicy.maxRevisions,
           maxRetries: step.retryPolicy.maxRetries,
@@ -784,6 +798,15 @@ export class OrchestratorEngine {
       return await this.executeTaskOnce(taskId);
     } finally {
       this.launchingTasks.delete(taskId);
+      // A task sent back to the queue from inside its own run (self-revision, retry) was skipped
+      // by the processQueue call made while it was still "launching": schedule it again now.
+      // Without this, a task with revisions sat in "pending" until an unrelated event (OPS-AUTO).
+      const after = this.isStopped() ? null : this.database.getTask(taskId);
+      if (after && (after.status === 'pending' || after.status === 'assigned')) {
+        setImmediate(() => {
+          void this.processQueue();
+        });
+      }
     }
   }
 
@@ -819,6 +842,34 @@ export class OrchestratorEngine {
     const channelBlock = this.checkChannelPreflight(task, orgProfile);
     if (channelBlock) {
       return this.failTask(task, channelBlock);
+    }
+
+    // OPS-AUTO pre-flight: budget/time limits; a blocked task waits for the Master, it is not
+    // failed (failing would cascade to the downstream steps).
+    const opsPreflight = this.operationsHooks?.preflight?.(task);
+    if (opsPreflight && !opsPreflight.allowed) {
+      const blocked = this.database.updateTask(task.id, {
+        status: 'waiting_approval',
+        reviewStatus: 'escalated',
+        metadata: {
+          ...task.metadata,
+          operationsBlock: {
+            reason: opsPreflight.reason,
+            failureClass: opsPreflight.failureClass,
+            at: Date.now(),
+          },
+        },
+        result: { success: false, error: opsPreflight.reason },
+      });
+      this.emitOrchestration({
+        type: 'task_reviewed',
+        taskId: task.id,
+        projectId: task.projectId,
+        workflowRunId: task.workflowRunId,
+        message: `Execução bloqueada antes de iniciar: ${opsPreflight.reason}`,
+        timestamp: Date.now(),
+      });
+      return blocked;
     }
 
     const byId = new Map(this.database.listTasks().map(t => [t.id, t]));
@@ -1209,6 +1260,53 @@ export class OrchestratorEngine {
                 failedCount:
                   validationSummary.failedCount + (processed.status === 'failed' ? 1 : 0),
                 notes: [validationSummary.notes, `Ferramenta da farm: ${processed.notes}`]
+                  .filter(Boolean)
+                  .join('\n'),
+              };
+            }
+          }
+          // OPS-AUTO: independent validation — opens the files, reads them, checks fields,
+          // premises of the Master and consistency. The executor's answer is never proof.
+          if (!valAbort.signal.aborted && this.operationsHooks?.validateDelivery) {
+            let contractCheck: ReturnType<
+              NonNullable<OrchestratorOperationsHooks['validateDelivery']>
+            > = null;
+            try {
+              contractCheck = this.operationsHooks.validateDelivery(task, {
+                output: accumulatedText,
+                executionId,
+                allowedRoots: effectiveRoots,
+              });
+            } catch (err) {
+              contractCheck = {
+                taskId: task.id,
+                contractVersion: 0,
+                executionId,
+                status: 'failed',
+                validator: 'deterministic',
+                issues: [
+                  `Validador independente falhou: ${err instanceof Error ? err.message : String(err)}`,
+                ],
+                evidence: [],
+                extractedFields: {},
+                failureClass: 'validation',
+                checkedAt: Date.now(),
+              };
+            }
+            if (contractCheck && contractCheck.status !== 'not_applicable') {
+              const passed = contractCheck.status === 'passed';
+              validationSummary = {
+                ...validationSummary,
+                status: passed ? validationSummary.status : 'failed',
+                requiredCount: validationSummary.requiredCount + 1,
+                passedCount: validationSummary.passedCount + (passed ? 1 : 0),
+                failedCount: validationSummary.failedCount + (passed ? 0 : 1),
+                notes: [
+                  validationSummary.notes,
+                  passed
+                    ? `Contrato v${contractCheck.contractVersion} validado de forma independente (${contractCheck.evidence.length} evidências).`
+                    : `Validação independente do contrato v${contractCheck.contractVersion} reprovou: ${contractCheck.issues.join(' | ')}`,
+                ]
                   .filter(Boolean)
                   .join('\n'),
               };
@@ -1887,8 +1985,13 @@ export class OrchestratorEngine {
       parts.push(`Critérios de aceitação:\n- ${task.acceptanceCriteria.join('\n- ')}`);
     }
 
+    const brief = this.operationsHooks?.contractBrief?.(task);
+    if (brief) parts.push(brief);
+
     const stepType = task.metadata.stepType as WorkflowStepType | undefined;
     if (stepType === 'review' || stepType === 'supervisor_approval') {
+      const evidence = this.operationsHooks?.collectReviewEvidence?.(task);
+      if (evidence) parts.push(evidence);
       parts.push(
         [
           'Formato obrigatório de avaliação formal (responda SOMENTE com JSON estrito):',
@@ -2183,6 +2286,39 @@ export class OrchestratorEngine {
       }
     }
 
+    // OPS-AUTO: once the local retry budget is spent, a technical failure goes to the Supervisor
+    // (classify → decide → recover) instead of being re-sent to the same agent as a "revision".
+    if (this.operationsHooks && Boolean(streamError ?? timedOut)) {
+      const error = streamError ?? 'Timeout sem resposta do agente';
+      this.database.saveExecution({
+        ...execRecord,
+        status: 'failed',
+        completedAt,
+        durationMs,
+        output: accumulatedText,
+        error,
+      });
+      const failed = this.database.updateTask(task.id, {
+        status: 'failed',
+        completedAt: Date.now(),
+        result: { success: false, output: accumulatedText, error },
+      });
+      this.notifyCharacterIdle(orgProfile, assignedAgent, task.id, 'error');
+      this.emitOrchestration({
+        type: 'execution_failed',
+        taskId: task.id,
+        executionId: execRecord.executionId,
+        agentId: assignedAgent,
+        agentProfileId: orgProfile?.id,
+        projectId: task.projectId,
+        workflowRunId: task.workflowRunId,
+        message: error,
+        timestamp: Date.now(),
+      });
+      void this.processQueue();
+      return failed;
+    }
+
     // Record immutable DeliverableVersion when there is meaningful output or verified artifacts
     const hasDeliverableContent =
       accumulatedText.trim().length > 0 ||
@@ -2250,7 +2386,7 @@ export class OrchestratorEngine {
           }).composedSystemPrompt
         : undefined;
 
-    const formal = await evaluateWithFormalReview({
+    let formal = await evaluateWithFormalReview({
       task,
       output: accumulatedText,
       hadError: streamError,
@@ -2271,6 +2407,79 @@ export class OrchestratorEngine {
           ? task.metadata.stepTimeoutMs
           : this.defaultStepTimeoutMs,
     });
+
+    // OPS-AUTO review guard: a reviewer cannot approve what the independent validator failed,
+    // an executor cannot approve its own work, and an "evidence missing" complaint is answered
+    // with evidence read from the files (review repeated), never forwarded to the Master.
+    if (isReviewStage && this.operationsHooks?.guardReviewDecision) {
+      const guard = this.operationsHooks.guardReviewDecision({
+        task,
+        evaluation: formal.evaluation,
+      });
+      if (guard?.rerunReview) {
+        const reruns =
+          typeof task.metadata.evidenceReruns === 'number' ? task.metadata.evidenceReruns : 0;
+        this.database.saveExecution({
+          ...execRecord,
+          status: 'completed',
+          completedAt: Date.now(),
+          durationMs,
+          output: accumulatedText,
+          error: guard.note,
+        });
+        this.logMessage({
+          taskId: task.id,
+          executionId: execRecord.executionId,
+          fromAgentId: 'orchestrator',
+          toAgentId: orgProfile?.id ?? assignedAgent,
+          role: 'supervisor',
+          content: guard.note ?? guard.rerunReview.feedback,
+          status: 'rejected',
+        });
+        const rerun = this.database.updateTask(task.id, {
+          status: 'pending',
+          reviewStatus: 'pending_review',
+          completedAt: undefined,
+          metadata: {
+            ...task.metadata,
+            evidenceReruns: reruns + 1,
+            lastReviewFeedback: guard.rerunReview.feedback,
+          },
+        });
+        this.notifyCharacterIdle(orgProfile, assignedAgent, task.id, 'idle');
+        void this.processQueue();
+        return rerun;
+      }
+      if (guard && guard.evaluation !== formal.evaluation) {
+        const approved = guard.evaluation.decision === 'approved';
+        formal = {
+          ...formal,
+          evaluation: guard.evaluation,
+          legacyReview: {
+            ...formal.legacyReview,
+            approved,
+            notes: guard.note ?? guard.evaluation.summary,
+            requiresRevision: guard.evaluation.decision === 'revision_requested',
+            qaDecision:
+              guard.evaluation.decision === 'escalated'
+                ? 'inconclusive'
+                : guard.evaluation.decision,
+            validationStatus: approved ? 'passed' : 'failed',
+          },
+        };
+        if (guard.note) {
+          this.logMessage({
+            taskId: task.id,
+            executionId: execRecord.executionId,
+            fromAgentId: 'orchestrator',
+            toAgentId: orgProfile?.id ?? assignedAgent,
+            role: 'supervisor',
+            content: guard.note,
+            status: approved ? 'delivered' : 'rejected',
+          });
+        }
+      }
+    }
 
     const evalDecision = formal.evaluation;
     if (deliverableVersion) {
@@ -2434,6 +2643,17 @@ export class OrchestratorEngine {
             },
           });
           this.notifyCharacterIdle(orgProfile, assignedAgent, task.id, 'waiting_approval');
+          this.emitOrchestration({
+            type: 'task_reviewed',
+            taskId: task.id,
+            executionId: execRecord.executionId,
+            agentId: assignedAgent,
+            agentProfileId: orgProfile?.id,
+            projectId: task.projectId,
+            workflowRunId: task.workflowRunId,
+            message: escNote,
+            timestamp: Date.now(),
+          });
           return escalated;
         }
       }
@@ -2489,6 +2709,17 @@ export class OrchestratorEngine {
         }),
       });
       this.notifyCharacterIdle(orgProfile, assignedAgent, task.id, 'waiting_approval');
+      this.emitOrchestration({
+        type: 'task_reviewed',
+        taskId: task.id,
+        executionId: execRecord.executionId,
+        agentId: assignedAgent,
+        agentProfileId: orgProfile?.id,
+        projectId: task.projectId,
+        workflowRunId: task.workflowRunId,
+        message: `Limite de revisões atingido: ${feedback}`,
+        timestamp: Date.now(),
+      });
       return escTask;
     }
 
@@ -2798,11 +3029,22 @@ export class OrchestratorEngine {
   }
 
   private failTask(task: Task, reason: string): Task | null {
-    return this.database.updateTask(task.id, {
+    const failed = this.database.updateTask(task.id, {
       status: 'failed',
       completedAt: Date.now(),
       result: { success: false, error: reason },
     });
+    this.emitOrchestration({
+      type: 'execution_failed',
+      taskId: task.id,
+      agentId: task.assignee,
+      agentProfileId: task.assigneeProfileId,
+      projectId: task.projectId,
+      workflowRunId: task.workflowRunId,
+      message: reason,
+      timestamp: Date.now(),
+    });
+    return failed;
   }
 
   private logMessage(entry: Omit<OrchestrationMessage, 'id' | 'timestamp'>): void {
@@ -2839,5 +3081,13 @@ export class OrchestratorEngine {
 
   private emitOrchestration(ev: OrchestrationEvent): void {
     this.onOrchestrationEvent?.(ev);
+    try {
+      this.operationsHooks?.onEvent?.(ev);
+    } catch (err) {
+      this.logger?.error({
+        action: 'operations_hook_failed',
+        payload: { type: ev.type, taskId: ev.taskId, error: String(err) },
+      });
+    }
   }
 }

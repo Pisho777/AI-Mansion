@@ -935,7 +935,9 @@ export interface OrchestrationEvent {
     | 'handoff_failed'
     | 'review_decision'
     | 'schedule_triggered'
-    | 'organization_updated';
+    | 'organization_updated'
+    | 'operations_incident'
+    | 'operations_recovery';
   taskId: string;
   executionId?: string;
   agentId?: AdapterId;
@@ -1146,3 +1148,4 @@ export * from './desktop';
 export * from './channel';
 export * from './native-agents';
 export * from './blueprint';
+export * from './operations';

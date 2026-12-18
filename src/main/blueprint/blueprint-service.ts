@@ -553,6 +553,9 @@ export class BlueprintService {
         : {}),
       ...(parsed.agentOverrides ? { agentOverrides: parsed.agentOverrides } : {}),
       budget: { ...current.budget, ...(parsed.budget ?? {}) },
+      ...(parsed.operations
+        ? { operations: { ...(current.operations ?? {}), ...parsed.operations } }
+        : {}),
     };
     const saved = this.db.blueprint.savePolicy(next);
     this.db.appendAuditLog({

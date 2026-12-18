@@ -799,6 +799,75 @@ const MIGRATIONS: MigrationDefinition[] = [
       );
     `,
   },
+  {
+    version: 12,
+    name: 'v12_autonomous_operations',
+    // Autonomous Operations Manager (docs/arquitetura/autonomous-operations-architecture.md):
+    // versioned task contracts, independent validation evidence, Supervisor incidents with
+    // recovery decisions, operational memory and the Supervisor checkpoint. Additive only.
+    sql: `
+      CREATE TABLE IF NOT EXISTS task_contracts (
+        task_id TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        reason TEXT NOT NULL DEFAULT '',
+        data_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (task_id, version)
+      );
+
+      CREATE TABLE IF NOT EXISTS contract_validations (
+        id TEXT PRIMARY KEY,
+        task_id TEXT NOT NULL,
+        contract_version INTEGER NOT NULL,
+        execution_id TEXT,
+        status TEXT NOT NULL,
+        data_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_contract_validations_task
+        ON contract_validations(task_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS operations_incidents (
+        id TEXT PRIMARY KEY,
+        dedupe_key TEXT NOT NULL UNIQUE,
+        scope_id TEXT NOT NULL,
+        channel_id TEXT,
+        project_id TEXT,
+        workflow_run_id TEXT,
+        task_id TEXT,
+        kind TEXT NOT NULL,
+        failure_class TEXT,
+        severity TEXT NOT NULL,
+        status TEXT NOT NULL,
+        data_json TEXT NOT NULL,
+        detected_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        resolved_at INTEGER
+      );
+      CREATE INDEX IF NOT EXISTS idx_ops_incidents_status ON operations_incidents(status, updated_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_ops_incidents_task ON operations_incidents(task_id);
+      CREATE INDEX IF NOT EXISTS idx_ops_incidents_run ON operations_incidents(workflow_run_id);
+
+      CREATE TABLE IF NOT EXISTS operational_memory (
+        id TEXT PRIMARY KEY,
+        scope_kind TEXT NOT NULL,
+        scope_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        mem_key TEXT NOT NULL,
+        data_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_ops_memory_lookup
+        ON operational_memory(scope_kind, scope_id, kind, mem_key);
+      CREATE INDEX IF NOT EXISTS idx_ops_memory_key ON operational_memory(kind, mem_key);
+
+      CREATE TABLE IF NOT EXISTS supervisor_state (
+        key TEXT PRIMARY KEY,
+        value_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+    `,
+  },
 ];
 
 /** Highest schema version this build knows how to apply. */

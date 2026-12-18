@@ -13,6 +13,7 @@ import type {
   OrganizationalRoleInput,
   WorkflowInput,
 } from './organization';
+import type { OperationsPolicyInput } from './operations';
 
 /** 'global' = Organização principal (resources with channel_id NULL); otherwise a channel id. */
 export type BlueprintScopeId = string;
@@ -315,6 +316,8 @@ export interface GovernancePolicy {
   /** Per-agent override of the autonomy mode (spec §7.2, last paragraph) */
   agentOverrides?: Record<string, AutonomyMode>;
   budget: GovernanceBudget;
+  /** Autonomous Operations Manager settings (OPS-AUTO); channel scopes override the global one */
+  operations?: OperationsPolicyInput;
   updatedAt: number;
 }
 
