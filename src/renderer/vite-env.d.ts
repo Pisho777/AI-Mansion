@@ -10,6 +10,7 @@ import type {
   BlueprintGraph,
   BlueprintLayoutUpdate,
   BlueprintScopeSummary,
+  BuildingFloorCapacityView,
   GovernancePolicy,
   OrganizationVersionDiffEntry,
   OrganizationVersionSummary,
@@ -18,6 +19,9 @@ import type {
   MemoryCallResult,
   BroadcastMessageResult,
   CharacterPauseResult,
+  OfficeAgentPresenceView,
+  OfficeProjectProgressView,
+  OfficeSpaceConfig,
   PermissionProfile,
   PermissionSet,
   BackupSummary,
@@ -99,6 +103,7 @@ import type {
   WorkflowDefinition,
   WorkflowInput,
   WorkflowVersion,
+  WorldSimulationPreferences,
   OperationalAgentSummary,
   ActiveSessionView,
   ConversationSession,
@@ -107,6 +112,15 @@ import type {
   OperationsStatusSnapshot,
   TaskContract,
 } from '@shared/types';
+
+export interface OfficePresenceSnapshot {
+  serverTime: number;
+  officeRoster: OfficeAgentPresenceView[];
+  activeProjects: OfficeProjectProgressView[];
+  officeCapacities: BuildingFloorCapacityView[];
+  worldSimulation: WorldSimulationPreferences;
+  officeSpace: OfficeSpaceConfig;
+}
 
 declare module '*.css' {
   const content: string;
@@ -292,6 +306,14 @@ declare global {
       };
       org: {
         getMonitoring: () => Promise<OrganizationMonitoringSnapshot>;
+        getOfficePresence: () => Promise<OfficePresenceSnapshot>;
+        getOfficeCapacities: () => Promise<BuildingFloorCapacityView[]>;
+        updateOfficeSpace: (config: OfficeSpaceConfig) => Promise<OfficeSpaceConfig>;
+        assignWorkstation: (
+          profileId: string,
+          workstationId: string | null
+        ) => Promise<OrganizationalAgentProfile>;
+        autoAssignWorkstations: (channelId?: string) => Promise<OrganizationalAgentProfile[]>;
         listDepartments: (includeInactive?: boolean) => Promise<Department[]>;
         saveDepartment: (input: DepartmentInput) => Promise<Department>;
         setDepartmentActive: (id: string, active: boolean) => Promise<Department>;

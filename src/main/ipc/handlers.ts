@@ -10,14 +10,22 @@ import type {
   AdapterPublicInfo,
   ApprovalDecision,
   ApprovalType,
+  BuildingFloorCapacityView,
   HealthCheckResult,
   MessageOptions,
+  OfficeSpaceConfig,
+  OrganizationalAgentProfile,
   SessionConfig,
   TypedAgentEvent,
   VNCancelResult,
 } from '@shared/types';
-import { messageOptionsSchema, permissionSetSchema } from '@shared/schemas';
-import { generateUUID } from '@shared/utils';
+import {
+  messageOptionsSchema,
+  officeSpaceConfigInputSchema,
+  permissionSetSchema,
+} from '@shared/schemas';
+import { ValidationError, generateUUID } from '@shared/utils';
+import type { OfficePresenceSnapshot } from '../orchestration/office-presence-service';
 import type { AdapterRegistry } from '../adapters';
 import type { EventBus } from '../events/event-bus';
 import type { UsageTracker } from '../events/usage-tracker';
@@ -60,6 +68,21 @@ const locateInWorldInputSchema = z.object({
   mode: z.enum(['focus', 'teleport']).default('focus'),
 });
 
+const assignWorkstationInputSchema = z.object({
+  profileId: nonEmptyStringSchema,
+  workstationId: nonEmptyStringSchema.nullable(),
+});
+
+const autoAssignWorkstationsInputSchema = z.string().trim().min(1).max(128).optional();
+
+export interface OfficePresenceHandlers {
+  getOfficePresence: () => OfficePresenceSnapshot;
+  getOfficeCapacities: () => BuildingFloorCapacityView[];
+  updateOfficeSpace: (config: OfficeSpaceConfig) => OfficeSpaceConfig;
+  assignWorkstation: (profileId: string, workstationId: string | null) => OrganizationalAgentProfile;
+  autoAssignWorkstations: (channelId?: string) => OrganizationalAgentProfile[];
+}
+
 export interface WorldLocateRequest {
   sessionId?: string;
   characterId?: string;
@@ -100,6 +123,7 @@ export class AgentIPCHandlers {
   private readonly eventBus?: EventBus;
   private readonly usageTracker?: UsageTracker;
   private worldLocateHandler?: (req: WorldLocateRequest) => WorldLocateResult;
+  private officePresenceHandlers?: OfficePresenceHandlers;
   private readonly sessions = new Map<string, SessionMapping>();
   private readonly activeTurnSessions = new Map<string, { runId: string; adapterId: AdapterId }>();
   private readonly completedTurnSessions = new Set<string>();
@@ -120,6 +144,68 @@ export class AgentIPCHandlers {
 
   setWorldLocateHandler(handler: (req: WorldLocateRequest) => WorldLocateResult): void {
     this.worldLocateHandler = handler;
+  }
+
+  setOfficePresenceHandlers(handlers: OfficePresenceHandlers): void {
+    this.officePresenceHandlers = handlers;
+  }
+
+  getOfficePresence(): OfficePresenceSnapshot {
+    if (!this.officePresenceHandlers) {
+      throw new ValidationError('Serviço de presença do escritório ainda não inicializado.');
+    }
+    return this.officePresenceHandlers.getOfficePresence();
+  }
+
+  getOfficeCapacities(): BuildingFloorCapacityView[] {
+    if (!this.officePresenceHandlers) {
+      throw new ValidationError('Serviço de presença do escritório ainda não inicializado.');
+    }
+    return this.officePresenceHandlers.getOfficeCapacities();
+  }
+
+  updateOfficeSpace(rawConfig: unknown): OfficeSpaceConfig {
+    if (!this.officePresenceHandlers) {
+      throw new ValidationError('Serviço de presença do escritório ainda não inicializado.');
+    }
+    const parsed = officeSpaceConfigInputSchema.safeParse(rawConfig);
+    if (!parsed.success) {
+      throw new ValidationError(
+        parsed.error.issues[0]?.message ?? 'Configuração espacial do escritório inválida.'
+      );
+    }
+    return this.officePresenceHandlers.updateOfficeSpace(parsed.data);
+  }
+
+  assignWorkstation(rawPayload: unknown): OrganizationalAgentProfile {
+    if (!this.officePresenceHandlers) {
+      throw new ValidationError('Serviço de presença do escritório ainda não inicializado.');
+    }
+    const parsed = assignWorkstationInputSchema.safeParse(rawPayload);
+    if (!parsed.success) {
+      throw new ValidationError(
+        parsed.error.issues[0]?.message ?? 'Parâmetros inválidos para atribuir estação.'
+      );
+    }
+    return this.officePresenceHandlers.assignWorkstation(
+      parsed.data.profileId,
+      parsed.data.workstationId
+    );
+  }
+
+  autoAssignWorkstations(rawChannelId?: unknown): OrganizationalAgentProfile[] {
+    if (!this.officePresenceHandlers) {
+      throw new ValidationError('Serviço de presença do escritório ainda não inicializado.');
+    }
+    const parsed = autoAssignWorkstationsInputSchema.safeParse(
+      rawChannelId === null || rawChannelId === '' ? undefined : rawChannelId
+    );
+    if (!parsed.success) {
+      throw new ValidationError(
+        parsed.error.issues[0]?.message ?? 'channelId inválido para auto-atribuição.'
+      );
+    }
+    return this.officePresenceHandlers.autoAssignWorkstations(parsed.data);
   }
 
   locateInWorld(rawPayload: unknown): WorldLocateResult {

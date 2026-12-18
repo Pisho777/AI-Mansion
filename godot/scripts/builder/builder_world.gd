@@ -9,6 +9,8 @@ extends Node3D
 signal geometry_changed
 signal structure_mutated(event_type: String, payload: Dictionary)
 
+const SemanticZoneRegistryScript := preload("res://scripts/world/semantic_zone_registry.gd")
+
 var catalog: RefCounted = null
 
 var _walls: Dictionary = {}        # id -> Dictionary
@@ -17,6 +19,7 @@ var _objects: Dictionary = {}      # id -> Dictionary
 var _void_zones: Dictionary = {}   # zone_id -> Rect2
 var _custom_rooms: Dictionary = {} # room_id -> Dictionary
 var _auto_rooms: Dictionary = {}   # room_id -> Dictionary
+var _auto_room_metadata: Dictionary = {} # room_id -> Dictionary
 var _suppress_mutation_events: bool = false
 var _pools: Dictionary = {}        # id -> pool data (PoolShape), ENV-POOL
 var _pool_nodes: Dictionary = {}   # id -> PoolStructure
@@ -147,6 +150,7 @@ func clear_all() -> void:
 	_void_zones.clear()
 	_custom_rooms.clear()
 	_auto_rooms.clear()
+	_auto_room_metadata.clear()
 	_wall_nodes.clear()
 	_stair_nodes.clear()
 	_object_nodes.clear()
@@ -789,6 +793,20 @@ func _rebuild_object_node(obj_id: String) -> void:
 			col.position = Vector3(float(off_d.get("x", 0.0)), float(off_d.get("y", 0.25)), float(off_d.get("z", 0.0)))
 			body.add_child(col)
 
+	var aid_l := asset_id.to_lower()
+	var cat_l := str(meta.get("category", "")).to_lower()
+	if cat_l == "assentos" or aid_l.contains("chair") or aid_l.contains("armchair") or aid_l.contains("sofa") or aid_l.contains("bench"):
+		var seat_kind := "sofa" if aid_l.contains("sofa") else ("armchair" if aid_l.contains("armchair") else ("bench" if aid_l.contains("bench") else "chair"))
+		holder.add_to_group("mansion_seats")
+		holder.set_meta("seat_info", {
+			"id": obj_id,
+			"kind": seat_kind,
+			"local_seat_offset": Vector3(0.0, 0.16, 0.0),
+			"local_approach_offset": Vector3(0.0, 0.0, -0.85) if seat_kind == "chair" else Vector3(0.0, 0.0, 0.85),
+			"local_front": Vector3(0.0, 0.0, 1.0),
+			"source": "builder",
+		})
+
 # --- SERIALIZATION ---
 
 func export_layout_dict() -> Dictionary:
@@ -814,6 +832,8 @@ func export_layout_dict() -> Dictionary:
 		"void_zones": void_out,
 		"objects": _objects.values().duplicate(true),
 		"rooms": _custom_rooms.values().duplicate(true),
+		"auto_room_metadata": _auto_room_metadata.duplicate(true),
+		"zone_options": SemanticZoneRegistryScript.ZONE_CATALOG,
 		"surfaces": surface_layer.export_surfaces() if surface_layer != null else [],
 		"pools": get_all_pools(),
 	}
@@ -839,7 +859,9 @@ func import_layout_dict(data: Dictionary) -> Dictionary:
 				int(rd.get("floor", 0)),
 				Rect2(rx, rz, rw, rd_m),
 				str(rd.get("name", "Custom Room")),
-				str(rd.get("category", "custom"))
+				str(rd.get("category", "custom")),
+				str(rd.get("zone_type", "")),
+				str(rd.get("owner_channel_id", ""))
 			)
 
 	for raw_v in data.get("void_zones", []):
@@ -883,9 +905,15 @@ func import_layout_dict(data: Dictionary) -> Dictionary:
 		if raw_p is Dictionary:
 			set_pool_data(str((raw_p as Dictionary).get("id", "")), raw_p as Dictionary)
 	pools_initialized = true
+	if data.has("auto_room_metadata") and data["auto_room_metadata"] is Dictionary:
+		_auto_room_metadata = (data["auto_room_metadata"] as Dictionary).duplicate(true)
 
 	_refresh_detected_rooms(BuilderConstants.FLOOR_0_INDEX)
 	_refresh_detected_rooms(BuilderConstants.FLOOR_1_INDEX)
+	for rid in _auto_room_metadata.keys():
+		if _auto_rooms.has(rid):
+			var meta_d := _auto_room_metadata[rid] as Dictionary
+			_apply_room_metadata_to_entry(_auto_rooms[rid] as Dictionary, str(meta_d.get("name", "")), str(meta_d.get("zone_type", "")), str(meta_d.get("owner_channel_id", "")))
 	_suppress_mutation_events = false
 	_emit_structure_mutation("environment.context.updated", {
 		"action": "import_layout",
@@ -1063,6 +1091,10 @@ func get_void_zones_array() -> Array[Dictionary]:
 		})
 	return out
 
+static func get_zone_options() -> Array[Dictionary]:
+	return SemanticZoneRegistryScript.ZONE_CATALOG.duplicate(true)
+
+
 func get_custom_and_detected_rooms() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for r in _custom_rooms.values():
@@ -1071,19 +1103,37 @@ func get_custom_and_detected_rooms() -> Array[Dictionary]:
 		out.append((ar as Dictionary).duplicate(true))
 	return out
 
-func register_room_zone(room_id: String, floor_idx: int, rect_xz: Rect2, label: String = "", category: String = "custom") -> String:
+func register_room_zone(
+	room_id: String,
+	floor_idx: int,
+	rect_xz: Rect2,
+	label: String = "",
+	category: String = "custom",
+	zone_type: String = "",
+	owner_channel_id: String = ""
+) -> String:
 	var rid := room_id if room_id != "" else _gen_id("room")
 	var elev := BuilderConstants.get_floor_elevation_at(floor_idx, Vector3(rect_xz.get_center().x, 0.0, rect_xz.get_center().y))
 	var min_x := minf(rect_xz.position.x, rect_xz.position.x + rect_xz.size.x)
 	var max_x := maxf(rect_xz.position.x, rect_xz.position.x + rect_xz.size.x)
 	var min_z := minf(rect_xz.position.y, rect_xz.position.y + rect_xz.size.y)
 	var max_z := maxf(rect_xz.position.y, rect_xz.position.y + rect_xz.size.y)
+	var norm_rect := Rect2(min_x, min_z, max_x - min_x, max_z - min_z)
+	var resolved_name := label if label != "" else rid
+	var has_explicit_zt := SemanticZoneRegistryScript.is_valid_zone_type(zone_type)
+	var resolved_zt := zone_type if has_explicit_zt else SemanticZoneRegistryScript.classify_zone_name(resolved_name, category)
+	var resolved_ch := owner_channel_id if owner_channel_id != "" else SemanticZoneRegistryScript.extract_channel_hint(resolved_name)
+	var building_id := SemanticZoneRegistryScript.detect_building_id(norm_rect, "builder", floor_idx)
 	var entry := {
 		"id": rid,
-		"name": label if label != "" else rid,
+		"name": resolved_name,
 		"floor": floor_idx,
 		"category": category,
 		"source": "builder",
+		"building_id": building_id,
+		"zone_type": resolved_zt,
+		"zone_type_explicit": has_explicit_zt,
+		"owner_channel_id": resolved_ch,
 		"accessible": true,
 		"bounds": {
 			"min_x": min_x,
@@ -1102,9 +1152,60 @@ func register_room_zone(room_id: String, floor_idx: int, rect_xz: Rect2, label: 
 		"name": entry["name"],
 		"floor": floor_idx,
 		"source": "builder",
+		"zone_type": resolved_zt,
+		"owner_channel_id": resolved_ch,
+		"building_id": building_id,
 		"bounds": entry["bounds"],
 	})
 	return rid
+
+
+func set_room_zone_metadata(room_id: String, label: String = "", zone_type: String = "", owner_channel_id: String = "") -> bool:
+	var target_entry: Dictionary = {}
+	var is_auto := false
+	if _custom_rooms.has(room_id):
+		target_entry = _custom_rooms[room_id] as Dictionary
+	elif _auto_rooms.has(room_id):
+		target_entry = _auto_rooms[room_id] as Dictionary
+		is_auto = true
+	else:
+		return false
+
+	_apply_room_metadata_to_entry(target_entry, label, zone_type, owner_channel_id)
+	if is_auto:
+		_auto_room_metadata[room_id] = {
+			"name": str(target_entry.get("name", "")),
+			"zone_type": str(target_entry.get("zone_type", "")),
+			"owner_channel_id": str(target_entry.get("owner_channel_id", "")),
+			"zone_type_explicit": bool(target_entry.get("zone_type_explicit", false)),
+		}
+	geometry_changed.emit()
+	_emit_structure_mutation("environment.room.updated", {
+		"room_id": room_id,
+		"name": str(target_entry.get("name", room_id)),
+		"floor": int(target_entry.get("floor", 0)),
+		"zone_type": str(target_entry.get("zone_type", "")),
+		"owner_channel_id": str(target_entry.get("owner_channel_id", "")),
+		"source": "builder",
+	})
+	return true
+
+
+func _apply_room_metadata_to_entry(entry: Dictionary, label: String, zone_type: String, owner_channel_id: String) -> void:
+	if label != "":
+		entry["name"] = label
+	if zone_type != "" and SemanticZoneRegistryScript.is_valid_zone_type(zone_type):
+		entry["zone_type"] = zone_type
+		entry["zone_type_explicit"] = true
+	elif label != "" and not bool(entry.get("zone_type_explicit", false)):
+		entry["zone_type"] = SemanticZoneRegistryScript.classify_zone_name(label, str(entry.get("category", "custom")))
+
+	if owner_channel_id != "":
+		entry["owner_channel_id"] = owner_channel_id
+	elif label != "" and str(entry.get("owner_channel_id", "")) == "":
+		var hint := SemanticZoneRegistryScript.extract_channel_hint(label)
+		if hint != "":
+			entry["owner_channel_id"] = hint
 
 func remove_room_zone(room_id: String) -> Dictionary:
 	if not _custom_rooms.has(room_id):
@@ -1150,18 +1251,30 @@ func _refresh_detected_rooms(floor_idx: int) -> void:
 			})
 
 	for new_id in next_map.keys():
+		var next_entry := next_map[new_id] as Dictionary
+		if _auto_room_metadata.has(new_id):
+			var meta_d := _auto_room_metadata[new_id] as Dictionary
+			_apply_room_metadata_to_entry(
+				next_entry,
+				str(meta_d.get("name", "")),
+				str(meta_d.get("zone_type", "")) if bool(meta_d.get("zone_type_explicit", false)) else "",
+				str(meta_d.get("owner_channel_id", ""))
+			)
+			next_entry["zone_type_explicit"] = bool(meta_d.get("zone_type_explicit", false))
 		if not _auto_rooms.has(new_id):
-			var created := next_map[new_id] as Dictionary
-			_auto_rooms[new_id] = created
+			_auto_rooms[new_id] = next_entry
 			_emit_structure_mutation("environment.room.created", {
 				"room_id": str(new_id),
-				"name": created.get("name", str(new_id)),
+				"name": next_entry.get("name", str(new_id)),
 				"floor": floor_idx,
 				"source": "builder",
-				"bounds": created["bounds"],
+				"zone_type": str(next_entry.get("zone_type", "")),
+				"owner_channel_id": str(next_entry.get("owner_channel_id", "")),
+				"building_id": str(next_entry.get("building_id", "")),
+				"bounds": next_entry["bounds"],
 			})
 		else:
-			_auto_rooms[new_id] = next_map[new_id]
+			_auto_rooms[new_id] = next_entry
 
 func _detect_enclosed_rooms_on_floor(floor_idx: int, floor_walls: Array[Dictionary]) -> Array[Dictionary]:
 	if floor_walls.size() < 4:
@@ -1296,12 +1409,18 @@ func _detect_enclosed_rooms_on_floor(floor_idx: int, floor_walls: Array[Dictiona
 					has_access = true
 					break
 			var rid := "builder_room_p%d_%d_%d_%d_%d" % [floor_idx, roundi(min_x * 2.0), roundi(min_z * 2.0), roundi(max_x * 2.0), roundi(max_z * 2.0)]
+			var rname := "Sala Construída (%d)" % (out.size() + 1)
+			var rect_xz := Rect2(min_x, min_z, max_x - min_x, max_z - min_z)
 			out.append({
 				"id": rid,
-				"name": "Sala Construída (%d)" % (out.size() + 1),
+				"name": rname,
 				"floor": floor_idx,
 				"category": "builder",
 				"source": "builder",
+				"building_id": SemanticZoneRegistryScript.detect_building_id(rect_xz, "builder", floor_idx),
+				"zone_type": SemanticZoneRegistryScript.classify_zone_name(rname, "builder"),
+				"zone_type_explicit": false,
+				"owner_channel_id": SemanticZoneRegistryScript.extract_channel_hint(rname),
 				"accessible": has_access,
 				"bounds": {
 					"min_x": min_x,

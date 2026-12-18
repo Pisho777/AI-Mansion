@@ -247,6 +247,26 @@ export class OrganizationService {
     return saved;
   }
 
+  updateAgentProfile(
+    id: string,
+    patch: Partial<Omit<OrganizationalAgentInput, 'workstationId'> & { workstationId?: string | null }>
+  ): OrganizationalAgentProfile {
+    const existing = this.database.org.getAgentProfile(id);
+    if (!existing) {
+      throw new NotFoundError('OrganizationalAgentProfile', id);
+    }
+    const merged: OrganizationalAgentInput = {
+      ...existing,
+      ...patch,
+      id: existing.id,
+      workstationId:
+        patch.workstationId === null
+          ? undefined
+          : (patch.workstationId ?? existing.workstationId),
+    };
+    return this.saveAgentProfile(merged);
+  }
+
   setAgentAvailability(id: string, availability: AgentAvailability): OrganizationalAgentProfile {
     const updated = this.database.org.setAgentProfileAvailability(id, availability);
     this.audit('agent_profile_availability', updated.providerAdapterId, {

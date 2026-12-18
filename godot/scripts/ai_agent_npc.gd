@@ -47,6 +47,9 @@ var _waypoint_index: int = 0
 var _is_navigating: bool = false
 var _stall_timer: float = 0.0
 var _last_progress_pos: Vector3 = Vector3.ZERO
+var _last_block_normal: Vector3 = Vector3.ZERO
+var _tangent_hold_timer: float = 0.0
+var _tangent_escapes: int = 0
 var _active_object_id: String = ""
 var _target_room_id: String = ""
 var _target_floor: int = 0
@@ -351,7 +354,7 @@ func _physics_process(delta: float) -> void:
 	var xz_dist := Vector2(wp.x - global_position.x, wp.z - global_position.z).length()
 	var y_dist := absf(wp.y - global_position.y)
 	var is_last := (_waypoint_index == _waypoints.size() - 1)
-	var arrive_radius := 0.55 if is_last else 0.35
+	var arrive_radius := 0.55 if is_last else 0.22
 	if xz_dist <= arrive_radius and y_dist <= 0.90:
 		_waypoint_index += 1
 		if _waypoint_index >= _waypoints.size():
@@ -360,15 +363,29 @@ func _physics_process(delta: float) -> void:
 		wp = _waypoints[_waypoint_index]
 		_stall_timer = 0.0
 		_last_progress_pos = global_position
+		_last_block_normal = Vector3.ZERO
+		_tangent_hold_timer = 0.0
+		_tangent_escapes = 0
 
 	# Waypoints already contain NavigationServer3D map_get_path corners + explicit staircase segments,
 	# so walking cleanly segment-to-segment respects doorways, furniture, and stair ramps deterministically.
 	var next_pt := wp
 
+	if _tangent_hold_timer > 0.0:
+		_tangent_hold_timer = maxf(0.0, _tangent_hold_timer - delta)
+
 	var delta_vec := next_pt - global_position
 	var flat_dir := Vector3(delta_vec.x, 0.0, delta_vec.z)
 	if flat_dir.length_squared() > 0.002:
 		var dir := flat_dir.normalized()
+		if _stall_timer >= 0.18 and _tangent_hold_timer <= 0.0 and _last_block_normal.length_squared() > 0.01 and _tangent_escapes < 4:
+			_tangent_hold_timer = 0.30
+			_tangent_escapes += 1
+		if _tangent_hold_timer > 0.0 and _last_block_normal.length_squared() > 0.01:
+			var tang := Vector3(-_last_block_normal.z, 0.0, _last_block_normal.x).normalized()
+			if tang.dot(dir) < 0.0:
+				tang = -tang
+			dir = (dir * 0.25 + tang * 0.95).normalized()
 		velocity.x = dir.x * move_speed
 		velocity.z = dir.z * move_speed
 		facing = _vector_to_8dir(Vector2(dir.x, dir.z))
@@ -378,11 +395,23 @@ func _physics_process(delta: float) -> void:
 		velocity.z = 0.0
 
 	move_and_slide()
+	for ci in range(get_slide_collision_count()):
+		var col := get_slide_collision(ci)
+		if col == null:
+			continue
+		var n := col.get_normal()
+		if absf(n.y) < 0.5:
+			var flat_n := Vector3(n.x, 0.0, n.z)
+			if flat_n.length_squared() > 0.01:
+				_last_block_normal = flat_n.normalized()
+				break
 	_sync_spatial_location()
 
 	if global_position.distance_to(_last_progress_pos) >= 0.06:
 		_last_progress_pos = global_position
 		_stall_timer = 0.0
+		if get_slide_collision_count() == 0:
+			_last_block_normal = Vector3.ZERO
 	else:
 		_stall_timer += delta
 		if _stall_timer >= 2.2:
@@ -475,6 +504,9 @@ func execute_world_action(action: Dictionary) -> Dictionary:
 	_is_navigating = true
 	_stall_timer = 0.0
 	_last_progress_pos = global_position
+	_last_block_normal = Vector3.ZERO
+	_tangent_hold_timer = 0.0
+	_tangent_escapes = 0
 	if _nav_agent != null:
 		_nav_agent.target_position = _waypoints[0]
 	play_directional_animation(true)
@@ -485,6 +517,9 @@ func _complete_navigation_action() -> void:
 	_is_navigating = false
 	_waypoints.clear()
 	_waypoint_index = 0
+	_last_block_normal = Vector3.ZERO
+	_tangent_hold_timer = 0.0
+	_tangent_escapes = 0
 	velocity = Vector3.ZERO
 	_sync_spatial_location()
 
@@ -528,6 +563,9 @@ func _fail_navigation_action(code: String, reason: String) -> void:
 	_is_navigating = false
 	_waypoints.clear()
 	_waypoint_index = 0
+	_last_block_normal = Vector3.ZERO
+	_tangent_hold_timer = 0.0
+	_tangent_escapes = 0
 	velocity = Vector3.ZERO
 	play_directional_animation(false)
 	var action_id := BackendClientScript.safe_str(active_world_action, "actionId")

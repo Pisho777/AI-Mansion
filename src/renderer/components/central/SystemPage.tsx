@@ -4,11 +4,17 @@ import type {
   DiagnosticsReport,
   ExternalAppAvailability,
   UpdateStatus,
+  WorldSimulationPreferences,
   WorldTimeMode,
   WorldTimePreferences,
   WorldTimeSpeed,
 } from '@shared/types';
-import { Badge, Button, EmptyState, FormField, Modal, PanelCard } from '../ui';
+import {
+  DEFAULT_WORLD_SIMULATION,
+  normalizeWorldSimulation,
+  validateMaxVisibleNpcs,
+} from '../org/office-space-model';
+import { Badge, Button, EmptyState, FormField, Modal, PanelCard, SwitchField } from '../ui';
 
 interface SystemPageProps {
   onNotification: (msg: string, type: 'info' | 'success' | 'warning' | 'error') => void;
@@ -68,6 +74,10 @@ export const SystemPage: React.FC<SystemPageProps> = ({ onNotification }) => {
     mode: 'game',
     speed: 'normal',
   });
+  const [worldSimulation, setWorldSimulation] =
+    useState<WorldSimulationPreferences>(DEFAULT_WORLD_SIMULATION);
+  const [maxNpcsDraft, setMaxNpcsDraft] = useState(String(DEFAULT_WORLD_SIMULATION.maxVisibleNpcs));
+  const [maxNpcsError, setMaxNpcsError] = useState<string | undefined>(undefined);
 
   const refresh = useCallback(async () => {
     const [u, b, p, prefs] = await Promise.all([
@@ -82,6 +92,10 @@ export const SystemPage: React.FC<SystemPageProps> = ({ onNotification }) => {
     if (prefs.worldTime) {
       setWorldTime(prefs.worldTime);
     }
+    const sim = normalizeWorldSimulation(prefs.worldSimulation);
+    setWorldSimulation(sim);
+    setMaxNpcsDraft(String(sim.maxVisibleNpcs));
+    setMaxNpcsError(undefined);
   }, [api]);
 
   const refreshDiagnostics = useCallback(async () => {
@@ -134,6 +148,31 @@ export const SystemPage: React.FC<SystemPageProps> = ({ onNotification }) => {
       setWorldTime(updated.worldTime ?? next);
       onNotification('Horário do mundo 3D atualizado.', 'success');
     });
+
+  const updateWorldSimulation = (patch: Partial<WorldSimulationPreferences>) =>
+    run('worldSimulation', async () => {
+      const next: WorldSimulationPreferences = normalizeWorldSimulation({
+        ...worldSimulation,
+        ...patch,
+      });
+      const updated = await api.prefs.update({ worldSimulation: next });
+      const resolved = normalizeWorldSimulation(updated.worldSimulation ?? next);
+      setWorldSimulation(resolved);
+      setMaxNpcsDraft(String(resolved.maxVisibleNpcs));
+      setMaxNpcsError(undefined);
+      onNotification('Simulação do mundo 3D atualizada.', 'success');
+    });
+
+  const applyCustomNpcLimit = () => {
+    const check = validateMaxVisibleNpcs(maxNpcsDraft);
+    if (!check.valid) {
+      setMaxNpcsError(check.error);
+      onNotification(check.error, 'warning');
+      return;
+    }
+    setMaxNpcsError(undefined);
+    void updateWorldSimulation({ npcLimitMode: 'custom', maxVisibleNpcs: check.value });
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -353,6 +392,115 @@ export const SystemPage: React.FC<SystemPageProps> = ({ onNotification }) => {
               <option value="fast">Rápido (6 min/dia)</option>
             </select>
           </FormField>
+        </div>
+      </PanelCard>
+
+      {/* ---------------------------------------------------------- World Simulation 3D (NPCs) */}
+      <PanelCard
+        title="Simulação do Mundo 3D (NPCs)"
+        subtitle="Controla quantos agentes aparecem simultaneamente no Escritório e na Mansão 3D, priorizando agentes em execução e alertas."
+        right={
+          <Badge tone={worldSimulation.npcLimitMode === 'unlimited' ? 'gold' : 'info'}>
+            {worldSimulation.npcLimitMode === 'unlimited'
+              ? 'Ilimitado'
+              : `Máx. ${worldSimulation.maxVisibleNpcs} NPCs`}
+          </Badge>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <FormField label="Visibilidade de NPCs">
+              <div
+                role="radiogroup"
+                aria-label="Modo de limite de NPCs"
+                style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}
+              >
+                <Button
+                  size="sm"
+                  variant={worldSimulation.npcLimitMode === 'unlimited' ? 'primary' : 'secondary'}
+                  disabled={busy !== null}
+                  aria-pressed={worldSimulation.npcLimitMode === 'unlimited'}
+                  onClick={() => void updateWorldSimulation({ npcLimitMode: 'unlimited' })}
+                >
+                  Ilimitado (todos os agentes)
+                </Button>
+                <Button
+                  size="sm"
+                  variant={worldSimulation.npcLimitMode === 'custom' ? 'primary' : 'secondary'}
+                  disabled={busy !== null}
+                  aria-pressed={worldSimulation.npcLimitMode === 'custom'}
+                  onClick={() => {
+                    const check = validateMaxVisibleNpcs(maxNpcsDraft);
+                    const nextLimit = check.valid ? check.value : worldSimulation.maxVisibleNpcs;
+                    void updateWorldSimulation({
+                      npcLimitMode: 'custom',
+                      maxVisibleNpcs: nextLimit,
+                    });
+                  }}
+                >
+                  Limite personalizado
+                </Button>
+              </div>
+            </FormField>
+
+            <FormField label="Máximo de NPCs visíveis" error={maxNpcsError}>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                <input
+                  type="number"
+                  min={1}
+                  max={500}
+                  step={1}
+                  aria-label="Máximo de NPCs visíveis"
+                  className="mansion-input"
+                  style={{ width: 110 }}
+                  value={maxNpcsDraft}
+                  disabled={busy !== null || worldSimulation.npcLimitMode !== 'custom'}
+                  onChange={e => {
+                    const nextVal = e.target.value;
+                    setMaxNpcsDraft(nextVal);
+                    if (worldSimulation.npcLimitMode === 'custom') {
+                      const check = validateMaxVisibleNpcs(nextVal);
+                      setMaxNpcsError(check.valid ? undefined : check.error);
+                    }
+                  }}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && worldSimulation.npcLimitMode === 'custom') {
+                      e.preventDefault();
+                      applyCustomNpcLimit();
+                    }
+                  }}
+                />
+                {worldSimulation.npcLimitMode === 'custom' && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={
+                      busy !== null ||
+                      Boolean(maxNpcsError) ||
+                      Number(maxNpcsDraft) === worldSimulation.maxVisibleNpcs
+                    }
+                    onClick={applyCustomNpcLimit}
+                  >
+                    Aplicar
+                  </Button>
+                )}
+              </div>
+            </FormField>
+          </div>
+
+          <SwitchField
+            label="Exibir agentes ociosos circulando na Mansão/Escritório"
+            checked={worldSimulation.showIdleRoster}
+            disabled={busy !== null}
+            onChange={checked => void updateWorldSimulation({ showIdleRoster: checked })}
+          />
+
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+            {worldSimulation.npcLimitMode === 'unlimited'
+              ? 'Modo ativo: todos os agentes da organização permanecem visíveis no mundo 3D.'
+              : `Modo ativo: até ${worldSimulation.maxVisibleNpcs} NPCs visíveis por vez (prioridade para aprovações, execução e reuniões).`}{' '}
+            · {worldSimulation.showIdleRoster ? 'Ociosos visíveis.' : 'Agentes ociosos ocultos.'}
+          </div>
         </div>
       </PanelCard>
 

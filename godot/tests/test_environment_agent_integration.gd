@@ -66,6 +66,8 @@ func _run_tests() -> void:
 		return
 
 	_main = scene.instantiate()
+	_main.set("_persist_state_enabled", false)
+	_main.set("_persist_graphics_enabled", false)
 	root.add_child(_main)
 	await _pump_frames(6)
 
@@ -165,6 +167,8 @@ func _run_tests() -> void:
 	_assert(int(remote_ctx.get("revision", 0)) == int(snap_after_build.get("revision", -1)), "Backend environment revision matches Godot post-build snapshot")
 
 	# 3. Validated World Action A: move_to_room 'library' (cross-wing via stairs)
+	hermes.global_position = Vector3(4.5, 0.5, 2.5)
+	await _pump_frames(2)
 	var act_lib_res := await _http_call(client, HTTPClient.METHOD_POST, "/v1/world/actions", {
 		"characterId": "hermes",
 		"actionType": "move_to_room",
@@ -234,11 +238,10 @@ func _run_tests() -> void:
 	})
 	_assert(int(bad_sit_res["status"]) == 400, "Backend rejects sit_on_object on non-seat Anchor_Piano (HTTP 400)")
 
-	# 6. Physical blocking validation: seal both Library openings (door to the west corridor
-	# at z=1, arch to the reading room at x=-12; VIS-C plan) with solid walls -> rebake -> reject!
-	# Walls stand on the First Floor (foundation top, Y=0.5, see Contrato-Espacial-Niveis).
-	bworld.create_wall_data("seal_library_wall", 0, Vector3(-17.2, 0.5, 1.0), Vector3(-14.8, 0.5, 1.0))
-	bworld.create_wall_data("seal_library_arch", 0, Vector3(-12.0, 0.5, -4.0), Vector3(-12.0, 0.5, -1.0))
+	# 6. Physical blocking validation: seal both Nova Mansão Library openings
+	# (archway to grand_hall at (-8.0, -7.0) and door to pet_lounge at (-16.0, -2.0)) -> rebake -> reject!
+	bworld.create_wall_data("seal_library_wall", 0, Vector3(-17.4, 0.5, -2.0), Vector3(-14.6, 0.5, -2.0))
+	bworld.create_wall_data("seal_library_arch", 0, Vector3(-8.0, 0.5, -8.6), Vector3(-8.0, 0.5, -5.4))
 	for seal_id in ["seal_library_wall", "seal_library_arch"]:
 		var wnode := bworld._wall_nodes.get(seal_id, null) as Node3D
 		if wnode != null:

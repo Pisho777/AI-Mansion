@@ -12,7 +12,6 @@ import {
 } from './agent-binding';
 import {
   type ContextUsage,
-  ACTIVE_SESSIONS_LIMIT,
   BRIDGE_PROTOCOL_VERSION,
   type ActiveSessionView,
   type AdapterId,
@@ -25,6 +24,7 @@ import {
   type BridgeCharacterSnapshot,
   type BroadcastMessageRequest,
   type BroadcastMessageResult,
+  type BuildingFloorCapacityView,
   type CharacterPauseResult,
   type BridgeEventEnvelope,
   type BridgeEventType,
@@ -40,9 +40,11 @@ import {
   type EnvironmentContextSnapshot,
   type EnvironmentReportRequest,
   type EventReliability,
+  type OfficeSpaceConfig,
   type OrchestrationEvent,
   type OrchestrationGoalBridgeRequest,
   type OrganizationMonitoringSnapshot,
+  type OrganizationalAgentProfile,
   type ProviderConfigRecord,
   type ResolveApprovalBridgeRequest,
   type SendConversationMessageRequest,
@@ -82,7 +84,11 @@ import type { UsageTracker } from '../events/usage-tracker';
 import type { AgentIPCHandlers } from '../ipc/handlers';
 import type { StructuredLogger } from '../observability/structured-logger';
 import type { OrchestratorEngine } from '../orchestration/orchestrator-engine';
-import type { OrganizationService } from '../orchestration/organization-service';
+import {
+  OfficePresenceService,
+  type OfficePresenceSnapshot,
+} from '../orchestration/office-presence-service';
+import { OrganizationService } from '../orchestration/organization-service';
 import type { PersonalityService } from '../orchestration/personality-service';
 import type { MansionDatabase, StoredConversationMessage } from '../persistence/database';
 import type { ApprovalManager } from '../security/approval-manager';
@@ -189,7 +195,8 @@ export class MansionRuntime {
   private readonly registry: AdapterRegistry;
   private readonly handlers: AgentIPCHandlers;
   private readonly orchestrator: OrchestratorEngine;
-  private readonly organizationService?: OrganizationService;
+  private readonly organizationService: OrganizationService;
+  private readonly officePresenceService: OfficePresenceService;
   private readonly personalityService?: PersonalityService;
   private readonly providerManager?: ProviderManager;
   private readonly usageTracker?: UsageTracker;
@@ -218,6 +225,7 @@ export class MansionRuntime {
   private readonly worldActions = new Map<string, WorldActionRecord>();
 
   private environmentContext: EnvironmentContextSnapshot | null = null;
+  private lastPresenceEmitKey: string | null = null;
   private sequence = 0;
   private busSubId: string | null = null;
   private heartbeatSubId: string | null = null;
@@ -231,7 +239,28 @@ export class MansionRuntime {
     this.registry = deps.registry;
     this.handlers = deps.handlers;
     this.orchestrator = deps.orchestrator;
-    this.organizationService = deps.organizationService;
+    this.organizationService =
+      deps.organizationService ??
+      new OrganizationService({
+        database: deps.database,
+        registry: deps.registry,
+        permissionManager: deps.permissionManager,
+        logger: deps.logger,
+      });
+    this.officePresenceService = new OfficePresenceService({
+      database: deps.database,
+      organizationService: this.organizationService,
+      approvalManager: deps.approvalManager,
+      preferencesService: deps.preferencesService,
+      registry: deps.registry,
+      liveState: {
+        getEnvironmentContext: () => this.environmentContext,
+        getAdapterState: adapterId => this.getOrCreateAgentState(adapterId),
+        getActiveTurnForAgent: params => this.findActiveTurnForProfile(params),
+        getActiveSessionForAgent: params => this.findActiveSessionForProfile(params),
+        getCharacterPaused: characterId => this.isCharacterPaused(characterId),
+      },
+    });
     this.personalityService = deps.personalityService;
     this.providerManager = deps.providerManager;
     this.usageTracker = deps.usageTracker;
@@ -528,6 +557,7 @@ export class MansionRuntime {
       reliability: 'confirmed',
       payload: { reason: reason ?? null, cancelledSessions },
     });
+    this.publishOfficePresenceUpdated('character_paused');
     return { ok: true, characterId, paused: true, cancelledSessions };
   }
 
@@ -548,6 +578,7 @@ export class MansionRuntime {
       reliability: 'confirmed',
       payload: {},
     });
+    this.publishOfficePresenceUpdated('character_resumed');
     return { ok: true, characterId, paused: false, cancelledSessions: [] };
   }
 
@@ -600,26 +631,122 @@ export class MansionRuntime {
   }
 
   getOrganizationSnapshot(): OrganizationMonitoringSnapshot | null {
-    if (!this.organizationService) {
-      return null;
-    }
     return this.organizationService.getMonitoringSnapshot(this.orchestrator.getActiveProfileLoad());
   }
 
+  getOfficePresenceSnapshot(): OfficePresenceSnapshot {
+    return this.officePresenceService.getSnapshot();
+  }
+
+  getOfficeCapacities(): BuildingFloorCapacityView[] {
+    return this.officePresenceService.getOfficeCapacities();
+  }
+
+  assignAgentWorkstation(
+    profileId: string,
+    workstationId: string | null
+  ): OrganizationalAgentProfile {
+    const updated = this.officePresenceService.assignAgentWorkstation(profileId, workstationId);
+    this.publishOfficePresenceUpdated('workstation_assigned', true);
+    return updated;
+  }
+
+  autoAssignChannelWorkstations(channelId?: string): OrganizationalAgentProfile[] {
+    const updated = this.officePresenceService.autoAssignChannelWorkstations(channelId);
+    if (updated.length > 0) {
+      this.publishOfficePresenceUpdated('workstations_auto_assigned', true);
+    }
+    return updated;
+  }
+
+  updateOfficeSpaceConfig(config: unknown): OfficeSpaceConfig {
+    const updated = this.officePresenceService.updateOfficeSpaceConfig(config);
+    this.publishOfficePresenceUpdated('office_space_updated', true);
+    return updated;
+  }
+
+  publishOfficePresenceUpdated(reason = 'state_changed', force = false): void {
+    try {
+      const snap = this.officePresenceService.getSnapshot();
+      const digest = JSON.stringify({
+        roster: snap.officeRoster.map(r => ({
+          id: r.profileId,
+          ws: r.workstationId,
+          act: r.worldActivity,
+          zone: r.targetZoneType,
+          room: r.targetRoomHint,
+          task: r.activeTaskId,
+          tStatus: r.taskStatus,
+          rev: r.reviewStatus,
+          hand: r.handoffStatus,
+          wait: r.waitingForProfileId,
+          op: r.operationalStatus,
+          conn: r.connected,
+          busy: r.busy,
+          sess: r.sessionId,
+        })),
+        projects: snap.activeProjects.map(p => ({
+          id: p.projectId,
+          pct: p.progressPercent,
+          counts: p.counts,
+        })),
+        cap: snap.officeCapacities.map(c => ({
+          b: c.buildingId,
+          f: c.floor,
+          occ: c.occupiedWorkstations,
+          tot: c.totalWorkstations,
+          ex: c.excessCount,
+          ch: c.channelIds,
+        })),
+        sim: snap.worldSimulation,
+      });
+
+      if (!force && digest === this.lastPresenceEmitKey) {
+        return;
+      }
+      this.lastPresenceEmitKey = digest;
+
+      this.publishEnvelope({
+        eventType: 'office.presence_updated',
+        sourceEventType: reason,
+        agentId: 'system',
+        characterId: null,
+        reliability: 'confirmed',
+        payload: {
+          officeRoster: snap.officeRoster,
+          activeProjects: snap.activeProjects,
+          officeCapacities: snap.officeCapacities,
+          worldSimulation: snap.worldSimulation,
+        },
+      });
+    } catch {
+      // Never throw during shutdown or transient presence emission
+    }
+  }
+
   getSnapshot(): BridgeSnapshot {
+    const office = this.officePresenceService.getSnapshot();
+    const sessionsLimit =
+      office.worldSimulation.npcLimitMode === 'unlimited'
+        ? Math.max(200, office.officeRoster.length * 4)
+        : Math.max(100, office.worldSimulation.maxVisibleNpcs);
     return {
       protocolVersion: BRIDGE_PROTOCOL_VERSION,
       serverTime: Date.now(),
       recoverySequence: this.sequence,
       characters: this.listCharacters(),
       agents: this.listAgents(),
-      sessions: this.listSessions(undefined, 100),
+      sessions: this.listSessions(undefined, sessionsLimit),
       activeSessions: this.listActiveSessions(),
       pendingApprovals: this.approvalManager.getPending(),
       tasks: this.database.listTasks().slice(0, 100),
       orchestration: this.orchestrator.getStatusSnapshot(),
       environment: this.environmentContext,
       pendingWorldActions: this.listWorldActions(undefined, true),
+      officeRoster: office.officeRoster,
+      activeProjects: office.activeProjects,
+      officeCapacities: office.officeCapacities,
+      worldSimulation: office.worldSimulation,
     };
   }
 
@@ -727,6 +854,10 @@ export class MansionRuntime {
         { source: 'system' }
       );
       publishedEvents += 1;
+    }
+
+    if (report.snapshot) {
+      this.publishOfficePresenceUpdated('environment_updated');
     }
 
     return { revision, publishedEvents };
@@ -1000,6 +1131,10 @@ export class MansionRuntime {
       });
     }
 
+    if (report.snapshot) {
+      this.publishOfficePresenceUpdated('world_action_snapshot');
+    }
+
     return updated;
   }
 
@@ -1085,6 +1220,7 @@ export class MansionRuntime {
       },
     });
     this.refreshSessionState(record.id);
+    this.publishOfficePresenceUpdated('session_created');
 
     return record;
   }
@@ -1093,11 +1229,20 @@ export class MansionRuntime {
   // Active sessions as bots (docs/arquitetura/contrato-sessoes-workflows.md)
   // ============================================================================
 
-  /** Live conversations: only active ones, running first, then most recent, capped. */
-  listActiveSessions(limit = ACTIVE_SESSIONS_LIMIT): ActiveSessionView[] {
-    const max = Math.max(1, Math.min(limit, 200));
+  /** Live conversations: only active ones, running first, then most recent, honoring worldSimulation. */
+  listActiveSessions(limit?: number): ActiveSessionView[] {
+    const worldSim = this.officePresenceService.getWorldSimulationPreferences();
+    const effectiveLimit =
+      limit ??
+      (worldSim.npcLimitMode === 'unlimited'
+        ? Number.MAX_SAFE_INTEGER
+        : worldSim.maxVisibleNpcs);
+    const max =
+      Number.isFinite(effectiveLimit) && effectiveLimit < 100_000
+        ? Math.max(1, Math.floor(effectiveLimit))
+        : 100_000;
     const sessions = this.database
-      .listSessions(undefined, Math.max(100, max * 2))
+      .listSessions(undefined, Math.max(100, Math.min(max * 2, 100_000)))
       .filter(s => s.status === 'active');
     const running = sessions.filter(s => this.activeTurnsBySession.has(s.id));
     const recent = sessions
@@ -1212,6 +1357,7 @@ export class MansionRuntime {
       reliability: 'confirmed',
       payload: { session: view },
     });
+    this.publishOfficePresenceUpdated('session_state_changed');
   }
 
   /** Re-evaluate the listed sessions of one runtime after it connects or disconnects. */
@@ -1764,6 +1910,7 @@ export class MansionRuntime {
         expiresAt: request.timestamp + request.timeoutMs,
       },
     });
+    this.publishOfficePresenceUpdated('approval_requested');
   }
 
   handleApprovalResolved(resolution: ApprovalResolution): void {
@@ -1793,6 +1940,7 @@ export class MansionRuntime {
         timedOut: resolution.timedOut,
       },
     });
+    this.publishOfficePresenceUpdated('approval_resolved');
   }
 
   handleCharacterActivity(activity: {
@@ -1816,6 +1964,7 @@ export class MansionRuntime {
         taskId: activity.taskId,
       },
     });
+    this.publishOfficePresenceUpdated('character_activity');
   }
 
   handleOrchestrationEvent(event: OrchestrationEvent): void {
@@ -1857,6 +2006,7 @@ export class MansionRuntime {
         handoffId: event.handoffId,
       },
     });
+    this.publishOfficePresenceUpdated(`orchestration:${event.type}`);
   }
 
   private async startOrchestratedGoalTurn(
@@ -2116,6 +2266,9 @@ export class MansionRuntime {
       reliability,
     });
     this.trackSessionEvent(event, live, sessionId ?? null);
+    if (event.type !== 'message_delta' && event.type !== 'message_complete') {
+      this.publishOfficePresenceUpdated(`agent_event:${event.type}`);
+    }
   }
 
   private processEventEffects(
@@ -2601,6 +2754,73 @@ export class MansionRuntime {
     return undefined;
   }
 
+  private findActiveTurnForProfile(params: {
+    profileId: string;
+    characterId: string | null;
+    adapterId: string;
+  }): {
+    sessionId: string;
+    characterId: string;
+    operationalStatus: AgentStatus;
+    activeTool: string | null;
+  } | null {
+    for (const turn of this.activeTurnsBySession.values()) {
+      if (turn.settled) continue;
+      let session: ConversationSession | null = null;
+      try {
+        session = this.database.getSessionRecord(turn.sessionId);
+      } catch {
+        session = null;
+      }
+      const matchesProfile = session?.agentProfileId
+        ? session.agentProfileId === params.profileId
+        : params.characterId !== null && turn.characterId === params.characterId;
+      if (!matchesProfile) continue;
+      const state = this.sessionStates.get(turn.sessionId);
+      return {
+        sessionId: turn.sessionId,
+        characterId: turn.characterId,
+        operationalStatus: state?.operationalStatus ?? 'thinking',
+        activeTool: turn.activeTool ?? state?.activeTool ?? null,
+      };
+    }
+    return null;
+  }
+
+  private findActiveSessionForProfile(params: {
+    profileId: string;
+    characterId: string | null;
+    adapterId: string;
+  }): {
+    sessionId: string;
+    running: boolean;
+    operationalStatus: AgentStatus;
+    lastError: string | null;
+  } | null {
+    const sessions = this.database.listSessions(undefined, 50).filter(s => s.status === 'active');
+    for (const session of sessions) {
+      const matchesProfile = session.agentProfileId
+        ? session.agentProfileId === params.profileId
+        : params.characterId !== null && session.characterId === params.characterId;
+      if (!matchesProfile) continue;
+      const turn = this.activeTurnsBySession.get(session.id);
+      const running = Boolean(turn && !turn.settled);
+      const state = this.sessionStates.get(session.id);
+      if (!running && state?.operationalStatus !== 'error') {
+        continue;
+      }
+      return {
+        sessionId: session.id,
+        running,
+        operationalStatus: running
+          ? (state?.operationalStatus ?? 'thinking')
+          : (state?.operationalStatus ?? 'idle'),
+        lastError: state?.lastError ?? null,
+      };
+    }
+    return null;
+  }
+
   private findActiveTurnForAnyAgent(): ActiveTurnState | undefined {
     for (const turn of this.activeTurnsBySession.values()) {
       return turn;
@@ -3021,6 +3241,7 @@ export class MansionRuntime {
     });
     const updated = this.database.getSessionRecord(sessionId);
     if (!updated) throw new NotFoundError('Session', sessionId);
+    this.publishOfficePresenceUpdated('session_agent_changed');
     return updated;
   }
 
@@ -3119,8 +3340,11 @@ export class MansionRuntime {
         audio: updated.audio,
         graphics: updated.graphics,
         worldTime: updated.worldTime,
+        worldSimulation: updated.worldSimulation,
+        officeSpace: updated.officeSpace,
       },
     });
+    this.publishOfficePresenceUpdated('preferences_updated');
     return updated;
   }
 

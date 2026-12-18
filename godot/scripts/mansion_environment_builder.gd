@@ -21,10 +21,10 @@ static func build_continuous_estate(wall_system: SmartWallSystem = null) -> Node
 	var nav_mesh := NavigationMesh.new()
 	nav_mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
 	nav_mesh.cell_size = 0.25
-	nav_mesh.cell_height = 0.25
+	nav_mesh.cell_height = 0.15
 	nav_mesh.agent_radius = 0.25
 	nav_mesh.agent_height = 1.5
-	nav_mesh.agent_max_climb = 0.50
+	nav_mesh.agent_max_climb = 0.30
 	nav_mesh.agent_max_slope = 45.0
 	nav_region.navigation_mesh = nav_mesh
 	root.add_child(nav_region)

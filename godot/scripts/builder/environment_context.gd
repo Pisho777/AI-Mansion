@@ -9,6 +9,7 @@ extends Node
 const BuilderConstantsScript := preload("res://scripts/builder/builder_constants.gd")
 const EstateBuilderScript := preload("res://scripts/mansion_environment_builder.gd")
 const InteractableScript := preload("res://scripts/world_interactable.gd")
+const SemanticZoneRegistryScript := preload("res://scripts/world/semantic_zone_registry.gd")
 
 ## Estate elevations from the WorldLevels contract (Contrato-Espacial-Niveis.md):
 ## first floor on the foundation, imperial-stair mid landing, second floor.
@@ -36,6 +37,9 @@ var _object_occupancy: Dictionary = {} # object_id -> entity_id
 var _entity_anchors: Dictionary = {}   # entity_id -> object_id
 var _pending_events: Array[Dictionary] = []
 var _last_snapshot: Dictionary = {}
+
+var _zone_registry: SemanticZoneRegistryScript = SemanticZoneRegistryScript.new()
+var _room_overrides: Array = []
 
 var _pending_rebake: bool = false
 var _rebake_timer: float = 0.0
@@ -98,6 +102,7 @@ func bind_systems(
 			_backend_client.connect("backend_connection_changed", _on_backend_connection_changed)
 
 	revision = maxi(1, revision)
+	_sync_zone_registry()
 	if _nav_region != null and _nav_region.navigation_mesh != null:
 		var nav_map := _get_navigation_map()
 		if nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > 0:
@@ -264,7 +269,25 @@ func _flush_to_backend(snap: Dictionary) -> void:
 # Typed Snapshot & Semantic Query APIs
 # ============================================================================
 
+func get_zone_registry() -> SemanticZoneRegistryScript:
+	return _zone_registry
+
+
+func apply_office_space_config(cfg: Dictionary) -> void:
+	var raw_ov: Variant = cfg.get("roomOverrides", cfg.get("room_overrides", []))
+	_room_overrides = (raw_ov as Array).duplicate(true) if raw_ov is Array else []
+	_sync_zone_registry()
+	refresh_and_publish(false)
+
+
+func _sync_zone_registry() -> void:
+	if _zone_registry == null:
+		_zone_registry = SemanticZoneRegistryScript.new()
+	_zone_registry.rebuild_from_world(_env_root, _builder_world, _room_overrides)
+
+
 func build_snapshot() -> Dictionary:
+	_sync_zone_registry()
 	var active_floor := _get_active_floor()
 	var view_mode := _get_view_mode_label()
 	var void_zones := _get_void_zones()
@@ -617,38 +640,33 @@ static func _plan_room_specs() -> Array[Dictionary]:
 
 const _HUB_F1 := Vector3(0.0, ESTATE_F1_Y, 1.8)
 const _HUB_F2 := Vector3(0.0, ESTATE_F2_Y, -4.5)
+const _HUB_OFFICE := Vector3(61.0, ESTATE_F1_Y, 13.0)
 
 func _collect_rooms() -> Array:
-	var base_specs := _plan_room_specs()
+	if _zone_registry == null:
+		_sync_zone_registry()
 	var nav_map := _get_navigation_map()
 	var can_check_nav := nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > 0
 	var out: Array = []
 
-	for r in base_specs:
-		if can_check_nav:
-			var b: Dictionary = r["bounds"]
-			var c: Dictionary = b["center"]
-			var center_v := Vector3(float(c["x"]), float(c["y"]), float(c["z"]))
-			var rf := int(r["floor"])
-			var hub := _HUB_F1 if rf == 0 else _HUB_F2
-			if str(r["id"]) != "grand_hall" and str(r["id"]) != "gallery":
-				var seg0 := _verify_nav_segment(nav_map, hub, center_v)
-				r["accessible"] = bool(seg0["ok"])
-		out.append(r)
-
-	if _builder_world != null and _builder_world.has_method("get_custom_and_detected_rooms"):
-		var custom_rooms: Array = _builder_world.call("get_custom_and_detected_rooms")
-		for cr in custom_rooms:
-			var d := (cr as Dictionary).duplicate(true)
-			if can_check_nav and d.has("bounds"):
-				var b: Dictionary = d["bounds"]
+	for raw_z in _zone_registry.get_zones():
+		var z := raw_z as Dictionary
+		var r := z.duplicate(true)
+		r["source"] = "builder" if str(r.get("source", "estate")) == "builder" else "estate"
+		if can_check_nav and r.has("bounds"):
+			var rid := str(r.get("id", ""))
+			if rid != "grand_hall" and rid != "gallery" and rid != "office_lobby":
+				var b: Dictionary = r["bounds"]
 				var c: Dictionary = b.get("center", {})
 				var center_v := Vector3(float(c.get("x", 0.0)), float(c.get("y", 0.0)), float(c.get("z", 0.0)))
-				var rf := int(d.get("floor", 0))
-				var hub := _HUB_F1 if rf == 0 else _HUB_F2
-				var seg_c := _verify_nav_segment(nav_map, hub, center_v)
-				d["accessible"] = bool(d.get("accessible", true)) and bool(seg_c["ok"])
-			out.append(d)
+				var rf := int(r.get("floor", 0))
+				var hub := _HUB_OFFICE if str(r.get("building_id", "")) == "office_hq" else (_HUB_F1 if rf <= 0 else _HUB_F2)
+				var seg0 := _verify_nav_segment(nav_map, hub, center_v)
+				if str(r.get("source", "")) == "builder":
+					r["accessible"] = bool(r.get("accessible", true)) and bool(seg0["ok"])
+				else:
+					r["accessible"] = bool(seg0["ok"])
+		out.append(r)
 
 	return out
 
@@ -891,6 +909,15 @@ func _scan_estate_interactables(node: Node, out: Array) -> void:
 
 func _collect_workstations(objects: Array) -> Array:
 	var out: Array = []
+	var seen_ids: Dictionary = {}
+	var reg_ws_by_anchor: Dictionary = {}
+	var reg_ws_list: Array[Dictionary] = _zone_registry.get_workstations() if _zone_registry != null else ([] as Array[Dictionary])
+	for rws in reg_ws_list:
+		var aid_key := str(rws.get("anchor_id", rws.get("id", "")))
+		if aid_key != "":
+			reg_ws_by_anchor[aid_key] = rws
+		reg_ws_by_anchor[str(rws.get("id", ""))] = rws
+
 	for raw in objects:
 		var o := raw as Dictionary
 		var kinds: Array = o.get("interaction_kinds", [])
@@ -916,19 +943,59 @@ func _collect_workstations(objects: Array) -> Array:
 				tier = "reception"
 			else:
 				tier = "open_space"
+
+		var rws_match: Dictionary = reg_ws_by_anchor.get(oid, {}) as Dictionary
+		var room_id := str(rws_match.get("room_id", o.get("room_id", "grand_hall")))
+		var zone_info: Dictionary = _zone_registry.get_zone(room_id) if _zone_registry != null else {}
+		var bld_id := str(rws_match.get("building_id", zone_info.get("building_id", "office_hq" if room_id.begins_with("office_") else "mansion")))
+		var zt := str(rws_match.get("zone_type", zone_info.get("zone_type", "open_office")))
+		var ch := str(rws_match.get("owner_channel_id", zone_info.get("owner_channel_id", "")))
+
+		seen_ids[oid] = true
+		if not rws_match.is_empty():
+			seen_ids[str(rws_match.get("id", oid))] = true
+
 		out.append({
 			"id": oid,
 			"object_id": oid,
 			"label": str(o.get("name", oid)),
-			"room_id": str(o.get("room_id", "grand_hall")),
+			"room_id": room_id,
 			"floor": int(o.get("floor", 0)),
 			"position": o["position"],
 			"interaction_kind": "use_workstation",
 			"tier": tier,
+			"building_id": bld_id,
+			"zone_type": zt,
+			"owner_channel_id": ch,
 			"occupied_by": o.get("occupied_by", null),
 			"available": bool(o.get("available", true)),
 			"assigned_character_id": assigned,
 		})
+
+	for rws in reg_ws_list:
+		var rid_ws := str(rws.get("id", ""))
+		var aid_ws := str(rws.get("anchor_id", rid_ws))
+		if rid_ws == "" or seen_ids.has(rid_ws) or seen_ids.has(aid_ws):
+			continue
+		seen_ids[rid_ws] = true
+		var occ: Variant = _object_occupancy.get(rid_ws, null)
+		out.append({
+			"id": rid_ws,
+			"object_id": rid_ws,
+			"label": str(rws.get("label", rid_ws)),
+			"room_id": str(rws.get("room_id", "")),
+			"floor": int(rws.get("floor", 0)),
+			"position": rws.get("position", {"x": 0.0, "y": 0.0, "z": 0.0}),
+			"interaction_kind": "use_workstation",
+			"tier": str(rws.get("tier", "open_space")),
+			"building_id": str(rws.get("building_id", "mansion")),
+			"zone_type": str(rws.get("zone_type", "open_office")),
+			"owner_channel_id": str(rws.get("owner_channel_id", "")),
+			"occupied_by": occ,
+			"available": occ == null,
+			"assigned_character_id": rws.get("assigned_character_id", null),
+		})
+
 	return out
 
 func _collect_occupancy() -> Array:

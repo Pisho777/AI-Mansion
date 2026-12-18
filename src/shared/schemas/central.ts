@@ -130,6 +130,38 @@ export const controlBindingSchema = z.object({
   godotKeycode: z.number().int().nonnegative().optional(),
 });
 
+export const worldSimulationPreferencesSchema = z.object({
+  npcLimitMode: z.enum(['unlimited', 'custom']).optional(),
+  maxVisibleNpcs: z.number().int().min(1).max(500).optional(),
+  showIdleRoster: z.boolean().optional(),
+});
+
+export const floorChannelAssignmentSchema = z.object({
+  buildingId: z.string().trim().min(1).max(128),
+  floor: z.number().int().min(-5).max(20),
+  channelIds: z.array(z.string().trim().min(1).max(128)).max(64),
+  label: z.string().trim().max(128).optional(),
+});
+
+export const roomZoneOverrideSchema = z.object({
+  roomId: z.string().trim().min(1).max(128),
+  buildingId: z.string().trim().min(1).max(128).optional(),
+  floor: z.number().int().min(-5).max(20).optional(),
+  zoneType: z.string().trim().min(1).max(64).optional(),
+  ownerChannelId: z.string().trim().min(1).max(128).nullable(),
+  customLabel: z.string().trim().max(128).optional(),
+});
+
+export const officeSpaceConfigSchema = z.object({
+  floorAssignments: z.array(floorChannelAssignmentSchema).max(64).optional(),
+  roomOverrides: z.array(roomZoneOverrideSchema).max(256).optional(),
+});
+
+export const officeSpaceConfigInputSchema = z.object({
+  floorAssignments: z.array(floorChannelAssignmentSchema).max(64).default([]),
+  roomOverrides: z.array(roomZoneOverrideSchema).max(256).default([]),
+});
+
 export const appPreferencesPatchSchema = z.object({
   language: z.enum(['pt-BR', 'en-US']).optional(),
   audio: z
@@ -173,6 +205,8 @@ export const appPreferencesPatchSchema = z.object({
       speed: z.enum(['paused', 'slow', 'normal', 'fast']).optional(),
     })
     .optional(),
+  worldSimulation: worldSimulationPreferencesSchema.optional(),
+  officeSpace: officeSpaceConfigSchema.optional(),
   ui: z
     .object({
       centralLastTab: z.string().trim().max(64).optional(),

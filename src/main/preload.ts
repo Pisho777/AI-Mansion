@@ -18,6 +18,7 @@ import type {
   MasterReviewSubmission,
   NativeAgentKind,
   NativeLoginState,
+  OfficeSpaceConfig,
   OrganizationalAgentInput,
   OrganizationalRoleInput,
   PersonalityTemplateInput,
@@ -237,6 +238,14 @@ contextBridge.exposeInMainWorld('aiMansion', {
   // ========================================
   org: {
     getMonitoring: () => ipc.invoke('org:monitoring'),
+    getOfficePresence: () => ipc.invoke('org:office:presence'),
+    getOfficeCapacities: () => ipc.invoke('org:office:capacities'),
+    updateOfficeSpace: (config: OfficeSpaceConfig) =>
+      ipc.invoke('org:office:updateSpace', config),
+    assignWorkstation: (profileId: string, workstationId: string | null) =>
+      ipc.invoke('org:office:assignWorkstation', { profileId, workstationId }),
+    autoAssignWorkstations: (channelId?: string) =>
+      ipc.invoke('org:office:autoAssignWorkstations', channelId),
     listDepartments: (includeInactive?: boolean) =>
       ipc.invoke('org:departments:list', includeInactive),
     saveDepartment: (input: DepartmentInput) => ipc.invoke('org:departments:save', input),

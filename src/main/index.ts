@@ -1172,6 +1172,7 @@ function emitOrganizationUpdated(message = 'Estado organizacional atualizado'): 
     message,
     timestamp: Date.now(),
   });
+  mansionRuntime?.publishOfficePresenceUpdated('organization_updated');
 }
 
 /** Blueprint Visual Organization: every write goes through BlueprintService.applyOperations. */
@@ -1364,6 +1365,29 @@ function registerOrganizationIPCHandlers(): void {
   ipcMain.handle('org:monitoring', () =>
     organizationService.getMonitoringSnapshot(orchestratorEngine.getActiveProfileLoad())
   );
+  ipcMain.handle(AGENT_IPC_CHANNELS.ORG_GET_OFFICE_PRESENCE, () =>
+    agentIPCHandlers.getOfficePresence()
+  );
+  ipcMain.handle(AGENT_IPC_CHANNELS.ORG_GET_OFFICE_CAPACITIES, () =>
+    agentIPCHandlers.getOfficeCapacities()
+  );
+  ipcMain.handle(AGENT_IPC_CHANNELS.ORG_UPDATE_OFFICE_SPACE, (_e, config: unknown) => {
+    const updated = agentIPCHandlers.updateOfficeSpace(config);
+    emitOrganizationUpdated('Configuração espacial do escritório atualizada');
+    return updated;
+  });
+  ipcMain.handle(AGENT_IPC_CHANNELS.ORG_ASSIGN_WORKSTATION, (_e, payload: unknown) => {
+    const updated = agentIPCHandlers.assignWorkstation(payload);
+    emitOrganizationUpdated(`Estação atribuída a "${updated.name}"`);
+    return updated;
+  });
+  ipcMain.handle(AGENT_IPC_CHANNELS.ORG_AUTO_ASSIGN_WORKSTATIONS, (_e, channelId?: unknown) => {
+    const updated = agentIPCHandlers.autoAssignWorkstations(channelId);
+    if (updated.length > 0) {
+      emitOrganizationUpdated(`${updated.length} estação(ões) atribuída(s) automaticamente`);
+    }
+    return updated;
+  });
   ipcMain.handle('org:departments:list', (_e, includeInactive?: boolean) =>
     organizationService.listDepartments(includeInactive)
   );
@@ -2549,6 +2573,28 @@ function startBackgroundServices(): void {
         return { ok: false, deliveredClients: 0, message: 'Runtime ainda não iniciado.' };
       }
       return mansionRuntime.requestWorldLocateAgent(req);
+    });
+    agentIPCHandlers.setOfficePresenceHandlers({
+      getOfficePresence: () => {
+        if (!mansionRuntime) throw new Error('Runtime ainda não iniciado.');
+        return mansionRuntime.getOfficePresenceSnapshot();
+      },
+      getOfficeCapacities: () => {
+        if (!mansionRuntime) throw new Error('Runtime ainda não iniciado.');
+        return mansionRuntime.getOfficeCapacities();
+      },
+      updateOfficeSpace: config => {
+        if (!mansionRuntime) throw new Error('Runtime ainda não iniciado.');
+        return mansionRuntime.updateOfficeSpaceConfig(config);
+      },
+      assignWorkstation: (profileId, workstationId) => {
+        if (!mansionRuntime) throw new Error('Runtime ainda não iniciado.');
+        return mansionRuntime.assignAgentWorkstation(profileId, workstationId);
+      },
+      autoAssignWorkstations: channelId => {
+        if (!mansionRuntime) throw new Error('Runtime ainda não iniciado.');
+        return mansionRuntime.autoAssignChannelWorkstations(channelId);
+      },
     });
     // Each conversation is a bot: push its live state to the Central (contract §1.3)
     mansionRuntime.subscribe(envelope => {

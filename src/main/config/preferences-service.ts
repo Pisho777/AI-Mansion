@@ -8,7 +8,9 @@ import type {
   ActiveWorkItemSummary,
   AppPreferences,
   ControlBinding,
+  OfficeSpaceConfig,
   ShutdownStatus,
+  WorldSimulationPreferences,
 } from '@shared/types';
 import { appPreferencesPatchSchema } from '@shared/schemas';
 import { ValidationError } from '@shared/utils';
@@ -134,6 +136,15 @@ export function buildDefaultPreferences(): AppPreferences {
       mode: 'game',
       speed: 'normal',
     },
+    worldSimulation: {
+      npcLimitMode: 'unlimited',
+      maxVisibleNpcs: 24,
+      showIdleRoster: true,
+    },
+    officeSpace: {
+      floorAssignments: [],
+      roomOverrides: [],
+    },
     controls: buildDefaultControls(),
     ui: {
       centralLastTab: 'overview',
@@ -157,6 +168,12 @@ export class PreferencesService {
       audio: { ...defaults.audio, ...saved.audio },
       graphics: { ...defaults.graphics, ...saved.graphics },
       worldTime: { ...defaults.worldTime!, ...(saved.worldTime ?? {}) },
+      worldSimulation: { ...defaults.worldSimulation!, ...(saved.worldSimulation ?? {}) },
+      officeSpace: {
+        floorAssignments:
+          saved.officeSpace?.floorAssignments ?? defaults.officeSpace!.floorAssignments,
+        roomOverrides: saved.officeSpace?.roomOverrides ?? defaults.officeSpace!.roomOverrides,
+      },
       controls: { ...defaults.controls, ...saved.controls },
       ui: { ...defaults.ui, ...saved.ui },
       updatedAt: saved.updatedAt,
@@ -192,11 +209,26 @@ export class PreferencesService {
     }
 
     const currentWorldTime = current.worldTime ?? { mode: 'game', speed: 'normal' };
+    const currentWorldSimulation: WorldSimulationPreferences = current.worldSimulation ?? {
+      npcLimitMode: 'unlimited',
+      maxVisibleNpcs: 24,
+      showIdleRoster: true,
+    };
+    const currentOfficeSpace: OfficeSpaceConfig = current.officeSpace ?? {
+      floorAssignments: [],
+      roomOverrides: [],
+    };
     const updated: AppPreferences = {
       language: patch.language ?? current.language,
       audio: { ...current.audio, ...(patch.audio ?? {}) },
       graphics: { ...current.graphics, ...(patch.graphics ?? {}) },
       worldTime: { ...currentWorldTime, ...(patch.worldTime ?? {}) },
+      worldSimulation: { ...currentWorldSimulation, ...(patch.worldSimulation ?? {}) },
+      officeSpace: {
+        floorAssignments:
+          patch.officeSpace?.floorAssignments ?? currentOfficeSpace.floorAssignments,
+        roomOverrides: patch.officeSpace?.roomOverrides ?? currentOfficeSpace.roomOverrides,
+      },
       controls: mergedControls,
       ui: { ...current.ui, ...(patch.ui ?? {}) },
       updatedAt: Date.now(),
