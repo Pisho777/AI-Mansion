@@ -3497,6 +3497,20 @@ Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 
 | Verificação | `npm.cmd run build` (exit 0), `npm.cmd run typecheck` (exit 0), `npm.cmd run lint` (0 warnings), `npm.cmd test` (`47 passed | 7 skipped (54)`, `372 passed | 14 skipped (386)`), `Godot_v4.7.2-stable_win64_console.exe --headless --path godot --script res://tests/test_ui_experience_flows.gd` (`48/48` passes, exit 0 — validando alinhamento, redimensionamento e ocultação na minimização de `_blur_panel` e transparência sem blur do `_backdrop`) e `test_mansion_refinement_e2e.gd` (exit 0). |
 
 
+## 80. Correção de Colisão e Saída Segura de Cadeiras para NPCs (`MAID-SEAT-ESCAPE-01`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-18 |
+| Agente | Antigravity |
+| ID da tarefa | `MAID-SEAT-ESCAPE-01` |
+| Branch | `claude/project-thread-5sy2sk` |
+| Diagnóstico | `_spawn_seat()` em `mansion_rooms.gd` gerava `local_approach_offset = local_front * 0.75` para todos os assentos — fazendo cadeiras voltadas a mesas (`DiningChair_*`, `MeetingChair_*`, `BistroChair_1`, `TechChair`, `StudioChair`, `TastingChair`) apontarem para dentro da caixa de colisão sólida da mesa; além disso, `MaidAutonomousLife` colocava o `CharacterBody3D` dentro do `StaticBody3D` da cadeira sem exceção de colisão e devolvia a personagem ao ponto salvo sem verificar colisão 3D real nem conectividade no NavMesh, e `_nav_segment_or_direct()` puxava o último waypoint até `0.85 m` fora da malha navegável. |
+| Alteração | (1) `godot/scripts/mansion/mansion_rooms.gd`: `local_approach_offset` padrão agora usa `-local_front * 0.85` (costas livres) quando `kind == "chair"` e `local_front * 0.85` para `sofa`/`armchair`/`bench`; (2) `godot/scripts/bots/maid_autonomous_life.gd`: adicionados `is_stand_point_physically_clear()` via `PhysicsDirectSpaceState3D.intersect_shape` (`CapsuleShape3D` `0.27×1.00`), `resolve_safe_seat_stand_point()` com busca em anéis `[0.80, 1.00, 1.25]m`, snap ao NavMesh e validação de rota de escape até área aberta (`_resolve_escape_hub`), `_stand_up_from_seat()` unificado para saída normal e `yield_control()`, exceção física temporária por assento via `add_collision_exception_with` removida automaticamente ao se afastar `>= 0.85 m` ou após `1.5 s`, recuperação de travamento em `_recover_from_walk_stall()`, e ajuste da tolerância final de `_nav_segment_or_direct()` para `0.15 m`. |
+| Arquivos alterados | `godot/scripts/mansion/mansion_rooms.gd`, `godot/scripts/bots/maid_autonomous_life.gd`, `godot/tests/test_maid_autonomous_life.gd`, `docs/Progress/progresso.md`. |
+| Verificação | Godot 4.7.2 headless (`Godot_v4.7.2-stable_win64_console.exe`): `test_maid_autonomous_life.gd` (`79/79` passes — incluindo reprodução da Sala de Jantar com mesa/cadeiras vizinhas, bloqueador dinâmico ao levantar com caminhada física `> 1.5 m`, exclusão de cadeira cercada por paredes e auditoria de todas as `14` cadeiras de mesa no `MansionEstate` real com `NavMesh`), `test_cellar_furniture_lots.gd` (exit `0`, `35/35` assentos validados), `test_mansion_refinement_e2e.gd` (exit `0`) e `test_ui_experience_flows.gd` (`48/48`, exit `0`). |
+
+
 
 
 

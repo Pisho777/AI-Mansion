@@ -19,6 +19,11 @@ const POI_GROUP := "mansion_pois"
 const OCCUPANCY_RADIUS_XZ := 0.75
 const OCCUPANCY_RADIUS_Y := 1.0
 const STALL_TIMEOUT_SEC := 2.2
+const STAND_CLEAR_RADIUS := 0.27
+const STAND_CLEAR_HEIGHT := 1.00
+const STAND_CLEAR_CENTER_Y := 0.65
+const POST_STAND_CLEAR_DIST := 0.85
+const POST_STAND_CLEAR_TIMEOUT := 1.5
 
 ## Shared spot reservation table across all Maids & Clara: spot_id -> owner_id.
 static var _reserved_spots: Dictionary = {}
@@ -49,14 +54,24 @@ var _last_progress_pos: Vector3 = Vector3.ZERO
 
 var _is_seated: bool = false
 var _sit_approach_world: Vector3 = Vector3.ZERO
+var _sit_return_world: Vector3 = Vector3.ZERO
 var _sit_seat_world: Vector3 = Vector3.ZERO
 var _sit_front_world: Vector3 = Vector3(0.0, 0.0, 1.0)
+var _sit_seat_node: Node3D = null
+var _sit_seat_kind: String = "chair"
+var _sit_floor_y: float = 0.0
+var _sit_ignored_bodies: Array[PhysicsBody3D] = []
+var _post_stand_ignored_bodies: Array[PhysicsBody3D] = []
+var _post_stand_clear_origin: Vector3 = Vector3.ZERO
+var _post_stand_timer: float = 0.0
+var _clear_capsule_shape: CapsuleShape3D = null
 
 var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
 	_rng.randomize()
+	set_physics_process(false)
 	if owner_body == null and get_parent() is Character2DIn3D:
 		owner_body = get_parent() as Character2DIn3D
 
@@ -66,7 +81,21 @@ func setup(p_owner: Character2DIn3D) -> void:
 
 
 func _exit_tree() -> void:
+	_clear_all_seat_collision_exceptions()
 	release_owner_spots(get_owner_id())
+
+
+func _physics_process(delta: float) -> void:
+	if _post_stand_ignored_bodies.is_empty() or owner_body == null or not is_instance_valid(owner_body):
+		_clear_post_stand_exceptions()
+		return
+	_post_stand_timer -= delta
+	var xz_dist := Vector2(
+		owner_body.global_position.x - _post_stand_clear_origin.x,
+		owner_body.global_position.z - _post_stand_clear_origin.z
+	).length()
+	if xz_dist >= POST_STAND_CLEAR_DIST or _post_stand_timer <= 0.0:
+		_clear_post_stand_exceptions()
 
 
 # ============================================================================
@@ -144,10 +173,8 @@ func enforce_priority() -> void:
 func yield_control() -> void:
 	var oid := get_owner_id()
 	if _is_seated and owner_body != null and is_instance_valid(owner_body):
-		if _sit_approach_world.is_finite():
-			owner_body.global_position = _sit_approach_world
-		_is_seated = false
-	if owner_body != null and is_instance_valid(owner_body) and state == State.WALKING:
+		_stand_up_from_seat()
+	elif owner_body != null and is_instance_valid(owner_body) and state == State.WALKING:
 		owner_body.velocity.x = 0.0
 		owner_body.velocity.z = 0.0
 	_waypoints.clear()
@@ -258,6 +285,7 @@ func _tick_walking(delta: float) -> void:
 	else:
 		_stall_timer += delta
 		if _stall_timer >= STALL_TIMEOUT_SEC:
+			_recover_from_walk_stall()
 			_enter_idle_state(_rng.randf_range(1.0, 2.0))
 
 
@@ -271,13 +299,22 @@ func _on_arrived() -> void:
 		var seat_world: Vector3 = _current_activity.get("seat_world", owner_body.global_position)
 		var approach_world: Vector3 = _current_activity.get("approach_world", owner_body.global_position)
 		var front_world: Vector3 = _current_activity.get("front_world", Vector3(0.0, 0.0, 1.0))
+		var seat_node_v: Variant = _current_activity.get("seat_node", null)
+		var seat_node := seat_node_v as Node3D if (seat_node_v is Node3D and is_instance_valid(seat_node_v)) else null
 		if _is_position_occupied(seat_world):
 			_enter_idle_state(_rng.randf_range(1.0, 2.0))
 			return
 		_is_seated = true
 		_sit_approach_world = approach_world
+		_sit_return_world = owner_body.global_position if (owner_body.global_position.is_finite() and is_stand_point_physically_clear(owner_body.global_position)) else approach_world
 		_sit_seat_world = seat_world
 		_sit_front_world = front_world
+		_sit_seat_node = seat_node
+		_sit_seat_kind = str(_current_activity.get("seat_kind", "chair"))
+		_sit_floor_y = float(_current_activity.get("floor_y", approach_world.y))
+		_clear_post_stand_exceptions()
+		_sit_ignored_bodies = _find_seat_colliders(seat_node) if seat_node != null else ([] as Array[PhysicsBody3D])
+		_apply_seat_collision_exceptions(_sit_ignored_bodies)
 		owner_body.global_position = seat_world
 		owner_body.facing = _vector_to_8dir(Vector2(front_world.x, front_world.z))
 		owner_body.play_state_animation("sitting")
@@ -314,8 +351,7 @@ func _tick_sitting(delta: float) -> void:
 		owner_body.chibi_visual.face_world_vector(_sit_front_world)
 	_dwell_timer -= delta
 	if _dwell_timer <= 0.0:
-		owner_body.global_position = _sit_approach_world
-		_is_seated = false
+		_stand_up_from_seat()
 		owner_body.facing = _vector_to_8dir(Vector2(_sit_front_world.x, _sit_front_world.z))
 		owner_body.play_directional_animation(false)
 		if owner_body.chibi_visual != null:
@@ -350,7 +386,7 @@ func pick_next_activity() -> bool:
 	if has_nav_region and not nav_ready:
 		return false
 
-	var seats := _collect_seat_candidates()
+	var seats := _collect_seat_candidates(nav_map, nav_ready)
 	var pois := _collect_poi_candidates() if allow_pois else []
 	var strolls := _collect_stroll_candidates() if allow_room_strolls else []
 
@@ -431,7 +467,7 @@ func _try_start_activity(act: Dictionary, nav_map: RID, nav_ready: bool) -> bool
 	return true
 
 
-func _collect_seat_candidates() -> Array:
+func _collect_seat_candidates(nav_map: RID = RID(), nav_ready: bool = false) -> Array:
 	var out: Array = []
 	var tree := owner_body.get_tree()
 	if tree == null:
@@ -453,12 +489,14 @@ func _collect_seat_candidates() -> Array:
 		if sid == _last_spot_id or is_spot_reserved(sid, oid):
 			continue
 
+		var kind: String = str(info.get("kind", "chair"))
 		var local_seat: Vector3 = info.get("local_seat_offset", Vector3(0.0, 0.16, 0.0))
 		var local_front: Vector3 = info.get("local_front", Vector3(0.0, 0.0, 1.0))
-		var local_approach: Vector3 = info.get("local_approach_offset", local_front * 0.75)
+		var default_approach: Vector3 = (-local_front * 0.85) if kind == "chair" else (local_front * 0.85)
+		var local_approach: Vector3 = info.get("local_approach_offset", default_approach)
 
 		var seat_world := n.global_transform * local_seat
-		var approach_world := n.global_transform * local_approach
+		var preferred_approach := n.global_transform * local_approach
 		var front_world := n.global_transform.basis * local_front
 		front_world.y = 0.0
 		if front_world.length_squared() > 0.0001:
@@ -466,10 +504,22 @@ func _collect_seat_candidates() -> Array:
 		else:
 			front_world = Vector3(0.0, 0.0, 1.0)
 
-		if not WorldLevels.is_inside_building(approach_world) and not EstateLotMap.is_point_buildable(approach_world.x, approach_world.z):
+		var floor_y := n.global_position.y
+		if _is_position_occupied(seat_world):
 			continue
-		if _is_position_occupied(seat_world) or _is_position_occupied(approach_world):
+		var resolved := resolve_safe_seat_stand_point(
+			seat_world,
+			floor_y,
+			front_world,
+			kind,
+			preferred_approach,
+			nav_map,
+			nav_ready,
+			false
+		)
+		if not bool(resolved.get("ok", false)):
 			continue
+		var approach_world: Vector3 = resolved["pos"]
 
 		out.append({
 			"type": "sit",
@@ -478,6 +528,9 @@ func _collect_seat_candidates() -> Array:
 			"approach_world": approach_world,
 			"seat_world": seat_world,
 			"front_world": front_world,
+			"seat_node": n,
+			"seat_kind": kind,
+			"floor_y": floor_y,
 		})
 
 	if not seat_nodes.is_empty():
@@ -500,12 +553,23 @@ func _collect_seat_candidates() -> Array:
 		var seat_world := wi.global_transform * wi.anchor_local_offset
 		var front_world := _dir_string_to_vector(wi.anchor_facing)
 		var floor_y := seat_world.y - wi.anchor_local_offset.y
-		var approach_world := Vector3(wi.global_position.x, floor_y, wi.global_position.z) + front_world * 0.75
+		var preferred_approach := Vector3(wi.global_position.x, floor_y, wi.global_position.z) + front_world * 0.75
 
-		if not WorldLevels.is_inside_building(approach_world) and not EstateLotMap.is_point_buildable(approach_world.x, approach_world.z):
+		if _is_position_occupied(seat_world):
 			continue
-		if _is_position_occupied(seat_world) or _is_position_occupied(approach_world):
+		var resolved := resolve_safe_seat_stand_point(
+			seat_world,
+			floor_y,
+			front_world,
+			"chair",
+			preferred_approach,
+			nav_map,
+			nav_ready,
+			false
+		)
+		if not bool(resolved.get("ok", false)):
 			continue
+		var approach_world: Vector3 = resolved["pos"]
 
 		out.append({
 			"type": "sit",
@@ -514,6 +578,9 @@ func _collect_seat_candidates() -> Array:
 			"approach_world": approach_world,
 			"seat_world": seat_world,
 			"front_world": front_world,
+			"seat_node": wi,
+			"seat_kind": "chair",
+			"floor_y": floor_y,
 		})
 
 	return out
@@ -913,8 +980,9 @@ func _nav_segment_or_direct(from_pos: Vector3, to_pos: Vector3, nav_map: RID, na
 	if pts.is_empty():
 		pts.append(p_to)
 	else:
-		# Ensure final exact point when very close to snapped destination
-		if pts[pts.size() - 1].distance_to(to_pos) <= 0.85:
+		# Ensure final exact point only when already right beside destination (never drag off NavMesh into colliders)
+		var end_xz := Vector2(pts[pts.size() - 1].x - to_pos.x, pts[pts.size() - 1].z - to_pos.z).length()
+		if end_xz <= 0.15 and absf(pts[pts.size() - 1].y - to_pos.y) <= 0.45:
 			pts[pts.size() - 1] = Vector3(to_pos.x, p_to.y, to_pos.z)
 	return pts
 
@@ -926,6 +994,266 @@ static func _append_dedup_waypoints(dst: Array[Vector3], src: Array) -> void:
 		var v := p as Vector3
 		if dst.is_empty() or dst[dst.size() - 1].distance_to(v) > 0.15:
 			dst.append(v)
+
+
+# ============================================================================
+# Seat Safety: Physics Clearance, NavMesh Escape & Seat Collision Exceptions
+# ============================================================================
+
+func _find_seat_colliders(seat_node: Node3D) -> Array[PhysicsBody3D]:
+	var bodies: Array[PhysicsBody3D] = []
+	if seat_node == null or not is_instance_valid(seat_node):
+		return bodies
+	var stack: Array[Node] = [seat_node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is PhysicsBody3D:
+			bodies.append(cur as PhysicsBody3D)
+		for child in cur.get_children():
+			stack.append(child)
+	return bodies
+
+
+func _apply_seat_collision_exceptions(bodies: Array[PhysicsBody3D]) -> void:
+	if owner_body == null or not is_instance_valid(owner_body):
+		return
+	for b in bodies:
+		if is_instance_valid(b):
+			owner_body.add_collision_exception_with(b)
+
+
+func _clear_post_stand_exceptions() -> void:
+	if owner_body != null and is_instance_valid(owner_body):
+		for b in _post_stand_ignored_bodies:
+			if is_instance_valid(b):
+				owner_body.remove_collision_exception_with(b)
+	_post_stand_ignored_bodies.clear()
+	set_physics_process(false)
+
+
+func _clear_all_seat_collision_exceptions() -> void:
+	if owner_body != null and is_instance_valid(owner_body):
+		for b in _sit_ignored_bodies:
+			if is_instance_valid(b):
+				owner_body.remove_collision_exception_with(b)
+		for b in _post_stand_ignored_bodies:
+			if is_instance_valid(b):
+				owner_body.remove_collision_exception_with(b)
+	_sit_ignored_bodies.clear()
+	_post_stand_ignored_bodies.clear()
+	set_physics_process(false)
+
+
+func is_stand_point_physically_clear(world_pos: Vector3, extra_exclude_bodies: Array = []) -> bool:
+	if owner_body == null or not is_instance_valid(owner_body) or not owner_body.is_inside_tree():
+		return true
+	var world_3d := owner_body.get_world_3d()
+	if world_3d == null:
+		return true
+	var space := world_3d.direct_space_state
+	if space == null:
+		return true
+	if _clear_capsule_shape == null:
+		_clear_capsule_shape = CapsuleShape3D.new()
+		_clear_capsule_shape.radius = STAND_CLEAR_RADIUS
+		_clear_capsule_shape.height = STAND_CLEAR_HEIGHT
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = _clear_capsule_shape
+	query.transform = Transform3D(Basis.IDENTITY, world_pos + Vector3(0.0, STAND_CLEAR_CENTER_Y, 0.0))
+	query.collision_mask = owner_body.collision_mask
+	query.collide_with_bodies = true
+	query.collide_with_areas = false
+	var exclude: Array[RID] = [owner_body.get_rid()]
+	for raw_ex in extra_exclude_bodies:
+		if raw_ex is PhysicsBody3D and is_instance_valid(raw_ex):
+			exclude.append((raw_ex as PhysicsBody3D).get_rid())
+	query.exclude = exclude
+	return space.intersect_shape(query, 1).is_empty()
+
+
+func _resolve_escape_hub(seat_world: Vector3, floor_y: float, front_xz: Vector3, nav_map: RID) -> Vector3:
+	var candidates: Array[Vector3] = []
+	if WorldLevels.is_inside_building(seat_world):
+		var rid := MansionEnvironmentBuilder.get_room_id_for_position(seat_world)
+		var r_spec := MansionPlan.get_room(rid)
+		if not r_spec.is_empty():
+			var rc := MansionPlan.room_center(r_spec)
+			var rect: Rect2 = MansionPlan.room_bounds(r_spec)
+			candidates.append(Vector3(rc.x, floor_y, rc.y))
+			candidates.append(Vector3(rect.position.x + 1.1, floor_y, rc.y))
+			candidates.append(Vector3(rect.end.x - 1.1, floor_y, rc.y))
+			candidates.append(Vector3(rc.x, floor_y, rect.position.y + 1.1))
+			candidates.append(Vector3(rc.x, floor_y, rect.end.y - 1.1))
+		var storey := WorldLevels.storey_for_height(floor_y)
+		if storey == -1:
+			candidates.append(Vector3(-13.0, floor_y, -2.5))
+		elif storey == 1:
+			candidates.append(Vector3(0.0, floor_y, -1.5))
+		else:
+			candidates.append(Vector3(0.0, floor_y, 2.0))
+	else:
+		var out_pt := seat_world + front_xz * 2.5
+		out_pt.y = floor_y
+		candidates.append(out_pt)
+		candidates.append(Vector3(0.0, 0.0, 17.5))
+
+	for c in candidates:
+		var snapped := NavigationServer3D.map_get_closest_point(nav_map, c)
+		if absf(snapped.y - floor_y) <= 0.65:
+			return snapped
+	return NavigationServer3D.map_get_closest_point(nav_map, candidates[candidates.size() - 1])
+
+
+func resolve_safe_seat_stand_point(
+	seat_world: Vector3,
+	floor_y: float,
+	front_world: Vector3,
+	kind: String,
+	preferred_approach: Vector3,
+	nav_map: RID,
+	nav_ready: bool,
+	ignore_occupancy: bool = false
+) -> Dictionary:
+	var front_xz := Vector3(front_world.x, 0.0, front_world.z)
+	if front_xz.length_squared() > 0.0001:
+		front_xz = front_xz.normalized()
+	else:
+		front_xz = Vector3(0.0, 0.0, 1.0)
+
+	var candidates: Array[Vector3] = []
+	if preferred_approach.is_finite():
+		candidates.append(Vector3(preferred_approach.x, floor_y, preferred_approach.z))
+
+	var angles: Array[float] = [0.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0, 180.0]
+	if kind == "chair":
+		angles = [180.0, 135.0, -135.0, 90.0, -90.0, 45.0, -45.0, 0.0]
+	var radii: Array[float] = [0.80, 1.00, 1.25]
+	for r in radii:
+		for ang in angles:
+			var dir := front_xz.rotated(Vector3.UP, deg_to_rad(ang))
+			candidates.append(Vector3(seat_world.x + dir.x * r, floor_y, seat_world.z + dir.z * r))
+
+	var has_usable_nav := nav_ready and nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > 0
+	var hub_nav := Vector3.ZERO
+	if has_usable_nav:
+		hub_nav = _resolve_escape_hub(seat_world, floor_y, front_xz, nav_map)
+
+	for cand in candidates:
+		if not WorldLevels.is_inside_building(cand) and not EstateLotMap.is_point_buildable(cand.x, cand.z):
+			continue
+		var test_pt := cand
+		var nav_pt := cand
+		if has_usable_nav:
+			var p_nav := NavigationServer3D.map_get_closest_point(nav_map, cand)
+			if Vector2(p_nav.x - cand.x, p_nav.z - cand.z).length() > 0.30 or absf(p_nav.y - floor_y) > 0.65:
+				continue
+			nav_pt = p_nav
+			test_pt = Vector3(p_nav.x, floor_y, p_nav.z)
+		if not ignore_occupancy and _is_position_occupied(test_pt):
+			continue
+		if not is_stand_point_physically_clear(test_pt):
+			continue
+		if has_usable_nav:
+			var esc_path := NavigationServer3D.map_get_path(nav_map, nav_pt, hub_nav, true)
+			if esc_path.is_empty():
+				continue
+			var last_pt := esc_path[esc_path.size() - 1]
+			if Vector2(last_pt.x - hub_nav.x, last_pt.z - hub_nav.z).length() > 1.35 or absf(last_pt.y - hub_nav.y) > 1.0:
+				continue
+		return {"ok": true, "pos": test_pt}
+
+	return {"ok": false}
+
+
+func _stand_up_from_seat() -> void:
+	if not _is_seated or owner_body == null or not is_instance_valid(owner_body):
+		_is_seated = false
+		return
+
+	var floor_y := _sit_seat_node.global_position.y if (_sit_seat_node != null and is_instance_valid(_sit_seat_node)) else _sit_floor_y
+	var nav_map := _get_navigation_map()
+	var nav_region := _find_navigation_region()
+	var nav_ready := nav_region != null and nav_region.navigation_mesh != null and nav_region.navigation_mesh.get_polygon_count() > 0 and nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > 0
+
+	var exit_pos := Vector3.ZERO
+	var found_exit := false
+
+	if _sit_approach_world.is_finite() and is_stand_point_physically_clear(_sit_approach_world) and not _is_position_occupied(_sit_approach_world):
+		exit_pos = _sit_approach_world
+		found_exit = true
+	elif _sit_return_world.is_finite() and is_stand_point_physically_clear(_sit_return_world) and not _is_position_occupied(_sit_return_world):
+		exit_pos = _sit_return_world
+		found_exit = true
+
+	if not found_exit:
+		var res := resolve_safe_seat_stand_point(
+			_sit_seat_world,
+			floor_y,
+			_sit_front_world,
+			_sit_seat_kind,
+			_sit_approach_world,
+			nav_map,
+			nav_ready,
+			false
+		)
+		if bool(res.get("ok", false)):
+			exit_pos = res["pos"]
+			found_exit = true
+
+	if not found_exit:
+		var res_ignore_occ := resolve_safe_seat_stand_point(
+			_sit_seat_world,
+			floor_y,
+			_sit_front_world,
+			_sit_seat_kind,
+			_sit_approach_world,
+			nav_map,
+			nav_ready,
+			true
+		)
+		if bool(res_ignore_occ.get("ok", false)):
+			exit_pos = res_ignore_occ["pos"]
+			found_exit = true
+
+	if not found_exit and nav_ready:
+		var hub := _resolve_escape_hub(_sit_seat_world, floor_y, _sit_front_world, nav_map)
+		if is_stand_point_physically_clear(hub):
+			exit_pos = hub
+			found_exit = true
+
+	if not found_exit:
+		if _sit_return_world.is_finite() and is_stand_point_physically_clear(_sit_return_world):
+			exit_pos = _sit_return_world
+		else:
+			exit_pos = _sit_approach_world
+
+	if exit_pos.is_finite():
+		owner_body.global_position = exit_pos
+	owner_body.velocity = Vector3.ZERO
+	_is_seated = false
+
+	_clear_post_stand_exceptions()
+	if not _sit_ignored_bodies.is_empty():
+		_post_stand_ignored_bodies = _sit_ignored_bodies.duplicate()
+		_sit_ignored_bodies.clear()
+		_post_stand_clear_origin = _sit_seat_world
+		_post_stand_timer = POST_STAND_CLEAR_TIMEOUT
+		set_physics_process(true)
+	_sit_seat_node = null
+
+
+func _recover_from_walk_stall() -> void:
+	if owner_body == null or not is_instance_valid(owner_body) or not owner_body.is_inside_tree():
+		return
+	if is_stand_point_physically_clear(owner_body.global_position):
+		return
+	var nav_map := _get_navigation_map()
+	var nav_region := _find_navigation_region()
+	var nav_ready := nav_region != null and nav_region.navigation_mesh != null and nav_region.navigation_mesh.get_polygon_count() > 0 and nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > 0
+	if nav_ready:
+		var p_nav := NavigationServer3D.map_get_closest_point(nav_map, owner_body.global_position)
+		if p_nav.distance_to(owner_body.global_position) <= 1.2 and is_stand_point_physically_clear(p_nav):
+			owner_body.global_position = p_nav
 
 
 # ============================================================================

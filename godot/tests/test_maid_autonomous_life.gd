@@ -371,7 +371,198 @@ func _run_tests() -> void:
 	clara.queue_free()
 	clara_seat.queue_free()
 
+	# ------------------------------------------------------------------
+	# 7. Chair Collision Safety & Table/Wall Escape (Dining Room Reproduction)
+	# ------------------------------------------------------------------
+	var dining_world := Node3D.new()
+	dining_world.name = "DiningSafetyWorld"
+	world.add_child(dining_world)
+
+	# Simulate DiningChair_N_1 at (9.5, 0.5, 6.45) facing South (+Z) into BanquetTable at (9.5, 0.5, 7.5),
+	# flanked by neighboring DiningChair_N_0 (x=8.3) and DiningChair_N_2 (x=10.7), with legacy
+	# local_approach_offset pointing INTO the table to verify fallback & stand-up safety.
+	var add_box_col := func(p: Node3D, bname: String, pos: Vector3, sz: Vector3) -> StaticBody3D:
+		var sb := StaticBody3D.new()
+		sb.name = bname
+		sb.position = pos
+		var cs := CollisionShape3D.new()
+		var bx := BoxShape3D.new()
+		bx.size = sz
+		cs.shape = bx
+		sb.add_child(cs)
+		p.add_child(sb)
+		return sb
+
+	add_box_col.call(dining_world, "MockBanquetTable", Vector3(9.5, 0.9, 7.5), Vector3(3.4, 0.8, 1.3))
+	add_box_col.call(dining_world, "MockNeighborChair_W", Vector3(8.3, 1.0, 6.45), Vector3(0.5, 1.0, 0.5))
+	add_box_col.call(dining_world, "MockNeighborChair_E", Vector3(10.7, 1.0, 6.45), Vector3(0.5, 1.0, 0.5))
+
+	var dining_chair := Node3D.new()
+	dining_chair.name = "DiningChair_Mock"
+	dining_chair.position = Vector3(9.5, 0.5, 6.45)
+	dining_chair.add_to_group(MaidAutonomousLifeScript.SEAT_GROUP)
+	dining_chair.set_meta("seat_info", {
+		"id": "DiningChair_Mock",
+		"kind": "chair",
+		"local_seat_offset": Vector3(0.0, 0.16, 0.0),
+		"local_approach_offset": Vector3(0.0, 0.0, 0.75), # Intentionally inside table to prove safety!
+		"local_front": Vector3(0.0, 0.0, 1.0),
+	})
+	dining_world.add_child(dining_chair)
+	var dining_chair_col: StaticBody3D = add_box_col.call(dining_chair, "Col", Vector3(0.0, 0.5, 0.0), Vector3(0.5, 1.0, 0.5))
+
+	await _step_physics(3)
+
+	hermes.autonomous_life_enabled = true
+	hermes.is_backend_connected = true
+	hermes.is_agent_connected = true
+	hermes.set_operational_state("idle", "test", false)
+	hermes.autonomous_life.yield_control()
+	hermes.global_position = Vector3(9.5, 0.5, 4.4)
+	hermes.autonomous_life._last_spot_id = ""
+	hermes.autonomous_life.allow_room_strolls = false
+	hermes.autonomous_life.allow_pois = false
+	hermes.autonomous_life.idle_min_sec = 0.04
+	hermes.autonomous_life.idle_max_sec = 0.06
+	hermes.autonomous_life.sit_min_sec = 0.20
+	hermes.autonomous_life.sit_max_sec = 0.25
+	hermes.autonomous_life.move_speed = 3.2
+	hermes.autonomous_life._enter_idle_state(0.04)
+
+	var dining_sat := await _wait_cond(func() -> bool:
+		return hermes.autonomous_life.state == MaidAutonomousLifeScript.State.SITTING
+	, 160)
+	_assert(dining_sat, "Dining chair test: Maid avoids table collider and sits on DiningChair_Mock")
+	_assert(hermes.autonomous_life._sit_approach_world.z < dining_chair.global_position.z - 0.5, "Dining chair test: chosen approach stands behind chair clear of table (z=%.2f)" % hermes.autonomous_life._sit_approach_world.z)
+	_assert(hermes.autonomous_life.is_stand_point_physically_clear(hermes.autonomous_life._sit_approach_world), "Dining chair test: chosen approach is physically clear in 3D space")
+	_assert(dining_chair_col in hermes.get_collision_exceptions(), "Dining chair test: chair collider exempted while seated")
+
+	# Wait for Maid to stand up naturally and then walk cleanly away without snagging on chair
+	var dining_stood := await _wait_cond(func() -> bool:
+		return hermes.autonomous_life.state == MaidAutonomousLifeScript.State.IDLE and not hermes.autonomous_life.is_seated()
+	, 120)
+	_assert(dining_stood, "Dining chair test: Maid stands up after dwell")
+	_assert(hermes.global_position.z < dining_chair.global_position.z - 0.5 and hermes.autonomous_life.is_stand_point_physically_clear(hermes.global_position), "Dining chair test: stand-up leaves Maid clear of chair & table colliders (pos=%s)" % str(hermes.global_position))
+
+	# Simulate dynamic blocker placed on the original approach spot while Maid is seated
+	hermes.autonomous_life._last_spot_id = ""
+	hermes.autonomous_life.sit_min_sec = 0.6
+	hermes.autonomous_life.sit_max_sec = 0.7
+	hermes.autonomous_life._enter_idle_state(0.04)
+	var dining_sat_2 := await _wait_cond(func() -> bool:
+		return hermes.autonomous_life.state == MaidAutonomousLifeScript.State.SITTING
+	, 160)
+	_assert(dining_sat_2, "Dynamic blocker test: Maid sits cleanly on DiningChair_Mock")
+	var blocked_approach := hermes.autonomous_life._sit_approach_world
+	var blocker: StaticBody3D = add_box_col.call(dining_world, "DynamicBlocker", Vector3(blocked_approach.x, 1.0, blocked_approach.z), Vector3(1.1, 1.2, 0.9))
+	await _step_physics(2)
+	hermes.set_operational_state("working", "dynamic_block_interrupt", false)
+	_assert(not hermes.autonomous_life.is_seated(), "Dynamic blocker test: Maid stands up cleanly on operational interrupt")
+	_assert(hermes.global_position.distance_to(blocked_approach) > 0.35 and hermes.autonomous_life.is_stand_point_physically_clear(hermes.global_position), "Dynamic blocker test: stand-up chooses alternate clear exit instead of clipping blocker (pos=%s vs blocked=%s)" % [str(hermes.global_position), str(blocked_approach)])
+	_assert(dining_chair_col in hermes.get_collision_exceptions(), "Dynamic blocker test: post-stand exception active briefly after standing up")
+	# Physically walk >1.5m away using move_and_slide to verify no snagging and exception auto-cleanup
+	hermes.set_operational_state("idle", "walk_away", false)
+	for _f in range(45):
+		hermes.velocity = Vector3(0.0, 0.0, -3.5)
+		hermes.move_and_slide()
+		await physics_frame
+	_assert(hermes.global_position.distance_to(dining_chair.global_position) > 1.5, "Dynamic blocker test: Maid physically walks >1.5m clear of chair without getting stuck (dist=%.2f)" % hermes.global_position.distance_to(dining_chair.global_position))
+	_assert(not (dining_chair_col in hermes.get_collision_exceptions()), "Dynamic blocker test: post-stand chair exception automatically clears after leaving radius")
+	blocker.queue_free()
+
+	# Boxed-in chair (walled on all 4 sides) must be skipped by _collect_seat_candidates
+	var boxed_chair := Node3D.new()
+	boxed_chair.name = "BoxedChair"
+	boxed_chair.position = Vector3(3.0, 0.5, 4.0)
+	boxed_chair.add_to_group(MaidAutonomousLifeScript.SEAT_GROUP)
+	boxed_chair.set_meta("seat_info", {
+		"id": "BoxedChair",
+		"kind": "chair",
+		"local_seat_offset": Vector3(0.0, 0.16, 0.0),
+		"local_approach_offset": Vector3(0.0, 0.0, -0.85),
+		"local_front": Vector3(0.0, 0.0, 1.0),
+	})
+	dining_world.add_child(boxed_chair)
+	add_box_col.call(boxed_chair, "Col", Vector3(0.0, 0.5, 0.0), Vector3(0.5, 1.0, 0.5))
+	add_box_col.call(dining_world, "BoxWallN", Vector3(3.0, 1.0, 3.0), Vector3(3.0, 1.2, 0.8))
+	add_box_col.call(dining_world, "BoxWallS", Vector3(3.0, 1.0, 5.0), Vector3(3.0, 1.2, 0.8))
+	add_box_col.call(dining_world, "BoxWallW", Vector3(2.0, 1.0, 4.0), Vector3(0.8, 1.2, 3.0))
+	add_box_col.call(dining_world, "BoxWallE", Vector3(4.0, 1.0, 4.0), Vector3(0.8, 1.2, 3.0))
+	await _step_physics(2)
+	var boxed_cands := hermes.autonomous_life._collect_seat_candidates()
+	var found_boxed := false
+	for bc in boxed_cands:
+		if str((bc as Dictionary).get("spot_id", "")) == "seat:BoxedChair":
+			found_boxed = true
+	_assert(not found_boxed, "Completely boxed-in chair is excluded from autonomous seat candidates")
+	dining_world.queue_free()
+
 	world.queue_free()
+	MaidAutonomousLifeScript.clear_all_reservations()
+	await _step_physics(2)
+
+	# ------------------------------------------------------------------
+	# 8. Real MansionEstate Audit: All Table Chairs Have Clear & Navigable Exits
+	# ------------------------------------------------------------------
+	var estate_root := Node3D.new()
+	estate_root.name = "AuditEstateRoot"
+	root.add_child(estate_root)
+	var estate := MansionEnvironmentBuilder.build_continuous_estate(null)
+	estate_root.add_child(estate)
+	await process_frame
+	await physics_frame
+	await physics_frame
+	var audit_nav := estate.get_node("NavigationRegion3D") as NavigationRegion3D
+	var audit_guard := 0
+	while audit_nav.is_baking() and audit_guard < 600:
+		await process_frame
+		audit_guard += 1
+	audit_nav.bake_navigation_mesh(false)
+	await _step_physics(4)
+	var audit_nav_map := audit_nav.get_navigation_map()
+	NavigationServer3D.map_force_update(audit_nav_map)
+
+	var audit_bot := AIAgentScript.new()
+	audit_bot.agent_id = "audit"
+	audit_bot.position = Vector3(0.0, 0.5, 2.0)
+	estate_root.add_child(audit_bot)
+	await _step_physics(2)
+
+	var checked_chairs := 0
+	for raw_s in get_nodes_in_group(MaidAutonomousLifeScript.SEAT_GROUP):
+		if not (raw_s is Node3D):
+			continue
+		var s := raw_s as Node3D
+		if not s.has_meta("seat_info"):
+			continue
+		var info := s.get_meta("seat_info") as Dictionary
+		if str(info.get("kind", "")) != "chair":
+			continue
+		checked_chairs += 1
+		var local_seat: Vector3 = info.get("local_seat_offset", Vector3(0.0, 0.16, 0.0))
+		var local_front: Vector3 = info.get("local_front", Vector3(0.0, 0.0, 1.0))
+		var local_app: Vector3 = info.get("local_approach_offset", -local_front * 0.85)
+		var seat_w := s.global_transform * local_seat
+		var pref_w := s.global_transform * local_app
+		var front_w := (s.global_transform.basis * local_front)
+		front_w.y = 0.0
+		front_w = front_w.normalized() if front_w.length_squared() > 0.0001 else Vector3(0.0, 0.0, 1.0)
+		var res := audit_bot.autonomous_life.resolve_safe_seat_stand_point(
+			seat_w,
+			s.global_position.y,
+			front_w,
+			"chair",
+			pref_w,
+			audit_nav_map,
+			true,
+			true
+		)
+		_assert(
+			bool(res.get("ok", false)) and audit_bot.autonomous_life.is_stand_point_physically_clear(res["pos"]),
+			"Real MansionEstate chair '%s' has verified physics+navmesh stand point (%s)" % [s.name, str(res.get("pos", "none"))]
+		)
+	_assert(checked_chairs >= 12, "Audited all table chairs in real MansionEstate (%d)" % checked_chairs)
+	estate_root.queue_free()
 	MaidAutonomousLifeScript.clear_all_reservations()
 	await process_frame
 

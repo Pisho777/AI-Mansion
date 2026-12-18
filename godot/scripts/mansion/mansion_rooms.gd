@@ -148,7 +148,7 @@ func _spawn_seat(
 		"id": node_name,
 		"kind": kind,
 		"local_seat_offset": Vector3(0.0, 0.16, 0.0),
-		"local_approach_offset": local_front * 0.75,
+		"local_approach_offset": (-local_front * 0.85) if kind == "chair" else (local_front * 0.85),
 		"local_front": local_front,
 	})
 	return holder
