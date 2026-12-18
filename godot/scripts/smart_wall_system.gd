@@ -55,6 +55,16 @@ var mode: VisibilityMode = VisibilityMode.SMART
 
 var _levels: Dictionary = {} # level_id -> BuildingLevel
 var _pieces: Array[Dictionary] = []
+## PERF-001: pieces grouped by level with the union AABB of each group, rebuilt lazily
+## when pieces are added or cleared; lets line-of-sight tests skip whole hidden levels
+## and levels the ray never crosses.
+var _level_groups: Array[Dictionary] = []
+var _level_groups_dirty: bool = true
+## Per storey: its pieces and its SMART runs (static after the house is built).
+var _storey_cache: Dictionary = {}
+## Pieces not standing at full height (cut or animating down), by piece id: only these
+## need un-cutting when the active storey changes.
+var _lowered_pieces: Dictionary = {}
 var _occluders: Array[Dictionary] = []
 ## Ground cover swapped in basement view (Sims-style ground cut): entries
 ## {"node": Node3D, "basement": bool}. basement=false nodes (full soil fill) are
@@ -122,7 +132,11 @@ func register_wall_piece(pivot: Node3D, level: BuildingLevel, info: Dictionary) 
 		"target_scale_y": 1.0,
 		"target_visible": true,
 		"tween": null,
+		"aabb_cache": null,
+		"pid": pivot.get_instance_id(),
 	})
+	_level_groups_dirty = true
+	_storey_cache.clear()
 
 
 ## Non-cuttable occluder (roofs): used for silhouette tests only.
@@ -178,6 +192,10 @@ func clear() -> void:
 		if tw is Tween and is_instance_valid(tw):
 			(tw as Tween).kill()
 	_pieces.clear()
+	_level_groups.clear()
+	_level_groups_dirty = true
+	_storey_cache.clear()
+	_lowered_pieces.clear()
 	_occluders.clear()
 	_ground_covers.clear()
 	_levels.clear()
@@ -455,6 +473,116 @@ static func piece_world_aabb(p: Dictionary) -> AABB:
 	return AABB(Vector3(origin.x - size.x * 0.5, origin.y, origin.z - size.z * 0.5), size)
 
 
+## PERF-001: wall pieces never move after the house is built (cuts only tween scale.y,
+## which the AABB ignores), so each piece's world AABB is computed once and reused by
+## every wall-cut pass and line-of-sight test (527 pieces: ~0.46 ms per full pass before).
+func _piece_aabb(p: Dictionary) -> AABB:
+	var cached: Variant = p.get("aabb_cache")
+	if cached is AABB:
+		return cached
+	var bb := piece_world_aabb(p)
+	if (p["node"] as Node3D).is_inside_tree():
+		p["aabb_cache"] = bb
+	return bb
+
+
+## Drops the cached AABBs (call if wall pieces are ever moved after registration).
+func invalidate_piece_aabbs() -> void:
+	for p in _pieces:
+		p["aabb_cache"] = null
+	_level_groups_dirty = true
+	_storey_cache.clear()
+
+
+## Pieces of one storey plus their SMART wall runs, built once per storey.
+func _storey_entry(storey: int) -> Dictionary:
+	if _storey_cache.has(storey):
+		return _storey_cache[storey]
+	var pieces: Array[Dictionary] = []
+	for p in _pieces:
+		if int(p["storey"]) == storey:
+			pieces.append(p)
+	var entry := {"pieces": pieces, "runs": []}
+	var all_placed := true
+	for p in pieces:
+		if not is_instance_valid(p["node"]) or not (p["node"] as Node3D).is_inside_tree():
+			all_placed = false
+			break
+	if all_placed:
+		entry["runs"] = _build_runs(pieces)
+		_storey_cache[storey] = entry
+	return entry
+
+
+## SMART wall runs of one storey with each piece's XZ box packed as
+## [min_x, max_x, min_z, max_z]. Same grouping, axis and line rules as the per-update
+## code in _apply_front_wall_cuts, computed once.
+func _build_runs(pieces: Array[Dictionary]) -> Array:
+	var runs := {}
+	var order: Array = []
+	for i in range(pieces.size()):
+		var p := pieces[i]
+		var key: String = p["run"]
+		if key == "":
+			key = "piece_%d" % i
+		if not runs.has(key):
+			runs[key] = {"pieces": [] as Array[Dictionary], "boxes": PackedFloat32Array()}
+			order.append(key)
+		var r: Dictionary = runs[key]
+		(r["pieces"] as Array[Dictionary]).append(p)
+		var bb := _piece_aabb(p)
+		# Packed arrays are copied when read from a Dictionary: modify a local, store it back.
+		var boxes: PackedFloat32Array = r["boxes"]
+		boxes.append_array(PackedFloat32Array([bb.position.x, bb.end.x, bb.position.z, bb.end.z]))
+		r["boxes"] = boxes
+	var out: Array = []
+	for key in order:
+		var r: Dictionary = runs[key]
+		var first: Dictionary = (r["pieces"] as Array[Dictionary])[0]
+		var axis: String = first["axis"]
+		var line: float = first["fixed"]
+		if axis == "":
+			var bb0 := _piece_aabb(first)
+			var c := bb0.get_center()
+			var ow: Vector3 = first["outward"]
+			if ow.length_squared() > 0.01:
+				axis = "x" if absf(ow.z) >= absf(ow.x) else "z"
+			else:
+				axis = "x" if bb0.size.x >= bb0.size.z else "z"
+			line = c.z if axis == "x" else c.x
+		r["axis_x"] = axis == "x"
+		r["line"] = line
+		out.append(r)
+	return out
+
+
+func _get_level_groups() -> Array[Dictionary]:
+	if not _level_groups_dirty:
+		return _level_groups
+	_level_groups.clear()
+	var by_level := {}
+	for p in _pieces:
+		if not is_instance_valid(p["node"]) or not (p["node"] as Node3D).is_inside_tree():
+			# Not placed yet: keep the groups dirty so they are rebuilt once it is.
+			return _ungrouped_fallback()
+		var lv: Variant = p["level"]
+		var key: int = (lv as Object).get_instance_id() if is_instance_valid(lv) else 0
+		if not by_level.has(key):
+			var g := {"level": lv, "pieces": [] as Array[Dictionary], "aabb": _piece_aabb(p)}
+			by_level[key] = g
+			_level_groups.append(g)
+		var grp: Dictionary = by_level[key]
+		(grp["pieces"] as Array[Dictionary]).append(p)
+		grp["aabb"] = (grp["aabb"] as AABB).merge(_piece_aabb(p))
+	_level_groups_dirty = false
+	return _level_groups
+
+
+func _ungrouped_fallback() -> Array[Dictionary]:
+	_level_groups.clear()
+	return [{"level": null, "pieces": _pieces, "aabb": AABB(Vector3(-1e6, -1e6, -1e6), Vector3(2e6, 2e6, 2e6))}]
+
+
 ## Floor sample points around the focus that the focus can see directly.
 func _visible_samples(focus: Vector3, active: Array[Dictionary], radius: float, cam_back: Vector3) -> Array[Vector3]:
 	var right := Vector3(cam_back.z, 0.0, -cam_back.x).normalized()
@@ -494,20 +622,32 @@ func _walls_hiding(samples: Array[Vector3], active: Array[Dictionary], cam_back:
 func _apply_wall_cuts(focus: Vector3, room_id: String, ortho_size: float, cam_back: Vector3) -> void:
 	var active: Array[Dictionary] = []
 	var active_pieces: Array[Dictionary] = []
-	for p in _pieces:
+	var storey_cuts := _active_storey != GROUND and not (_override_active and _override_overview)
+	# Pieces off the active storey stand up. Only lowered ones need it (_set_cut(p, false)
+	# on a standing piece changes nothing), so this no longer walks all 527 pieces.
+	for p in _lowered_pieces.values():
+		if not (storey_cuts and int(p["storey"]) == _active_storey):
+			if is_instance_valid(p["node"]):
+				_set_cut(p, false)
+			else:
+				_lowered_pieces.erase(p["pid"])
+	if not storey_cuts:
+		return
+	var entry := _storey_entry(_active_storey)
+	var back_xz := Vector3(cam_back.x, 0.0, cam_back.z).normalized()
+	# SMART fast path: cached runs, no per-update piece arrays.
+	if mode == VisibilityMode.SMART and not (entry["runs"] as Array).is_empty():
+		_apply_front_wall_cuts_cached(focus, entry["runs"], back_xz, maxf(6.0, ortho_size * 0.9))
+		return
+	for p in entry["pieces"]:
 		if not is_instance_valid(p["node"]):
 			continue
-		var on_active: bool = _active_storey != GROUND and int(p["storey"]) == _active_storey and not (_override_active and _override_overview)
-		if on_active:
-			active.append({"aabb": piece_world_aabb(p)})
-			active_pieces.append(p)
-		else:
-			_set_cut(p, false)
+		active.append({"aabb": _piece_aabb(p)})
+		active_pieces.append(p)
 
 	if active_pieces.is_empty():
 		return
 
-	var back_xz := Vector3(cam_back.x, 0.0, cam_back.z).normalized()
 	match mode:
 		VisibilityMode.FULL:
 			for p in active_pieces:
@@ -540,6 +680,11 @@ const RUN_CUT_MARGIN: float = 0.25
 const RUN_RELEASE_MARGIN: float = 0.9
 
 func _apply_front_wall_cuts(focus: Vector3, active_pieces: Array[Dictionary], active: Array[Dictionary], back_xz: Vector3, view_radius: float) -> void:
+	var entry := _storey_entry(_active_storey)
+	var cached_runs: Array = entry["runs"]
+	if not cached_runs.is_empty() and (entry["pieces"] as Array).size() == active_pieces.size():
+		_apply_front_wall_cuts_cached(focus, cached_runs, back_xz, view_radius)
+		return
 	var runs := {}
 	for i in range(active_pieces.size()):
 		var p := active_pieces[i]
@@ -587,7 +732,42 @@ func _apply_front_wall_cuts(focus: Vector3, active_pieces: Array[Dictionary], ac
 			_set_cut(active_pieces[int(i)], cut)
 
 
+## Fast path of _apply_front_wall_cuts over the cached runs (identical decisions).
+func _apply_front_wall_cuts_cached(focus: Vector3, runs: Array, back_xz: Vector3, view_radius: float) -> void:
+	var sz := signf(back_xz.z if absf(back_xz.z) > 0.01 else 1.0)
+	var sx := signf(back_xz.x if absf(back_xz.x) > 0.01 else 1.0)
+	var fx := focus.x
+	var fz := focus.z
+	for r in runs:
+		var pieces: Array[Dictionary] = r["pieces"]
+		var line: float = r["line"]
+		var ahead: float = (line - fz) * sz if r["axis_x"] else (line - fx) * sx
+		var was_cut := false
+		for p in pieces:
+			if p["cut"]:
+				was_cut = true
+				break
+		var boxes: PackedFloat32Array = r["boxes"]
+		var near_sq := INF
+		var k := 0
+		while k < boxes.size():
+			var dx := maxf(0.0, maxf(boxes[k] - fx, fx - boxes[k + 1]))
+			var dz := maxf(0.0, maxf(boxes[k + 2] - fz, fz - boxes[k + 3]))
+			near_sq = minf(near_sq, dx * dx + dz * dz)
+			k += 4
+		var near_dist := sqrt(near_sq)
+		var in_view := near_dist <= view_radius or (was_cut and near_dist <= view_radius + 1.5)
+		var cut := in_view and (ahead > -RUN_CUT_MARGIN or (was_cut and ahead > -RUN_RELEASE_MARGIN))
+		for p in pieces:
+			if bool(p["cut"]) != cut:
+				_set_cut(p, cut)
+
+
 func _set_cut(p: Dictionary, cut: bool) -> void:
+	# Targets depend only on `cut` and the piece's static base/height, and are always set
+	# together with "cut", so an unchanged flag means nothing to do.
+	if bool(p["cut"]) == cut:
+		return
 	var base: float = p["base"]
 	var height: float = maxf(0.01, p["height"])
 	var target_scale := 1.0
@@ -599,6 +779,10 @@ func _set_cut(p: Dictionary, cut: bool) -> void:
 		else:
 			target_scale = clampf((CUT_HEIGHT - base) / height, 0.02, 1.0)
 	p["cut"] = cut
+	if cut or target_scale != 1.0 or not target_visible:
+		_lowered_pieces[p["pid"]] = p
+	else:
+		_lowered_pieces.erase(p["pid"])
 	if is_equal_approx(float(p["target_scale_y"]), target_scale) and bool(p["target_visible"]) == target_visible:
 		return
 	p["target_scale_y"] = target_scale
@@ -662,14 +846,21 @@ func _update_focus_silhouette(cam_back: Vector3) -> void:
 ## the camera.
 func _line_of_sight_blocked(point: Vector3, cam_back: Vector3) -> bool:
 	var b := point + cam_back * 60.0
-	for p in _pieces:
-		var node: Node3D = p["node"]
-		if not is_instance_valid(node) or p["cut"] or not node.is_visible_in_tree():
+	for g in _get_level_groups():
+		var glv: Variant = g["level"]
+		if glv != null and is_instance_valid(glv) and not (glv as BuildingLevel).is_shown():
 			continue
-		var plv: BuildingLevel = p["level"]
-		if plv != null and is_instance_valid(plv) and not plv.is_shown():
+		if not (g["aabb"] as AABB).intersects_segment(point, b):
 			continue
-		if piece_world_aabb(p).intersects_segment(point, b):
+		for p in g["pieces"]:
+			var node: Node3D = p["node"]
+			if not is_instance_valid(node) or p["cut"]:
+				continue
+			# Cheap geometric test first; the tree-walking visibility checks only run on hits.
+			if not _piece_aabb(p).intersects_segment(point, b):
+				continue
+			if not node.is_visible_in_tree():
+				continue
 			return true
 	for o in _occluders:
 		var lv: BuildingLevel = o["level"]
