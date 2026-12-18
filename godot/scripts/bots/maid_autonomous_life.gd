@@ -28,6 +28,29 @@ const POST_STAND_CLEAR_TIMEOUT := 1.5
 ## Shared spot reservation table across all Maids & Clara: spot_id -> owner_id.
 static var _reserved_spots: Dictionary = {}
 
+## PERF-001: activity planning used to cost ~10 ms in one physics tick (every seat resolved
+## with nav queries + shape casts, and recursive whole-tree find_child lookups). These caches
+## and the per-tick planning slot keep the same choices while bounding the cost per frame.
+## Untyped on purpose: they may hold freed nodes, checked with is_instance_valid().
+static var _estate_cache = null
+static var _estate_poi_cache: Dictionary = {}
+static var _estate_poi_cache_owner: int = 0
+## Physics frame in which some Maid last planned an activity (one planner per tick).
+static var _plan_physics_frame: int = -1
+## Most seats whose stand point is resolved in one planning pass (each costs nav queries,
+## shape casts and an escape path); the next idle tick tries other random seats.
+const MAX_SEAT_RESOLVES_PER_PASS := 3
+## Escape-path queries tried per seat while planning (standing up is not limited).
+const MAX_ESCAPE_PATHS_WHEN_PLANNING := 4
+## Soft time budget of one planning pass; past it the pass gives up and retries later.
+const PLAN_BUDGET_USEC := 2500
+var _plan_started_usec: int = 0
+var _seat_resolves_this_pass: int = 0
+
+## Actor positions captured once per planning pass (occupancy checks reuse it).
+var _occupancy_snapshot: Array[Vector3] = []
+var _occupancy_snapshot_active: bool = false
+
 var owner_body: Character2DIn3D = null
 var state: State = State.YIELDED
 
@@ -230,6 +253,12 @@ func _tick_idle(delta: float) -> void:
 			owner_body.play_directional_animation(false)
 	_dwell_timer -= delta
 	if _dwell_timer <= 0.0:
+		# One Maid plans per physics tick; the others retry on the next tick (~16 ms later),
+		# so several dwell timers expiring together never stack into one long frame.
+		var phys_frame := Engine.get_physics_frames()
+		if _plan_physics_frame == phys_frame:
+			return
+		_plan_physics_frame = phys_frame
 		if not pick_next_activity():
 			_dwell_timer = _rng.randf_range(1.0, 2.2)
 
@@ -377,6 +406,16 @@ func _tick_interacting(delta: float) -> void:
 func pick_next_activity() -> bool:
 	if not _can_run():
 		return false
+	_capture_occupancy_snapshot()
+	_plan_started_usec = Time.get_ticks_usec()
+	_seat_resolves_this_pass = 0
+	var picked := _pick_next_activity_impl()
+	_occupancy_snapshot_active = false
+	_occupancy_snapshot.clear()
+	return picked
+
+
+func _pick_next_activity_impl() -> bool:
 
 	var nav_map := _get_navigation_map()
 	var nav_region := _find_navigation_region()
@@ -424,6 +463,8 @@ func pick_next_activity() -> bool:
 			var act := cand as Dictionary
 			if _try_start_activity(act, nav_map, nav_ready):
 				return true
+			if Time.get_ticks_usec() - _plan_started_usec > PLAN_BUDGET_USEC:
+				return false
 
 	return false
 
@@ -437,6 +478,28 @@ func _try_start_activity(act: Dictionary, nav_map: RID, nav_ready: bool) -> bool
 	var needs_reservation := str(act.get("type", "")) in ["sit", "poi"]
 	if needs_reservation and is_spot_reserved(spot_id, oid):
 		return false
+	# Seats are resolved lazily (stand point, nav escape path, shape clearance) only when tried.
+	if bool(act.get("needs_resolve", false)):
+		if _seat_resolves_this_pass >= MAX_SEAT_RESOLVES_PER_PASS:
+			return false
+		_seat_resolves_this_pass += 1
+		var resolved := resolve_safe_seat_stand_point(
+			act["seat_world"],
+			float(act["floor_y"]),
+			act["front_world"],
+			str(act["seat_kind"]),
+			act["preferred_approach"],
+			nav_map,
+			nav_ready,
+			false,
+			MAX_ESCAPE_PATHS_WHEN_PLANNING
+		)
+		if not bool(resolved.get("ok", false)):
+			return false
+		act["target_pos"] = resolved["pos"]
+		act["approach_world"] = resolved["pos"]
+		act.erase("needs_resolve")
+		act.erase("preferred_approach")
 
 	var target_pos: Vector3 = act.get("target_pos", owner_body.global_position)
 	if nav_ready and str(act.get("type", "")) == "stroll":
@@ -507,25 +570,14 @@ func _collect_seat_candidates(nav_map: RID = RID(), nav_ready: bool = false) -> 
 		var floor_y := n.global_position.y
 		if _is_position_occupied(seat_world):
 			continue
-		var resolved := resolve_safe_seat_stand_point(
-			seat_world,
-			floor_y,
-			front_world,
-			kind,
-			preferred_approach,
-			nav_map,
-			nav_ready,
-			false
-		)
-		if not bool(resolved.get("ok", false)):
-			continue
-		var approach_world: Vector3 = resolved["pos"]
 
 		out.append({
 			"type": "sit",
 			"spot_id": sid,
-			"target_pos": approach_world,
-			"approach_world": approach_world,
+			"target_pos": preferred_approach,
+			"approach_world": preferred_approach,
+			"preferred_approach": preferred_approach,
+			"needs_resolve": true,
 			"seat_world": seat_world,
 			"front_world": front_world,
 			"seat_node": n,
@@ -557,25 +609,14 @@ func _collect_seat_candidates(nav_map: RID = RID(), nav_ready: bool = false) -> 
 
 		if _is_position_occupied(seat_world):
 			continue
-		var resolved := resolve_safe_seat_stand_point(
-			seat_world,
-			floor_y,
-			front_world,
-			"chair",
-			preferred_approach,
-			nav_map,
-			nav_ready,
-			false
-		)
-		if not bool(resolved.get("ok", false)):
-			continue
-		var approach_world: Vector3 = resolved["pos"]
 
 		out.append({
 			"type": "sit",
 			"spot_id": sid,
-			"target_pos": approach_world,
-			"approach_world": approach_world,
+			"target_pos": preferred_approach,
+			"approach_world": preferred_approach,
+			"preferred_approach": preferred_approach,
+			"needs_resolve": true,
 			"seat_world": seat_world,
 			"front_world": front_world,
 			"seat_node": wi,
@@ -615,7 +656,7 @@ func _collect_poi_candidates() -> Array:
 			{"node": "WineRack_0", "id": "poi_cellar_rack", "offset": Vector3(0.0, 0.0, 1.1), "face": Vector3(0.0, 0.0, -1.0), "anim": "idle"},
 		]
 		for spec in estate_pois:
-			var n := estate.find_child(str(spec["node"]), true, false) as Node3D
+			var n := _estate_poi_node(estate, str(spec["node"]))
 			if n == null:
 				continue
 			var sid := "poi:%s" % str(spec["id"])
@@ -1112,7 +1153,8 @@ func resolve_safe_seat_stand_point(
 	preferred_approach: Vector3,
 	nav_map: RID,
 	nav_ready: bool,
-	ignore_occupancy: bool = false
+	ignore_occupancy: bool = false,
+	max_path_checks: int = -1
 ) -> Dictionary:
 	var front_xz := Vector3(front_world.x, 0.0, front_world.z)
 	if front_xz.length_squared() > 0.0001:
@@ -1154,6 +1196,12 @@ func resolve_safe_seat_stand_point(
 		if not is_stand_point_physically_clear(test_pt):
 			continue
 		if has_usable_nav:
+			# Planning caps the escape-path queries per seat (a seat whose room cannot reach
+			# its hub used to run ~25 of them, ~12 ms); standing up keeps the full search.
+			if max_path_checks >= 0:
+				if max_path_checks == 0:
+					break
+				max_path_checks -= 1
 			var esc_path := NavigationServer3D.map_get_path(nav_map, nav_pt, hub_nav, true)
 			if esc_path.is_empty():
 				continue
@@ -1283,11 +1331,58 @@ func _find_estate_root() -> Node3D:
 	var tree := owner_body.get_tree()
 	if tree == null or tree.root == null:
 		return null
-	return tree.root.find_child("MansionEstate", true, false) as Node3D
+	# Cached: a recursive find_child over the whole world (thousands of nodes) on every call
+	# was one of the main costs of activity planning.
+	if is_instance_valid(_estate_cache):
+		var cached := _estate_cache as Node3D
+		if cached.is_inside_tree() and not cached.is_queued_for_deletion() and cached.get_tree() == tree:
+			return cached
+	var found := tree.root.find_child("MansionEstate", true, false) as Node3D
+	_estate_cache = found
+	return found
+
+
+## Estate prop used as a point of interest, looked up once per estate instance.
+static func _estate_poi_node(estate: Node3D, node_name: String) -> Node3D:
+	if _estate_poi_cache_owner != estate.get_instance_id():
+		_estate_poi_cache.clear()
+		_estate_poi_cache_owner = estate.get_instance_id()
+	if _estate_poi_cache.has(node_name):
+		var cached = _estate_poi_cache[node_name]
+		if cached == null:
+			return null
+		if is_instance_valid(cached) and (cached as Node).is_inside_tree():
+			return cached as Node3D
+	var found := estate.find_child(node_name, true, false) as Node3D
+	_estate_poi_cache[node_name] = found
+	return found
+
+
+func _capture_occupancy_snapshot() -> void:
+	_occupancy_snapshot.clear()
+	_occupancy_snapshot_active = false
+	if owner_body == null or not owner_body.is_inside_tree():
+		return
+	var tree := owner_body.get_tree()
+	if tree == null:
+		return
+	for grp in ["master_player", "ai_agents", "session_bots", "ambient_npcs"]:
+		for raw in tree.get_nodes_in_group(grp):
+			if not is_instance_valid(raw) or raw == owner_body or not (raw is Node3D):
+				continue
+			var n := raw as Node3D
+			if n.visible:
+				_occupancy_snapshot.append(n.global_position)
+	_occupancy_snapshot_active = true
 
 
 func _is_position_occupied(pos: Vector3) -> bool:
 	if owner_body == null or not owner_body.is_inside_tree():
+		return false
+	if _occupancy_snapshot_active:
+		for ap in _occupancy_snapshot:
+			if absf(ap.y - pos.y) <= OCCUPANCY_RADIUS_Y and Vector2(ap.x - pos.x, ap.z - pos.z).length() <= OCCUPANCY_RADIUS_XZ:
+				return true
 		return false
 	var tree := owner_body.get_tree()
 	if tree == null:
