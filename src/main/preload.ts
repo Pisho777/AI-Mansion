@@ -200,6 +200,32 @@ contextBridge.exposeInMainWorld('aiMansion', {
   },
 
   // ========================================
+  // Blueprint Visual Organization (single write path: blueprint:apply)
+  // ========================================
+  blueprint: {
+    listScopes: () => ipc.invoke('blueprint:scopes'),
+    getGraph: (scopeId: string) => ipc.invoke('blueprint:graph', scopeId),
+    getWorkflowGraph: (scopeId: string, workflowId: string) =>
+      ipc.invoke('blueprint:workflowGraph', { scopeId, workflowId }),
+    apply: (request: unknown) => ipc.invoke('blueprint:apply', request),
+    saveLayout: (update: unknown) => ipc.invoke('blueprint:saveLayout', update),
+    listVersions: (scopeId: string, limit?: number) =>
+      ipc.invoke('blueprint:versions', { scopeId, limit }),
+    diffVersions: (scopeId: string, fromVersionId: string, toVersionId?: string) =>
+      ipc.invoke('blueprint:diff', { scopeId, fromVersionId, toVersionId }),
+    restoreVersion: (scopeId: string, versionId: string) =>
+      ipc.invoke('blueprint:restoreVersion', { scopeId, versionId }),
+    listChanges: (
+      scopeId: string,
+      filter?: { batchId?: string; actorType?: 'master' | 'ai'; limit?: number }
+    ) => ipc.invoke('blueprint:changes', { scopeId, ...(filter ?? {}) }),
+    revert: (scopeId: string, batchId: string) =>
+      ipc.invoke('blueprint:revert', { scopeId, batchId }),
+    getPolicy: (scopeId: string) => ipc.invoke('blueprint:policy:get', scopeId),
+    savePolicy: (input: unknown) => ipc.invoke('blueprint:policy:save', input),
+  },
+
+  // ========================================
   // Organizational Structure, Workflows, Prompts, Reviews & Schedules
   // ========================================
   org: {

@@ -78,7 +78,7 @@ describe('Video Production Farm — isolamento por canal (FARM-B)', () => {
   });
 
   it('1. cria canais com id permanente, workspace próprio e migração v10', () => {
-    expect(h.db.getAppliedMigrations().at(-1)?.name).toBe('v10_video_farm_channels');
+    expect(h.db.getAppliedMigrations().map(m => m.name)).toContain('v10_video_farm_channels');
     expect(chA.id).toMatch(/^ch_[0-9a-f]{32}$/);
     expect(chA.slug).toBe('astronomia-facil');
     expect(chA.workspaceRoot).not.toBe(chB.workspaceRoot);

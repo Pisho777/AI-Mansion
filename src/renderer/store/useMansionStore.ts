@@ -48,6 +48,7 @@ export type CentralTabId =
   | 'conversations'
   | 'team'
   | 'organization'
+  | 'blueprint'
   | 'tasks'
   | 'store'
   | 'ai_settings'
@@ -93,6 +94,7 @@ function normalizeCentralTab(raw?: string | null): CentralTabId {
     case 'conversations':
     case 'team':
     case 'organization':
+    case 'blueprint':
     case 'tasks':
     case 'store':
     case 'ai_settings':

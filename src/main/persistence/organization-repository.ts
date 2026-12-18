@@ -77,6 +77,15 @@ export class OrganizationRepository {
     this.assertSameChannel(scopeChannelId, 'Agente', profileId, ref.channelId);
   }
 
+  /** A role is usable in a scope when it is in the shared library or in that same organization. */
+  private assertRoleUsableIn(scopeChannelId: string | undefined, roleId: string): void {
+    const role = this.getRole(roleId);
+    if (!role) throw new NotFoundError('OrganizationalRole', roleId);
+    if (role.channelId) {
+      this.assertSameChannel(scopeChannelId, 'Cargo', roleId, role.channelId);
+    }
+  }
+
   /** Channel of a persisted task (null = global, undefined = task not found). */
   taskChannelId(taskId: string): string | null | undefined {
     const row = this.db.prepare('SELECT channel_id FROM tasks WHERE id = ?').get(taskId) as
@@ -113,15 +122,30 @@ export class OrganizationRepository {
     const id = input.id?.trim() ? input.id.trim() : generateUUID();
     const existing = this.getDepartment(id);
 
+    if (existing && (existing.channelId ?? null) !== (input.channelId ?? null)) {
+      throw new ChannelScopeError(
+        `O departamento "${existing.name}" pertence a ${existing.channelId ?? 'Organização principal'}; mover departamentos entre organizações não é permitido.`,
+        { departmentId: id, from: existing.channelId, to: input.channelId }
+      );
+    }
+    this.assertWritableChannel(input.channelId);
+    if (input.managerProfileId) {
+      this.assertAgentInChannel(input.channelId, input.managerProfileId);
+    }
+
     const nameDuplicate = this.db
-      .prepare('SELECT id FROM departments WHERE lower(name) = lower(?) AND id != ?')
-      .get(input.name.trim(), id) as { id: string } | undefined;
+      .prepare(
+        `SELECT id FROM departments
+          WHERE lower(name) = lower(?) AND id != ? AND COALESCE(channel_id, '') = ?`
+      )
+      .get(input.name.trim(), id, input.channelId ?? '') as { id: string } | undefined;
     if (nameDuplicate) {
       throw new ValidationError(`Já existe um departamento chamado "${input.name.trim()}"`);
     }
 
     const record: Department = {
       id,
+      ...(input.channelId ? { channelId: input.channelId } : {}),
       name: input.name.trim(),
       description: input.description,
       managerProfileId: input.managerProfileId,
@@ -135,8 +159,8 @@ export class OrganizationRepository {
     this.db
       .prepare(
         `INSERT INTO departments (
-           id, name, description, manager_profile_id, workflow_ids_json, settings_json, active, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           id, channel_id, name, description, manager_profile_id, workflow_ids_json, settings_json, active, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            name = excluded.name,
            description = excluded.description,
@@ -148,6 +172,7 @@ export class OrganizationRepository {
       )
       .run(
         record.id,
+        record.channelId ?? null,
         record.name,
         record.description,
         record.managerProfileId ?? null,
@@ -231,9 +256,20 @@ export class OrganizationRepository {
     const id = input.id?.trim() ? input.id.trim() : generateUUID();
     const existing = this.getRole(id);
 
+    if (existing && (existing.channelId ?? null) !== (input.channelId ?? null)) {
+      throw new ChannelScopeError(
+        `O cargo "${existing.name}" pertence a ${existing.channelId ?? 'biblioteca compartilhada'}; clone-o para usar em outra organização.`,
+        { roleId: id, from: existing.channelId, to: input.channelId }
+      );
+    }
+    this.assertWritableChannel(input.channelId);
+
     const dup = this.db
-      .prepare('SELECT id FROM organizational_roles WHERE lower(name) = lower(?) AND id != ?')
-      .get(input.name.trim(), id) as { id: string } | undefined;
+      .prepare(
+        `SELECT id FROM organizational_roles
+          WHERE lower(name) = lower(?) AND id != ? AND COALESCE(channel_id, '') = ?`
+      )
+      .get(input.name.trim(), id, input.channelId ?? '') as { id: string } | undefined;
     if (dup) {
       throw new ValidationError(`Já existe um cargo chamado "${input.name.trim()}"`);
     }
@@ -241,8 +277,15 @@ export class OrganizationRepository {
     if (input.superiorRoleId && input.superiorRoleId === id) {
       throw new ValidationError('Um cargo não pode ser superior de si mesmo');
     }
-    if (input.departmentId && !this.getDepartment(input.departmentId)) {
-      throw new NotFoundError('Department', input.departmentId);
+    if (input.departmentId) {
+      const dept = this.getDepartment(input.departmentId);
+      if (!dept) throw new NotFoundError('Department', input.departmentId);
+      if (dept.channelId && dept.channelId !== input.channelId) {
+        this.assertSameChannel(input.channelId, 'Departamento', dept.id, dept.channelId);
+      }
+    }
+    if (input.superiorRoleId) {
+      this.assertRoleUsableIn(input.channelId, input.superiorRoleId);
     }
 
     const record: OrganizationalRole = {
@@ -256,8 +299,8 @@ export class OrganizationRepository {
     this.db
       .prepare(
         `INSERT INTO organizational_roles (
-           id, name, description, department_id, superior_role_id, is_supervisor_role, data_json, active, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           id, channel_id, name, description, department_id, superior_role_id, is_supervisor_role, data_json, active, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            name = excluded.name,
            description = excluded.description,
@@ -270,6 +313,7 @@ export class OrganizationRepository {
       )
       .run(
         record.id,
+        record.channelId ?? null,
         record.name,
         record.description,
         record.departmentId ?? null,
@@ -312,6 +356,7 @@ export class OrganizationRepository {
     }
 
     return this.saveRole({
+      ...(source.channelId ? { channelId: source.channelId } : {}),
       name: candidateName,
       description: source.description,
       roleCategory: source.roleCategory,
@@ -428,11 +473,17 @@ export class OrganizationRepository {
     const id = input.id?.trim() ? input.id.trim() : generateUUID();
     const existing = this.getAgentProfile(id);
 
-    if (input.departmentId && !this.getDepartment(input.departmentId)) {
-      throw new NotFoundError('Department', input.departmentId);
+    if (input.departmentId) {
+      const dept = this.getDepartment(input.departmentId);
+      if (!dept) throw new NotFoundError('Department', input.departmentId);
+      // Organization departments only take members of the same organization. Shared (global)
+      // departments keep accepting channel agents, as before v11.
+      if (dept.channelId) {
+        this.assertSameChannel(input.channelId, 'Departamento', dept.id, dept.channelId);
+      }
     }
-    if (input.roleId && !this.getRole(input.roleId)) {
-      throw new NotFoundError('OrganizationalRole', input.roleId);
+    if (input.roleId) {
+      this.assertRoleUsableIn(input.channelId, input.roleId);
     }
     if (existing && (existing.channelId ?? null) !== (input.channelId ?? null)) {
       throw new ChannelScopeError(
@@ -1550,6 +1601,7 @@ export class OrganizationRepository {
       id: r.id as string,
       name: r.name as string,
       description: typeof r.description === 'string' ? r.description : '',
+      ...(typeof r.channel_id === 'string' && r.channel_id ? { channelId: r.channel_id } : {}),
       managerProfileId: (r.manager_profile_id as string | null) ?? undefined,
       workflowIds: JSON.parse((r.workflow_ids_json as string) || '[]') as string[],
       settings: JSON.parse((r.settings_json as string) || '{}') as Department['settings'],

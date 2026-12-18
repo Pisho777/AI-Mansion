@@ -50,6 +50,7 @@ export class DatabaseIntegrityError extends Error {
 }
 import { CentralRepository } from './central-repository';
 import { OrganizationRepository } from './organization-repository';
+import { BlueprintRepository } from './blueprint-repository';
 import { ChannelRepository } from './channel-repository';
 
 export interface StoredConversationMessage extends ConversationEntry {
@@ -74,6 +75,7 @@ export class MansionDatabase {
   readonly org: OrganizationRepository;
   readonly central: CentralRepository;
   readonly channels: ChannelRepository;
+  readonly blueprint: BlueprintRepository;
 
   readonly path: string;
   /** Path of the snapshot taken before migrations in this session, if any. */
@@ -119,6 +121,7 @@ export class MansionDatabase {
     this.org = new OrganizationRepository(this.db);
     this.central = new CentralRepository(this.db);
     this.channels = new ChannelRepository(this.db);
+    this.blueprint = new BlueprintRepository(this.db);
   }
 
   private migrate(): void {

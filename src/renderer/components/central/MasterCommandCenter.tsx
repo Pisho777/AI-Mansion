@@ -21,6 +21,7 @@ import {
   Tooltip,
   type SidebarNavItem,
 } from '../ui';
+import { BlueprintPage, IconBlueprint } from '../blueprint/BlueprintPage';
 import { AgentChatPage } from './AgentChatPage';
 import { AgentsPage } from './AgentsPage';
 import { AISettingsPage } from './AISettingsPage';
@@ -93,6 +94,7 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
     },
     { id: 'conversations', label: t.central.tabs.conversations, icon: <IconChat /> },
     { id: 'team', label: t.central.tabs.team, icon: <IconWorkflows /> },
+    { id: 'blueprint', label: t.central.tabs.blueprint, icon: <IconBlueprint /> },
     { id: 'organization', label: t.central.tabs.organization, icon: <IconOrganization /> },
     {
       id: 'tasks',
@@ -262,11 +264,18 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
           </div>
         )}
 
-        <main className="mansion-central-scroll">
+        <main
+          className={
+            centralTab === 'blueprint'
+              ? 'mansion-central-scroll mansion-central-scroll--canvas'
+              : 'mansion-central-scroll'
+          }
+        >
           {centralTab === 'overview' && <OverviewPage onNotification={onNotification} />}
           {centralTab === 'agents' && <AgentsPage onNotification={onNotification} />}
           {centralTab === 'conversations' && <AgentChatPage onNotification={onNotification} />}
           {centralTab === 'team' && <TeamWorkflowsPage onNotification={onNotification} />}
+          {centralTab === 'blueprint' && <BlueprintPage onNotification={onNotification} />}
           {centralTab === 'organization' && <OrganizationPage onNotification={onNotification} />}
           {centralTab === 'tasks' && <TasksPage onNotification={onNotification} />}
           {centralTab === 'store' && <StorePage onNotification={onNotification} />}

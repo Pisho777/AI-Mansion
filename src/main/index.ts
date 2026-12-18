@@ -7,6 +7,8 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { basename, dirname, join } from 'node:path';
 import { existsSync } from 'node:fs';
 import type {
+  BlueprintApplyRequest,
+  BlueprintLayoutUpdate,
   NativeAgentKind,
   ProviderKind,
   PermissionProfile,
@@ -81,6 +83,7 @@ import { MansionDatabase, type StoredConversationMessage } from './persistence/d
 import { HandoffManager } from './orchestration/handoff-manager';
 import { OrchestratorEngine } from './orchestration/orchestrator-engine';
 import { OrganizationService } from './orchestration/organization-service';
+import { BlueprintService } from './blueprint/blueprint-service';
 import { ChannelService } from './channels/channel-service';
 import { ChannelWorkspaceManager } from './channels/channel-workspace';
 import { seedVideoProductionRoles } from './farm/video-roles';
@@ -133,6 +136,7 @@ let preferencesService: PreferencesService;
 let handoffManager: HandoffManager;
 let orchestratorEngine: OrchestratorEngine;
 let channelService: ChannelService;
+let blueprintService: BlueprintService;
 let farmToolPaths: FarmToolPathsStore;
 /** Dedicated Chrome profile for Nano Banana; the Master signs in himself (FARM-E7). */
 let nanoBananaProfileDir = '';
@@ -902,6 +906,7 @@ function registerIPCHandlers(): void {
 
   // Video Production Farm channels (ADR-013)
   registerFarmIPCHandlers();
+  registerBlueprintIPCHandlers();
 
   // Conversations & Audit Logs
   ipcMain.handle('conversation:list', handleConversationList);
@@ -1067,6 +1072,56 @@ function emitOrganizationUpdated(message = 'Estado organizacional atualizado'): 
     taskId: 'org',
     message,
     timestamp: Date.now(),
+  });
+}
+
+/** Blueprint Visual Organization: every write goes through BlueprintService.applyOperations. */
+function registerBlueprintIPCHandlers(): void {
+  ipcMain.handle('blueprint:scopes', () => blueprintService.listScopes());
+  ipcMain.handle('blueprint:graph', (_e, scopeId: string) => blueprintService.getGraph(scopeId));
+  ipcMain.handle('blueprint:workflowGraph', (_e, p: { scopeId: string; workflowId: string }) =>
+    blueprintService.getWorkflowGraph(p.scopeId, p.workflowId)
+  );
+  // The renderer is always the Master. AI batches never come through IPC (stage E runs them
+  // in the main process with their own actor and governance check).
+  ipcMain.handle('blueprint:apply', (_e, request: BlueprintApplyRequest) => {
+    const result = blueprintService.applyOperations(request, { type: 'master' });
+    if (result.changes.length > 0) emitOrganizationUpdated('Blueprint atualizado');
+    return result;
+  });
+  ipcMain.handle('blueprint:saveLayout', (_e, update: BlueprintLayoutUpdate) =>
+    blueprintService.saveLayout(update)
+  );
+  ipcMain.handle('blueprint:versions', (_e, p: { scopeId: string; limit?: number }) =>
+    blueprintService.listVersions(p.scopeId, p.limit)
+  );
+  ipcMain.handle(
+    'blueprint:diff',
+    (_e, p: { scopeId: string; fromVersionId: string; toVersionId?: string }) =>
+      blueprintService.diffVersions(p.scopeId, p.fromVersionId, p.toVersionId)
+  );
+  ipcMain.handle('blueprint:restoreVersion', (_e, p: { scopeId: string; versionId: string }) => {
+    const result = blueprintService.restoreVersion(p.scopeId, p.versionId);
+    emitOrganizationUpdated('Versão da organização restaurada');
+    return result;
+  });
+  ipcMain.handle(
+    'blueprint:changes',
+    (_e, p: { scopeId: string; batchId?: string; actorType?: 'master' | 'ai'; limit?: number }) =>
+      blueprintService.listChanges(p.scopeId, p)
+  );
+  ipcMain.handle('blueprint:revert', (_e, p: { scopeId: string; batchId: string }) => {
+    const result = blueprintService.revertBatch(p.scopeId, p.batchId);
+    emitOrganizationUpdated('Alteração revertida');
+    return result;
+  });
+  ipcMain.handle('blueprint:policy:get', (_e, scopeId: string) =>
+    blueprintService.getPolicy(scopeId)
+  );
+  ipcMain.handle('blueprint:policy:save', (_e, input: unknown) => {
+    const saved = blueprintService.savePolicy(input);
+    emitOrganizationUpdated('Política da organização salva');
+    return saved;
   });
 }
 
@@ -2080,6 +2135,15 @@ function startBackgroundServices(): void {
     logger: logger.child('organization-service'),
     allowedRoots: [appPaths.workspaceRoot],
     channelWorkspacesRoot,
+  });
+  blueprintService = new BlueprintService({
+    database,
+    organization: organizationService,
+    logger: logger.child('blueprint'),
+    isAdapterHealthy: id => {
+      if (!adapterRegistry.getAdapter(id)) return false;
+      return adapterRegistry.getCachedHealth(id)?.healthy;
+    },
   });
   const channelWorkspaces = new ChannelWorkspaceManager(channelWorkspacesRoot);
   channelService = new ChannelService({

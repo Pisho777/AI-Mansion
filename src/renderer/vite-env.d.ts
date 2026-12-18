@@ -4,6 +4,15 @@
 import type React from 'react';
 import type {
   ApprovalType,
+  BlueprintApplyRequest,
+  BlueprintApplyResult,
+  BlueprintChangeRecord,
+  BlueprintGraph,
+  BlueprintLayoutUpdate,
+  BlueprintScopeSummary,
+  GovernancePolicy,
+  OrganizationVersionDiffEntry,
+  OrganizationVersionSummary,
   CharacterMemoryEntryDto,
   CharacterMemoryViewDto,
   MemoryCallResult,
@@ -249,6 +258,29 @@ declare global {
         listMessages: (taskId?: string) => Promise<unknown[]>;
         listValidations: (taskId?: string) => Promise<unknown[]>;
         onOrchestrationEvent: (listener: (event: unknown) => void) => () => void;
+      };
+      blueprint: {
+        listScopes: () => Promise<BlueprintScopeSummary[]>;
+        getGraph: (scopeId: string) => Promise<BlueprintGraph>;
+        getWorkflowGraph: (scopeId: string, workflowId: string) => Promise<BlueprintGraph>;
+        apply: (request: BlueprintApplyRequest) => Promise<BlueprintApplyResult>;
+        saveLayout: (update: BlueprintLayoutUpdate) => Promise<void>;
+        listVersions: (scopeId: string, limit?: number) => Promise<OrganizationVersionSummary[]>;
+        diffVersions: (
+          scopeId: string,
+          fromVersionId: string,
+          toVersionId?: string
+        ) => Promise<OrganizationVersionDiffEntry[]>;
+        restoreVersion: (scopeId: string, versionId: string) => Promise<BlueprintApplyResult>;
+        listChanges: (
+          scopeId: string,
+          filter?: { batchId?: string; actorType?: 'master' | 'ai'; limit?: number }
+        ) => Promise<BlueprintChangeRecord[]>;
+        revert: (scopeId: string, batchId: string) => Promise<BlueprintApplyResult>;
+        getPolicy: (scopeId: string) => Promise<GovernancePolicy>;
+        savePolicy: (
+          input: Partial<GovernancePolicy> & { scopeId: string }
+        ) => Promise<GovernancePolicy>;
       };
       org: {
         getMonitoring: () => Promise<OrganizationMonitoringSnapshot>;
