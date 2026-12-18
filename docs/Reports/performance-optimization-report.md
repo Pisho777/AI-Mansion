@@ -87,4 +87,4 @@ Nota: sem VSync o FPS médio varia muito entre rodadas do mesmo código (ex.: s6
 
 ## 3. Commits
 
-Ver `docs/Progress/progresso.md` §81 (commits locais, sem push).
+Ver `docs/Progress/progresso.md` §84 (integrado na release 1.5.4).

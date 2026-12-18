@@ -10,10 +10,10 @@ npm run lint || {
   exit 1
 }
 
-# Run format check
-echo "✨ Checking Prettier formatting..."
-npm run format:check || {
-  echo "❌ Prettier check failed. Run 'npm run format' to fix."
+# Run format check on the staged files only (older unformatted files do not block commits)
+echo "✨ Checking Prettier formatting of staged files..."
+npm run format:staged || {
+  echo "❌ Prettier check failed on staged files."
   exit 1
 }
 
