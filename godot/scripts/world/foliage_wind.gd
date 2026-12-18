@@ -21,6 +21,15 @@ const KIND_PARAMS := {
 	KIND_HEDGE: [0.012, 0.006, 0.18],
 }
 
+## Inertia (s, how late the plant answers a passing front) and natural sway
+## frequency (wind_phase units) per kind, WorldWind 3: heavy crowns swing slowly.
+const KIND_DYNAMICS := {
+	KIND_TREE: [0.55, 0.72],
+	KIND_BUSH: [0.30, 1.05],
+	KIND_FLOWER: [0.16, 1.50],
+	KIND_HEDGE: [0.40, 0.95],
+}
+
 static var enabled: bool = true
 static var _shader: Shader
 static var _cache: Dictionary = {}
@@ -89,5 +98,8 @@ static func _material_for(src: BaseMaterial3D, kind: String, height: float) -> S
 	m.set_shader_parameter("flutter", 0.0 if bark else float(p[1]))
 	m.set_shader_parameter("leafy", 0.0 if bark else 1.0)
 	m.set_shader_parameter("translucency", float(p[2]))
+	var dyn: Array = KIND_DYNAMICS.get(kind, [0.45, 0.8])
+	m.set_shader_parameter("inertia", float(dyn[0]))
+	m.set_shader_parameter("natural_freq", float(dyn[1]))
 	_cache[key] = m
 	return m

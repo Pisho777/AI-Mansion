@@ -36,7 +36,12 @@ enum ToolMode {
 	SURFACE,
 	VOID_ZONE,
 	REMOVE,
+	POOL,
+	POOL_STAIR,
 }
+
+## Pools (ENV-POOL): depth step for [+]/[-] while a pool tool is active.
+const POOL_DEPTH_STEP: float = 0.1
 
 enum FloorViewMode {
 	FLOOR_0_ONLY,

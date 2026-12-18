@@ -304,15 +304,27 @@ func _build_unlocked_ground(lot: EstateLot) -> void:
 	# Building footprints (WorldLevels) are left out: the mansion has its own Solo,
 	# foundation and cellar there, and a lot slab would close the cellar stair and
 	# cover the basement view (Contrato-Espacial-Niveis).
-	var pieces := _subtract_footprints(lot.world_bounds)
+	var pieces := _subtract_footprints(lot.world_bounds, _ground_cutouts())
 	for i in range(pieces.size()):
 		_build_ground_piece(lot, pieces[i], "Ground_%s" % lot.id if i == 0 else "Ground_%s_%d" % [lot.id, i])
 
 
-## Splits `r` into rectangles that avoid every registered building footprint.
-static func _subtract_footprints(r: Rect2) -> Array[Rect2]:
+## Holes the Builder digs in the lot ground (constructible pools, ENV-POOL).
+func _ground_cutouts() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if builder_world != null and is_instance_valid(builder_world) and builder_world.has_method("get_ground_cutouts"):
+		for r in builder_world.call("get_ground_cutouts"):
+			out.append(r as Rect2)
+	return out
+
+
+## Splits `r` into rectangles that avoid every registered building footprint and the
+## extra holes (pools).
+static func _subtract_footprints(r: Rect2, extra: Array[Rect2] = []) -> Array[Rect2]:
 	var out: Array[Rect2] = [r]
-	for fp: Rect2 in WorldLevels.get_building_footprints():
+	var cuts: Array[Rect2] = WorldLevels.get_building_footprints()
+	cuts.append_array(extra)
+	for fp: Rect2 in cuts:
 		var next: Array[Rect2] = []
 		for piece in out:
 			var cut := piece.intersection(fp)

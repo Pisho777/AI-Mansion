@@ -405,8 +405,9 @@ func _test_world_wind2_scheduler() -> void:
 	var strong_active := false
 	var strong_start := 0.0
 
-	# Step 150s (+ up to 15s tail to let any active event at t=150 finish cleanly).
-	for step in range(660):
+	# Step 150s for periods 1-2; period 3 (WorldWind 3: first front at 70-150 s, 14-24 s
+	# long) needs the run to reach 150 + 24 s plus a tail.
+	for step in range(780):
 		var t := float(step) * dt
 		WorldWind.tick(dt)
 		var breeze := WorldWind.breeze_strength
@@ -425,7 +426,7 @@ func _test_world_wind2_scheduler() -> void:
 			gust_active = false
 			gust_events.append({"start": gust_start, "end": t, "dur": t - gust_start, "offset": gust_offset_at_start})
 
-		if not strong_active and strong > 0.05 and t <= 150.0:
+		if not strong_active and strong > 0.05 and t <= 151.0:
 			strong_active = true
 			strong_start = t
 		elif strong_active and strong <= 0.02:
@@ -462,13 +463,13 @@ func _test_world_wind2_scheduler() -> void:
 	_assert(gust_int_ok, "Period 2 gust intervals lie inside [8.0, 25.0] s window")
 	_assert(unique_offsets.size() >= 2, "Period 2 gust_offset varies across events (%d distinct offsets)" % unique_offsets.size())
 
-	_assert(strong_events.size() >= 1, "Period 3 strong global wind activates within [45, 120] s window (count=%d)" % strong_events.size())
+	_assert(strong_events.size() >= 1, "Period 3 strong global wind activates within [70, 150] s window (count=%d)" % strong_events.size())
 	if not strong_events.is_empty():
 		var sev0: Dictionary = strong_events[0] as Dictionary
 		var s_start := float(sev0["start"])
 		var s_dur := float(sev0["dur"])
-		_assert(s_start >= 44.5 and s_start <= 120.5, "Period 3 first activation in [45.0, 120.0] s (t=%.2f s)" % s_start)
-		_assert(s_dur >= 4.5 and s_dur <= 12.5, "Period 3 duration in [5.0, 12.0] s (dur=%.2f s)" % s_dur)
+		_assert(s_start >= 69.5 and s_start <= 150.5, "Period 3 first activation in [70.0, 150.0] s (t=%.2f s)" % s_start)
+		_assert(s_dur >= 12.5 and s_dur <= 24.5, "Period 3 duration in [14.0, 24.0] s, ramps included (dur=%.2f s)" % s_dur)
 
 	# Overlap test: moderate gust + strong global wind composed without spikes.
 	WorldWind.apply(1.0, 1.0, WorldWind.DEFAULT_DIRECTION)

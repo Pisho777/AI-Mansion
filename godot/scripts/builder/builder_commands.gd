@@ -513,3 +513,34 @@ class RemoveSurfaceTileCommand extends BuilderCommand:
 
 	func get_label() -> String:
 		return "Remove Surface Tile"
+
+
+
+## Any pool edit (create, reshape, depth, stairs, remove): the full pool data before
+## and after. Empty data means "no pool" (ENV-POOL).
+class SetPoolCommand extends BuilderCommand:
+	var pool_id: String
+	var before: Dictionary
+	var after: Dictionary
+	var label: String
+
+	func _init(p_pool_id: String, p_before: Dictionary, p_after: Dictionary, p_label: String = "Pool") -> void:
+		pool_id = p_pool_id
+		before = p_before.duplicate(true)
+		after = p_after.duplicate(true)
+		label = p_label
+
+	func execute(world: Node) -> bool:
+		if pool_id.is_empty():
+			return false
+		world.call("set_pool_data", pool_id, after)
+		return true
+
+	func undo(world: Node) -> bool:
+		if pool_id.is_empty():
+			return false
+		world.call("set_pool_data", pool_id, before)
+		return true
+
+	func get_label() -> String:
+		return label

@@ -18,6 +18,12 @@ var _void_zones: Dictionary = {}   # zone_id -> Rect2
 var _custom_rooms: Dictionary = {} # room_id -> Dictionary
 var _auto_rooms: Dictionary = {}   # room_id -> Dictionary
 var _suppress_mutation_events: bool = false
+var _pools: Dictionary = {}        # id -> pool data (PoolShape), ENV-POOL
+var _pool_nodes: Dictionary = {}   # id -> PoolStructure
+var _pools_root: Node3D
+## Pools the environment starts with (the mansion pool) when no saved layout has pools.
+var _default_pools: Array = []
+var pools_initialized: bool = false
 
 var _wall_nodes: Dictionary = {}   # id -> Node3D
 var _stair_nodes: Dictionary = {}  # id -> Node3D
@@ -65,6 +71,10 @@ func _ensure_roots() -> void:
 	_void_root.name = "VoidZones_Editable"
 	add_child(_void_root)
 
+	_pools_root = Node3D.new()
+	_pools_root.name = "Pools_Editable"
+	add_child(_pools_root)
+
 	if surface_catalog == null:
 		surface_catalog = SurfaceCatalog.new()
 		surface_catalog.scan_catalog()
@@ -103,6 +113,10 @@ func _init_materials() -> void:
 	_missing_mat.albedo_color = Color(0.95, 0.45, 0.15, 0.85)
 	_missing_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
+## Public id reservation (pool commands need the id before the pool exists).
+func reserve_id(prefix: String) -> String:
+	return _gen_id(prefix)
+
 func _gen_id(prefix: String) -> String:
 	var out := "%s_%d" % [prefix, _next_seq]
 	_next_seq += 1
@@ -122,6 +136,11 @@ func clear_all() -> void:
 	for n in _void_nodes.values():
 		if is_instance_valid(n):
 			n.queue_free()
+	for n in _pool_nodes.values():
+		if is_instance_valid(n):
+			n.queue_free()
+	_pools.clear()
+	_pool_nodes.clear()
 	_walls.clear()
 	_stairs.clear()
 	_objects.clear()
@@ -796,6 +815,7 @@ func export_layout_dict() -> Dictionary:
 		"objects": _objects.values().duplicate(true),
 		"rooms": _custom_rooms.values().duplicate(true),
 		"surfaces": surface_layer.export_surfaces() if surface_layer != null else [],
+		"pools": get_all_pools(),
 	}
 
 func import_layout_dict(data: Dictionary) -> Dictionary:
@@ -856,6 +876,14 @@ func import_layout_dict(data: Dictionary) -> Dictionary:
 	if surface_layer != null and data.has("surfaces"):
 		surface_layer.import_surfaces(data.get("surfaces", []))
 
+	# Pools: a layout saved before ENV-POOL has no "pools" key and keeps the default
+	# (mansion) pool; a layout with the key, even empty, is the user's own.
+	var pool_list: Array = data.get("pools", []) if data.has("pools") else _default_pools
+	for raw_p in pool_list:
+		if raw_p is Dictionary:
+			set_pool_data(str((raw_p as Dictionary).get("id", "")), raw_p as Dictionary)
+	pools_initialized = true
+
 	_refresh_detected_rooms(BuilderConstants.FLOOR_0_INDEX)
 	_refresh_detected_rooms(BuilderConstants.FLOOR_1_INDEX)
 	_suppress_mutation_events = false
@@ -871,6 +899,138 @@ func import_layout_dict(data: Dictionary) -> Dictionary:
 		"missing_assets": missing_assets,
 		"warnings": warnings,
 	}
+
+
+# --- POOLS (ENV-POOL) ---
+# A pool is one integrated structure (PoolStructure) rebuilt from its data (PoolShape).
+# Every change goes through set_pool_data(), which the undo commands also use.
+
+## Registers the pools an environment starts with. Applied at once unless the
+## Builder already has its pools (saved layout or an earlier environment load).
+func seed_default_pools(pools: Array) -> void:
+	_default_pools = pools.duplicate(true)
+	if pools_initialized:
+		return
+	for p in _default_pools:
+		set_pool_data(str((p as Dictionary).get("id", "")), p as Dictionary)
+	pools_initialized = true
+
+func create_pool_data(data: Dictionary) -> String:
+	var d := data.duplicate(true)
+	if str(d.get("id", "")) == "":
+		d["id"] = _gen_id("pool")
+	return set_pool_data(str(d["id"]), d)
+
+## Creates, replaces or (empty data) removes a pool. Returns the pool id ("" removed).
+func set_pool_data(id: String, data: Dictionary) -> String:
+	_ensure_roots()
+	var pool_id := id if id != "" else str(data.get("id", ""))
+	if pool_id == "":
+		pool_id = _gen_id("pool")
+	if _pool_nodes.has(pool_id) and is_instance_valid(_pool_nodes[pool_id]):
+		var old: Node = _pool_nodes[pool_id]
+		old.get_parent().remove_child(old)
+		old.queue_free()
+	_pool_nodes.erase(pool_id)
+	if data.is_empty() or PoolShape.cells_of(data).is_empty():
+		var existed := _pools.has(pool_id)
+		_pools.erase(pool_id)
+		if existed:
+			geometry_changed.emit()
+			_emit_structure_mutation("environment.pool.removed", {"pool_id": pool_id})
+		return ""
+	var d := PoolShape.normalized(data)
+	d["id"] = pool_id
+	d["rects"] = PoolShape.rects_from_cells(PoolShape.cells_of(d))
+	_pools[pool_id] = d
+	var node := PoolStructure.new()
+	_pools_root.add_child(node)
+	node.setup(d)
+	_pool_nodes[pool_id] = node
+	_bump_seq_past(pool_id)
+	geometry_changed.emit()
+	_emit_structure_mutation("environment.pool.updated", {
+		"pool_id": pool_id,
+		"cells": PoolShape.cells_of(d).size(),
+		"depth": float(d["depth"]),
+		"stairs": (d["stairs"] as Array).size(),
+	})
+	return pool_id
+
+func _bump_seq_past(id: String) -> void:
+	var parts := id.split("_")
+	if parts.size() >= 2 and parts[parts.size() - 1].is_valid_int():
+		_next_seq = maxi(_next_seq, int(parts[parts.size() - 1]) + 1)
+
+func remove_pool_by_id(id: String) -> Dictionary:
+	if not _pools.has(id):
+		return {}
+	var removed: Dictionary = (_pools[id] as Dictionary).duplicate(true)
+	set_pool_data(id, {})
+	return removed
+
+func get_pool_data(id: String) -> Dictionary:
+	return (_pools[id] as Dictionary).duplicate(true) if _pools.has(id) else {}
+
+func get_all_pools() -> Array:
+	var out: Array = []
+	var ids := _pools.keys()
+	ids.sort()
+	for id in ids:
+		out.append((_pools[id] as Dictionary).duplicate(true))
+	return out
+
+func get_pool_node(id: String) -> PoolStructure:
+	return _pool_nodes.get(id, null) as PoolStructure
+
+## Pool whose cells (or coping, with `margin`) contain the point, or "".
+func find_pool_at(world_pos: Vector3, margin: float = 0.0) -> String:
+	var c := PoolShape.cell_of(world_pos.x, world_pos.z)
+	for id in _pools.keys():
+		var cells := PoolShape.cells_of(_pools[id])
+		if cells.has(c):
+			return str(id)
+		if margin > 0.0:
+			for k in cells.keys():
+				if PoolShape.cell_rect(k as Vector2i).grow(margin).has_point(Vector2(world_pos.x, world_pos.z)):
+					return str(id)
+	return ""
+
+## Holes the pools dig in the lot ground (EstateLotWorld asks for them).
+func get_ground_cutouts() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for d in _pools.values():
+		out.append_array(PoolShape.ground_cutouts(d as Dictionary))
+	return out
+
+## What a pool may not overlap: buildings, Builder walls and objects on the ground,
+## and other pools (except `ignore_pool_id`).
+func get_pool_blockers(ignore_pool_id: String = "") -> Array:
+	var out: Array = []
+	for fp in WorldLevels.get_building_footprints():
+		out.append(fp)
+	for ab in get_wall_aabbs(0):
+		out.append(Rect2(ab.position.x, ab.position.z, ab.size.x, ab.size.z))
+	for o in get_placed_objects_on_floor(0):
+		var od := o as Dictionary
+		var pa: Array = od.get("position", [0.0, 0.0, 0.0])
+		out.append(Rect2(float(pa[0]) - 0.4, float(pa[2]) - 0.4, 0.8, 0.8))
+	for id in _pools.keys():
+		if str(id) == ignore_pool_id:
+			continue
+		for r in PoolShape.ground_cutouts(_pools[id]):
+			out.append(r)
+	return out
+
+## Validation for a pool edit: shape rules, obstacles and unlocked ground.
+func validate_pool(data: Dictionary, ignore_pool_id: String = "") -> Dictionary:
+	var res := PoolShape.validate(data, get_pool_blockers(ignore_pool_id))
+	if not bool(res["ok"]):
+		return res
+	for r in PoolShape.ground_cutouts(data):
+		if not EstateLotMap.is_rect_buildable(r):
+			return {"ok": false, "reason": "A piscina precisa ficar em lotes desbloqueados."}
+	return res
 
 # --- SEMANTIC ROOMS & QUERY HELPERS ---
 

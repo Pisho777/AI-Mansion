@@ -10,18 +10,8 @@
 // The colours are uniforms with source_color, so they are converted to linear once
 // and every material that includes this file can retune them.
 
-global uniform vec2 wind_direction;
-global uniform float wind_strength;
-global uniform float wind_speed;
-global uniform vec2 wind_scroll;
-global uniform vec2 wind_cloud_scroll;
-global uniform float wind_phase;
-global uniform float wind_breeze_strength;
-global uniform float wind_gust_strength;
-global uniform float wind_strong_strength;
-global uniform vec2 wind_gust_scroll;
-global uniform vec2 wind_strong_scroll;
-global uniform vec2 wind_gust_offset;
+#include "res://shaders/wind_field.gdshaderinc"
+
 // Up to four characters that part the grass: xyz = feet position, w = radius (0 = off).
 global uniform vec4 grass_actor_0;
 global uniform vec4 grass_actor_1;
@@ -52,25 +42,9 @@ float pl_hash21(vec2 p) {
 	return fract((q.x + q.y) * q.x);
 }
 
-vec2 pl_grad2(vec2 i) {
-	// Trig-free 2D gradient vector (zero axis bias, zero (0,0) singularity, zero sin/cos ALU).
-	vec2 p = fract(i * vec2(0.1031, 0.1030));
-	p += dot(p, p.yx + 33.33);
-	vec2 g = fract(vec2((p.x + p.y) * p.x, (p.x + p.y) * p.y)) * 2.0 - 1.0;
-	return normalize(g + vec2(0.0001));
-}
-
-// C2 quintic 2D gradient noise in [0, 1] (eliminates cubic Mach creases and square cells).
+// Same C2 quintic gradient noise as the wind field (one implementation).
 float pl_noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-	float n00 = dot(pl_grad2(i), f);
-	float n10 = dot(pl_grad2(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0));
-	float n01 = dot(pl_grad2(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0));
-	float n11 = dot(pl_grad2(i + vec2(1.0, 1.0)), f - vec2(1.0, 1.0));
-	float val = mix(mix(n00, n10, u.x), mix(n01, n11, u.x), u.y);
-	return clamp(0.5 + 0.72 * val, 0.0, 1.0);
+	return wf_noise(p);
 }
 
 float pl_fbm(vec2 p) {
@@ -87,7 +61,7 @@ float pl_fbm(vec2 p) {
 const vec2 PL_BRUSH_DIR = vec2(0.94, 0.34);
 
 vec2 pl_wind_dir() {
-	return normalize(wind_direction + vec2(0.0001));
+	return wf_dir();
 }
 
 // Brush streaks: noise stretched along a fixed painterly stroke direction so ground
@@ -128,51 +102,30 @@ float pl_cloud(vec2 xz, float _t) {
 	return pl_cloud(xz);
 }
 
-float pl_foam_fbm2(vec2 p) {
-	return pl_noise(p) * 0.62 + pl_noise(p * 2.15 + vec2(7.3, -4.1)) * 0.38;
+// Wind (WorldWind 3): the fronts live in wind_field.gdshaderinc, shared with the
+// trees and the water. These entry points keep the lawn shaders' vocabulary.
+
+// Intensity of whichever front is passing at xz (period 2 or 3), 0..~1.2.
+float pl_foam_front(vec2 xz, float lag) {
+	return max(wf_gust_front(xz, lag), wf_strong_front(xz, lag));
 }
 
-// Irregular advancing wind front shaped like ocean foam fingers and capes (two-stage domain warp).
-float pl_foam_front(vec2 p, vec2 dir, vec2 perp) {
-	// Coarse domain warp: bends front into sweeping capes, bays and advancing fingers.
-	vec2 warp1 = vec2(pl_noise(p * 0.042 + vec2(11.4, -6.2)) - 0.5,
-		pl_noise(p * 0.042 + vec2(-18.7, 9.1)) - 0.5) * 7.5;
-	// Fine foam-edge warp: jagged branching tendrils and calm pockets.
-	vec2 p2 = p + warp1;
-	vec2 warp2 = vec2(pl_noise(p2 * 0.14 + vec2(3.1, 8.7)) - 0.5,
-		pl_noise(p2 * 0.14 + vec2(-9.5, -2.4)) - 0.5) * 2.6;
-	vec2 uv = vec2(dot(p2 + warp2, dir) * 0.068, dot(p2 + warp2, perp) * 0.042);
-	float macro_front = pl_foam_fbm2(uv);
-	return smoothstep(0.36, 0.78, macro_front);
-}
-
-// 3-period ocean-foam wind field:
-//   Period 1 (breeze): drifting spatial patches via wind_scroll.
-//   Period 2 (moderate gust): irregular advancing foam front via wind_gust_scroll + wind_gust_offset.
-//   Period 3 (strong surge): broad landscape sweep with local eddies via wind_strong_scroll.
-float pl_wind_field(vec2 xz, out float gust_mask, out float strong_mask) {
-	vec2 dir = pl_wind_dir();
-	vec2 perp = vec2(-dir.y, dir.x);
-	float breeze_patch = 0.55 + 0.45 * pl_noise((xz - wind_scroll) * 0.055);
-	float breeze_w = clamp(wind_breeze_strength, 0.0, 2.5) * breeze_patch;
-	gust_mask = 0.0;
-	if (wind_gust_strength > 0.001) {
-		gust_mask = pl_foam_front(xz - wind_gust_scroll + wind_gust_offset, dir, perp) * clamp(wind_gust_strength, 0.0, 2.5);
-	}
-	strong_mask = 0.0;
-	if (wind_strong_strength > 0.001) {
-		strong_mask = (0.36 + 0.64 * pl_foam_front((xz - wind_strong_scroll) * 0.80 + vec2(31.0, -17.0), dir, perp)) * clamp(wind_strong_strength, 0.0, 2.5);
-	}
+// 3-period wind field at a lawn point, sampled `lag` seconds in the past (inertia).
+//   gust_mask   = period 2 front x wind_gust_strength
+//   strong_mask = period 3 front x wind_strong_strength
+// Returns a 0..1.35 overall push used for secondary effects (sheen, nod amount).
+float pl_wind_field(vec2 xz, float lag, out float gust_mask, out float strong_mask) {
+	float breeze_w = clamp(wind_breeze_strength, 0.0, 2.5) * wf_breeze_patch(xz);
+	gust_mask = wf_gust_front(xz, lag) * clamp(wind_gust_strength, 0.0, 2.5);
+	strong_mask = wf_strong_front(xz, lag) * clamp(wind_strong_strength, 0.0, 2.5);
 	float raw = breeze_w * 0.55 + gust_mask * 0.85 + strong_mask * 1.10;
 	return 1.35 * (1.0 - exp(-raw));
 }
 
-// Non-periodic ocean-foam gust field (compatible entry point using wind_gust_scroll + wind_scroll drift).
+// Compatible entry point: travelling gust intensity with the breeze drift (wind_scroll).
 float pl_gust_wave(vec2 xz) {
-	vec2 dir = pl_wind_dir();
-	vec2 perp = vec2(-dir.y, dir.x);
 	float breeze_drift = 0.85 + 0.30 * pl_noise((xz - wind_scroll) * 0.055);
-	return clamp(pl_foam_front(xz - wind_gust_scroll + wind_gust_offset, dir, perp) * breeze_drift, 0.0, 1.0);
+	return clamp(wf_gust_front(xz, 0.0) * breeze_drift, 0.0, 1.0);
 }
 
 // Painterly light: wrapped diffuse with a soft terminator, shadows that turn cool blue
