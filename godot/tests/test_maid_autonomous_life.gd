@@ -489,12 +489,22 @@ func _run_tests() -> void:
 	add_box_col.call(dining_world, "BoxWallW", Vector3(2.0, 1.0, 4.0), Vector3(0.8, 1.2, 3.0))
 	add_box_col.call(dining_world, "BoxWallE", Vector3(4.0, 1.0, 4.0), Vector3(0.8, 1.2, 3.0))
 	await _step_physics(2)
-	var boxed_cands := hermes.autonomous_life._collect_seat_candidates()
-	var found_boxed := false
+	# PERF-001: seats are listed cheaply and resolved (stand point, escape path, clearance)
+	# only when tried, so a boxed-in chair may be listed but must never be started.
+	var boxed_life: MaidAutonomousLife = hermes.autonomous_life
+	var boxed_cands := boxed_life._collect_seat_candidates()
+	var boxed_started := false
+	var boxed_nav := boxed_life._get_navigation_map()
 	for bc in boxed_cands:
 		if str((bc as Dictionary).get("spot_id", "")) == "seat:BoxedChair":
-			found_boxed = true
-	_assert(not found_boxed, "Completely boxed-in chair is excluded from autonomous seat candidates")
+			boxed_life._seat_resolves_this_pass = 0
+			# Same exclusion rule the eager collection used: the safe stand point fails.
+			var bd := bc as Dictionary
+			var boxed_res: Dictionary = boxed_life.resolve_safe_seat_stand_point(bd["seat_world"], float(bd["floor_y"]), bd["front_world"], str(bd["seat_kind"]), bd["preferred_approach"], boxed_nav, boxed_nav.is_valid(), false)
+			_assert(not bool(boxed_res.get("ok", false)), "Boxed-in chair has no safe stand point")
+			boxed_started = boxed_life._try_start_activity(bc, boxed_nav, boxed_nav.is_valid())
+			boxed_life.yield_control()
+	_assert(not boxed_started, "Completely boxed-in chair is never started as an autonomous seat")
 	dining_world.queue_free()
 
 	world.queue_free()

@@ -10,6 +10,8 @@ const MansionNoirTheme := preload("res://scripts/ui/mansion_noir_theme.gd")
 
 signal apply_requested
 signal reset_requested
+## Frame-rate cap or performance overlay changed: applied at once.
+signal frame_settings_changed
 signal panel_visibility_changed(is_open: bool)
 
 var _settings: GraphicsSettingsScript = null
@@ -25,6 +27,9 @@ var _wind_opt: OptionButton
 var _wind_speed_opt: OptionButton
 var _time_mode_opt: OptionButton
 var _time_speed_opt: OptionButton
+var _fps_opt: OptionButton
+var _fps_hint_lbl: Label
+var _perf_chk: CheckButton
 var _runtime_info_lbl: Label
 var _apply_btn: Button
 var _reset_btn: Button
@@ -78,6 +83,7 @@ func sync_from_settings() -> void:
 	_select_by_metadata(_wind_speed_opt, _settings.wind_speed)
 	_select_by_metadata(_time_mode_opt, _settings.time_mode)
 	_select_by_metadata(_time_speed_opt, _settings.time_speed)
+	sync_frame_limit_controls()
 	_refresh_pixel_scale_visibility()
 	_refresh_time_speed_state()
 
@@ -91,9 +97,9 @@ func _build_ui() -> void:
 	anchor_right = 0.5
 	anchor_bottom = 0.5
 	offset_left = -235.0
-	offset_top = -310.0
+	offset_top = -360.0
 	offset_right = 235.0
-	offset_bottom = 310.0
+	offset_bottom = 360.0
 
 	var style := MansionNoirTheme.make_panel_style(MansionNoirTheme.SURFACE_OVERLAY_BG, 12, MansionNoirTheme.COLOR_BORDER_STRONG)
 	style.set_border_width_all(2)
@@ -217,6 +223,35 @@ func _build_ui() -> void:
 	_time_speed_opt.item_selected.connect(func(_idx: int) -> void: _on_time_option_changed())
 	root.add_child(_make_row("Velocidade do dia (modo Jogo):", _time_speed_opt))
 
+	# 8. Limite de FPS (PERF-001): aplicado na hora, independente do VSync.
+	_fps_opt = OptionButton.new()
+	for i in range(GraphicsSettingsScript.FPS_LIMIT_OPTIONS.size()):
+		var fv: int = GraphicsSettingsScript.FPS_LIMIT_OPTIONS[i]
+		_fps_opt.add_item(GraphicsSettingsScript.fps_option_label(fv), i)
+		_fps_opt.set_item_metadata(i, fv)
+	_fps_opt.item_selected.connect(func(_idx: int) -> void:
+		if _settings == null:
+			return
+		_settings.max_fps = int(_selected_meta(_fps_opt, 0))
+		frame_settings_changed.emit()
+		sync_frame_limit_controls()
+	)
+	root.add_child(_make_row("Limite de FPS:", _fps_opt))
+	_fps_hint_lbl = Label.new()
+	_fps_hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_fps_hint_lbl.add_theme_font_size_override("font_size", 11)
+	_fps_hint_lbl.add_theme_color_override("font_color", MansionNoirTheme.COLOR_TEXT_SECONDARY)
+	root.add_child(_fps_hint_lbl)
+	_perf_chk = CheckButton.new()
+	_perf_chk.text = "Monitor de desempenho (diagnóstico, F3)"
+	_perf_chk.toggled.connect(func(on: bool) -> void:
+		if _settings == null or _settings.perf_overlay_enabled == on:
+			return
+		_settings.perf_overlay_enabled = on
+		frame_settings_changed.emit()
+	)
+	root.add_child(_perf_chk)
+
 	_runtime_info_lbl = Label.new()
 	_runtime_info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_runtime_info_lbl.add_theme_font_size_override("font_size", 11)
@@ -241,6 +276,14 @@ func _build_ui() -> void:
 	_apply_btn.text = "Aplicar & Salvar"
 	_apply_btn.pressed.connect(_on_apply_pressed)
 	actions.add_child(_apply_btn)
+
+## Only the frame-cap controls (other unapplied edits in the panel are kept).
+func sync_frame_limit_controls() -> void:
+	if _settings == null or _fps_opt == null:
+		return
+	_select_by_metadata(_fps_opt, GraphicsSettingsScript.normalize_max_fps(_settings.max_fps))
+	_fps_hint_lbl.text = "%s\n%s" % [_settings.describe_frame_limit(), "O FPS real também depende do hardware e da frequência do monitor; com VSync ligado, o monitor é o teto."]
+	_perf_chk.set_pressed_no_signal(_settings.perf_overlay_enabled)
 
 func _on_apply_pressed() -> void:
 	if _settings != null:

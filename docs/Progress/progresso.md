@@ -3510,12 +3510,6 @@ Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 
 | Arquivos alterados | `godot/scripts/mansion/mansion_rooms.gd`, `godot/scripts/bots/maid_autonomous_life.gd`, `godot/tests/test_maid_autonomous_life.gd`, `docs/Progress/progresso.md`. |
 | Verificação | Godot 4.7.2 headless (`Godot_v4.7.2-stable_win64_console.exe`): `test_maid_autonomous_life.gd` (`79/79` passes — incluindo reprodução da Sala de Jantar com mesa/cadeiras vizinhas, bloqueador dinâmico ao levantar com caminhada física `> 1.5 m`, exclusão de cadeira cercada por paredes e auditoria de todas as `14` cadeiras de mesa no `MansionEstate` real com `NavMesh`), `test_cellar_furniture_lots.gd` (exit `0`, `35/35` assentos validados), `test_mansion_refinement_e2e.gd` (exit `0`) e `test_ui_experience_flows.gd` (`48/48`, exit `0`). |
 
-
-
-
-
-
-
 ## 81. Expansão Urbana do Mundo e Sede Corporativa — Escritório HQ (`CITY-OFFICE-HQ-01`)
 
 | Campo | Preenchimento |
@@ -3558,3 +3552,19 @@ Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 
 | Alterações | (1) `godot/scripts/mansion/mansion_plan.gd`: recuou `WestStair_Up` em `0,30 m` para o sul (`start.z = 3.35`, topo em `Z = -0.90`) e ajustou `UPPER_STAIR_OPENING` para `Rect2(-9.65, -0.90, 1.70, 3.60)`, abrindo patamar norte (`1,01 m`) e sul (`1,21 m`); `godot/scripts/mansion/mansion_architecture.gd`: alinhou o início de `UpperStairRail_W` a `upper_cut.position.y` (`-0.90`). (2) `godot/scripts/mansion/mansion_architecture.gd`: estendeu a base das rampas em `_porch()` para `edge + dir * (run + 0.55) + Vector3(0.0, -0.10, 0.0)` penetrando suavemente abaixo do solo `-0,06 m`, e passou os slabs visuais de `paths` em `_build_ground()` para colisão `false` com colisores planos separados no topo exato `-0,06 m`. (3) `godot/tests/test_new_mansion_complete.gd`: adicionados testes físicos de caminhada com `MasterPlayer` saindo da `WestStair_Up` até `master_closet` e `master_office`, além das subidas completas pelas escadas de `OfficeMainSouth`, `OfficeAlamedaWest`, transição gramado→`FrontPlaza` e `Porch_Front`. |
 | Arquivos alterados | `godot/scripts/mansion/{mansion_plan,mansion_architecture}.gd`, `godot/tests/test_new_mansion_complete.gd`, `docs/Progress/progresso.md`. |
 | Verificação | Após as edições de arquitetura, todas as **8 suítes executadas** no `Godot_v4.7.2-stable_win64_console.exe` foram aprovadas (`0` falhas): `test_new_mansion_complete.gd` (`36 passed, 0 failed`, exit `0`), `test_office_hq.gd` (`39 passed, 0 failed`, exit `0`), `test_mansion_plan.gd` (`30` passes, exit `0`), `test_world_levels.gd` (`56` passes, exit `0`), `test_cellar_furniture_lots.gd` (`32` passes, exit `0`), `test_maid_autonomous_life.gd` (`159/159`, exit `0`), `test_mansion_refinement_e2e.gd` (`24` passes, exit `0`) e `test_estate_lots.gd` (`55` passes, exit `0`). |
+
+
+## 84. Otimização de Desempenho, Diagnóstico de Gargalos e Limitador de FPS (`PERF-001`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-18 |
+| Agente | Claude — A (perfil de CPU), B (perfil de GPU), C (correções), D (limitador de FPS e configurações) |
+| ID da tarefa | `PERF-001` / `FPS-LIMIT` |
+| Branch | `claude/upbeat-faraday-786ebc` (worktree separado, base `a0d062b`; integrado na release `1.5.4`) |
+| Diagnóstico | A GPU não é o gargalo (0,5–3,3 ms por quadro em todos os cenários). O quadro é limitado pela thread principal da CPU, e as quedas vêm de picos: `MaidAutonomousLife.pick_next_activity()` resolvia todos os ~35 assentos (NavMesh, caminhos de fuga, testes físicos e `find_child` recursivo) em ~10,3 ms num único tick de física; `SmartWallSystem` recalculava AABBs, cortes e linha de visão de 527 peças (~2 ms) a cada movimento de câmera; `_save_state` regravava o disco a cada 1,5 s; iluminação dia/noite e placas de nome eram reaplicadas todo quadro. |
+| Alteração | (C1) Maids: assentos resolvidos só quando sorteados, no máximo 3 por passada, orçamento de 2,5 ms, um planejador por tick, caches de `MansionEstate`/POIs e foto de ocupação por passada. (C2) Paredes: cache de AABB por peça, grupos por nível, corridas de parede pré-calculadas por andar, `_set_cut` idempotente. (C3) `main.gd`: luz reaplicada a cada 33 ms ou salto de 0,05 h, save só quando o JSON muda, áudio ambiente só ao mudar de ambiente. (C4) Placas de nome não reaplicam o mesmo conteúdo. (D) Limite de FPS 30/60/120/144/240/Ilimitado no menu de pausa e no painel `G`, aplicado na hora, salvo e restaurado, separado do VSync (com VSync ligado e limite ≥ frequência do monitor, só o VSync controla), recalculado ao trocar de monitor; monitor de desempenho opcional (F3, desligado por padrão). `graphics.maxFps` espelhado nas preferências do backend. |
+| Arquivos alterados | `godot/scripts/bots/maid_autonomous_life.gd`, `godot/scripts/smart_wall_system.gd`, `godot/scripts/main.gd`, `godot/scripts/ui/world_nameplates.gd`, `godot/scripts/ui/performance_overlay.gd` (novo), `godot/scripts/settings/{graphics_settings,graphics_settings_panel,pause_menu_panel}.gd`, `godot/tests/{bench_performance,bench_maid_planning,bench_fps_limiter,test_perf_equivalence,test_fps_limiter}.gd` (novos), `godot/tests/test_maid_autonomous_life.gd`, `src/shared/{schemas,types}/central.ts`, `src/main/config/preferences-service.ts`, `src/renderer/components/PauseMenuModal.tsx`, `docs/Reports/{performance-profiling,performance-optimization,fps-limiter,performance-validation}-report.md`. |
+| Resultado | A/B intercalado com VSync a 240 Hz: s3 (mansão + NPCs) 206 → 231 FPS, 0,1% low 49 → 117, pior quadro 23,3 → 8,9 ms; s4 (gramado) pior quadro 23,6 → 9,0 ms; s5 (câmera) 172 → 203 FPS; s7 (completo) 144 → 161 FPS, 1% low 55 → 81. Planejamento das Maids 10,3 ms → mediana ~1 ms (pior 1,4–3,4 ms); atualização das paredes 1,98 → 0,39 ms. Limitador medido na janela: 30/60/120/144 exatos com VSync ligado e desligado; física 60 ticks/s e relógio inalterados em todas as opções. |
+| Verificação | 29/29 suítes Godot headless (exit 0), incluindo `test_perf_equivalence.gd` (paredes: 1056 casos, 0 diferenças) e `test_fps_limiter.gd` (36/36); `npm run typecheck` (exit 0), `npm run lint` (0 avisos), `npx vitest run` (`47 passed | 7 skipped`, `372 passed | 14 skipped`). Detalhes em `docs/Reports/performance-validation-report.md`. |
+| Limitações | Medido só no PC do usuário (240 Hz); com câmera em movimento ainda fica abaixo de 240 FPS por render CPU (sombras do sol, draw calls) e animações, sem mexer em qualidade. |

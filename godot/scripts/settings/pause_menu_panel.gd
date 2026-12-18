@@ -8,6 +8,8 @@ extends Control
 signal resume_requested
 signal graphics_apply_requested
 signal graphics_reset_requested
+## Frame-rate cap or performance overlay changed: applied at once, no "Aplicar" needed.
+signal graphics_frame_settings_changed
 signal preferences_sync_requested
 signal shutdown_check_requested
 signal quit_confirmed
@@ -63,6 +65,9 @@ var _gfx_res_opt: OptionButton
 var _gfx_quality_opt: OptionButton
 var _gfx_shadow_opt: OptionButton
 var _gfx_vsync_chk: CheckButton
+var _gfx_fps_opt: OptionButton
+var _gfx_fps_hint: Label
+var _gfx_perf_chk: CheckButton
 var _gfx_scale_slider: HSlider
 var _gfx_scale_val: Label
 var _gfx_fx_chk: CheckButton
@@ -258,6 +263,7 @@ func _sync_graphics_controls() -> void:
 			_gfx_shadow_opt.selected = 2
 
 	_gfx_vsync_chk.button_pressed = _graphics_settings.vsync_enabled
+	sync_frame_limit_controls()
 	_gfx_scale_slider.value = _graphics_settings.render_scale * 100.0
 	_gfx_scale_val.text = "%d%%" % int(round(_graphics_settings.render_scale * 100.0))
 	_gfx_fx_chk.button_pressed = _graphics_settings.visual_effects_enabled
@@ -675,6 +681,36 @@ func _build_graphics_tab() -> void:
 	_gfx_vsync_chk.text = "VSync (Sincronização Vertical)"
 	tab.add_child(_gfx_vsync_chk)
 
+	_gfx_fps_opt = OptionButton.new()
+	for i in range(GraphicsSettingsScript.FPS_LIMIT_OPTIONS.size()):
+		var v: int = GraphicsSettingsScript.FPS_LIMIT_OPTIONS[i]
+		_gfx_fps_opt.add_item(GraphicsSettingsScript.fps_option_label(v), i)
+		_gfx_fps_opt.set_item_metadata(i, v)
+	_gfx_fps_opt.item_selected.connect(func(idx: int) -> void:
+		if _graphics_settings == null:
+			return
+		_graphics_settings.max_fps = int(_gfx_fps_opt.get_item_metadata(idx))
+		graphics_frame_settings_changed.emit()
+		sync_frame_limit_controls()
+	)
+	tab.add_child(_make_labeled_row("Limite de FPS:", _gfx_fps_opt))
+
+	_gfx_fps_hint = Label.new()
+	_gfx_fps_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_gfx_fps_hint.add_theme_font_size_override("font_size", 11)
+	_gfx_fps_hint.add_theme_color_override("font_color", MansionNoirTheme.COLOR_TEXT_SECONDARY)
+	tab.add_child(_gfx_fps_hint)
+
+	_gfx_perf_chk = CheckButton.new()
+	_gfx_perf_chk.text = "Monitor de desempenho (diagnóstico, F3)"
+	_gfx_perf_chk.toggled.connect(func(on: bool) -> void:
+		if _graphics_settings == null or _graphics_settings.perf_overlay_enabled == on:
+			return
+		_graphics_settings.perf_overlay_enabled = on
+		graphics_frame_settings_changed.emit()
+	)
+	tab.add_child(_gfx_perf_chk)
+
 	_gfx_fx_chk = CheckButton.new()
 	_gfx_fx_chk.text = "Efeitos Visuais (SSAO / Glow / FXAA)"
 	_gfx_fx_chk.toggled.connect(func(_on: bool) -> void:
@@ -749,6 +785,17 @@ func _build_graphics_tab() -> void:
 	_gfx_apply_btn = Button.new()
 	_gfx_apply_btn.pressed.connect(_on_graphics_apply_clicked)
 	btns.add_child(_gfx_apply_btn)
+
+func sync_frame_limit_controls() -> void:
+	if _graphics_settings == null or _gfx_fps_opt == null:
+		return
+	var cur := GraphicsSettingsScript.normalize_max_fps(_graphics_settings.max_fps)
+	for i in range(_gfx_fps_opt.item_count):
+		if int(_gfx_fps_opt.get_item_metadata(i)) == cur:
+			_gfx_fps_opt.selected = i
+	_gfx_fps_hint.text = "%s\n%s" % [_graphics_settings.describe_frame_limit(), "O FPS real também depende do hardware e da frequência do monitor; com VSync ligado, o monitor é o teto."]
+	_gfx_perf_chk.set_pressed_no_signal(_graphics_settings.perf_overlay_enabled)
+
 
 func _on_graphics_apply_clicked() -> void:
 	if _graphics_settings == null:

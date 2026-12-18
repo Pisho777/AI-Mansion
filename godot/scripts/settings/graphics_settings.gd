@@ -26,6 +26,9 @@ const VALID_RENDER_STYLES := [RENDER_STYLE_NATIVE, RENDER_STYLE_PIXELATED]
 const VALID_DISPLAY_MODES := [DISPLAY_MODE_WINDOWED, DISPLAY_MODE_BORDERLESS, DISPLAY_MODE_FULLSCREEN]
 const VALID_QUALITIES := [QUALITY_LOW, QUALITY_MEDIUM, QUALITY_HIGH, QUALITY_ULTRA, QUALITY_CUSTOM]
 
+## PERF-001: frame-rate cap choices (0 = unlimited), shown in the Graphics menu.
+const FPS_LIMIT_OPTIONS := [30, 60, 120, 144, 240, 0]
+
 const RESOLUTION_PRESETS := [
 	{"id": "native", "label": "Nativa do Monitor"},
 	{"id": "1280x720", "label": "1280×720 (HD 16:9)"},
@@ -60,6 +63,10 @@ var wind_speed: String = "normal"
 var time_mode: String = "game"
 ## Game-clock speed: paused, slow, normal or fast (see WorldClock.SPEED_PRESETS).
 var time_speed: String = "normal"
+## Frame-rate cap (Engine.max_fps); 0 = unlimited. Independent from VSync.
+var max_fps: int = 0
+## Diagnostic performance overlay (off by default; never on unless the user turns it on).
+var perf_overlay_enabled: bool = false
 
 func _init(p_settings_path: String = DEFAULT_SETTINGS_PATH) -> void:
 	settings_path = p_settings_path
@@ -100,6 +107,8 @@ func load_from_disk() -> bool:
 	time_mode = tm if WorldClock.MODES.has(tm) else "game"
 	var tsp := str(d.get("time_speed", "normal"))
 	time_speed = tsp if WorldClock.SPEED_PRESETS.has(tsp) else "normal"
+	max_fps = normalize_max_fps(int(d.get("max_fps", 0)))
+	perf_overlay_enabled = bool(d.get("perf_overlay_enabled", false))
 	return true
 
 func save_to_disk() -> bool:
@@ -128,6 +137,8 @@ func to_dict() -> Dictionary:
 		"wind_speed": wind_speed,
 		"time_mode": time_mode,
 		"time_speed": time_speed,
+		"max_fps": max_fps,
+		"perf_overlay_enabled": perf_overlay_enabled,
 	}
 
 func reset_defaults() -> void:
@@ -146,6 +157,51 @@ func reset_defaults() -> void:
 	wind_speed = "normal"
 	time_mode = "game"
 	time_speed = "normal"
+	max_fps = 0
+	perf_overlay_enabled = false
+
+## Any stored value outside the menu's choices falls back to unlimited.
+static func normalize_max_fps(v: int) -> int:
+	return v if v in FPS_LIMIT_OPTIONS else 0
+
+## Refresh rate of the monitor the window is on, or -1 when the OS does not tell.
+func get_monitor_refresh_rate() -> float:
+	if DisplayServer.get_name() == "headless":
+		return -1.0
+	return DisplayServer.screen_get_refresh_rate(DisplayServer.window_get_current_screen())
+
+## Value for Engine.max_fps. The limiter and VSync are separate settings, but they must
+## not fight: with VSync on, a cap at or above the monitor refresh rate would only add a
+## second, competing wait (uneven pacing), so VSync alone paces the frames there; a cap
+## below the refresh rate is applied by the limiter. Physics (fixed 60 Hz ticks) and
+## animations (delta-based) never depend on this value.
+func resolve_engine_max_fps(refresh_hz: float = -2.0) -> int:
+	var cap := normalize_max_fps(max_fps)
+	if cap <= 0:
+		return 0
+	var hz := get_monitor_refresh_rate() if refresh_hz == -2.0 else refresh_hz
+	if vsync_enabled and hz > 0.0 and float(cap) >= hz - 0.5:
+		return 0
+	return cap
+
+## Applies the frame-rate cap immediately (no restart, no window changes).
+func apply_frame_limit() -> void:
+	Engine.max_fps = resolve_engine_max_fps()
+
+## Short text for the menus: what actually limits the frame rate now.
+func describe_frame_limit() -> String:
+	var hz := get_monitor_refresh_rate()
+	var hz_txt := "%d Hz" % int(round(hz)) if hz > 0.0 else "frequência desconhecida"
+	var cap := normalize_max_fps(max_fps)
+	var cap_txt := "Ilimitado" if cap <= 0 else "%d FPS" % cap
+	if vsync_enabled:
+		if cap <= 0 or (hz > 0.0 and float(cap) >= hz - 0.5):
+			return "Limite: %s · VSync ligado: teto pelo monitor (%s)" % [cap_txt, hz_txt]
+		return "Limite: %s · VSync ligado (%s)" % [cap_txt, hz_txt]
+	return "Limite: %s · VSync desligado · monitor %s" % [cap_txt, hz_txt]
+
+static func fps_option_label(v: int) -> String:
+	return "Ilimitado" if v <= 0 else "%d FPS" % v
 
 func get_monitor_native_size() -> Vector2i:
 	if DisplayServer.get_name() == "headless":
@@ -324,6 +380,7 @@ func apply_quality_settings(
 		DisplayServer.window_set_vsync_mode(
 			DisplayServer.VSYNC_ENABLED if vsync_enabled else DisplayServer.VSYNC_DISABLED
 		)
+	apply_frame_limit()
 
 	var resolved_msaa: Viewport.MSAA = Viewport.MSAA_4X
 	var ssaa: Viewport.ScreenSpaceAA = Viewport.SCREEN_SPACE_AA_FXAA
@@ -460,6 +517,9 @@ func get_runtime_summary(root_window: Window, sub_viewport: SubViewport) -> Dict
 		"resolution_preset": resolution_preset,
 		"quality_preset": quality_preset,
 		"vsync_enabled": vsync_enabled,
+		"max_fps": max_fps,
+		"engine_max_fps": Engine.max_fps,
+		"monitor_refresh_hz": get_monitor_refresh_rate(),
 		"shadow_quality": shadow_quality,
 		"render_scale": sub_viewport.scaling_3d_scale if sub_viewport != null else render_scale,
 		"monitor_native": get_monitor_native_size(),

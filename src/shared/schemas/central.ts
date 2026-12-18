@@ -153,6 +153,17 @@ export const appPreferencesPatchSchema = z.object({
       vsync: z.boolean().optional(),
       renderScale: z.number().min(0.5).max(1.0).optional(),
       shadowQuality: z.enum(['low', 'medium', 'high']).optional(),
+      // Frame-rate cap chosen in the Godot graphics menu (0 = unlimited).
+      maxFps: z
+        .union([
+          z.literal(0),
+          z.literal(30),
+          z.literal(60),
+          z.literal(120),
+          z.literal(144),
+          z.literal(240),
+        ])
+        .optional(),
     })
     .optional(),
   controls: z.record(controlBindingSchema).optional(),
