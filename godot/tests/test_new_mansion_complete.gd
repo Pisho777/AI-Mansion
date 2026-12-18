@@ -43,6 +43,22 @@ func _walk_body(body: CharacterBody3D, start: Vector3, vel: Vector3, frames: int
 	return body.global_position
 
 
+func _walk_to_xz(body: CharacterBody3D, start: Vector3, target_xz: Vector2, speed: float = 4.0, max_frames: int = 240) -> Vector3:
+	body.global_position = start
+	body.velocity = Vector3.ZERO
+	await physics_frame
+	for _i in range(max_frames):
+		var here_xz := Vector2(body.global_position.x, body.global_position.z)
+		var delta := target_xz - here_xz
+		if delta.length() < 0.25:
+			break
+		var vxz := delta.normalized() * speed
+		body.velocity = Vector3(vxz.x, -4.0, vxz.y)
+		body.move_and_slide()
+		await physics_frame
+	return body.global_position
+
+
 func _run() -> void:
 	# ----------------------------------------------------------
 	# 1. Plan integrity & zero marble_checker
@@ -94,11 +110,32 @@ func _run() -> void:
 	var p_ge := await _walk_body(master, Vector3(4.3, 0.55, -1.7), Vector3(0.0, -4.0, -4.0), 180)
 	_assert(p_ge.y > 4.25, "MasterPlayer climbs GrandStair_E cleanly (y=%.2f)" % p_ge.y)
 
-	var p_wu := await _walk_body(master, Vector3(-8.85, 0.55, 3.20), Vector3(0.0, -4.0, -4.0), 180)
+	var p_wu := await _walk_body(master, Vector3(-8.85, 0.55, 3.50), Vector3(0.0, -4.0, -4.0), 180)
 	_assert(p_wu.y > 4.25, "MasterPlayer climbs WestStair_Up from Floor 1 to Floor 2 cleanly (y=%.2f)" % p_wu.y)
+
+	# Exit WestStair_Up landing on Floor 2 toward master_closet and master_office
+	var p_f2_w := await _walk_body(master, Vector3(-8.85, 4.55, -1.45), Vector3(-4.0, -4.0, 0.0), 45)
+	_assert(p_f2_w.x < -10.3 and p_f2_w.y > 4.25, "MasterPlayer exits WestStair_Up landing cleanly past UpperStairRail_W (pos=%s)" % p_f2_w)
+	var p_f2_s := await _walk_to_xz(master, p_f2_w, Vector2(-10.8, 1.0), 4.0, 120)
+	_assert(p_f2_s.z > 0.7 and p_f2_s.y > 4.25, "MasterPlayer walks South through stairwell_f2 hall (pos=%s)" % p_f2_s)
+	var p_f2_closet := await _walk_body(master, p_f2_s, Vector3(-4.0, -4.0, 0.0), 40)
+	_assert(p_f2_closet.x < -11.8 and p_f2_closet.y > 4.25, "MasterPlayer exits stairwell_f2 into master_closet (pos=%s)" % p_f2_closet)
+	var p_f2_pre_off := await _walk_body(master, Vector3(-10.55, 4.55, 3.25), Vector3(4.0, -4.0, 0.0), 24)
+	var p_f2_office := await _walk_body(master, p_f2_pre_off, Vector3(0.0, -4.0, 4.0), 40)
+	_assert(p_f2_office.z > 4.2 and p_f2_office.y > 4.25, "MasterPlayer exits stairwell_f2 South landing into master_office (pos=%s)" % p_f2_office)
 
 	var p_cs := await _walk_body(master, Vector3(-10.55, -3.45, -1.15), Vector3(0.0, -4.0, 4.0), 180)
 	_assert(p_cs.y > 0.30, "MasterPlayer climbs CellarStair from Subsolo to Floor 1 cleanly (y=%.2f)" % p_cs.y)
+
+	# Office HQ & Mansion entrance porch stair climbs (smooth from lot ground -0.06 m)
+	var p_off_s := await _walk_body(master, Vector3(61.0, 0.0, 22.5), Vector3(0.0, -4.0, -4.0), 90)
+	_assert(p_off_s.y > 0.40 and p_off_s.z < 17.5, "MasterPlayer climbs OfficeMainSouth entrance stairs into Lobby (pos=%s)" % p_off_s)
+	var p_off_w := await _walk_body(master, Vector3(41.5, 0.0, 10.5), Vector3(4.0, -4.0, 0.0), 100)
+	_assert(p_off_w.y > 0.40 and p_off_w.x > 46.5, "MasterPlayer climbs OfficeAlamedaWest entrance stairs into Alameda Entry (pos=%s)" % p_off_w)
+	var p_plaza := await _walk_to_xz(master, Vector3(-12.0, 0.0, 16.5), Vector2(0.0, 16.5), 4.0, 220)
+	_assert(p_plaza.x > -1.0, "MasterPlayer crosses South Lawn onto FrontPlaza without curb block (pos=%s)" % p_plaza)
+	var p_mansion_in := await _walk_body(master, p_plaza, Vector3(0.0, -4.0, -4.0), 120)
+	_assert(p_mansion_in.y > 0.40 and p_mansion_in.z < 11.5, "MasterPlayer climbs Mansion Front entrance stairs into Entrance Hall (pos=%s)" % p_mansion_in)
 
 	# ----------------------------------------------------------
 	# 4. Integrated 3-Floor Elevator + Auto-HUD + Locking Doors + [E] Call

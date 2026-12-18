@@ -630,8 +630,8 @@ func _build_storey(lv: BuildingLevel, storey: int) -> void:
 		_rug(s, "Rug_MasterSuite", -17.8, -11.2, -9.6, -4.4, 0.0, 0.02, mats.rug_crimson())
 		_rug(s, "Rug_UpperSalon", -3.8, 3.8, 6.2, 10.6, 0.0, 0.02, mats.rug_emerald())
 		_rug(s, "Rug_GuestVIP1", 10.5, 17.5, -10.5, -6.8, 0.0, 0.02, mats.rug_burgundy())
-		# Protective balustrade around UPPER_STAIR_OPENING on 2º Andar (open at Z <= -1.50 landing)
-		_balustrade(s, "UpperStairRail_W", Vector3(upper_cut.position.x, 0.0, -1.48), Vector3(upper_cut.position.x, 0.0, upper_cut.end.y), true)
+		# Protective balustrade around UPPER_STAIR_OPENING on 2º Andar (open at North Z <= upper_cut.position.y landing)
+		_balustrade(s, "UpperStairRail_W", Vector3(upper_cut.position.x, 0.0, upper_cut.position.y), Vector3(upper_cut.position.x, 0.0, upper_cut.end.y), true)
 		_balustrade(s, "UpperStairRail_S", Vector3(upper_cut.position.x, 0.0, upper_cut.end.y), Vector3(upper_cut.end.x, 0.0, upper_cut.end.y), true)
 
 	var facade := mats.finish("travertine_warm")
@@ -799,8 +799,9 @@ func _build_ground(lv: BuildingLevel) -> void:
 	for pth in paths:
 		var r: Rect2 = pth[1]
 		var y_top := float(pth[3]) + float(pi) * 0.0003
-		var node := _rect_slab(g, str(pth[0]), r, -0.06, y_top, pth[2], true)
+		var node := _rect_slab(g, str(pth[0]), r, -0.06, y_top, pth[2], false)
 		node.set_meta(GroundCoverMask.TAG, "path")
+		_collider(g, str(pth[0]) + "_Col", Vector3(r.get_center().x, -0.13, r.get_center().y), Vector3(r.size.x, 0.14, r.size.y))
 		pi += 1
 
 	# 2. North Resort Pool Deck & Infinity Pool Basin
@@ -1362,7 +1363,7 @@ func _porch(s: Node3D, tag: String, r: Rect2, toward: String, steps: int) -> voi
 		var h := top - float(i + 1) * (top / float(steps + 1))
 		var size := Vector3(width - 0.2, h, 0.5) if absf(dir.z) > 0.5 else Vector3(0.5, h, width - 0.2)
 		_box(s, "PorchStep_%s_%d" % [tag, i], Vector3(c.x, h * 0.5, c.z), size, deck, false)
-	_ramp(s, "Porch_%s_Ramp" % tag, edge + Vector3(0.0, top, 0.0), edge + dir * (run + 0.4), width - 0.3)
+	_ramp(s, "Porch_%s_Ramp" % tag, edge + Vector3(0.0, top, 0.0), edge + dir * (run + 0.55) + Vector3(0.0, -0.10, 0.0), width - 0.3)
 
 
 # ---------------------------------------------------------------- roof

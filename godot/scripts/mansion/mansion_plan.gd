@@ -23,7 +23,7 @@ const ELEVATOR_SHAFT := Rect2(8.0, -1.5, 3.0, 3.0)
 
 ## Stairwell floor openings.
 const CELLAR_OPENING := Rect2(-11.35, -1.15, 1.65, 4.40)
-const UPPER_STAIR_OPENING := Rect2(-9.65, -1.20, 1.70, 4.40)
+const UPPER_STAIR_OPENING := Rect2(-9.65, -0.90, 1.70, 3.60)
 
 ## Full luxury property bounds (X -30..30, Z -24..30 -> 60 x 54 m).
 const ESTATE_BOUNDS := Rect2(-30.0, -24.0, 60.0, 54.0)
@@ -166,7 +166,7 @@ const STAIRS: Array = [
 	["GrandStair_W", 0, Vector3(-4.3, 0.0, -1.9), Vector3(0, 0, -1), 5.6, 2.2, 22],
 	["GrandStair_E", 0, Vector3(4.3, 0.0, -1.9), Vector3(0, 0, -1), 5.6, 2.2, 22],
 	["CellarStair", -1, Vector3(-10.55, 0.0, -1.00), Vector3(0, 0, 1), 4.25, 1.40, 18],
-	["WestStair_Up", 0, Vector3(-8.85, 0.0, 3.05), Vector3(0, 0, -1), 4.25, 1.40, 18],
+	["WestStair_Up", 0, Vector3(-8.85, 0.0, 3.35), Vector3(0, 0, -1), 4.25, 1.40, 18],
 ]
 
 ## Legacy ids mapped to current rooms for backwards compatibility.
