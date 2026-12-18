@@ -545,9 +545,18 @@ export interface ShutdownStatus {
   items: ActiveWorkItemSummary[];
 }
 
+export interface CentralWindowBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface CentralWindowState {
   open: boolean;
   initialTab?: string;
   initialAgentId?: string;
   companionHostAvailable: boolean;
+  bounds?: CentralWindowBounds | null;
+  visible?: boolean;
 }

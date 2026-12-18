@@ -1,11 +1,12 @@
 shader_type canvas_item;
 
-// Screen-space frosted blur rendered inside Godot behind Electron's transparent
-// AI MANSION window so 3D world geometry softens cleanly and panel text stays legible.
+// Screen-space frosted blur rendered strictly inside CommandCenterOverlay._blur_panel
+// (clipped to Electron's Central window bounds — never fullscreen) so 3D world geometry
+// behind the transparent AI MANSION panel softens cleanly while the game outside stays sharp.
 uniform sampler2D SCREEN_TEXTURE : hint_screen_texture, filter_linear_mipmap;
 uniform float blur_lod : hint_range(0.0, 4.0) = 2.6;
 uniform float blur_radius : hint_range(0.0, 6.0) = 2.4;
-uniform vec4 tint_color : source_color = vec4(0.031, 0.035, 0.047, 0.42);
+uniform vec4 tint_color : source_color = vec4(0.031, 0.035, 0.047, 0.26);
 
 void fragment() {
 	vec2 px = SCREEN_PIXEL_SIZE * blur_radius;

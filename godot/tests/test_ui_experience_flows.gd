@@ -193,14 +193,43 @@ func _run_tests() -> void:
 	_assert(pause_menu.handle_escape_key(), "ESC closes Pause Menu cleanly")
 	_assert(not pause_menu.visible and master.input_enabled, "Closing Pause Menu resumes Master controls")
 
-	# 5. CommandCenterOverlay (TAB) open + ESC close hierarchy
+	# 5. CommandCenterOverlay (TAB) open + window-only blur + ESC close hierarchy
 	var overlay: CommandCenterOverlayScript = main.command_center_overlay
 	overlay.open_overlay()
 	await process_frame
 	_assert(overlay.visible and not master.input_enabled, "TAB CommandCenterOverlay opens and blocks Master movement")
+	overlay._on_central_state_changed({
+		"open": true,
+		"companionHostAvailable": true,
+		"visible": true,
+		"bounds": {"x": 160, "y": 90, "width": 960, "height": 540},
+	})
+	await process_frame
+	_assert(overlay._backdrop.material == null and overlay._backdrop.color.a == 0.0, "Fullscreen backdrop stays transparent and unblurred when companion Central is open")
+	_assert(not overlay._card.visible, "No fallback dialog card rendered when companion host is active")
+	_assert(overlay._blur_panel.visible and overlay._blur_panel.material is ShaderMaterial, "Dedicated _blur_panel displays frosted blur shader behind companion window")
+	var vp_size := overlay.get_viewport_rect().size
+	_assert(is_equal_approx(overlay._blur_panel.position.x, 160.0) and is_equal_approx(overlay._blur_panel.position.y, 90.0), "Blur panel position aligns with companion window origin (got %s)" % str(overlay._blur_panel.position))
+	_assert(overlay._blur_panel.size.x < vp_size.x and overlay._blur_panel.size.y < vp_size.y and is_equal_approx(overlay._blur_panel.size.x, 960.0) and is_equal_approx(overlay._blur_panel.size.y, 540.0), "Blur panel size clips strictly to companion window rect instead of full viewport")
+	overlay._on_central_state_changed({
+		"open": true,
+		"companionHostAvailable": true,
+		"visible": true,
+		"bounds": {"x": 220, "y": 110, "width": 840, "height": 480},
+	})
+	await process_frame
+	_assert(is_equal_approx(overlay._blur_panel.position.x, 220.0) and is_equal_approx(overlay._blur_panel.size.x, 840.0), "Blur panel updates dynamically when companion window moves/resizes")
+	overlay._on_central_state_changed({
+		"open": true,
+		"companionHostAvailable": true,
+		"visible": false,
+		"bounds": null,
+	})
+	await process_frame
+	_assert(not overlay._blur_panel.visible, "Minimizing/hiding companion window immediately hides _blur_panel")
 	overlay.close_overlay(false)
 	await process_frame
-	_assert(not overlay.visible and not pause_menu.visible and master.input_enabled, "Closing CommandCenterOverlay cleanly restores world control without Pause bleed")
+	_assert(not overlay.visible and not overlay._blur_panel.visible and not pause_menu.visible and master.input_enabled, "Closing CommandCenterOverlay cleanly hides blur and restores world control without Pause bleed")
 
 	# 6. Restart persistence check for Controls & Language
 	main.queue_free()

@@ -333,7 +333,7 @@ func _dispatch_envelope(env: Dictionary) -> void:
 			var action_dict := safe_dict(payload, "action")
 			if not action_dict.is_empty():
 				world_action_requested.emit(action_dict)
-	elif event_type == "ui.central.opened" or event_type == "ui.central.closed":
+	elif event_type == "ui.central.opened" or event_type == "ui.central.closed" or event_type == "ui.central.bounds_changed":
 		central_state_changed.emit(payload)
 	elif event_type == "store.updated":
 		fetch_store_snapshot()

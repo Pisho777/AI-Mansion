@@ -34,7 +34,7 @@ describe('Mansion Noir Design System (ADR-014)', () => {
     expect(css).toContain('@media (prefers-reduced-motion: reduce)');
 
     const backdropMatch = css.match(/\.mansion-central-backdrop\s*\{[^}]*\}/);
-    expect(backdropMatch?.[0] ?? '').toContain('backdrop-filter: blur(');
+    expect(backdropMatch?.[0] ?? '').not.toContain('backdrop-filter:');
 
     const shellMatch = css.match(/\.mansion-central-shell\s*\{[^}]*\}/);
     expect(shellMatch?.[0] ?? '').toContain('backdrop-filter: blur(var(--central-blur))');

@@ -3281,4 +3281,15 @@ export class MansionRuntime {
       }
     );
   }
+
+  notifyCentralBoundsChanged(state: CentralWindowState): void {
+    this.publishEnvelope({
+      eventType: 'ui.central.bounds_changed',
+      sourceEventType: 'ui:central_bounds_changed',
+      agentId: 'system',
+      characterId: null,
+      reliability: 'confirmed',
+      payload: { ...state },
+    });
+  }
 }

@@ -3,7 +3,7 @@
  * Electron main process with security-hardened configuration.
  */
 
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron';
 import { basename, dirname, join } from 'node:path';
 import { existsSync } from 'node:fs';
 import type {
@@ -14,6 +14,7 @@ import type {
   AgentPersonalityInput,
   AgentProviderBindingInput,
   AppConfig,
+  CentralWindowBounds,
   CentralWindowState,
   ChannelInput,
   ChannelKnowledgeInput,
@@ -457,6 +458,60 @@ function nativeAgentKindArg(raw: unknown): NativeAgentKind {
   return kind;
 }
 
+let centralBoundsTimer: ReturnType<typeof setTimeout> | null = null;
+
+function getCentralPhysicalBounds(win: BrowserWindow | null): CentralWindowBounds | null {
+  if (!win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) {
+    return null;
+  }
+  const dip = win.getBounds();
+  if (process.platform === 'win32') {
+    const phys = screen.dipToScreenRect(win, dip);
+    return {
+      x: Math.round(phys.x),
+      y: Math.round(phys.y),
+      width: Math.round(phys.width),
+      height: Math.round(phys.height),
+    };
+  }
+  const scale = screen.getDisplayMatching(dip).scaleFactor || 1;
+  return {
+    x: Math.round(dip.x * scale),
+    y: Math.round(dip.y * scale),
+    width: Math.round(dip.width * scale),
+    height: Math.round(dip.height * scale),
+  };
+}
+
+function flushCentralBoundsUpdate(): void {
+  if (!centralState.open) return;
+  const win = centralWindow && !centralWindow.isDestroyed() ? centralWindow : null;
+  const visible = Boolean(win && win.isVisible() && !win.isMinimized());
+  const bounds = visible ? getCentralPhysicalBounds(win) : null;
+  centralState = {
+    ...centralState,
+    visible,
+    bounds,
+  };
+  mansionRuntime?.notifyCentralBoundsChanged(centralState);
+}
+
+function emitCentralBoundsUpdate(immediate = false): void {
+  if (centralBoundsTimer !== null) {
+    clearTimeout(centralBoundsTimer);
+    centralBoundsTimer = null;
+  }
+  if (!centralState.open) return;
+  if (immediate) {
+    flushCentralBoundsUpdate();
+    return;
+  }
+  centralBoundsTimer = setTimeout(() => {
+    centralBoundsTimer = null;
+    flushCentralBoundsUpdate();
+  }, 30);
+}
+
 function ensureCompanionCentralWindow(): BrowserWindow | null {
   if (!allowCompanionWindow || !app.isReady()) return null;
   if (centralWindow && !centralWindow.isDestroyed()) {
@@ -493,6 +548,13 @@ function ensureCompanionCentralWindow(): BrowserWindow | null {
     });
   }
 
+  centralWindow.on('move', () => emitCentralBoundsUpdate(false));
+  centralWindow.on('resize', () => emitCentralBoundsUpdate(false));
+  centralWindow.on('show', () => emitCentralBoundsUpdate(true));
+  centralWindow.on('restore', () => emitCentralBoundsUpdate(true));
+  centralWindow.on('hide', () => emitCentralBoundsUpdate(true));
+  centralWindow.on('minimize', () => emitCentralBoundsUpdate(true));
+
   centralWindow.on('close', event => {
     if (!isQuitting) {
       event.preventDefault();
@@ -501,6 +563,10 @@ function ensureCompanionCentralWindow(): BrowserWindow | null {
   });
 
   centralWindow.on('closed', () => {
+    if (centralBoundsTimer !== null) {
+      clearTimeout(centralBoundsTimer);
+      centralBoundsTimer = null;
+    }
     centralWindow = null;
   });
 
@@ -587,19 +653,32 @@ const centralUiController = {
       win.webContents.once('did-finish-load', () => {
         dispatchState();
         bringWindowToFront(win);
+        emitCentralBoundsUpdate(true);
       });
     } else {
       dispatchState();
       bringWindowToFront(win);
+      const visible = !win.isDestroyed() && win.isVisible() && !win.isMinimized();
+      centralState = {
+        ...centralState,
+        visible,
+        bounds: visible ? getCentralPhysicalBounds(win) : null,
+      };
     }
 
     return centralState;
   },
 
   closeCentral(): CentralWindowState {
+    if (centralBoundsTimer !== null) {
+      clearTimeout(centralBoundsTimer);
+      centralBoundsTimer = null;
+    }
     centralState = {
       ...centralState,
       open: false,
+      visible: false,
+      bounds: null,
       companionHostAvailable:
         Boolean(mainWindow && !mainWindow.isDestroyed()) || allowCompanionWindow,
     };
@@ -619,6 +698,14 @@ const centralUiController = {
   },
 
   getState(): CentralWindowState {
+    if (centralWindow && !centralWindow.isDestroyed()) {
+      const visible = centralWindow.isVisible() && !centralWindow.isMinimized();
+      centralState = {
+        ...centralState,
+        visible,
+        bounds: visible ? getCentralPhysicalBounds(centralWindow) : null,
+      };
+    }
     return centralState;
   },
 };

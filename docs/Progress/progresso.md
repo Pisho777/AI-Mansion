@@ -3483,6 +3483,20 @@ Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 
 | Verificação | `npm.cmd run typecheck` (exit 0), `npm.cmd run lint` (0 warnings), `npm.cmd test` (`47 passed | 7 skipped`, `372 passed | 14 skipped`), 8/8 suítes Godot headless (`test_ui_experience_flows.gd`, `test_mansion_refinement_e2e.gd`, `test_grass_lot_continuity_and_wind2.gd`, `test_vegetation.gd`, `test_camera_floors_grass.gd`, `test_ambient_life.gd`, `test_estate_lots.gd`, `test_world_levels.gd`) exit 0. |
 
 
+## 79. Restrição do Blur da Central Estritamente à Janela Transparente (`REL-153-WINDOW-BLUR`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-18 |
+| Agente | Antigravity |
+| ID da tarefa | `REL-153-WINDOW-BLUR` |
+| Branch | `claude/project-thread-5sy2sk` |
+| Diagnóstico | Na v1.5.2, `CommandCenterOverlay._backdrop` aplicava `central_backdrop_blur.gdshader` em `Control.PRESET_FULL_RECT`, desfocando todo o cenário 3D visível ao redor da janela da Central; no CSS embarcado, `.mansion-central-backdrop` também aplicava `backdrop-filter: blur(6px)` fora do painel `.mansion-central-shell`. |
+| Alteração | Adicionado `CentralWindowBounds` (`src/shared/types/central.ts`) e evento `ui.central.bounds_changed` (`src/shared/types/bridge.ts` + `MansionRuntime.notifyCentralBoundsChanged`); `src/main/index.ts` agora transmite as coordenadas físicas reais de `centralWindow` via `screen.dipToScreenRect` nos eventos `move`, `resize` (throttle 30ms), `show`, `restore`, `hide`, `minimize`, `openCentral` e `closeCentral`; `godot/scripts/backend_client.gd` encaminha `ui.central.bounds_changed`; `godot/scripts/command_center_overlay.gd` removeu o shader do `_backdrop` em tela cheia (`Color(0,0,0,0)`) e passou a renderizar `central_backdrop_blur.gdshader` (`tint_color` alpha `0.26`) exclusivamente no sub-retângulo `_blur_panel` mapeado por `compute_viewport_blur_rect(...)` atrás da janela da Central (ocultando-se automaticamente ao minimizar ou focar o Godot); `src/renderer/styles/tokens.css` removeu `backdrop-filter: blur(6px)` de `.mansion-central-backdrop`, mantendo blur apenas em `.mansion-central-shell` e `.mansion-sidebar`. |
+| Arquivos alterados | `src/shared/types/{central,bridge}.ts`, `src/main/runtime/mansion-runtime.ts`, `src/main/index.ts`, `src/renderer/styles/tokens.css`, `src/renderer/__tests__/design-system.test.ts`, `godot/scripts/{backend_client,command_center_overlay}.gd`, `godot/shaders/central_backdrop_blur.gdshader`, `godot/tests/test_ui_experience_flows.gd`. |
+| Verificação | `npm.cmd run build` (exit 0), `npm.cmd run typecheck` (exit 0), `npm.cmd run lint` (0 warnings), `npm.cmd test` (`47 passed | 7 skipped (54)`, `372 passed | 14 skipped (386)`), `Godot_v4.7.2-stable_win64_console.exe --headless --path godot --script res://tests/test_ui_experience_flows.gd` (`48/48` passes, exit 0 — validando alinhamento, redimensionamento e ocultação na minimização de `_blur_panel` e transparência sem blur do `_backdrop`) e `test_mansion_refinement_e2e.gd` (exit 0). |
+
+
 
 
 

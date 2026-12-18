@@ -68,6 +68,7 @@ export type BridgeEventType =
   | 'orchestration.updated'
   | 'ui.central.opened'
   | 'ui.central.closed'
+  | 'ui.central.bounds_changed'
   | 'store.updated'
   | 'preferences.updated'
   | 'character.paused'
