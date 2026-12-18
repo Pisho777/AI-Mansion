@@ -3601,3 +3601,19 @@ Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 
 | Testes | `godot/tests/test_pool_system.gd` (novo, 85/85). Ajustados: `test_grass_lot_continuity_and_wind2.gd` (janela do período 3 = 70–150 s, duração 14–24 s) e `test_ambient_life.gd` (o vento global agora vem do include). Demais suítes de vegetação, lotes, mansão, superfícies, níveis e terreno: exit 0. Falhas restantes (`wild lot (36,12)`, fontes em `test_ambient_life`, porta z=8,20 em `test_builder_system`, cortes do SmartWall em `test_camera_floors_grass`, 4 lotes em `test_estate_lots_restart`, 5 ms instável em `test_perf_equivalence`) reproduzidas com o mesmo resultado numa cópia em `0d2a6c3`: pré-existentes. |
 | Validação visual | Script `godot/tests/capture_environment_wind_water.gd` (capturas antes/depois, métrica de tremor por segunda diferença entre quadros após 25 min simulados, FPS). **Pendente**: precisa abrir janelas do Godot no PC do Bruno (aguardando autorização); shaders ainda não compilados por GPU. |
 | Limitações | Sem natação (guarda-corpos); espreguiçadeiras do terraço em posições fixas; fontes do jardim ainda no shader `water_surface` antigo; a água completa custa uma cópia de tela por quadro (a qualidade baixa evita). Relatório: `docs/Reports/environment-wind-water-pools-report.md`. |
+
+
+## 87. Gerente de Operações Autônomo — supervisor, contratos e validação independente (`OPS-AUTO`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-18 |
+| Agente | Claude (thread de projeto, pedido do Bruno) |
+| ID da tarefa | `OPS-AUTO` (missão "Transformar o Orquestrador Geral em um Autonomous Operations Manager") |
+| Branch | `claude/upbeat-maxwell-bb696b` (a partir de `main` `0d2a6c3`, release 1.5.4); commit local, sem push |
+| Estado anterior | Não iniciado. Caso motivador: etapa de pauta do Canal A falhou porque o revisor leu só a resposta do agente, não `roteiro/pauta.md`. |
+| Alteração | Auditoria do motor (sem reimplementar o que já existia: DAG, fila, revisões, ADR-013, governança). Novo `src/main/operations/` (contratos versionados, validador que abre os arquivos e extrai campos, classificador de falhas, planejador de recuperação sem repetição cega, política por nível de autonomia 1–4 global/canal, `OperationsSupervisor` contínuo com incidentes e memória operacional), ganchos no `OrchestratorEngine`, migração aditiva `v12_autonomous_operations`, `contract` opcional em etapas de workflow, `operations` na política de governança, supervisor ligado em `src/main/index.ts` (desligável com `AI_MANSION_OPERATIONS_SUPERVISOR=0`) e IPC `operations:*`. Corrigidos: tarefa parada em "pendente" após auto-revisão; escalada por limite de revisões e `failTask` sem evento. |
+| Evidência | `docs/arquitetura/autonomous-operations-architecture.md`, `docs/Reports/operations/autonomous-operations-report.md`, `src/main/operations/__tests__/autonomous-operations.test.ts` (15 cenários obrigatórios + caso motivador + autoaprovação), `src/main/operations/__tests__/operations-units.test.ts`. |
+| Validação | `npx vitest run src/main/operations` 24/24 (aceitação estável em 3 rodadas); suíte completa 415 passaram / 4 falhas ambientais já conhecidas (Godot/assets ausentes no worktree) / 14 pulados; `npm run typecheck`, `npm run lint` (0 avisos) e `npm run build` ok. **Não validado no app real/3D.** |
+| Dependências/bloqueios | Push/merge aguardam o Bruno. Workflow real do Canal A ainda sem `contract` configurado (banco do Bruno não alterado). Sem tela de incidentes (só IPC). Orçamento conta execuções/dia e tempo, não custo em tokens. Nível 4 só propõe mudanças estruturais. |
+| Checkbox atualizada | Não se aplica (tarefa nova, fora dos blocos numerados) |

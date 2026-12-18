@@ -181,6 +181,53 @@ export const workflowStepValidationCommandSchema = z.enum([
   'config_check',
 ]);
 
+const contractFieldRuleSchema = z.object({
+  name: nonEmptyTrimmed.max(120),
+  aliases: z.array(nonEmptyTrimmed.max(120)).max(12).optional(),
+  minLength: z.number().int().min(1).max(10_000).optional(),
+  pattern: z.string().max(500).optional(),
+});
+
+/** OPS-AUTO: content contract of a workflow step, checked by the independent validator */
+export const stepContractSpecSchema = z.object({
+  files: z
+    .array(
+      z.object({
+        path: nonEmptyTrimmed.max(500),
+        requiredFields: z.array(contractFieldRuleSchema).max(32).optional(),
+        mustContain: z.array(nonEmptyTrimmed.max(200)).max(32).optional(),
+        minChars: z.number().int().min(0).max(1_000_000).optional(),
+        format: z.enum(['markdown', 'json', 'yaml', 'text']).optional(),
+      })
+    )
+    .max(16)
+    .optional(),
+  premises: z
+    .array(
+      z.object({
+        id: nonEmptyTrimmed.max(64),
+        description: nonEmptyTrimmed.max(1000),
+        requiredTerms: z.array(nonEmptyTrimmed.max(200)).max(32).optional(),
+        forbiddenTerms: z.array(nonEmptyTrimmed.max(200)).max(32).optional(),
+        appliesTo: z.array(nonEmptyTrimmed.max(500)).max(16).optional(),
+      })
+    )
+    .max(32)
+    .optional(),
+  requiredEvidence: z.array(nonEmptyTrimmed.max(120)).max(16).optional(),
+  consistency: z
+    .array(
+      z.object({
+        field: nonEmptyTrimmed.max(120),
+        withStepKey: nonEmptyTrimmed.max(64),
+        withField: nonEmptyTrimmed.max(120).optional(),
+      })
+    )
+    .max(16)
+    .optional(),
+  allowedTools: z.array(nonEmptyTrimmed.max(120)).max(64).optional(),
+});
+
 export const workflowStepSchema = z.object({
   key: z
     .string()
@@ -208,6 +255,7 @@ export const workflowStepSchema = z.object({
   acceptanceCriteria: z.array(nonEmptyTrimmed.max(500)).max(32).default([]),
   expectedDeliverables: z.array(workflowDeliverableSpecSchema).max(32).optional(),
   validationCommands: z.array(workflowStepValidationCommandSchema).max(16).optional(),
+  contract: stepContractSpecSchema.optional(),
   retryPolicy: workflowStepRetryPolicySchema.default({
     maxRetries: 1,
     maxRevisions: 2,

@@ -83,6 +83,7 @@ import { StructuredLogger } from './observability/structured-logger';
 import { MansionDatabase, type StoredConversationMessage } from './persistence/database';
 import { HandoffManager } from './orchestration/handoff-manager';
 import { OrchestratorEngine } from './orchestration/orchestrator-engine';
+import { OperationsSupervisor } from './operations/operations-supervisor';
 import { OrganizationService } from './orchestration/organization-service';
 import { BlueprintService } from './blueprint/blueprint-service';
 import { ChannelService } from './channels/channel-service';
@@ -136,6 +137,7 @@ let storeService: StoreService;
 let preferencesService: PreferencesService;
 let handoffManager: HandoffManager;
 let orchestratorEngine: OrchestratorEngine;
+let operationsSupervisor: OperationsSupervisor | null = null;
 let channelService: ChannelService;
 let blueprintService: BlueprintService;
 let farmToolPaths: FarmToolPathsStore;
@@ -987,6 +989,16 @@ function registerIPCHandlers(): void {
   ipcMain.handle('orchestration:listExecutions', handleOrchestrationListExecutions);
   ipcMain.handle('orchestration:listMessages', handleOrchestrationListMessages);
   ipcMain.handle('orchestration:listValidations', handleOrchestrationListValidations);
+  ipcMain.handle('operations:status', () => operationsSupervisor?.getStatus() ?? null);
+  ipcMain.handle('operations:listIncidents', () => operationsSupervisor?.listIncidents() ?? []);
+  ipcMain.handle('operations:getContract', (_e, taskId: unknown) =>
+    typeof taskId === 'string' ? (operationsSupervisor?.getContract(taskId) ?? null) : null
+  );
+  ipcMain.handle('operations:approveIncident', (_e, incidentId: unknown) =>
+    typeof incidentId === 'string'
+      ? (operationsSupervisor?.approveIncident(incidentId) ?? null)
+      : null
+  );
 
   // Organizational Structure, Prompts, Workflows, Projects, Reviews & Continuous Schedules
   registerOrganizationIPCHandlers();
@@ -2289,6 +2301,32 @@ function startBackgroundServices(): void {
   });
   orchestratorEngine.recoverAndResumePending(false);
 
+  // OPS-AUTO: continuous operations supervisor (contracts, independent validation, recovery).
+  // AI_MANSION_OPERATIONS_SUPERVISOR=0 turns it off without touching the database.
+  if (process.env.AI_MANSION_OPERATIONS_SUPERVISOR !== '0') {
+    try {
+      operationsSupervisor = new OperationsSupervisor({
+        database,
+        engine: orchestratorEngine,
+        registry: adapterRegistry,
+        organizationService,
+        logger: logger.child('operations-supervisor'),
+        allowedRoots: [appPaths.workspaceRoot],
+        writeEvidenceFiles: true,
+        onIncident: incident => {
+          broadcastToRenderers('operations:incident', incident);
+        },
+      }).attach();
+      operationsSupervisor.start();
+    } catch (err) {
+      operationsSupervisor = null;
+      logger.error({
+        action: 'operations_supervisor_start_failed',
+        payload: { error: String(err) },
+      });
+    }
+  }
+
   scheduleManager = new ScheduleManager({
     database,
     orchestrator: orchestratorEngine,
@@ -2865,6 +2903,7 @@ async function shutdownBackgroundServices(): Promise<void> {
   // Stop the Godot client first so it can still talk to the bridge while saving its state.
   await bounded('godot', godotManager?.stop(), 8000);
   scheduleManager?.stop();
+  operationsSupervisor?.stop();
   maybe(orchestratorEngine)?.shutdown();
   maybe(approvalManager)?.cancelAll('Application shutting down');
   await Promise.allSettled([

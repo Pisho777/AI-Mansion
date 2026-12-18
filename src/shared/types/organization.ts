@@ -10,6 +10,7 @@ import type {
   DeliverableSpec,
   DeliverableVerificationSummary,
   PermissionSet,
+  StepContractSpec,
   ValidationCommandId,
   ValidationRunResult,
 } from './index';
@@ -234,6 +235,8 @@ export interface WorkflowStep {
   acceptanceCriteria: string[];
   expectedDeliverables?: DeliverableSpec[];
   validationCommands?: ValidationCommandId[];
+  /** Content contract checked by the independent validator (OPS-AUTO) */
+  contract?: StepContractSpec;
   retryPolicy: WorkflowStepRetryPolicy;
 }
 
