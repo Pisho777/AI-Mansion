@@ -7,6 +7,25 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.5.4] - 2026-12-18 — Nova Mansão, Sede Corporativa, Limitador de FPS e Blueprint
+
+### Adicionado
+- **Nova Mansão de 3 andares e terreno resort:** subsolo, 1º e 2º andar com 34 cômodos mobiliados, átrio com claraboia, escada imperial, piscina de borda infinita, fonte, conservatório, pérgola, gazebo e cerca perimetral.
+- **Elevador e portões automáticos:** elevador panorâmico entre os três andares (painel `[E]` e HUD na cabine) e três portões deslizantes que abrem sozinhos para o Master, as Maids, os NPCs e os pets.
+- **Cidade e Sede Corporativa (Escritório HQ):** mapa em escala urbana com 1º andar completo do escritório (sala do chefe, gerentes, open space, War Room, servidores, café) e 26 estações de trabalho; os agentes sentam na mesa conforme o cargo e levantam ao ficar ociosos.
+- **Limitador de FPS:** 30/60/120/144/240/Ilimitado no menu de pausa e no painel `G`, aplicado na hora e salvo, independente do VSync. Monitor de desempenho opcional com `F3`.
+- **Blueprint (Organização Visual), etapas A e B:** nova aba da Central com editor de nós para organização, agentes, cargos, departamentos e workflows, com histórico de versões, desfazer e um único caminho de gravação.
+
+### Melhorado
+- **Desempenho:** planejamento das Maids de ~10 ms para ~1 ms por tick, paredes inteligentes de ~2 ms para ~0,4 ms, luz, gravação, áudio ambiente e placas de nome sem trabalho repetido. Quedas de quadro na mansão bem menores (0,1% low 49 → 117 FPS no PC de teste).
+
+### Corrigido
+- O blur da Central fica só atrás da janela da Central, sem desfocar o resto do mundo 3D.
+- NPCs não ficam mais presos nas cadeiras ao levantar.
+- Saída da escada do 2º andar e rampas das entradas do Escritório HQ sem degraus que travavam o personagem.
+
+---
+
 ## [1.5.2] - 2026-12-17 — Experiência 3D, Vegetação Contínua, WorldWind 2.0 e Central com Blur
 
 ### Adicionado e Corrigido
