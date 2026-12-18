@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   AdapterId,
   AdapterPublicInfo,
@@ -10,7 +10,9 @@ import type {
   ProviderConfigRecord,
   ProviderModelDescriptor,
 } from '@shared/types';
+import type { OfficePresenceSnapshot } from '../../vite-env';
 import { badgeStyle, orgPanelStyles, splitCommaList, splitLineList } from './OrgSharedStyles';
+import { buildWorkstationOptions, isCeoOrSupervisorRole } from './office-space-model';
 
 interface AgentProfilesTabProps {
   snapshot: OrganizationMonitoringSnapshot;
@@ -55,20 +57,33 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
   const [timeoutMs, setTimeoutMs] = useState('120000');
   const [maxRetries, setMaxRetries] = useState('2');
   const [saving, setSaving] = useState(false);
+  const [officePresence, setOfficePresence] = useState<OfficePresenceSnapshot | null>(null);
+  const [assigningProfileId, setAssigningProfileId] = useState<string | null>(null);
 
   const adapterChoices = Array.from(new Set([...KNOWN_ADAPTERS, ...adapters.map(a => a.id)]));
+
+  const refreshOfficePresence = useCallback(async () => {
+    try {
+      const pres = await window.aiMansion.org.getOfficePresence();
+      setOfficePresence(pres);
+    } catch {
+      // Optional when running in older mocks; canonical workstation list remains available.
+    }
+  }, []);
 
   useEffect(() => {
     const guard = { cancelled: false };
     void (async () => {
       try {
-        const [list, models] = await Promise.all([
+        const [list, models, pres] = await Promise.all([
           window.aiMansion.providers.list(),
           window.aiMansion.providers.listModels(),
+          window.aiMansion.org.getOfficePresence().catch(() => null),
         ]);
         if (!guard.cancelled) {
           setAccounts(list);
           setAccountModels(models);
+          if (pres) setOfficePresence(pres);
         }
       } catch {
         // Accounts are optional for legacy adapter-based agents; the form still works.
@@ -80,6 +95,27 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
     // Re-read accounts when the agent list changes, not on every snapshot object (the drawer
     // builds a fallback snapshot on each render, which would refetch in a loop).
   }, [snapshot.agentProfiles.length]);
+
+  const formWorkstationOptions = useMemo(
+    () =>
+      buildWorkstationOptions({
+        capacities: officePresence?.officeCapacities,
+        roster: officePresence?.officeRoster,
+        profiles: snapshot.agentProfiles,
+        editingProfileId: editingId,
+      }),
+    [officePresence, snapshot.agentProfiles, editingId]
+  );
+
+  const selectedFormRole = useMemo(
+    () => snapshot.roles.find(r => r.id === roleId) ?? null,
+    [snapshot.roles, roleId]
+  );
+  const editingRosterEntry = useMemo(
+    () => officePresence?.officeRoster.find(r => r.profileId === editingId) ?? null,
+    [officePresence, editingId]
+  );
+  const formIsCeoOrSupervisor = isCeoOrSupervisorRole(selectedFormRole, editingRosterEntry);
 
   const selectedAccount = accounts.find(a => a.id === providerConfigId);
   const modelsForAccount = accountModels.filter(m => m.providerConfigId === providerConfigId);
@@ -173,14 +209,44 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
         },
         active: true,
       };
-      await window.aiMansion.org.saveAgent(payload);
-      await onRefresh();
+      const saved = await window.aiMansion.org.saveAgent(payload);
+      if (workstationId.trim()) {
+        await window.aiMansion.org.assignWorkstation(saved.id, workstationId.trim());
+      } else if (editingId) {
+        await window.aiMansion.org.assignWorkstation(saved.id, null);
+      }
+      await Promise.all([onRefresh(), refreshOfficePresence()]);
       onNotification(editingId ? 'Agente atualizado.' : 'Agente cadastrado.', 'success');
       resetForm();
     } catch (error) {
       onNotification(error instanceof Error ? error.message : 'Erro ao salvar agente', 'error');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleAssignWorkstation = async (profileId: string, nextWorkstationId: string) => {
+    setAssigningProfileId(profileId);
+    try {
+      const normalized = nextWorkstationId.trim() || null;
+      const updated = await window.aiMansion.org.assignWorkstation(profileId, normalized);
+      if (editingId === profileId) {
+        setWorkstationId(updated.workstationId ?? '');
+      }
+      await Promise.all([onRefresh(), refreshOfficePresence()]);
+      onNotification(
+        normalized
+          ? `Estação "${normalized}" atribuída a "${updated.name}".`
+          : `Atribuição automática por cargo ativada para "${updated.name}".`,
+        'success'
+      );
+    } catch (error) {
+      onNotification(
+        error instanceof Error ? error.message : 'Erro ao atribuir estação de trabalho',
+        'error'
+      );
+    } finally {
+      setAssigningProfileId(null);
     }
   };
 
@@ -382,13 +448,31 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
                 </select>
               </div>
               <div>
-                <label style={orgPanelStyles.label}>Estação de trabalho</label>
-                <input
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                  <label style={{ ...orgPanelStyles.label, marginBottom: 0 }}>
+                    Cadeira / Estação de Trabalho
+                  </label>
+                  {formIsCeoOrSupervisor && (
+                    <span style={badgeStyle('warning')}>CEO / Supervisor</span>
+                  )}
+                </div>
+                <select
+                  aria-label="Cadeira / Estação de Trabalho"
                   style={orgPanelStyles.input}
                   value={workstationId}
                   onChange={e => setWorkstationId(e.target.value)}
-                  placeholder="Ex.: Estúdio / Escritório"
-                />
+                >
+                  <option value="">Atribuição automática por cargo</option>
+                  {formWorkstationOptions.map(ws => (
+                    <option key={ws.id} value={ws.id}>
+                      {ws.optionText}
+                    </option>
+                  ))}
+                  {workstationId &&
+                    !formWorkstationOptions.some(ws => ws.id === workstationId) && (
+                      <option value={workstationId}>{workstationId} (atual)</option>
+                    )}
+                </select>
               </div>
             </div>
 
@@ -537,6 +621,16 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
               const supName = snapshot.agentProfiles.find(
                 a => a.profile.id === p.supervisorProfileId
               )?.profile.name;
+              const roleObj = snapshot.roles.find(r => r.id === p.roleId) ?? null;
+              const rosterEntry =
+                officePresence?.officeRoster.find(r => r.profileId === p.id) ?? null;
+              const isCeoRole = isCeoOrSupervisorRole(roleObj, rosterEntry);
+              const cardWsOptions = buildWorkstationOptions({
+                capacities: officePresence?.officeCapacities,
+                roster: officePresence?.officeRoster,
+                profiles: snapshot.agentProfiles,
+                editingProfileId: p.id,
+              });
 
               return (
                 <div
@@ -562,6 +656,7 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
                     >
                       <strong style={{ color: 'var(--color-text-primary)', fontSize: 13 }}>{p.name}</strong>
                       <span style={badgeStyle(tone)}>{state.effectiveAvailability}</span>
+                      {isCeoRole && <span style={badgeStyle('warning')}>CEO / Supervisor</span>}
                       <span style={badgeStyle('neutral')}>
                         {(() => {
                           const acct = accounts.find(a => a.id === p.providerConfigId);
@@ -617,6 +712,43 @@ export const AgentProfilesTab: React.FC<AgentProfilesTabProps> = ({
                     Cargo: {state.roleName ?? '—'} · Depto: {state.departmentName ?? '—'} ·
                     Supervisor: {supName ?? 'Hermes/Master'} · Carga: {state.activeTaskCount}/
                     {p.executionLimits.maxConcurrentTasks}
+                  </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      marginTop: 6,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
+                      Cadeira / Estação:
+                    </span>
+                    <select
+                      aria-label={`Estação de ${p.name}`}
+                      style={{
+                        ...orgPanelStyles.input,
+                        width: 'auto',
+                        minWidth: 240,
+                        maxWidth: '100%',
+                        padding: '3px 6px',
+                      }}
+                      value={p.workstationId ?? ''}
+                      disabled={assigningProfileId === p.id}
+                      onChange={e => void handleAssignWorkstation(p.id, e.target.value)}
+                    >
+                      <option value="">Atribuição automática por cargo</option>
+                      {cardWsOptions.map(ws => (
+                        <option key={ws.id} value={ws.id}>
+                          {ws.optionText}
+                        </option>
+                      ))}
+                      {p.workstationId &&
+                        !cardWsOptions.some(ws => ws.id === p.workstationId) && (
+                          <option value={p.workstationId}>{p.workstationId} (atual)</option>
+                        )}
+                    </select>
                   </div>
                   {p.characterId && (
                     <div style={{ fontSize: 11, color: 'var(--color-accent-hover)', marginTop: 2 }}>

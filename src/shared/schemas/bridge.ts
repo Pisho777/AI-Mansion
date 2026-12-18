@@ -88,6 +88,12 @@ export const environmentContextSnapshotSchema = z.object({
           center: environmentPoint3DSchema,
         }),
         accessible: z.boolean(),
+        building_id: z.string().trim().max(128).optional(),
+        zone_type: z.string().trim().max(64).optional(),
+        owner_channel_id: z.string().trim().max(128).nullable().optional(),
+        workstation_ids: z.array(z.string().trim().max(128)).max(128).optional(),
+        seat_ids: z.array(z.string().trim().max(128)).max(128).optional(),
+        poi_ids: z.array(z.string().trim().max(128)).max(128).optional(),
       })
     )
     .max(256),
@@ -154,6 +160,10 @@ export const environmentContextSnapshotSchema = z.object({
         occupied_by: z.string().max(128).nullable(),
         available: z.boolean(),
         assigned_character_id: z.string().max(128).nullable().optional(),
+        building_id: z.string().trim().max(128).optional(),
+        tier: z.string().trim().max(64).optional(),
+        zone_type: z.string().trim().max(64).optional(),
+        owner_channel_id: z.string().trim().max(128).nullable().optional(),
       })
     )
     .max(128),

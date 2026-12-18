@@ -633,6 +633,11 @@ export class LocalBridgeServer {
         return;
       }
 
+      if (method === 'GET' && pathname === '/v1/office/presence') {
+        this.sendJson(res, 200, { ok: true, ...this.runtime.getOfficePresenceSnapshot() });
+        return;
+      }
+
       if (method === 'POST' && pathname === '/v1/orchestration/goals') {
         const body = await this.readJsonBody(req);
         const parsed = orchestrationGoalBridgeRequestSchema.safeParse(body);

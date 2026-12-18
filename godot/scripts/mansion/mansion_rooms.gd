@@ -279,7 +279,15 @@ func _cyl_prop(parent: Node3D, node_name: String, pos: Vector3, radius: float, h
 	mi.position = pos
 	parent.add_child(mi)
 	if with_col:
-		_add_box_collider(mi, Vector3(radius * 2.0, height, radius * 2.0), Vector3.ZERO)
+		var body := StaticBody3D.new()
+		body.name = "Col"
+		var col := CollisionShape3D.new()
+		var shape := CylinderShape3D.new()
+		shape.radius = radius
+		shape.height = height
+		col.shape = shape
+		body.add_child(col)
+		mi.add_child(body)
 	return mi
 
 
@@ -1260,8 +1268,8 @@ func _populate_fire_pit(parent: Node3D) -> void:
 	## Lounge Fire Pit: MansionPlan.PAVILIONS[3] = Rect2(21.0, -11.0, 6.5, 6.5), FirePit_Bowl at (23.95, 0.05, -7.55)
 	var g := _room(parent, "Exterior_FirePit")
 	var center := Vector3(23.95, 0.05, -7.55)
-	_spawn_seat(g, "FirePitArmchair_W", "furniture_armchair_velvet.glb", Vector3(21.85, 0.05, -7.55), center, "armchair", Vector3.ONE, Vector3(0.9, 1.0, 0.9))
-	_spawn_seat(g, "FirePitArmchair_S", "furniture_armchair_velvet.glb", Vector3(23.95, 0.05, -5.45), center, "armchair", Vector3.ONE, Vector3(0.9, 1.0, 0.9))
+	_spawn_seat(g, "FirePitArmchair_W", "furniture_armchair_velvet.glb", Vector3(21.55, 0.05, -7.55), center, "armchair", Vector3.ONE, Vector3(0.9, 1.0, 0.9))
+	_spawn_seat(g, "FirePitArmchair_S", "furniture_armchair_velvet.glb", Vector3(23.95, 0.05, -5.15), center, "armchair", Vector3.ONE, Vector3(0.9, 1.0, 0.9))
 	_spawn_seat(g, "FirePitArmchair_NW", "furniture_armchair_velvet.glb", Vector3(22.15, 0.05, -9.25), center, "armchair", Vector3.ONE, Vector3(0.9, 1.0, 0.9))
 	_spawn_seat(g, "FirePitArmchair_SE", "furniture_armchair_velvet.glb", Vector3(25.65, 0.05, -5.75), center, "armchair", Vector3.ONE, Vector3(0.9, 1.0, 0.9))
 	_spawn_poi(g, "fire_pit", center, Vector3(-1.5, 0.0, 1.4), "idle")

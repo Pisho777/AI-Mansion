@@ -19,6 +19,7 @@ const FloorSelectorHUDScript := preload("res://scripts/world/floor_selector_hud.
 const ElevatorHUDScript := preload("res://scripts/world/elevator_hud.gd")
 const ElevatorSystemScript := preload("res://scripts/world/elevator_system.gd")
 const FootstepControllerScript := preload("res://scripts/audio/footstep_controller.gd")
+const OfficeDisplaysScript := preload("res://scripts/world/office_displays.gd")
 
 const STATE_PATH := "user://godot_state.json"
 const PetManagerScript := preload("res://scripts/pets/pet_manager.gd")
@@ -38,6 +39,7 @@ var pet_panel: PetCustomizerPanel = null
 ## One world bot per active backend conversation (contrato-sessoes-workflows.md).
 ## Hermes keeps its fixed AIAgentNPC node and is adopted as the bot of its first session.
 var bot_manager: BotNPCManager = null
+var office_displays: OfficeDisplaysScript = null
 @onready var sun_light: DirectionalLight3D = $SubViewportContainer/SubViewport/World3D/DirectionalLight3D
 
 @onready var world_labels_layer: Control = $HUD/WorldLabels
@@ -145,7 +147,7 @@ func _ready() -> void:
 	_setup_lot_map()
 	load_environment(active_env_id, master.position, false)
 	_setup_pets()
-	if FileAccess.file_exists(BuilderPersistence.DEFAULT_SAVE_PATH):
+	if _persist_state_enabled and FileAccess.file_exists(BuilderPersistence.DEFAULT_SAVE_PATH):
 		builder_controller.load_construction(BuilderPersistence.DEFAULT_SAVE_PATH)
 	cam_rig.snap_to_target()
 	_refresh_hud()
@@ -351,6 +353,8 @@ func load_environment(env_id: String, spawn_pos: Vector3, save_after: bool = tru
 	_attach_garden_ambience()
 	_connect_world_interactables(_active_env_node)
 	_connect_elevators(_active_env_node)
+	if office_displays != null and office_displays.has_method("bind_world_displays"):
+		office_displays.bind_world_displays()
 	if environment_context != null:
 		environment_context.bind_systems(
 			_active_env_node,
@@ -890,6 +894,13 @@ func _on_backend_preferences_loaded(prefs: Dictionary) -> void:
 				graphics_settings.save_to_disk()
 			if graphics_panel != null:
 				graphics_panel.sync_from_settings()
+	if prefs.get("worldSimulation") is Dictionary and bot_manager != null and bot_manager.has_method("apply_world_simulation_prefs"):
+		bot_manager.call("apply_world_simulation_prefs", prefs["worldSimulation"] as Dictionary)
+	if prefs.get("officeSpace") is Dictionary and environment_context != null:
+		if environment_context.has_method("apply_office_space_config"):
+			environment_context.call("apply_office_space_config", prefs["officeSpace"] as Dictionary)
+		elif environment_context.has_method("apply_office_space_prefs"):
+			environment_context.call("apply_office_space_prefs", prefs["officeSpace"] as Dictionary)
 	if pause_menu != null:
 		pause_menu.sync_all_from_settings()
 
@@ -962,12 +973,19 @@ func _setup_backend_and_chat_ui() -> void:
 			bottom_bar.move_child(hint, bottom_bar.get_child_count() - 1)
 
 func _setup_session_bots() -> void:
+	office_displays = OfficeDisplaysScript.new()
+	office_displays.name = "OfficeDisplays"
+	var world_root: Node = hermes.get_parent() if hermes != null and hermes.get_parent() != null else self
+	world_root.add_child(office_displays)
+
 	bot_manager = BotNPCManager.new()
 	bot_manager.name = "BotNPCManager"
 	add_child(bot_manager)
 	bot_manager.setup(hermes.get_parent() as Node3D, _collect_workstations_for_bots)
 	bot_manager.adopt_fixed_npc(hermes.character_id, hermes)
 	bot_manager.bind_conversation_panel(conversation_panel)
+	if bot_manager.has_method("bind_office_displays"):
+		bot_manager.call("bind_office_displays", office_displays)
 	bot_manager.bot_spawned.connect(func(bot: SessionBotNPC) -> void:
 		if smart_walls != null:
 			smart_walls.register_actor(bot)
@@ -981,6 +999,19 @@ func _setup_session_bots() -> void:
 		_sync_master_input_state()
 	)
 	bot_manager.bind_backend_client(backend_client)
+	if backend_client != null:
+		if backend_client.has_signal("snapshot_received"):
+			backend_client.snapshot_received.connect(func(snap: Dictionary) -> void:
+				if office_displays != null and office_displays.has_method("apply_presence_payload"):
+					office_displays.apply_presence_payload(snap)
+			)
+		if backend_client.has_signal("office_presence_updated"):
+			backend_client.office_presence_updated.connect(func(payload: Dictionary) -> void:
+				if office_displays != null and office_displays.has_method("apply_presence_payload"):
+					office_displays.apply_presence_payload(payload)
+			)
+		if not backend_client.last_snapshot.is_empty():
+			office_displays.apply_presence_payload(backend_client.last_snapshot)
 
 ## Workstations the environment exposes (estate anchors + builder desks).
 func _collect_workstations_for_bots() -> Array:
@@ -1377,7 +1408,7 @@ const SPAWN_GRAND_HALL := Vector3(0.0, 0.5, 1.8)
 const WORLD_PLAN_ID := "mansion-v2"
 
 func _load_state() -> void:
-	if not FileAccess.file_exists(STATE_PATH):
+	if not _persist_state_enabled or not FileAccess.file_exists(STATE_PATH):
 		master.position = SPAWN_GRAND_HALL
 		return
 	var f := FileAccess.open(STATE_PATH, FileAccess.READ)

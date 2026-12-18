@@ -5,6 +5,7 @@ import { Badge, Button, PanelCard, TabsBar } from '../ui';
 import { AgentProfilesTab } from '../org/AgentProfilesTab';
 import { DepartmentsTab } from '../org/DepartmentsTab';
 import { MonitoringTab } from '../org/MonitoringTab';
+import { OfficeSpaceTab } from '../org/OfficeSpaceTab';
 import { ProjectsTab } from '../org/ProjectsTab';
 import { PromptsTab } from '../org/PromptsTab';
 import { ReviewsTab } from '../org/ReviewsTab';
@@ -13,6 +14,7 @@ import { WorkflowsTab } from '../org/WorkflowsTab';
 
 type OrgSectionId =
   | 'hierarchy'
+  | 'office_space'
   | 'departments'
   | 'agents'
   | 'roles'
@@ -82,6 +84,7 @@ export const OrganizationPage: React.FC<OrganizationPageProps> = ({ onNotificati
           onChange={setSection}
           tabs={[
             { id: 'hierarchy', label: 'Hierarquia' },
+            { id: 'office_space', label: 'Escritórios & Andares' },
             { id: 'departments', label: 'Departamentos', badge: snapshot.departments.length },
             { id: 'roles', label: 'Cargos', badge: snapshot.roles.length },
             { id: 'agents', label: 'Perfis Org.', badge: snapshot.agentProfiles.length },
@@ -184,6 +187,14 @@ export const OrganizationPage: React.FC<OrganizationPageProps> = ({ onNotificati
             </div>
           </PanelCard>
         </div>
+      )}
+
+      {section === 'office_space' && (
+        <OfficeSpaceTab
+          snapshot={snapshot}
+          onRefresh={handleRefresh}
+          onNotification={onNotification}
+        />
       )}
 
       {section === 'departments' && (

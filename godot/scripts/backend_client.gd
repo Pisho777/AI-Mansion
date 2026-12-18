@@ -38,6 +38,7 @@ signal shutdown_requested(reason: String)
 ## WebSocket `session.state_changed` (replace, not delta).
 signal active_sessions_received(sessions: Array)
 signal session_state_changed(session: Dictionary)
+signal office_presence_updated(payload: Dictionary)
 
 const DEFAULT_RECONNECT_BASE_SEC := 1.0
 const DEFAULT_RECONNECT_MAX_SEC := 10.0
@@ -325,6 +326,8 @@ func _dispatch_envelope(env: Dictionary) -> void:
 		var active_session := safe_dict(payload, "session")
 		if not active_session.is_empty():
 			session_state_changed.emit(active_session)
+	elif event_type == "office.presence_updated":
+		office_presence_updated.emit(payload)
 	elif event_type.begins_with("task.") or event_type == "orchestration.updated":
 		task_updated.emit(env)
 	elif event_type.begins_with("environment."):
@@ -382,6 +385,14 @@ func fetch_active_sessions() -> void:
 			_emit_http_error("fetch_active_sessions", status, data)
 			return
 		active_sessions_received.emit(safe_array(data, "sessions"))
+	)
+
+func fetch_office_presence() -> void:
+	_http_request("fetch_office_presence", HTTPClient.METHOD_GET, "/v1/office/presence", {}, func(ok: bool, status: int, data: Dictionary) -> void:
+		if not ok:
+			_emit_http_error("fetch_office_presence", status, data)
+			return
+		office_presence_updated.emit(data)
 	)
 
 func fetch_sessions(character_id: String = "") -> void:

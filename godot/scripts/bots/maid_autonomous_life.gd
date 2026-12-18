@@ -12,8 +12,9 @@ extends Node
 ## - Uses shared static reservations + physical occupancy checks so two Maids (or
 ##   Master/Clara) never claim or sit on the same seat simultaneously.
 
-enum State { YIELDED, IDLE, WALKING, SITTING, INTERACTING }
+enum State { YIELDED, IDLE, WALKING, SITTING, INTERACTING, SOCIALIZING }
 
+const SemanticZoneRegistryScript := preload("res://scripts/world/semantic_zone_registry.gd")
 const SEAT_GROUP := "mansion_seats"
 const POI_GROUP := "mansion_pois"
 const OCCUPANCY_RADIUS_XZ := 0.75
@@ -24,9 +25,15 @@ const STAND_CLEAR_HEIGHT := 1.00
 const STAND_CLEAR_CENTER_Y := 0.65
 const POST_STAND_CLEAR_DIST := 0.85
 const POST_STAND_CLEAR_TIMEOUT := 1.5
+const SOCIAL_PAIR_DIST_M := 1.15
+const SOCIAL_MAX_RANGE_M := 10.0
 
 ## Shared spot reservation table across all Maids & Clara: spot_id -> owner_id.
 static var _reserved_spots: Dictionary = {}
+## Shared social pairing table: owner_id -> partner_id.
+static var _social_partners: Dictionary = {}
+## Active MaidAutonomousLife instances by owner_id for instant pair breakup.
+static var _active_controllers: Dictionary = {}
 
 var owner_body: Character2DIn3D = null
 var state: State = State.YIELDED
@@ -38,10 +45,26 @@ var state: State = State.YIELDED
 @export var sit_max_sec: float = 20.0
 @export var interact_min_sec: float = 5.0
 @export var interact_max_sec: float = 11.0
+@export var social_min_sec: float = 8.0
+@export var social_max_sec: float = 16.0
 
 ## Optional flag for synthetic tests that want deterministic seat-only or custom selection.
 var allow_room_strolls: bool = true
 var allow_pois: bool = true
+var allow_socializing: bool = true
+
+var _office_only_standby: bool = false
+var _scope_channel_id: String = ""
+var _zone_registry_override: SemanticZoneRegistryScript = null
+var _local_zone_registry: SemanticZoneRegistryScript = null
+var _local_registry_age: float = 999.0
+var _world_clock_override: WorldClock = null
+
+var _social_partner_id: String = ""
+var _social_partner_pos: Vector3 = Vector3.ZERO
+var _social_icon: String = ""
+var _social_badge: Label3D = null
+var _registered_owner_id: String = ""
 
 var current_spot_id: String = ""
 var _last_spot_id: String = ""
@@ -74,13 +97,18 @@ func _ready() -> void:
 	set_physics_process(false)
 	if owner_body == null and get_parent() is Character2DIn3D:
 		owner_body = get_parent() as Character2DIn3D
+	_register_controller()
 
 
 func setup(p_owner: Character2DIn3D) -> void:
 	owner_body = p_owner
+	_register_controller()
 
 
 func _exit_tree() -> void:
+	_break_social_pair(true)
+	_hide_social_badge()
+	_unregister_controller()
 	_clear_all_seat_collision_exceptions()
 	release_owner_spots(get_owner_id())
 
@@ -136,6 +164,60 @@ static func is_spot_reserved(spot_id: String, ignore_owner_id: String = "") -> b
 
 static func clear_all_reservations() -> void:
 	_reserved_spots.clear()
+	_social_partners.clear()
+
+
+func _register_controller() -> void:
+	var oid := get_owner_id()
+	if _registered_owner_id != "" and _registered_owner_id != oid:
+		if _active_controllers.get(_registered_owner_id, null) == self:
+			_active_controllers.erase(_registered_owner_id)
+	_registered_owner_id = oid
+	_active_controllers[oid] = self
+
+
+func _unregister_controller() -> void:
+	if _registered_owner_id != "" and _active_controllers.get(_registered_owner_id, null) == self:
+		_active_controllers.erase(_registered_owner_id)
+	var oid := get_owner_id()
+	if _active_controllers.get(oid, null) == self:
+		_active_controllers.erase(oid)
+	_registered_owner_id = ""
+
+
+func set_leisure_scope(office_only: bool, channel_id: String = "") -> void:
+	var changed := (_office_only_standby != office_only) or (_scope_channel_id != channel_id)
+	_office_only_standby = office_only
+	_scope_channel_id = channel_id
+	if changed and office_only and owner_body != null and is_instance_valid(owner_body):
+		if state in [State.WALKING, State.SITTING, State.INTERACTING, State.SOCIALIZING]:
+			var in_office := OfficeHQPlan.is_inside_office(owner_body.global_position, 0.5)
+			var target_pos: Vector3 = _current_activity.get("target_pos", owner_body.global_position)
+			var target_in_office := OfficeHQPlan.is_inside_office(target_pos, 0.5)
+			if not in_office or not target_in_office:
+				if _is_seated:
+					_stand_up_from_seat()
+				_enter_idle_state(0.05)
+
+
+func set_zone_registry(reg: SemanticZoneRegistryScript) -> void:
+	_zone_registry_override = reg
+
+
+func set_world_clock(clock: WorldClock) -> void:
+	_world_clock_override = clock
+
+
+func is_socializing() -> bool:
+	return state == State.SOCIALIZING
+
+
+func get_social_icon() -> String:
+	return _social_icon if state == State.SOCIALIZING else ""
+
+
+func get_social_partner_id() -> String:
+	return _social_partner_id if state == State.SOCIALIZING else ""
 
 
 func get_owner_id() -> String:
@@ -171,10 +253,13 @@ func enforce_priority() -> void:
 
 ## Immediately suspends autonomous activity without overriding the owner's operational animation.
 func yield_control() -> void:
+	_register_controller()
+	_break_social_pair(true)
+	_hide_social_badge()
 	var oid := get_owner_id()
 	if _is_seated and owner_body != null and is_instance_valid(owner_body):
 		_stand_up_from_seat()
-	elif owner_body != null and is_instance_valid(owner_body) and state == State.WALKING:
+	elif owner_body != null and is_instance_valid(owner_body) and (state == State.WALKING or state == State.SOCIALIZING):
 		owner_body.velocity.x = 0.0
 		owner_body.velocity.z = 0.0
 	_waypoints.clear()
@@ -188,6 +273,8 @@ func yield_control() -> void:
 
 
 func tick(delta: float) -> void:
+	_register_controller()
+	_local_registry_age += delta
 	if not _can_run():
 		yield_control()
 		return
@@ -205,9 +292,13 @@ func tick(delta: float) -> void:
 			_tick_sitting(delta)
 		State.INTERACTING:
 			_tick_interacting(delta)
+		State.SOCIALIZING:
+			_tick_socializing(delta)
 
 
 func _enter_idle_state(dwell_override: float = -1.0) -> void:
+	_break_social_pair(true)
+	_hide_social_badge()
 	state = State.IDLE
 	_waypoints.clear()
 	_waypoint_index = 0
@@ -248,7 +339,9 @@ func _tick_walking(delta: float) -> void:
 	var xz_dist := Vector2(wp.x - owner_body.global_position.x, wp.z - owner_body.global_position.z).length()
 	var y_dist := absf(wp.y - owner_body.global_position.y)
 	var is_last := (_waypoint_index == _waypoints.size() - 1)
-	var arrive_radius := 0.45 if is_last else 0.35
+	var is_social := str(_current_activity.get("type", "")) == "socialize"
+	var last_radius := maxf(0.16, move_speed * delta * 1.15) if is_social else 0.45
+	var arrive_radius := last_radius if is_last else 0.35
 
 	while xz_dist <= arrive_radius and y_dist <= 0.90:
 		_waypoint_index += 1
@@ -257,7 +350,7 @@ func _tick_walking(delta: float) -> void:
 			return
 		wp = _waypoints[_waypoint_index]
 		is_last = (_waypoint_index == _waypoints.size() - 1)
-		arrive_radius = 0.45 if is_last else 0.35
+		arrive_radius = last_radius if is_last else 0.35
 		xz_dist = Vector2(wp.x - owner_body.global_position.x, wp.z - owner_body.global_position.z).length()
 		y_dist = absf(wp.y - owner_body.global_position.y)
 		_stall_timer = 0.0
@@ -340,6 +433,36 @@ func _on_arrived() -> void:
 		_dwell_timer = _rng.randf_range(interact_min_sec, interact_max_sec)
 		return
 
+	if act_type == "socialize":
+		var oid := get_owner_id()
+		var partner_id := str(_current_activity.get("partner_id", ""))
+		if partner_id.is_empty() or str(_social_partners.get(oid, "")) != partner_id:
+			_enter_idle_state()
+			return
+		var partner_ctrl := _active_controllers.get(partner_id, null) as MaidAutonomousLife
+		if partner_ctrl == null or not is_instance_valid(partner_ctrl) or not partner_ctrl._can_run():
+			_enter_idle_state()
+			return
+		_social_partner_id = partner_id
+		_social_partner_pos = _current_activity.get("partner_pos", partner_ctrl.owner_body.global_position)
+		if partner_ctrl.state == State.SOCIALIZING:
+			_social_partner_pos = partner_ctrl.owner_body.global_position
+		_social_icon = str(_current_activity.get("icon", "💬"))
+		var face_dir := _social_partner_pos - owner_body.global_position
+		face_dir.y = 0.0
+		if face_dir.length_squared() < 0.0001:
+			face_dir = Vector3(0.0, 0.0, 1.0)
+		else:
+			face_dir = face_dir.normalized()
+		owner_body.facing = _vector_to_8dir(Vector2(face_dir.x, face_dir.z))
+		owner_body.play_state_animation("talking")
+		if owner_body.chibi_visual != null:
+			owner_body.chibi_visual.face_world_vector(face_dir)
+		_show_social_badge(_social_icon)
+		state = State.SOCIALIZING
+		_dwell_timer = float(_current_activity.get("duration", _rng.randf_range(social_min_sec, social_max_sec)))
+		return
+
 	# Room stroll arrival
 	_enter_idle_state()
 
@@ -370,8 +493,40 @@ func _tick_interacting(delta: float) -> void:
 		_enter_idle_state()
 
 
+func _tick_socializing(delta: float) -> void:
+	owner_body.velocity.x = 0.0
+	owner_body.velocity.z = 0.0
+	var oid := get_owner_id()
+	if _social_partner_id.is_empty() or str(_social_partners.get(oid, "")) != _social_partner_id:
+		_enter_idle_state()
+		return
+	var partner_ctrl := _active_controllers.get(_social_partner_id, null) as MaidAutonomousLife
+	if partner_ctrl == null or not is_instance_valid(partner_ctrl) or not partner_ctrl._can_run():
+		_enter_idle_state()
+		return
+	if partner_ctrl.state != State.SOCIALIZING and str(partner_ctrl._current_activity.get("type", "")) != "socialize":
+		_enter_idle_state()
+		return
+
+	var look_target := partner_ctrl.owner_body.global_position if partner_ctrl.state == State.SOCIALIZING else _social_partner_pos
+	var face_dir := look_target - owner_body.global_position
+	face_dir.y = 0.0
+	if face_dir.length_squared() > 0.0001:
+		face_dir = face_dir.normalized()
+		owner_body.facing = _vector_to_8dir(Vector2(face_dir.x, face_dir.z))
+		if owner_body.chibi_visual != null:
+			owner_body.chibi_visual.face_world_vector(face_dir)
+	if owner_body.current_anim_type != "one_shot" and not owner_body._is_locked_transition:
+		if owner_body.behavioral_state != "talking":
+			owner_body.play_state_animation("talking")
+
+	_dwell_timer -= delta
+	if _dwell_timer <= 0.0:
+		_enter_idle_state()
+
+
 # ============================================================================
-# Activity Selection (Seats ~45%, POIs ~35%, Room Strolls ~20%)
+# Activity Selection (Seats, POIs, Strolls, & Socializing via SemanticZoneRegistry)
 # ============================================================================
 
 func pick_next_activity() -> bool:
@@ -386,17 +541,36 @@ func pick_next_activity() -> bool:
 	if has_nav_region and not nav_ready:
 		return false
 
+	var reg: SemanticZoneRegistryScript = _get_zone_registry()
+	var weight_by_spot: Dictionary = {}
+	var weight_by_room: Dictionary = {}
+	var registry_targets: Array[Dictionary] = []
+	if reg != null:
+		registry_targets = reg.get_leisure_targets(_get_world_hour(), _office_only_standby, _scope_channel_id)
+		for rt in registry_targets:
+			var sid := str(rt.get("spot_id", ""))
+			var rid := str(rt.get("room_id", ""))
+			var w := float(rt.get("weight", 1.0))
+			if sid != "":
+				weight_by_spot[sid] = w
+			if rid != "":
+				weight_by_room[rid] = maxf(float(weight_by_room.get(rid, 0.0)), w)
+
 	var seats := _collect_seat_candidates(nav_map, nav_ready)
 	var pois := _collect_poi_candidates() if allow_pois else []
-	var strolls := _collect_stroll_candidates() if allow_room_strolls else []
+	var strolls := _collect_stroll_candidates(reg, registry_targets) if allow_room_strolls else []
 
 	var buckets: Array[Dictionary] = []
+	if allow_room_strolls and allow_socializing:
+		var has_partner := _has_available_social_partner()
+		if has_partner:
+			buckets.append({"weight": 0.25, "kind": "social", "items": []})
 	if not seats.is_empty():
-		buckets.append({"weight": 0.45, "items": seats})
+		buckets.append({"weight": 0.40, "kind": "list", "items": seats})
 	if not pois.is_empty():
-		buckets.append({"weight": 0.35, "items": pois})
+		buckets.append({"weight": 0.35, "kind": "list", "items": pois})
 	if not strolls.is_empty():
-		buckets.append({"weight": 0.20, "items": strolls})
+		buckets.append({"weight": 0.20, "kind": "list", "items": strolls})
 
 	if buckets.is_empty():
 		return false
@@ -416,9 +590,15 @@ func pick_next_activity() -> bool:
 				chosen_idx = i
 				break
 
-		var items: Array = (remaining[chosen_idx]["items"] as Array).duplicate()
+		var chosen_bucket := remaining[chosen_idx] as Dictionary
 		remaining.remove_at(chosen_idx)
-		_shuffle_array(items)
+		if str(chosen_bucket.get("kind", "list")) == "social":
+			if _try_start_socializing(nav_map, nav_ready):
+				return true
+			continue
+
+		var items: Array = (chosen_bucket["items"] as Array).duplicate()
+		_weighted_shuffle_candidates(items, weight_by_spot, weight_by_room)
 
 		for cand in items:
 			var act := cand as Dictionary
@@ -426,6 +606,19 @@ func pick_next_activity() -> bool:
 				return true
 
 	return false
+
+
+func try_start_socializing() -> bool:
+	if not _can_run():
+		return false
+	var nav_map := _get_navigation_map()
+	var nav_region := _find_navigation_region()
+	var has_nav_region := nav_region != null
+	var nav_mesh_baked := has_nav_region and nav_region.navigation_mesh != null and nav_region.navigation_mesh.get_polygon_count() > 0
+	var nav_ready := nav_mesh_baked and nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > 0
+	if has_nav_region and not nav_ready:
+		return false
+	return _try_start_socializing(nav_map, nav_ready)
 
 
 func _try_start_activity(act: Dictionary, nav_map: RID, nav_ready: bool) -> bool:
@@ -488,6 +681,11 @@ func _collect_seat_candidates(nav_map: RID = RID(), nav_ready: bool = false) -> 
 		var sid := "seat:%s" % str(info.get("id", n.name))
 		if sid == _last_spot_id or is_spot_reserved(sid, oid):
 			continue
+		if _office_only_standby:
+			if not OfficeHQPlan.is_inside_office(n.global_position, 0.5):
+				continue
+			if n.is_in_group("office_workstations"):
+				continue
 
 		var kind: String = str(info.get("kind", "chair"))
 		var local_seat: Vector3 = info.get("local_seat_offset", Vector3(0.0, 0.16, 0.0))
@@ -548,6 +746,8 @@ func _collect_seat_candidates(nav_map: RID = RID(), nav_ready: bool = false) -> 
 			continue
 		var sid := "seat:%s" % wi.name
 		if sid == _last_spot_id or is_spot_reserved(sid, oid):
+			continue
+		if _office_only_standby and not OfficeHQPlan.is_inside_office(wi.global_position, 0.5):
 			continue
 
 		var seat_world := wi.global_transform * wi.anchor_local_offset
@@ -622,6 +822,8 @@ func _collect_poi_candidates() -> Array:
 			if seen.has(sid) or sid == _last_spot_id or is_spot_reserved(sid, oid):
 				continue
 			var target := n.global_position + (spec["offset"] as Vector3)
+			if _office_only_standby and not OfficeHQPlan.is_inside_office(target, 0.5):
+				continue
 			if not WorldLevels.is_inside_building(target) and not EstateLotMap.is_point_buildable(target.x, target.z):
 				continue
 			if _is_position_occupied(target):
@@ -647,6 +849,8 @@ func _collect_poi_candidates() -> Array:
 			continue
 		var local_off: Vector3 = meta.get("local_approach_offset", Vector3(0.0, 0.0, 0.9))
 		var target := p.global_transform * local_off
+		if _office_only_standby and not OfficeHQPlan.is_inside_office(target, 0.5):
+			continue
 		var face := (p.global_position - target)
 		face.y = 0.0
 		face = face.normalized() if face.length_squared() > 0.0001 else Vector3(0.0, 0.0, -1.0)
@@ -670,7 +874,8 @@ func _collect_poi_candidates() -> Array:
 		if not is_instance_valid(raw_w) or not (raw_w is WorldInteractable):
 			continue
 		var wi := raw_w as WorldInteractable
-		if not (wi.interact_kind in ["info", "storage"]):
+		var is_office_coffee := wi.name.contains("OfficeCoffee") and wi.interact_kind == "anchor"
+		if not (wi.interact_kind in ["info", "storage"]) and not is_office_coffee:
 			continue
 		var sid := "poi:%s" % wi.name
 		if seen.has(sid) or sid == _last_spot_id or is_spot_reserved(sid, oid):
@@ -680,9 +885,9 @@ func _collect_poi_candidates() -> Array:
 		var lower_name := wi.name.to_lower()
 		if room_id in ["library", "reading_room"] or lower_name.contains("library") or lower_name.contains("book"):
 			anim = "reading"
-		elif room_id in ["pantry", "kitchen"]:
+		elif room_id in ["pantry", "kitchen", "office_coffee_lounge"] or lower_name.contains("coffee"):
 			anim = "drinking"
-		var offset := Vector3(0.0, 0.0, 0.95)
+		var offset := Vector3(-0.85, 0.0, 0.0) if is_office_coffee else Vector3(0.0, 0.0, 0.95)
 		var r_spec := MansionPlan.get_room(room_id)
 		if not r_spec.is_empty():
 			var rc2 := MansionPlan.room_center(r_spec)
@@ -690,6 +895,8 @@ func _collect_poi_candidates() -> Array:
 			if to_center.length_squared() > 0.05:
 				offset = to_center.normalized() * 0.95
 		var target := wi.global_position + offset
+		if _office_only_standby and not OfficeHQPlan.is_inside_office(target, 0.5):
+			continue
 		var face := (wi.global_position - target)
 		face.y = 0.0
 		face = face.normalized() if face.length_squared() > 0.0001 else Vector3(0.0, 0.0, -1.0)
@@ -709,58 +916,90 @@ func _collect_poi_candidates() -> Array:
 	return out
 
 
-func _collect_stroll_candidates() -> Array:
+func _collect_stroll_candidates(reg: SemanticZoneRegistryScript = null, registry_targets: Array[Dictionary] = []) -> Array:
 	var out: Array = []
-	for r in MansionPlan.ROOMS:
-		var rid := str(r[0])
-		var storey := int(r[2])
-		var category := str(r[3])
-		if category == "bath":
-			continue
-		var sid := "stroll:%s" % rid
-		if sid == _last_spot_id:
-			continue
-		var c := MansionPlan.room_center(r)
-		var target := Vector3(c.x, WorldLevels.storey_elevation(storey), c.y)
-		if _is_position_occupied(target):
-			continue
-		out.append({
-			"type": "stroll",
-			"spot_id": sid,
-			"target_pos": target,
-			"storey": storey,
-		})
+	var seen_sids: Dictionary = {}
 
-	# Garden & pavilions on ground level
-	var garden_spots := [
-		["garden_front_plaza", Vector3(0.0, 0.0, 18.0)],
-		["pool_terrace", Vector3(0.0, 0.0, -14.2)],
-		["conservatory", Vector3(-24.0, 0.1, -15.0)],
-		["gourmet_pergola", Vector3(17.0, 0.0, -15.2)],
-		["fire_pit", Vector3(24.2, 0.0, -7.8)],
-		["garden_west_lawn", Vector3(-24.5, 0.0, 12.0)],
-		["garden_east_lawn", Vector3(24.5, 0.0, 12.0)],
-		["alameda_central", Vector3(37.0, 0.0, 2.5)],
-		["city_avenue_plaza", Vector3(61.0, 0.0, 26.0)],
-	]
-	for gs in garden_spots:
-		var g_id := "stroll:%s" % str(gs[0])
-		if g_id == _last_spot_id:
-			continue
-		var pt: Vector3 = gs[1]
-		if not EstateLotMap.is_point_buildable(pt.x, pt.z):
-			continue
-		if _is_position_occupied(pt):
-			continue
-		out.append({
-			"type": "stroll",
-			"spot_id": g_id,
-			"target_pos": pt,
-			"storey": 0,
-		})
+	if reg != null and not registry_targets.is_empty():
+		for rt in registry_targets:
+			if str(rt.get("kind", "")) != "stroll":
+				continue
+			var sid := str(rt.get("spot_id", ""))
+			if sid.is_empty() or sid == _last_spot_id or seen_sids.has(sid):
+				continue
+			var pt: Vector3 = rt.get("target_pos", Vector3.ZERO)
+			if _office_only_standby and not OfficeHQPlan.is_inside_office(pt, 0.5):
+				continue
+			if _is_position_occupied(pt):
+				continue
+			seen_sids[sid] = true
+			out.append({
+				"type": "stroll",
+				"spot_id": sid,
+				"room_id": str(rt.get("room_id", "")),
+				"zone_type": str(rt.get("zone_type", "")),
+				"target_pos": pt,
+				"storey": int(rt.get("floor", 0)),
+			})
+		if not out.is_empty():
+			return out
 
-	# Office HQ social / common stroll targets (only when Office HQ sits on unlocked grounds)
-	for or_id in ["office_lobby", "office_coffee_lounge", "office_open_space", "office_war_room"]:
+	if not _office_only_standby:
+		for r in MansionPlan.ROOMS:
+			var rid := str(r[0])
+			var storey := int(r[2])
+			var category := str(r[3])
+			if category == "bath":
+				continue
+			var sid := "stroll:%s" % rid
+			if sid == _last_spot_id:
+				continue
+			var c := MansionPlan.room_center(r)
+			var target := Vector3(c.x, WorldLevels.storey_elevation(storey), c.y)
+			if _is_position_occupied(target):
+				continue
+			out.append({
+				"type": "stroll",
+				"spot_id": sid,
+				"room_id": rid,
+				"target_pos": target,
+				"storey": storey,
+			})
+
+		# Garden & pavilions on ground level
+		var garden_spots := [
+			["garden_front_plaza", Vector3(0.0, 0.0, 18.0)],
+			["pool_terrace", Vector3(0.0, 0.0, -14.2)],
+			["conservatory", Vector3(-24.0, 0.1, -15.0)],
+			["gourmet_pergola", Vector3(17.0, 0.0, -15.2)],
+			["fire_pit", Vector3(24.2, 0.0, -7.8)],
+			["garden_west_lawn", Vector3(-24.5, 0.0, 12.0)],
+			["garden_east_lawn", Vector3(24.5, 0.0, 12.0)],
+			["alameda_central", Vector3(37.0, 0.0, 2.5)],
+			["city_avenue_plaza", Vector3(61.0, 0.0, 26.0)],
+		]
+		for gs in garden_spots:
+			var g_id := "stroll:%s" % str(gs[0])
+			if g_id == _last_spot_id:
+				continue
+			var pt: Vector3 = gs[1]
+			if not EstateLotMap.is_point_buildable(pt.x, pt.z):
+				continue
+			if _is_position_occupied(pt):
+				continue
+			out.append({
+				"type": "stroll",
+				"spot_id": g_id,
+				"room_id": str(gs[0]),
+				"target_pos": pt,
+				"storey": 0,
+			})
+
+	# Office HQ social / common stroll targets
+	var office_ids := ["office_coffee_lounge", "office_lobby", "office_war_room"]
+	if not _office_only_standby:
+		office_ids.append("office_open_space")
+	for or_id in office_ids:
 		var r := OfficeHQPlan.get_room(or_id)
 		if r.is_empty():
 			continue
@@ -774,6 +1013,7 @@ func _collect_stroll_candidates() -> Array:
 		out.append({
 			"type": "stroll",
 			"spot_id": osid,
+			"room_id": or_id,
 			"target_pos": pt,
 			"storey": 0,
 		})
@@ -1406,6 +1646,317 @@ func _shuffle_array(arr: Array) -> void:
 		var tmp = arr[i]
 		arr[i] = arr[j]
 		arr[j] = tmp
+
+
+func _weighted_shuffle_candidates(arr: Array, weight_by_spot: Dictionary, weight_by_room: Dictionary) -> void:
+	if arr.size() <= 1:
+		return
+	if weight_by_spot.is_empty() and weight_by_room.is_empty():
+		_shuffle_array(arr)
+		return
+	var scored: Array = []
+	for item in arr:
+		var d := item as Dictionary
+		var sid := str(d.get("spot_id", ""))
+		var rid := str(d.get("room_id", ""))
+		var w := float(weight_by_spot.get(sid, weight_by_room.get(rid, 1.0)))
+		# Efraimidis-Spirakis weighted random key: u^(1/w)
+		var u := clampf(_rng.randf(), 0.0001, 0.9999)
+		var key := pow(u, 1.0 / maxf(w, 0.05))
+		scored.append({"item": d, "key": key})
+	scored.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["key"]) > float(b["key"])
+	)
+	for i in range(scored.size()):
+		arr[i] = scored[i]["item"]
+
+
+# ============================================================================
+# Socializing ("conversa de mentirinha" between 2 idle NPCs) & Registry Lookups
+# ============================================================================
+
+func _get_zone_registry() -> SemanticZoneRegistryScript:
+	if _zone_registry_override != null:
+		return _zone_registry_override
+	if owner_body != null and owner_body.is_inside_tree():
+		var tree := owner_body.get_tree()
+		if tree != null and tree.root != null:
+			var ctx := tree.root.find_child("MansionEnvironmentContext", true, false)
+			if ctx != null and ctx.has_method("get_zone_registry"):
+				var r: Variant = ctx.call("get_zone_registry")
+				if r is SemanticZoneRegistryScript:
+					return r as SemanticZoneRegistryScript
+	var estate := _find_estate_root()
+	var builder := _find_builder_world()
+	if estate == null and builder == null:
+		return null
+	if _local_zone_registry == null or _local_registry_age >= 5.0:
+		_local_zone_registry = SemanticZoneRegistryScript.new()
+		_local_zone_registry.rebuild_from_world(estate, builder)
+		_local_registry_age = 0.0
+	return _local_zone_registry
+
+
+func _find_builder_world() -> Node3D:
+	if owner_body == null or not owner_body.is_inside_tree():
+		return null
+	var tree := owner_body.get_tree()
+	if tree == null or tree.root == null:
+		return null
+	return tree.root.find_child("BuilderWorld", true, false) as Node3D
+
+
+func _get_world_hour() -> float:
+	if _world_clock_override != null:
+		return _world_clock_override.hours
+	if owner_body != null and owner_body.is_inside_tree():
+		var tree := owner_body.get_tree()
+		if tree != null and tree.root != null:
+			for root_child in tree.root.get_children():
+				var wc: Variant = root_child.get("world_clock")
+				if wc is WorldClock:
+					return (wc as WorldClock).hours
+	return 14.0
+
+
+func _is_partner_eligible(other: MaidAutonomousLife) -> bool:
+	if other == null or other == self or not is_instance_valid(other):
+		return false
+	if not other.allow_socializing or not other._can_run():
+		return false
+	if not (other.state == State.IDLE or (other.state == State.WALKING and str(other._current_activity.get("type", "")) == "stroll")):
+		return false
+	var oid := get_owner_id()
+	var other_oid := other.get_owner_id()
+	if oid.is_empty() or other_oid.is_empty() or oid == other_oid:
+		return false
+	if _social_partners.has(oid) or _social_partners.has(other_oid):
+		return false
+	if absf(owner_body.global_position.y - other.owner_body.global_position.y) > 1.0:
+		return false
+	if _office_only_standby or other._office_only_standby:
+		if not OfficeHQPlan.is_inside_office(owner_body.global_position, 0.5) or not OfficeHQPlan.is_inside_office(other.owner_body.global_position, 0.5):
+			return false
+	var xz_dist := Vector2(
+		owner_body.global_position.x - other.owner_body.global_position.x,
+		owner_body.global_position.z - other.owner_body.global_position.z
+	).length()
+	return xz_dist <= SOCIAL_MAX_RANGE_M
+
+
+func _has_available_social_partner() -> bool:
+	var oid := get_owner_id()
+	if _social_partners.has(oid):
+		return false
+	for key in _active_controllers.keys():
+		var other := _active_controllers[key] as MaidAutonomousLife
+		if _is_partner_eligible(other):
+			return true
+	return false
+
+
+func _try_start_socializing(nav_map: RID, nav_ready: bool) -> bool:
+	var oid := get_owner_id()
+	if _social_partners.has(oid) or not allow_socializing:
+		return false
+
+	var candidates: Array[MaidAutonomousLife] = []
+	for key in _active_controllers.keys():
+		var other := _active_controllers[key] as MaidAutonomousLife
+		if _is_partner_eligible(other):
+			candidates.append(other)
+	if candidates.is_empty():
+		return false
+	_shuffle_array(candidates)
+
+	var has_estate := _find_estate_root() != null
+	var floor_y := owner_body.global_position.y
+	for partner in candidates:
+		var p_self_cur := owner_body.global_position
+		var p_other_cur := partner.owner_body.global_position
+		var mid := Vector3((p_self_cur.x + p_other_cur.x) * 0.5, floor_y, (p_self_cur.z + p_other_cur.z) * 0.5)
+		var base_dir := Vector3(p_other_cur.x - p_self_cur.x, 0.0, p_other_cur.z - p_self_cur.z)
+		if base_dir.length_squared() < 0.001:
+			base_dir = Vector3(1.0, 0.0, 0.0)
+		else:
+			base_dir = base_dir.normalized()
+
+		var half_sep := SOCIAL_PAIR_DIST_M * 0.5
+		var angles := [0.0, 35.0, -35.0, 75.0, -75.0, 110.0, -110.0]
+		var anchors: Array[Vector3] = [mid, Vector3(p_other_cur.x, floor_y, p_other_cur.z), Vector3(p_self_cur.x, floor_y, p_self_cur.z)]
+
+		for anc: Vector3 in anchors:
+			for ang in angles:
+				var dir := base_dir.rotated(Vector3.UP, deg_to_rad(ang))
+				var pt_a: Vector3 = anc - dir * half_sep
+				var pt_b: Vector3 = anc + dir * half_sep
+				if has_estate:
+					if not (WorldLevels.is_inside_building(pt_a) or EstateLotMap.is_point_buildable(pt_a.x, pt_a.z)):
+						continue
+					if not (WorldLevels.is_inside_building(pt_b) or EstateLotMap.is_point_buildable(pt_b.x, pt_b.z)):
+						continue
+				if _office_only_standby or partner._office_only_standby:
+					if not OfficeHQPlan.is_inside_office(pt_a, 0.5) or not OfficeHQPlan.is_inside_office(pt_b, 0.5):
+						continue
+				if nav_ready and nav_map.is_valid():
+					var na := NavigationServer3D.map_get_closest_point(nav_map, pt_a)
+					var nb := NavigationServer3D.map_get_closest_point(nav_map, pt_b)
+					if Vector2(na.x - pt_a.x, na.z - pt_a.z).length() > 0.40 or absf(na.y - floor_y) > 0.65:
+						continue
+					if Vector2(nb.x - pt_b.x, nb.z - pt_b.z).length() > 0.40 or absf(nb.y - floor_y) > 0.65:
+						continue
+					pt_a = na
+					pt_b = nb
+				if not is_stand_point_physically_clear(pt_a) or not partner.is_stand_point_physically_clear(pt_b):
+					continue
+				var wps_a := _build_waypoints(p_self_cur, pt_a, nav_map, nav_ready)
+				var wps_b := partner._build_waypoints(p_other_cur, pt_b, nav_map, nav_ready)
+				if wps_a.is_empty() or wps_b.is_empty():
+					continue
+
+				var partner_oid := partner.get_owner_id()
+				var icon := _pick_social_icon(anc)
+				var dur := _rng.randf_range(social_min_sec, social_max_sec)
+
+				release_owner_spots(oid)
+				partner.release_owner_spots(partner_oid)
+				_social_partners[oid] = partner_oid
+				_social_partners[partner_oid] = oid
+
+				_current_activity = {
+					"type": "socialize",
+					"spot_id": "social:%s" % partner_oid,
+					"partner_id": partner_oid,
+					"partner_pos": pt_b,
+					"target_pos": pt_a,
+					"duration": dur,
+					"icon": icon,
+				}
+				current_spot_id = str(_current_activity["spot_id"])
+				_waypoints = wps_a
+				_waypoint_index = 0
+				_stall_timer = 0.0
+				_last_progress_pos = p_self_cur
+				state = State.WALKING
+
+				partner._accept_social_invite(oid, pt_a, pt_b, wps_b, dur, icon)
+				return true
+
+	return false
+
+
+func _accept_social_invite(
+	partner_oid: String,
+	partner_pos: Vector3,
+	my_pos: Vector3,
+	wps: Array[Vector3],
+	dur: float,
+	icon: String
+) -> void:
+	if _is_seated:
+		_stand_up_from_seat()
+	_current_activity = {
+		"type": "socialize",
+		"spot_id": "social:%s" % partner_oid,
+		"partner_id": partner_oid,
+		"partner_pos": partner_pos,
+		"target_pos": my_pos,
+		"duration": dur,
+		"icon": icon,
+	}
+	current_spot_id = str(_current_activity["spot_id"])
+	_waypoints = wps
+	_waypoint_index = 0
+	_stall_timer = 0.0
+	_last_progress_pos = owner_body.global_position
+	state = State.WALKING
+
+
+func _pick_social_icon(pos: Vector3) -> String:
+	var reg: SemanticZoneRegistryScript = _get_zone_registry()
+	if reg != null:
+		var z: Dictionary = reg.get_zone_for_position(pos)
+		if z.is_empty():
+			var room_id := MansionEnvironmentBuilder.get_room_id_for_position(pos)
+			z = reg.get_zone(room_id)
+		var zt := str(z.get("zone_type", ""))
+		if zt == "coffee_lounge":
+			return "☕"
+		if zt in ["pool_resort", "spa", "garden_patio"]:
+			return "✨"
+	if OfficeHQPlan.is_inside_office(pos):
+		var or_id := OfficeHQPlan.room_at(pos.x, pos.z, 0)
+		if or_id == "office_coffee_lounge":
+			return "☕"
+	return "💬"
+
+
+func _break_social_pair(notify_partner: bool = true) -> void:
+	var oid := get_owner_id()
+	var partner_id := str(_social_partners.get(oid, _social_partner_id))
+	if _social_partners.has(oid):
+		_social_partners.erase(oid)
+	if not partner_id.is_empty() and str(_social_partners.get(partner_id, "")) == oid:
+		_social_partners.erase(partner_id)
+	_social_partner_id = ""
+	_social_icon = ""
+	if owner_body != null and is_instance_valid(owner_body):
+		if owner_body.has_meta("social_icon"):
+			owner_body.remove_meta("social_icon")
+		if owner_body.has_meta("social_partner_id"):
+			owner_body.remove_meta("social_partner_id")
+	if notify_partner and not partner_id.is_empty() and _active_controllers.has(partner_id):
+		var partner_ctrl := _active_controllers[partner_id] as MaidAutonomousLife
+		if partner_ctrl != null and is_instance_valid(partner_ctrl):
+			if partner_ctrl.state == State.SOCIALIZING or str(partner_ctrl._current_activity.get("type", "")) == "socialize":
+				partner_ctrl._on_social_partner_left()
+
+
+func _on_social_partner_left() -> void:
+	_social_partner_id = ""
+	_social_icon = ""
+	_hide_social_badge()
+	if owner_body != null and is_instance_valid(owner_body):
+		if owner_body.has_meta("social_icon"):
+			owner_body.remove_meta("social_icon")
+		if owner_body.has_meta("social_partner_id"):
+			owner_body.remove_meta("social_partner_id")
+	if state == State.SOCIALIZING or str(_current_activity.get("type", "")) == "socialize":
+		if _can_run():
+			_enter_idle_state(_rng.randf_range(0.6, 1.4))
+		else:
+			yield_control()
+
+
+func _show_social_badge(icon: String) -> void:
+	if owner_body == null or not is_instance_valid(owner_body):
+		return
+	owner_body.set_meta("social_icon", icon)
+	owner_body.set_meta("social_partner_id", _social_partner_id)
+	if _social_badge == null or not is_instance_valid(_social_badge):
+		_social_badge = Label3D.new()
+		_social_badge.name = "SocialBadge3D"
+		_social_badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_social_badge.no_depth_test = true
+		_social_badge.pixel_size = 0.0055
+		_social_badge.font_size = 36
+		_social_badge.outline_size = 8
+		_social_badge.outline_modulate = Color(0.06, 0.05, 0.12, 0.9)
+		_social_badge.position = Vector3(0.0, owner_body.visual_top_height() + 0.35, 0.0)
+		_social_badge.render_priority = 8
+		owner_body.add_child(_social_badge)
+	_social_badge.text = icon
+	_social_badge.visible = not icon.is_empty()
+
+
+func _hide_social_badge() -> void:
+	if _social_badge != null and is_instance_valid(_social_badge):
+		_social_badge.visible = false
+	if owner_body != null and is_instance_valid(owner_body):
+		if owner_body.has_meta("social_icon"):
+			owner_body.remove_meta("social_icon")
+		if owner_body.has_meta("social_partner_id"):
+			owner_body.remove_meta("social_partner_id")
 
 
 static func _dir_string_to_vector(dir_str: String) -> Vector3:

@@ -13,6 +13,7 @@ import type {
   OrchestrationStatusSnapshot,
   Task,
 } from './index';
+import type { WorldSimulationPreferences } from './central';
 
 export const BRIDGE_PROTOCOL_VERSION = '1.0' as const;
 
@@ -74,7 +75,97 @@ export type BridgeEventType =
   | 'character.paused'
   | 'character.resumed'
   | 'world.locate_agent'
+  | 'office.presence_updated'
   | EnvironmentEventType;
+
+export type OfficeWorldActivity =
+  | 'talking_to_master'
+  | 'executing_at_desk'
+  | 'deep_focus_work'
+  | 'reviewing_deliverable'
+  | 'revising_work'
+  | 'waiting_briefing'
+  | 'handoff_sync'
+  | 'waiting_master_approval'
+  | 'blocked_error'
+  | 'project_standby'
+  | 'leisure_free'
+  | 'off_duty';
+
+export interface OfficeAgentPresenceView {
+  profileId: string;
+  characterId: string | null;
+  characterName: string;
+  displayName: string;
+  providerAdapterId: string;
+  providerKind: string | null;
+  roleId: string | null;
+  roleName: string | null;
+  roleCategory: string | null;
+  isCeo: boolean;
+  channelId: string | null;
+  channelName: string | null;
+  workstationId: string | null;
+  assignedFloor: number | null;
+  assignedBuildingId: string | null;
+  activeProjectId: string | null;
+  activeProjectName: string | null;
+  activeTaskId: string | null;
+  activeTaskTitle: string | null;
+  workflowStepKey: string | null;
+  taskStatus: string | null;
+  reviewStatus: string | null;
+  handoffStatus: string | null;
+  operationalStatus: AgentStatus;
+  worldActivity: OfficeWorldActivity;
+  targetZoneType: string;
+  targetRoomHint: string | null;
+  waitingForProfileId: string | null;
+  waitingReason: string | null;
+  sessionId: string | null;
+  connected: boolean;
+  busy: boolean;
+  availability: string;
+  lastError: string | null;
+  updatedAt: number;
+}
+
+export interface OfficeProjectStepView {
+  key: string;
+  name: string;
+  status: 'todo' | 'running' | 'review' | 'done' | 'blocked';
+  assigneeProfileId: string | null;
+  assigneeName: string | null;
+  taskId: string | null;
+  reviewStatus: string | null;
+}
+
+export interface OfficeProjectProgressView {
+  projectId: string;
+  projectName: string;
+  channelId: string | null;
+  channelName: string | null;
+  status: string;
+  progressPercent: number;
+  counts: { todo: number; running: number; review: number; done: number; blocked: number };
+  steps: OfficeProjectStepView[];
+  activeSummary: string;
+}
+
+export interface BuildingFloorCapacityView {
+  buildingId: string;
+  buildingName: string;
+  floor: number;
+  floorLabel: string;
+  channelIds: string[];
+  totalWorkstations: number;
+  occupiedWorkstations: number;
+  freeWorkstations: number;
+  overCapacity: boolean;
+  excessCount: number;
+  recommendation: string | null;
+  workstationIds: string[];
+}
 
 export interface BridgeEventEnvelope {
   event_id: string;
@@ -139,6 +230,12 @@ export interface EnvironmentRoomInfo {
   source: 'estate' | 'builder';
   bounds: EnvironmentRoomBounds;
   accessible: boolean;
+  building_id?: string;
+  zone_type?: string;
+  owner_channel_id?: string | null;
+  workstation_ids?: string[];
+  seat_ids?: string[];
+  poi_ids?: string[];
 }
 
 export interface EnvironmentDoorPassageInfo {
@@ -193,6 +290,10 @@ export interface EnvironmentWorkstationInfo {
   occupied_by: string | null;
   available: boolean;
   assigned_character_id?: string | null;
+  building_id?: string;
+  tier?: string;
+  zone_type?: string;
+  owner_channel_id?: string | null;
 }
 
 export interface EnvironmentAccessibleAreas {
@@ -447,13 +548,17 @@ export interface BridgeSnapshot {
   characters: BridgeCharacterSnapshot[];
   agents: BridgeAgentSnapshot[];
   sessions: ConversationSession[];
-  /** Live conversations (bots): active, running first, capped at ACTIVE_SESSIONS_LIMIT */
+  /** Live conversations (bots): active, running first, capped by worldSimulation */
   activeSessions?: ActiveSessionView[];
   pendingApprovals: ApprovalRequest[];
   tasks: Task[];
   orchestration: OrchestrationStatusSnapshot | null;
   environment?: EnvironmentContextSnapshot | null;
   pendingWorldActions?: WorldActionRecord[];
+  officeRoster?: OfficeAgentPresenceView[];
+  activeProjects?: OfficeProjectProgressView[];
+  officeCapacities?: BuildingFloorCapacityView[];
+  worldSimulation?: WorldSimulationPreferences;
 }
 
 export interface BridgeHealthSummary {

@@ -517,11 +517,40 @@ export interface WorldTimePreferences {
   speed: WorldTimeSpeed;
 }
 
+export interface WorldSimulationPreferences {
+  npcLimitMode: 'unlimited' | 'custom';
+  maxVisibleNpcs: number;
+  showIdleRoster: boolean;
+}
+
+export interface FloorChannelAssignment {
+  buildingId: string;
+  floor: number;
+  channelIds: string[];
+  label?: string;
+}
+
+export interface RoomZoneOverride {
+  roomId: string;
+  buildingId?: string;
+  floor?: number;
+  zoneType?: string;
+  ownerChannelId: string | null;
+  customLabel?: string;
+}
+
+export interface OfficeSpaceConfig {
+  floorAssignments: FloorChannelAssignment[];
+  roomOverrides: RoomZoneOverride[];
+}
+
 export interface AppPreferences {
   language: SupportedLocale;
   audio: AudioPreferences;
   graphics: GraphicsPreferencesSnapshot;
   worldTime?: WorldTimePreferences;
+  worldSimulation?: WorldSimulationPreferences;
+  officeSpace?: OfficeSpaceConfig;
   controls: Record<string, ControlBinding>;
   ui: {
     centralLastTab?: string;
