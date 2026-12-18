@@ -492,6 +492,36 @@ describe('Autonomous Operations Manager — testes de aceitação (OPS-AUTO)', (
     ).toBe(true);
   });
 
+  it('10b. ninguém mais tem o cargo → o supervisor (CEO) assume antes de escalar ao Master', async () => {
+    h = await createOpsHarness();
+    const bad = new FakeAgentAdapter('hermes', 'Fraco', () => 'Terminei, está tudo certo.');
+    const ceo = new FakeAgentAdapter('claude', 'CEO', () => {
+      write(h!.workspace, 'roteiro/pauta.md', GOOD_PAUTA);
+      return 'ok';
+    });
+    const badId = await h.addAgent(bad, 'Fraco');
+    const ceoId = await h.addAgent(ceo, 'CEO', { roleId: h.reviewRoleId });
+    const run = h.startWorkflow([
+      {
+        key: 'pauta',
+        assigneeProfileId: badId,
+        supervisorProfileId: ceoId,
+        contract: PAUTA_CONTRACT,
+      },
+    ]);
+    await waitUntil(
+      () => task(run.taskId('pauta')).status === 'completed',
+      8000,
+      describeRun(run.runId)
+    );
+    expect(ceo.calls.length).toBeGreaterThan(0);
+    expect(
+      incidentsOf(run.taskId('pauta')).some(
+        i => i.decision?.action === 'reassign' && i.decision.targetProfileId === ceoId
+      )
+    ).toBe(true);
+  });
+
   it('11. tarefa em ciclo de tentativas → limitada, sem repetição cega, escalada com diagnóstico', async () => {
     h = await createOpsHarness({ maxRecoveryAttemptsPerTask: 2 });
     const a = new FakeAgentAdapter('hermes', 'A', () => 'feito');

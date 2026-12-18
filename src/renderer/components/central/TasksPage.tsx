@@ -429,6 +429,8 @@ export const TasksPage: React.FC<TasksPageProps> = ({ onNotification }) => {
                   </Button>
                 )}
                 {(selectedTask.reviewStatus === 'pending_review' ||
+                  selectedTask.reviewStatus === 'escalated' ||
+                  selectedTask.status === 'waiting_approval' ||
                   selectedTask.metadata.inReview === true) && (
                   <>
                     <Button

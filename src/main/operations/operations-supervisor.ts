@@ -1483,22 +1483,47 @@ export class OperationsSupervisor {
     if (roleId) {
       for (const p of this.db.org.listAgentProfiles({ roleId })) ids.add(p.id);
     }
-    const out: RecoveryCandidate[] = [];
-    for (const id of ids) {
-      if (failedHere.has(id)) continue;
-      const p = this.db.org.getAgentProfile(id);
-      if (!p || !p.active || p.availability === 'disabled' || p.availability === 'offline')
-        continue;
-      if ((p.channelId ?? null) !== (task.channelId ?? null)) continue;
-      if (!healthy.get(p.providerAdapterId)) continue;
-      out.push({
-        profileId: p.id,
-        adapterId: p.providerAdapterId,
-        name: p.name,
-        successRate: avoid.has(p.id) ? 0 : this.successRate(p.id),
-      });
+    // Nobody else holds the role: the step's supervisor (the CEO / Orquestrador Geral or the
+    // department head in the delegation chain) takes the task over before the Master is asked.
+    const fallbackIds: string[] = [];
+    if (task.supervisorProfileId) fallbackIds.push(task.supervisorProfileId);
+    if (Array.isArray(task.metadata.delegationChain)) {
+      for (const id of task.metadata.delegationChain as unknown[]) {
+        if (typeof id === 'string' && id !== 'master') fallbackIds.push(id);
+      }
     }
+    const out: RecoveryCandidate[] = [];
+    const consider = (pool: Iterable<string>) => {
+      for (const id of pool) {
+        if (out.some(c => c.profileId === id)) continue;
+        const candidate = this.candidateFor(id, task, failedHere, healthy, avoid);
+        if (candidate) out.push(candidate);
+      }
+    };
+    consider(ids);
+    if (out.length === 0) consider(fallbackIds);
     return out;
+  }
+
+  private candidateFor(
+    id: string,
+    task: Task,
+    failedHere: ReadonlySet<string>,
+    healthy: ReadonlyMap<string, boolean>,
+    avoid: ReadonlySet<string>
+  ): RecoveryCandidate | null {
+    if (failedHere.has(id)) return null;
+    const p = this.db.org.getAgentProfile(id);
+    if (!p || !p.active || p.availability === 'disabled' || p.availability === 'offline')
+      return null;
+    if ((p.channelId ?? null) !== (task.channelId ?? null)) return null;
+    if (!healthy.get(p.providerAdapterId)) return null;
+    return {
+      profileId: p.id,
+      adapterId: p.providerAdapterId,
+      name: p.name,
+      successRate: avoid.has(p.id) ? 0 : this.successRate(p.id),
+    };
   }
 
   private successRate(profileId: string): number | undefined {
