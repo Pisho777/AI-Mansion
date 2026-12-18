@@ -297,6 +297,11 @@ class Plate:
 	var _size_dirty := 3
 	## Last nameplate info read from the actor (refreshed by WorldNameplates).
 	var info: Dictionary = {}
+	## PERF-001: the info dictionary is replaced (never edited) when re-read, so the
+	## same dictionary and tier as last time means nothing to rebuild; skips formatting
+	## a 7-field key string for every plate on every frame.
+	var _applied_info: Dictionary = {}
+	var _applied_tier: String = ""
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -328,6 +333,10 @@ class Plate:
 		return l
 
 	func apply(info: Dictionary, tier: String) -> void:
+		if is_same(info, _applied_info) and tier == _applied_tier and not info.is_empty():
+			return
+		_applied_info = info
+		_applied_tier = tier
 		var kind := str(info.get("kind", "agent"))
 		var accent: Color = info.get("accent", MansionUIStyle.GOLD)
 		var state := str(info.get("state", ""))

@@ -60,6 +60,18 @@ var time_of_day_hours: float = 21.5
 var world_clock := WorldClock.new()
 var _interior_bias: float = 0.0
 var _last_light_apply_ms: int = -100000
+## PERF-001: the day/night grade (environment, ~40 lamps, night glow on every material)
+## was re-applied every rendered frame (240x/s). The clock still ticks every frame; the
+## grade follows at LIGHT_APPLY_INTERVAL_MS, far below what the eye can see at any clock
+## speed (fast = 1 game hour per 15 s, i.e. 0.002 h per update), and at once on jumps.
+const LIGHT_APPLY_INTERVAL_MS := 33
+const LIGHT_APPLY_JUMP_HOURS := 0.05
+var _last_light_apply_hours: float = -100.0
+## Last state written to disk, so the 1.5 s autosave only touches the disk on change.
+var _last_saved_state_json: String = ""
+## Last ambient choice (-1 unknown, 0 interior, 1 garden) and audio flag applied.
+var _ambient_applied_garden: int = -1
+var _ambient_applied_enabled: bool = false
 var day_night_cycle_enabled: bool = true
 var audio_enabled: bool = true
 
@@ -213,7 +225,9 @@ func _process(delta: float) -> void:
 		if absf(time_of_day_hours - world_clock.hours) > 0.001:
 			world_clock.set_hours(time_of_day_hours)
 		time_of_day_hours = world_clock.tick(delta)
-		_apply_day_night_lighting()
+		if Time.get_ticks_msec() - _last_light_apply_ms >= LIGHT_APPLY_INTERVAL_MS \
+				or absf(wrapf(time_of_day_hours - _last_light_apply_hours, -12.0, 12.0)) >= LIGHT_APPLY_JUMP_HOURS:
+			_apply_day_night_lighting()
 
 	_refresh_hermes_badge()
 	_update_room_indicator()
@@ -289,6 +303,14 @@ func _play_sfx(path: String) -> void:
 		_sfx_player.play()
 
 func _switch_ambient_audio(_env_id: String) -> void:
+	# Called every frame from the room indicator: only act when the choice changes
+	# (it used to check the file on disk and reload the stream 240 times a second).
+	var garden_now := 1 if master.position.z > 4.2 else 0
+	if audio_enabled == _ambient_applied_enabled and garden_now == _ambient_applied_garden \
+			and (not audio_enabled or _ambient_player.playing):
+		return
+	_ambient_applied_enabled = audio_enabled
+	_ambient_applied_garden = garden_now
 	if not audio_enabled:
 		_ambient_player.stop()
 		return
@@ -442,6 +464,7 @@ func _free_camera_focus(pivot: Vector3) -> Vector3:
 
 func _apply_day_night_lighting() -> void:
 	var h := time_of_day_hours
+	_last_light_apply_hours = h
 	var is_night := StylizedAtmosphere.is_night(h)
 	var is_dusk := StylizedAtmosphere.is_dusk(h)
 	# Continuous 0 (day) .. 1 (night): lamps, windows and interiors fade with it (VIS-D).
@@ -1360,10 +1383,16 @@ func _save_state() -> void:
 		"time_hours": world_clock._saved_game_hours if world_clock.mode == WorldClock.MODE_REALTIME else world_clock.hours,
 		"world_plan": WORLD_PLAN_ID,
 	}
+	var json := JSON.stringify(data)
+	# The autosave runs every 1.5 s; an unchanged state is not rewritten (disk I/O on
+	# the main thread showed up as a periodic ~0.4 ms bump in the frame time).
+	if json == _last_saved_state_json and FileAccess.file_exists(STATE_PATH):
+		return
 	var f := FileAccess.open(STATE_PATH, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify(data))
+		f.store_string(json)
 		f.close()
+		_last_saved_state_json = json
 
 ## Spawn of a new game: the Salão Principal, between the twin flights (VIS-C plan).
 const SPAWN_GRAND_HALL := Vector3(0.0, 0.5, 1.8)
