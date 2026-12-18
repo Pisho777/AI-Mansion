@@ -7,6 +7,28 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.5.5] - 2026-12-18 — Escritório Vivo, Operações Autônomas, Vento/Água e Piscinas
+
+### Adicionado
+- **Escritório Vivo, Zoneamento Semântico e Telas 3D (`OFFICE-PRESENCE-ZONING-01`):**
+  - Presença em tempo real no Escritório HQ por projeto e canal (`OfficePresenceService`), com atribuição automática cargo → estação de trabalho dentro dos andares atribuídos ao canal (incluindo detecção do CEO `channel_orchestrator` na sala do chefe), reserva fixa de cadeira/PC e movimentação por status reais (War Room quando aguardando briefing ou aprovação do Master, estação fixa durante execução, estação de revisão em QA).
+  - Telas 3D reativas (`OfficeDisplays`): quadro Kanban vivo no setor de projetos (`office_kanban_boards`), telão da War Room (`office_war_screens`) e monitores emissivos por estação (`office_pc_screens`).
+  - Nova aba **Escritórios & Andares** em Organização (`OfficeSpaceTab`) para alocar um ou mais canais por andar, acompanhar lotação e alertas de capacidade atingida, configurar overrides semânticos e rodar atribuição automática por cargo, além de seletor de estação e badge de CEO em **Perfis de Agentes**.
+  - Controle de limite de NPCs 3D em **Central → Sistema → Simulação do Mundo 3D (NPCs)** com padrão **Ilimitado** (`worldSimulation.npcLimitMode = 'unlimited'`), ajustável livremente pelo Master.
+  - Catálogo automático de 19 zonas semânticas (`SemanticZoneRegistry`) para Nova Mansão, Resort, Escritório HQ e salas criadas no Builder, além de pareamento social autônomo (`State.SOCIALIZING`) durante o ócio das Maids/NPCs (sem simular trabalho falso).
+- **Gerente de Operações Autônomo (`OPS-AUTO`):**
+  - Contratos de tarefa versionados (`task_contracts`), validador independente de arquivos entregues e extrator de campos (`ContractValidator`, `FieldExtractor`), guardrails contra autoaprovação e revisão cega, classificador de 10 classes de falha (`FailureClassifier`) e planejador de recuperação anti-repetição (`RecoveryPlanner`).
+  - Supervisor contínuo (`OperationsSupervisor`) com incidentes deduplicados, retomada após reinício a partir de checkpoints, níveis de autonomia `1–4` (`GovernancePolicy.operations`), migração SQLite `v12_autonomous_operations`, ganchos no `OrchestratorEngine` e IPC `operations:*`.
+- **Sistema Ambiental: WorldWind 3, Água Física e Piscinas Construtíveis (`ENV-WIND-WATER`, `ENV-POOL` / `ADR-016`):**
+  - **WorldWind 3:** frentes de rajada e vento forte por evento com direção/origem fixas e campo de vento unificado na GPU (`wind_field.gdshaderinc`), eliminando o tremor progressivo de vegetação sem alterar o estilo visual.
+  - **Água compartimentada (`WaterBody`):** shader PBR com profundidade real, Beer-Lambert, refração limpa, cáusticas e ondulação dirigida pelo mesmo `WorldWind` (`water_body.gdshader`), além de shader leve (`water_body_lite.gdshader`) vinculado às configurações gráficas.
+  - **Piscinas construtíveis no Builder:** ferramentas **Piscina** e **Escada Piscina** com desenho em grade de `0,5 m`, recorte automático do terreno e da grama (`EstateLotWorld._ground_cutouts`, `GroundCoverMask`), borda infinita, escadas, deck e desfazer/refazer (`SetPoolCommand`).
+
+### Corrigido
+- Ajustado `NavigationMesh` (`cell_height = 0.15`, `agent_max_climb = 0.30`), colisor cilíndrico em `_cyl_prop()`, espaçamento de `FirePitArmchair_W`/`FirePitArmchair_S` e desvio tangencial em `AIAgentNPC` para impedir trajetos bloqueados sobre móveis baixos mantendo rampa de escadas até `45°`.
+
+---
+
 ## [1.5.4] - 2026-12-18 — Nova Mansão, Sede Corporativa, Limitador de FPS e Blueprint
 
 ### Adicionado
