@@ -29,6 +29,8 @@ static func build_continuous_estate(wall_system: SmartWallSystem = null) -> Node
 
 	var levels := arch.build_all(nav_region)
 	rooms.populate_all(levels)
+	OfficeHQArchitecture.new(arch).build_into()
+	OfficeHQRooms.new().populate_into(levels)
 	root.set_meta("levels", levels)
 
 	# Bake navigation mesh only after entering the SceneTree to avoid root-not-in-tree errors
@@ -42,6 +44,9 @@ static func build_continuous_estate(wall_system: SmartWallSystem = null) -> Node
 ## from MansionPlan (VIS-C); garden pavilions (conservatory, gazebo, back terrace) are
 ## reported by their own id, the rest of the Solo is "garden".
 static func get_room_id_for_position(pos: Vector3) -> String:
+	if OfficeHQPlan.is_inside_office(pos):
+		var oid := OfficeHQPlan.room_at(pos.x, pos.z, 0)
+		return oid if oid != "" else "office_open_space"
 	if not WorldLevels.is_inside_building(pos):
 		var pav := MansionPlan.pavilion_at(pos.x, pos.z)
 		return pav if pav != "" else "garden"
@@ -68,7 +73,13 @@ const _ROOM_LABELS := {
 
 static func get_room_label_for_position(pos: Vector3) -> String:
 	var room := get_room_id_for_position(pos)
+	if room.begins_with("office_"):
+		return "Sede Corporativa — %s" % OfficeHQPlan.display_name(room)
 	if room == "garden":
+		if pos.z >= 30.0:
+			return "Cidade — Avenida Principal"
+		if pos.x >= 30.0 and pos.x <= 42.0:
+			return "Cidade — Alameda Central"
 		if absf(pos.x) < 5.5 and pos.z > 17.5 and pos.z < 26.0:
 			return "Solo — Jardim, Praça da Fonte"
 		if absf(pos.x) < 4.5 and pos.z < -10.0:

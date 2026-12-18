@@ -850,9 +850,12 @@ func _scan_estate_interactables(node: Node, out: Array) -> void:
 				var anim := str(wi.anchor_animation)
 				var kinds: Array[String] = ["interact"]
 				var category := "estate_anchor"
-				if anim.contains("working") or obj_id.contains("Desk") or obj_id.contains("Coffee"):
+				if (anim.contains("working") or obj_id.contains("Desk")) and not obj_id.contains("Coffee"):
 					kinds = ["use_workstation", "sit", "interact"]
-					category = "equipamentos" if obj_id.contains("Desk") else "bancadas"
+					category = "equipamentos" if (obj_id.contains("Desk") or wi.has_meta("workstation_id")) else "bancadas"
+				elif anim.contains("working") or obj_id.contains("Coffee"):
+					kinds = ["interact"]
+					category = "bancadas"
 				elif anim.contains("sleeping"):
 					kinds = ["rest", "sit", "interact"]
 					category = "camas"
@@ -865,7 +868,7 @@ func _scan_estate_interactables(node: Node, out: Array) -> void:
 					kinds = ["interact", "play"]
 					category = "decoracao"
 				var occupant: Variant = _object_occupancy.get(obj_id, null)
-				out.append({
+				var entry := {
 					"id": obj_id,
 					"asset_id": obj_id.to_lower(),
 					"name": str(wi.title),
@@ -878,7 +881,12 @@ func _scan_estate_interactables(node: Node, out: Array) -> void:
 					"occupied_by": occupant,
 					"available": occupant == null,
 					"source": "estate",
-				})
+				}
+				if wi.has_meta("workstation_tier"):
+					entry["workstation_tier"] = str(wi.get_meta("workstation_tier"))
+				if wi.has_meta("workstation_id"):
+					entry["workstation_id"] = str(wi.get_meta("workstation_id"))
+				out.append(entry)
 		_scan_estate_interactables(child, out)
 
 func _collect_workstations(objects: Array) -> Array:
@@ -892,6 +900,22 @@ func _collect_workstations(objects: Array) -> Array:
 		if not is_ws:
 			continue
 		var assigned: Variant = "hermes" if oid == "Anchor_TechDesk" else null
+		var tier := str(o.get("workstation_tier", ""))
+		if tier == "":
+			if oid == "Anchor_TechDesk":
+				tier = "mansion"
+			elif oid.contains("ceo"):
+				tier = "chief"
+			elif oid.contains("mgr"):
+				tier = "manager"
+			elif oid.contains("qa"):
+				tier = "reviewer"
+			elif oid.contains("focus"):
+				tier = "focus"
+			elif oid.contains("reception"):
+				tier = "reception"
+			else:
+				tier = "open_space"
 		out.append({
 			"id": oid,
 			"object_id": oid,
@@ -900,6 +924,7 @@ func _collect_workstations(objects: Array) -> Array:
 			"floor": int(o.get("floor", 0)),
 			"position": o["position"],
 			"interaction_kind": "use_workstation",
+			"tier": tier,
 			"occupied_by": o.get("occupied_by", null),
 			"available": bool(o.get("available", true)),
 			"assigned_character_id": assigned,

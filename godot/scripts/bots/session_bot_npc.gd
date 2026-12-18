@@ -11,6 +11,7 @@ signal bot_interacted(bot: SessionBotNPC)
 
 const DEFAULT_METADATA := "res://assets/characters/hermes/hermes.json"
 const MaidAutonomousLifeScript := preload("res://scripts/bots/maid_autonomous_life.gd")
+const WORK_MOVE_SPEED := 2.2
 const VISUAL_STATES := ["idle", "thinking", "working", "waiting_approval", "error"]
 const STATE_LABELS := {
 	"idle": "ocioso",
@@ -44,6 +45,22 @@ var nameplate: Label3D
 var autonomous_life: MaidAutonomousLifeScript = null
 var autonomous_life_enabled: bool = true
 var is_user_interacting: bool = false
+
+var _work_nav_active: bool = false
+var _work_waypoints: Array[Vector3] = []
+var _work_wp_idx: int = 0
+var _work_seated: bool = false
+var _work_seat_node: Node3D = null
+var _work_seat_world: Vector3 = Vector3.ZERO
+var _work_front_world: Vector3 = Vector3(0.0, 0.0, 1.0)
+var _work_approach_world: Vector3 = Vector3.ZERO
+var _work_return_world: Vector3 = Vector3.ZERO
+var _work_ignored_bodies: Array[PhysicsBody3D] = []
+var _work_post_bodies: Array[PhysicsBody3D] = []
+var _work_post_origin: Vector3 = Vector3.ZERO
+var _work_post_timer: float = 0.0
+var _work_stall_timer: float = 0.0
+var _work_last_pos: Vector3 = Vector3.ZERO
 
 
 ## Maps the backend operationalStatus to the five states the world draws.
@@ -113,10 +130,16 @@ func _setup_autonomous_life() -> void:
 	add_child(autonomous_life)
 
 
+func _exit_tree() -> void:
+	_clear_all_work_exceptions()
+
+
 func set_user_interacting(active: bool) -> void:
 	if is_user_interacting == active:
 		return
 	is_user_interacting = active
+	if active and (_work_nav_active or _work_seated):
+		_leave_workstation()
 	if autonomous_life != null:
 		autonomous_life.enforce_priority()
 		if active and has_live_connection() and visual_state == "idle":
@@ -124,13 +147,20 @@ func set_user_interacting(active: bool) -> void:
 
 
 func can_run_autonomous_life() -> bool:
-	return autonomous_life_enabled and visible and process_mode != PROCESS_MODE_DISABLED and not is_user_interacting and has_live_connection() and visual_state == "idle"
+	return autonomous_life_enabled and visible and process_mode != PROCESS_MODE_DISABLED and not is_user_interacting and has_live_connection() and visual_state == "idle" and not _work_nav_active and not _work_seated
 
 
 func _physics_process(delta: float) -> void:
+	_tick_post_work_exceptions(delta)
+	if not visible or process_mode == PROCESS_MODE_DISABLED:
+		if autonomous_life != null:
+			autonomous_life.enforce_priority()
+		return
+	if _tick_workstation_behavior(delta):
+		return
 	if autonomous_life == null:
 		return
-	if not autonomous_life_enabled or not visible or process_mode == PROCESS_MODE_DISABLED:
+	if not autonomous_life_enabled:
 		autonomous_life.enforce_priority()
 		return
 	autonomous_life.tick(delta)
@@ -172,6 +202,11 @@ func apply_session(view: Dictionary, force: bool = false) -> bool:
 	visual_state = new_state
 	if autonomous_life != null:
 		autonomous_life.enforce_priority()
+	if _should_sit_at_workstation():
+		if not _work_nav_active and not _work_seated:
+			_begin_workstation_behavior()
+	elif _work_nav_active or _work_seated:
+		_leave_workstation()
 	if changed:
 		_play_state_animation()
 	_refresh_nameplate()
@@ -182,6 +217,8 @@ func set_backend_online(online: bool) -> void:
 	if backend_online == online:
 		return
 	backend_online = online
+	if not online and (_work_nav_active or _work_seated):
+		_leave_workstation()
 	if autonomous_life != null:
 		autonomous_life.enforce_priority()
 	_refresh_nameplate()
@@ -307,3 +344,223 @@ func set_xray(enabled: bool) -> void:
 	super.set_xray(enabled)
 	if anim_sprite != null and not enabled:
 		anim_sprite.modulate = tint
+
+
+# ============================================================================
+# Workstation Desk Behavior (Navigate to Assigned Seat & Sit While Working)
+# ============================================================================
+
+func _should_sit_at_workstation() -> bool:
+	return has_live_connection() and not is_user_interacting and (visual_state in ["working", "thinking"]) and workstation_id != ""
+
+
+func _find_assigned_workstation_node() -> Node3D:
+	if not is_inside_tree() or workstation_id == "":
+		return null
+	var tree := get_tree()
+	if tree == null:
+		return null
+	var target_ws := workstation_id.trim_prefix("Anchor_")
+	for raw_n in tree.get_nodes_in_group("office_workstations"):
+		if not is_instance_valid(raw_n) or not (raw_n is Node3D):
+			continue
+		var n := raw_n as Node3D
+		if n.has_meta("workstation_info"):
+			var wi := n.get_meta("workstation_info") as Dictionary
+			if str(wi.get("id", "")) == target_ws:
+				return n
+	return null
+
+
+func _begin_workstation_behavior() -> void:
+	if autonomous_life == null or not is_inside_tree():
+		return
+	var seat := _find_assigned_workstation_node()
+	if seat == null:
+		return
+	var info := seat.get_meta("seat_info", {}) as Dictionary
+	var local_seat: Vector3 = info.get("local_seat_offset", Vector3(0.0, 0.16, 0.0))
+	var local_front: Vector3 = info.get("local_front", Vector3(0.0, 0.0, 1.0))
+	var local_app: Vector3 = info.get("local_approach_offset", -local_front * 0.85)
+	var seat_w := seat.global_transform * local_seat
+	var pref_w := seat.global_transform * local_app
+	var front_w := (seat.global_transform.basis * local_front)
+	front_w.y = 0.0
+	front_w = front_w.normalized() if front_w.length_squared() > 0.0001 else Vector3(0.0, 0.0, 1.0)
+
+	var nav_map := get_world_3d().navigation_map if get_world_3d() != null else RID()
+	var nav_region := autonomous_life._find_navigation_region()
+	var nav_ready := nav_region != null and nav_region.navigation_mesh != null and nav_region.navigation_mesh.get_polygon_count() > 0 and nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > 0
+	var resolved := autonomous_life.resolve_safe_seat_stand_point(seat_w, seat.global_position.y, front_w, "chair", pref_w, nav_map, nav_ready, true)
+	if not bool(resolved.get("ok", false)):
+		return
+	var approach_w: Vector3 = resolved["pos"]
+
+	_work_seat_node = seat
+	_work_seat_world = seat_w
+	_work_front_world = front_w
+	_work_approach_world = approach_w
+	_work_return_world = global_position
+
+	# Already standing beside the desk: sit immediately
+	if Vector2(global_position.x - approach_w.x, global_position.z - approach_w.z).length() <= 0.65 and absf(global_position.y - approach_w.y) <= 0.8:
+		_sit_at_workstation()
+		return
+
+	var wps := autonomous_life._build_waypoints(global_position, approach_w, nav_map, nav_ready)
+	if wps.is_empty():
+		return
+	_work_waypoints = wps
+	_work_wp_idx = 0
+	_work_nav_active = true
+	_work_stall_timer = 0.0
+	_work_last_pos = global_position
+
+
+func _sit_at_workstation() -> void:
+	_work_nav_active = false
+	_work_waypoints.clear()
+	_work_wp_idx = 0
+	if _work_seat_node == null or not is_instance_valid(_work_seat_node):
+		return
+	_clear_work_post_exceptions()
+	if autonomous_life != null:
+		_work_ignored_bodies = autonomous_life._find_seat_colliders(_work_seat_node)
+		for b in _work_ignored_bodies:
+			if is_instance_valid(b):
+				add_collision_exception_with(b)
+	_work_return_world = global_position if (autonomous_life == null or autonomous_life.is_stand_point_physically_clear(global_position)) else _work_approach_world
+	_work_seated = true
+	velocity = Vector3.ZERO
+	global_position = _work_seat_world
+	facing = MaidAutonomousLifeScript._vector_to_8dir(Vector2(_work_front_world.x, _work_front_world.z))
+	if chibi_visual != null:
+		chibi_visual.face_world_vector(_work_front_world)
+	_play_state_animation()
+
+
+func _leave_workstation() -> void:
+	_work_nav_active = false
+	_work_waypoints.clear()
+	_work_wp_idx = 0
+	if not _work_seated:
+		_work_seat_node = null
+		return
+	var exit_pos := _work_approach_world
+	if autonomous_life != null and is_inside_tree():
+		var floor_y := _work_seat_node.global_position.y if (_work_seat_node != null and is_instance_valid(_work_seat_node)) else _work_approach_world.y
+		if _work_approach_world.is_finite() and autonomous_life.is_stand_point_physically_clear(_work_approach_world):
+			exit_pos = _work_approach_world
+		elif _work_return_world.is_finite() and autonomous_life.is_stand_point_physically_clear(_work_return_world):
+			exit_pos = _work_return_world
+		else:
+			var nav_map := get_world_3d().navigation_map if get_world_3d() != null else RID()
+			var nav_region := autonomous_life._find_navigation_region()
+			var nav_ready := nav_region != null and nav_region.navigation_mesh != null and nav_region.navigation_mesh.get_polygon_count() > 0 and nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > 0
+			var res := autonomous_life.resolve_safe_seat_stand_point(_work_seat_world, floor_y, _work_front_world, "chair", _work_approach_world, nav_map, nav_ready, true)
+			if bool(res.get("ok", false)):
+				exit_pos = res["pos"]
+	if exit_pos.is_finite():
+		global_position = exit_pos
+	velocity = Vector3.ZERO
+	_work_seated = false
+	_clear_work_post_exceptions()
+	if not _work_ignored_bodies.is_empty():
+		_work_post_bodies = _work_ignored_bodies.duplicate()
+		_work_ignored_bodies.clear()
+		_work_post_origin = _work_seat_world
+		_work_post_timer = MaidAutonomousLifeScript.POST_STAND_CLEAR_TIMEOUT
+	_work_seat_node = null
+	_play_state_animation()
+
+
+func _tick_workstation_behavior(delta: float) -> bool:
+	if _work_seated:
+		if not _should_sit_at_workstation():
+			_leave_workstation()
+			return false
+		velocity = Vector3.ZERO
+		global_position = _work_seat_world
+		if chibi_visual != null:
+			chibi_visual.face_world_vector(_work_front_world)
+		return true
+
+	if not _work_nav_active:
+		return false
+	if not _should_sit_at_workstation() or _work_seat_node == null or not is_instance_valid(_work_seat_node):
+		_leave_workstation()
+		return false
+
+	if _work_wp_idx >= _work_waypoints.size():
+		_sit_at_workstation()
+		return true
+
+	if not is_on_floor():
+		velocity.y -= 18.0 * delta
+	else:
+		velocity.y = 0.0
+
+	var wp := _work_waypoints[_work_wp_idx]
+	var xz_dist := Vector2(wp.x - global_position.x, wp.z - global_position.z).length()
+	var y_dist := absf(wp.y - global_position.y)
+	var arrive_r := 0.45 if _work_wp_idx == _work_waypoints.size() - 1 else 0.35
+	while xz_dist <= arrive_r and y_dist <= 0.9:
+		_work_wp_idx += 1
+		if _work_wp_idx >= _work_waypoints.size():
+			_sit_at_workstation()
+			return true
+		wp = _work_waypoints[_work_wp_idx]
+		xz_dist = Vector2(wp.x - global_position.x, wp.z - global_position.z).length()
+		y_dist = absf(wp.y - global_position.y)
+		arrive_r = 0.45 if _work_wp_idx == _work_waypoints.size() - 1 else 0.35
+		_work_stall_timer = 0.0
+		_work_last_pos = global_position
+
+	var flat := Vector3(wp.x - global_position.x, 0.0, wp.z - global_position.z)
+	if flat.length_squared() > 0.002:
+		var dir := flat.normalized()
+		velocity.x = dir.x * WORK_MOVE_SPEED
+		velocity.z = dir.z * WORK_MOVE_SPEED
+		facing = MaidAutonomousLifeScript._vector_to_8dir(Vector2(dir.x, dir.z))
+		play_directional_animation(true)
+		if chibi_visual != null:
+			chibi_visual.face_world_vector(dir)
+	else:
+		velocity.x = 0.0
+		velocity.z = 0.0
+
+	move_and_slide()
+	if global_position.distance_to(_work_last_pos) >= 0.05:
+		_work_last_pos = global_position
+		_work_stall_timer = 0.0
+	else:
+		_work_stall_timer += delta
+		if _work_stall_timer >= 2.5:
+			_work_nav_active = false
+			_play_state_animation()
+			return false
+	return true
+
+
+func _tick_post_work_exceptions(delta: float) -> void:
+	if _work_post_bodies.is_empty():
+		return
+	_work_post_timer -= delta
+	var dist := Vector2(global_position.x - _work_post_origin.x, global_position.z - _work_post_origin.z).length()
+	if dist >= MaidAutonomousLifeScript.POST_STAND_CLEAR_DIST or _work_post_timer <= 0.0:
+		_clear_work_post_exceptions()
+
+
+func _clear_work_post_exceptions() -> void:
+	for b in _work_post_bodies:
+		if is_instance_valid(b):
+			remove_collision_exception_with(b)
+	_work_post_bodies.clear()
+
+
+func _clear_all_work_exceptions() -> void:
+	for b in _work_ignored_bodies:
+		if is_instance_valid(b):
+			remove_collision_exception_with(b)
+	_work_ignored_bodies.clear()
+	_clear_work_post_exceptions()

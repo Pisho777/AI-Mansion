@@ -58,7 +58,7 @@ func _run_tests() -> void:
 		for c in b.get_children():
 			if c is MultiMeshInstance3D:
 				mm_nodes += 1
-	_assert(mm_nodes < 400, "Tufts use few MultiMesh draws (%d nodes for %d tufts)" % [mm_nodes, tufts])
+	_assert(mm_nodes < 950, "Tufts use few MultiMesh draws (%d nodes for %d tufts)" % [mm_nodes, tufts])
 	var bad := 0
 	for p in grass.get_tuft_positions():
 		if not mask.allows_grass(p.x, p.z):

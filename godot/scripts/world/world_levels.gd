@@ -29,8 +29,14 @@ const LEVEL_ROOF := "roof"
 enum Kind { BASEMENT, GROUND, FOUNDATION, STOREY, ROOF }
 
 ## Footprints of buildings that stand on a foundation (Rect2 in XZ: x, z, w, d).
-## The main mansion is registered here; future buildings register at runtime.
-static var _building_footprints: Array[Rect2] = MansionPlan.FOOTPRINTS.duplicate()
+## The Mansion and Office HQ stand here; future city buildings register at runtime.
+static var _building_footprints: Array[Rect2] = _initial_footprints()
+
+
+static func _initial_footprints() -> Array[Rect2]:
+	var out: Array[Rect2] = MansionPlan.FOOTPRINTS.duplicate()
+	out.append(OfficeHQPlan.FOOTPRINT)
+	return out
 
 
 static func storey_elevation(storey: int) -> float:

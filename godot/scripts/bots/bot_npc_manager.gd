@@ -249,7 +249,7 @@ func _spawn_bot(view: Dictionary, free_ws: Array) -> SessionBotNPC:
 	bot.setup(view)
 	bot.backend_online = backend_online
 	bot.autonomous_life_enabled = autonomous_life_enabled
-	var slot := _allocate_slot(sid, str(view.get("characterId", "")), free_ws)
+	var slot := _allocate_slot(sid, str(view.get("characterId", "")), free_ws, view)
 	bot.workstation_id = str(slot.get("id", "")) if str(slot.get("kind", "")) == "workstation" else ""
 	bot.position = slot.get("position", Vector3.ZERO)
 	world_parent.add_child(bot)
@@ -296,31 +296,84 @@ func _ws_taken_by_bot(ws_id: String) -> bool:
 	return false
 
 
-func _allocate_slot(session_id: String, character_id: String, workstations: Array) -> Dictionary:
+static func _preferred_tiers_for(view: Dictionary, character_id: String) -> Array[String]:
+	var hints := ("%s %s %s %s" % [
+		character_id,
+		str(view.get("roleName", "")),
+		str(view.get("roleCategory", "")),
+		str(view.get("title", "")),
+	]).to_lower()
+	if hints.contains("chefe") or hints.contains("chief") or hints.contains("supervisor") or hints.contains("orquestr") or character_id == "hermes":
+		return ["chief", "manager", "open_space", "focus", "reviewer", "reception"]
+	if hints.contains("gest") or hints.contains("manager") or hints.contains("diretor") or hints.contains("líder") or hints.contains("lider"):
+		return ["manager", "open_space", "chief", "focus", "reviewer", "reception"]
+	if hints.contains("revis") or hints.contains("qa") or hints.contains("review"):
+		return ["reviewer", "open_space", "focus", "manager", "reception", "chief"]
+	if hints.contains("pesquis") or hints.contains("research") or hints.contains("foco") or hints.contains("focus"):
+		return ["focus", "open_space", "reviewer", "manager", "reception", "chief"]
+	return ["open_space", "focus", "reviewer", "manager", "reception", "chief"]
+
+
+static func _ws_tier(ws: Dictionary) -> String:
+	var t := str(ws.get("tier", "")).strip_edges().to_lower()
+	if t != "":
+		return t
+	var ws_id := str(ws.get("id", "")).to_lower()
+	if ws_id.contains("ceo"):
+		return "chief"
+	if ws_id.contains("mgr"):
+		return "manager"
+	if ws_id.contains("qa"):
+		return "reviewer"
+	if ws_id.contains("focus"):
+		return "focus"
+	if ws_id.contains("reception"):
+		return "reception"
+	if ws_id.contains("office_ws"):
+		return "open_space"
+	return ""
+
+
+func _try_pick_ws(ws: Dictionary, character_id: String, session_id: String, taken: Array[Vector3]) -> Dictionary:
+	var ws_id := str(ws.get("id", ""))
+	if ws_id == "" or _ws_taken_by_bot(ws_id):
+		return {}
+	if not bool(ws.get("available", true)):
+		return {}
+	var assigned: Variant = ws.get("assigned_character_id", null)
+	if assigned != null and str(assigned) != "":
+		if str(assigned) != character_id or fixed_npcs.has(str(assigned)):
+			return {}
+	var pd: Variant = ws.get("position", {})
+	if not (pd is Dictionary):
+		return {}
+	var pos := Vector3(float(pd.get("x", 0.0)), float(pd.get("y", 0.0)), float(pd.get("z", 0.0)))
+	if not _is_free(pos, taken):
+		return {}
+	var slot := {"kind": "workstation", "id": ws_id, "position": pos, "tier": _ws_tier(ws)}
+	_slots[session_id] = slot
+	return slot
+
+
+func _allocate_slot(session_id: String, character_id: String, workstations: Array, view: Dictionary = {}) -> Dictionary:
 	var taken := _taken_positions()
+	var preferred_tiers := _preferred_tiers_for(view, character_id)
+	for tier in preferred_tiers:
+		for raw in workstations:
+			if not (raw is Dictionary):
+				continue
+			var ws := raw as Dictionary
+			if _ws_tier(ws) != tier:
+				continue
+			var picked := _try_pick_ws(ws, character_id, session_id, taken)
+			if not picked.is_empty():
+				return picked
 	for raw in workstations:
 		if not (raw is Dictionary):
 			continue
-		var ws := raw as Dictionary
-		var ws_id := str(ws.get("id", ""))
-		if ws_id == "" or _ws_taken_by_bot(ws_id):
-			continue
-		if not bool(ws.get("available", true)):
-			continue
-		var assigned: Variant = ws.get("assigned_character_id", null)
-		if assigned != null and str(assigned) != "":
-			# Reserved desks belong to their character; a fixed NPC already sits there.
-			if str(assigned) != character_id or fixed_npcs.has(str(assigned)):
-				continue
-		var pd: Variant = ws.get("position", {})
-		if not (pd is Dictionary):
-			continue
-		var pos := Vector3(float(pd.get("x", 0.0)), float(pd.get("y", 0.0)), float(pd.get("z", 0.0)))
-		if not _is_free(pos, taken):
-			continue
-		var slot := {"kind": "workstation", "id": ws_id, "position": pos}
-		_slots[session_id] = slot
-		return slot
+		var picked := _try_pick_ws(raw as Dictionary, character_id, session_id, taken)
+		if not picked.is_empty():
+			return picked
 	for i in range(FALLBACK_SLOTS.size()):
 		var spec: Array = FALLBACK_SLOTS[i]
 		var pos := _fallback_position(spec)

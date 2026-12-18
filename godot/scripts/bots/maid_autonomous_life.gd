@@ -739,6 +739,8 @@ func _collect_stroll_candidates() -> Array:
 		["gazebo", Vector3(21.0, 0.0, -13.5)],
 		["garden_west_lawn", Vector3(-13.5, 0.0, 18.0)],
 		["garden_east_lawn", Vector3(13.5, 0.0, 18.0)],
+		["alameda_central", Vector3(37.0, 0.0, 10.5)],
+		["city_avenue_plaza", Vector3(61.0, 0.0, 26.0)],
 	]
 	for gs in garden_spots:
 		var g_id := "stroll:%s" % str(gs[0])
@@ -756,6 +758,25 @@ func _collect_stroll_candidates() -> Array:
 			"storey": 0,
 		})
 
+	# Office HQ social / common stroll targets (only when Office HQ sits on unlocked grounds)
+	for or_id in ["office_lobby", "office_coffee_lounge", "office_open_space", "office_war_room"]:
+		var r := OfficeHQPlan.get_room(or_id)
+		if r.is_empty():
+			continue
+		var osid := "stroll:%s" % or_id
+		if osid == _last_spot_id:
+			continue
+		var c := OfficeHQPlan.room_center(r)
+		var pt := Vector3(c.x, WorldLevels.storey_elevation(0), c.y)
+		if _is_position_occupied(pt):
+			continue
+		out.append({
+			"type": "stroll",
+			"spot_id": osid,
+			"target_pos": pt,
+			"storey": 0,
+		})
+
 	return out
 
 
@@ -764,6 +785,8 @@ func _collect_stroll_candidates() -> Array:
 # ============================================================================
 
 func _classify_zone(pos: Vector3) -> String:
+	if OfficeHQPlan.is_inside_office(pos):
+		return "office_0"
 	if not WorldLevels.is_inside_building(pos):
 		return "ground"
 	var s := clampi(WorldLevels.storey_for_height(pos.y), -1, 1)
@@ -776,6 +799,41 @@ func _build_waypoints(from_pos: Vector3, to_pos: Vector3, nav_map: RID, nav_read
 
 	if z0 == z1:
 		return _nav_segment_or_direct(from_pos, to_pos, nav_map, nav_ready)
+
+	# Office HQ <-> Ground: try direct NavMesh across entrance ramps first; fallback via Office portals
+	if (z0 == "ground" and z1 == "office_0") or (z0 == "office_0" and z1 == "ground"):
+		if nav_ready:
+			var direct_off := _nav_segment_or_direct(from_pos, to_pos, nav_map, true)
+			if not direct_off.is_empty():
+				return direct_off
+		return _route_ground_office0(from_pos, to_pos, z0 == "ground", nav_map, nav_ready)
+
+	# Office HQ <-> Mansion (any floor): route through ground courtyard/Alameda
+	if z0 == "office_0":
+		var off_out := _nearest_office_outside(from_pos)
+		var leg_off := _route_ground_office0(from_pos, off_out, false, nav_map, nav_ready)
+		if leg_off.is_empty():
+			return []
+		var rest_m := _build_waypoints(off_out, to_pos, nav_map, nav_ready)
+		if rest_m.is_empty():
+			return []
+		var ch0: Array[Vector3] = []
+		ch0.append_array(leg_off)
+		_append_dedup_waypoints(ch0, rest_m)
+		return ch0
+
+	if z1 == "office_0":
+		var off_out2 := _nearest_office_outside(from_pos)
+		var leg_to_ground := _build_waypoints(from_pos, off_out2, nav_map, nav_ready)
+		if leg_to_ground.is_empty():
+			return []
+		var leg_into_off := _route_ground_office0(off_out2, to_pos, true, nav_map, nav_ready)
+		if leg_into_off.is_empty():
+			return []
+		var ch1: Array[Vector3] = []
+		ch1.append_array(leg_to_ground)
+		_append_dedup_waypoints(ch1, leg_into_off)
+		return ch1
 
 	# Ground <-> Floor 0: try direct navmesh path across porch ramps first; fallback via porch portals.
 	if (z0 == "ground" and z1 == "floor_0") or (z0 == "floor_0" and z1 == "ground"):
@@ -941,6 +999,36 @@ func _route_ground_floor0(from_pos: Vector3, to_pos: Vector3, going_inside: bool
 	return []
 
 
+func _route_ground_office0(from_pos: Vector3, to_pos: Vector3, going_inside: bool, nav_map: RID, nav_ready: bool) -> Array[Vector3]:
+	var f0_y := WorldLevels.storey_elevation(0)
+	var portals := [
+		{"in": Vector3(47.2, f0_y, 10.5), "out": Vector3(42.5, 0.0, 10.5)},
+		{"in": Vector3(61.0, f0_y, 16.8), "out": Vector3(61.0, 0.0, 20.8)},
+	]
+	portals.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var pa: Vector3 = a["out"] if going_inside else a["in"]
+		var pb: Vector3 = b["out"] if going_inside else b["in"]
+		return from_pos.distance_squared_to(pa) < from_pos.distance_squared_to(pb)
+	)
+	for pr in portals:
+		var enter_pt: Vector3 = pr["out"] if going_inside else pr["in"]
+		var exit_pt: Vector3 = pr["in"] if going_inside else pr["out"]
+		var leg1 := _nav_segment_or_direct(from_pos, enter_pt, nav_map, nav_ready)
+		var leg2 := _nav_segment_or_direct(exit_pt, to_pos, nav_map, nav_ready)
+		if not leg1.is_empty() and not leg2.is_empty():
+			var out: Array[Vector3] = []
+			_append_dedup_waypoints(out, leg1)
+			_append_dedup_waypoints(out, [exit_pt])
+			_append_dedup_waypoints(out, leg2)
+			return out
+	return []
+
+
+func _nearest_office_outside(pos: Vector3) -> Vector3:
+	var candidates := [Vector3(42.5, 0.0, 10.5), Vector3(61.0, 0.0, 20.8)]
+	return candidates[0] if pos.distance_squared_to(candidates[0]) <= pos.distance_squared_to(candidates[1]) else candidates[1]
+
+
 func _nearest_porch_inside(pos: Vector3) -> Vector3:
 	var f0_y := WorldLevels.storey_elevation(0)
 	var candidates := [
@@ -1076,14 +1164,19 @@ func _resolve_escape_hub(seat_world: Vector3, floor_y: float, front_xz: Vector3,
 	if WorldLevels.is_inside_building(seat_world):
 		var rid := MansionEnvironmentBuilder.get_room_id_for_position(seat_world)
 		var r_spec := MansionPlan.get_room(rid)
+		if r_spec.is_empty():
+			r_spec = OfficeHQPlan.get_room(rid)
 		if not r_spec.is_empty():
-			var rc := MansionPlan.room_center(r_spec)
-			var rect: Rect2 = MansionPlan.room_bounds(r_spec)
+			var rc := OfficeHQPlan.room_center(r_spec) if rid.begins_with("office_") else MansionPlan.room_center(r_spec)
+			var rect: Rect2 = OfficeHQPlan.room_bounds(r_spec) if rid.begins_with("office_") else MansionPlan.room_bounds(r_spec)
 			candidates.append(Vector3(rc.x, floor_y, rc.y))
 			candidates.append(Vector3(rect.position.x + 1.1, floor_y, rc.y))
 			candidates.append(Vector3(rect.end.x - 1.1, floor_y, rc.y))
 			candidates.append(Vector3(rc.x, floor_y, rect.position.y + 1.1))
 			candidates.append(Vector3(rc.x, floor_y, rect.end.y - 1.1))
+		if OfficeHQPlan.is_inside_office(seat_world):
+			candidates.append(Vector3(60.0, floor_y, 6.0))
+			candidates.append(Vector3(61.0, floor_y, 15.0))
 		var storey := WorldLevels.storey_for_height(floor_y)
 		if storey == -1:
 			candidates.append(Vector3(-13.0, floor_y, -2.5))

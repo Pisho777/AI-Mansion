@@ -54,6 +54,7 @@ var actor_uniforms: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, 
 var wake_uniforms: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO]
 
 const FAR_LOD_ORIGIN := Vector2(0.0, 12.0)
+const FAR_LOD_ORIGIN_OFFICE := Vector2(60.0, 6.0)
 const LOD_BLEND_START := 40.0
 const LOD_BLEND_END := 50.0
 const BLOCK_VISIBILITY_END := 72.0
@@ -549,7 +550,9 @@ func _append_tuft_fast(
 	size *= lerpf(1.0, 1.15, wild_t)
 	var dx_lod: float = px - FAR_LOD_ORIGIN.x
 	var dz_lod: float = pz - FAR_LOD_ORIGIN.y
-	var d2_lod: float = dx_lod * dx_lod + dz_lod * dz_lod
+	var dx_off: float = px - FAR_LOD_ORIGIN_OFFICE.x
+	var dz_off: float = pz - FAR_LOD_ORIGIN_OFFICE.y
+	var d2_lod: float = minf(dx_lod * dx_lod + dz_lod * dz_lod, dx_off * dx_off + dz_off * dz_off)
 	var use_lod := false
 	h = (h * 1664525 + 1013904223) & 0x7fffffff
 	if d2_lod > LOD_BLEND_START * LOD_BLEND_START:

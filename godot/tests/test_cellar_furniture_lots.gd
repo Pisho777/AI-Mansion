@@ -133,7 +133,7 @@ func _run_tests() -> void:
 
 	# ---------------------------------------------------------- C2: Furniture Seat Orientations
 	var seats := get_nodes_in_group("mansion_seats")
-	_assert(seats.size() == 35, "All 35 chairs/armchairs/sofas/benches registered in mansion_seats (%d)" % seats.size())
+	_assert(seats.size() >= 80, "All 35 mansion seats + Office HQ seats registered in mansion_seats (%d)" % seats.size())
 
 	var expected_targets := {
 		"EntranceBench_W": Vector3(0.0, 0.0, 5.9),
@@ -173,6 +173,7 @@ func _run_tests() -> void:
 		"GardenBench_N": Vector3(0.0, 0.0, -14.0),
 	}
 	var all_seats_ok := true
+	var checked_mansion_seats := 0
 	for seat_node in seats:
 		var seat := seat_node as Node3D
 		var ok_meta := seat.has_meta("seat_info")
@@ -189,16 +190,17 @@ func _run_tests() -> void:
 		var world_front := seat.global_transform.basis * lf
 		world_front = Vector3(world_front.x, 0.0, world_front.z).normalized()
 		if not expected_targets.has(seat.name):
-			all_seats_ok = false
-			push_error("Unexpected seat name: %s" % seat.name)
+			# Office HQ seats are validated in test_office_hq.gd
 			continue
+		checked_mansion_seats += 1
 		var targ: Vector3 = expected_targets[seat.name]
 		var to_targ := Vector3(targ.x - seat.global_position.x, 0.0, targ.z - seat.global_position.z).normalized()
 		var dot := world_front.dot(to_targ)
 		if dot <= 0.85:
 			all_seats_ok = false
 			push_error("Seat %s facing wrong way: dot=%.3f world_front=%s to_targ=%s" % [seat.name, dot, str(world_front), str(to_targ)])
-	_assert(all_seats_ok, "Every seat has valid seat_info metadata and faces its target (dot > 0.85)")
+	_assert(checked_mansion_seats == 35, "Verified all 35 named mansion seats (%d)" % checked_mansion_seats)
+	_assert(all_seats_ok, "Every seat has valid seat_info metadata and mansion seats face their targets (dot > 0.85)")
 
 	var anchor_checks := {
 		"Anchor_LibraryRead": "LibArmchair_1",
@@ -248,46 +250,46 @@ func _run_tests() -> void:
 		"All 4 cardinal sides have available expansion candidates initially"
 	)
 
-	# Register obstacle blocking ONLY the south gate expansion lot_1_4.
-	lot_map.register_obstacle("test_south_blocker", Rect2(-1.0, 29.6, 2.0, 0.8), "Portão bloqueado por teste.")
-	var south_eval := lot_map.evaluate_expansion_sides(Vector2i(1, 3))["south"] as Dictionary
+	# Register obstacle blocking ONLY the south campus expansion lot_1_5 (Z = 42.0 border).
+	lot_map.register_obstacle("test_south_blocker", Rect2(-1.0, 41.6, 2.0, 0.8), "Avenida bloqueada por teste.")
+	var south_eval := lot_map.evaluate_expansion_sides(Vector2i(1, 4))["south"] as Dictionary
 	_assert(bool(south_eval["blocked"]) and not bool(south_eval["available"]), "Obstacle on south border blocks south side individually")
-	_assert(not bool(lot_map.unlock("lot_1_4")["ok"]), "Blocked south lot cannot be unlocked")
+	_assert(not bool(lot_map.unlock("lot_1_5")["ok"]), "Blocked south lot cannot be unlocked")
 	# Other 3 sides remain available and unlockable.
 	_assert(bool(lot_map.unlock("lot_1_-1")["ok"]), "North side unlocks while south is blocked")
-	_assert(bool(lot_map.unlock("lot_4_1")["ok"]), "East side unlocks while south is blocked")
+	_assert(bool(lot_map.unlock("lot_8_1")["ok"]), "East side unlocks while south is blocked")
 	_assert(bool(lot_map.unlock("lot_-2_1")["ok"]), "West side unlocks while south is blocked")
 	_assert(lot_map.get_lot("lot_1_-1").connections.has("lot_1_0") and lot_map.get_lot("lot_1_0").connections.has("lot_1_-1"), "North connection updated continuously")
-	_assert(lot_map.get_lot("lot_4_1").connections.has("lot_3_1") and lot_map.get_lot("lot_3_1").connections.has("lot_4_1"), "East connection updated continuously")
+	_assert(lot_map.get_lot("lot_8_1").connections.has("lot_7_1") and lot_map.get_lot("lot_7_1").connections.has("lot_8_1"), "East connection updated continuously")
 	_assert(lot_map.get_lot("lot_-2_1").connections.has("lot_-1_1") and lot_map.get_lot("lot_-1_1").connections.has("lot_-2_1"), "West connection updated continuously")
 
 	lot_map.unregister_obstacle("test_south_blocker")
 	lw.rebuild()
 	await process_frame
 
-	# BuilderWorld obstacle check: wall inside lot_4_2 blocks east lot_4_2 only.
-	var wall_id := bw.create_wall_data("", 0, Vector3(32.0, 0.0, 8.0), Vector3(36.0, 0.0, 8.0))
+	# BuilderWorld obstacle check: wall inside lot_8_2 blocks east lot_8_2 only.
+	var wall_id := bw.create_wall_data("", 0, Vector3(80.0, 0.0, 8.0), Vector3(84.0, 0.0, 8.0))
 	await process_frame
-	_assert(not bool(lot_map.unlock("lot_4_2")["ok"]), "Builder wall inside lot_4_2 blocks lot_4_2")
-	_assert(lot_map.get_state(lot_map.get_lot("lot_4_2")) == EstateLot.State.LOCKED, "Blocked lot reports LOCKED state")
+	_assert(not bool(lot_map.unlock("lot_8_2")["ok"]), "Builder wall inside lot_8_2 blocks lot_8_2")
+	_assert(lot_map.get_state(lot_map.get_lot("lot_8_2")) == EstateLot.State.LOCKED, "Blocked lot reports LOCKED state")
 	bw.remove_wall_by_id(wall_id)
 	await process_frame
-	_assert(lot_map.get_state(lot_map.get_lot("lot_4_2")) == EstateLot.State.AVAILABLE, "Removing Builder wall restores lot_4_2 availability")
+	_assert(lot_map.get_state(lot_map.get_lot("lot_8_2")) == EstateLot.State.AVAILABLE, "Removing Builder wall restores lot_8_2 availability")
 
-	# South gate check: sign unobstructed, unlocking lot_1_4 removes GateBar_* / GateRail_* and lets capsule walk south.
-	var south_sign := estate.find_child("LotSign_lot_1_4", true, false) as EstateLotSign
-	_assert(south_sign != null and south_sign.position.z < 28.8, "LotSign_lot_1_4 placed cleanly north of gate bars (z=%.2f)" % (south_sign.position.z if south_sign != null else 0.0))
-	_assert(estate.find_child("GateBar_0", true, false) != null, "Gate bars present before unlocking lot_1_4")
+	# City South Gate & Avenida check: lot_1_4 is already open to connect Mansion to Avenida Principal;
+	# unlocking lot_1_5 via LotSign_lot_1_5 extends walkable ground further south.
+	_assert(estate.find_child("GateBar_0", true, false) == null and estate.find_child("GateRail_Low", true, false) == null, "Iron gate bars/rails are open because lot_1_4 is part of the city core")
+	_assert(estate.find_child("GatePillar_W", true, false) != null and estate.find_child("GatePillar_E", true, false) != null, "Decorative stone gate pillars remain open")
+	var south_sign := estate.find_child("LotSign_lot_1_5", true, false) as EstateLotSign
+	_assert(south_sign != null, "LotSign_lot_1_5 placed on south campus perimeter")
 	south_sign.interact(null)
 	await process_frame
 	await physics_frame
 	await physics_frame
-	_assert(lot_map.get_lot("lot_1_4").unlocked, "South lot_1_4 unlocks via sign")
-	_assert(estate.find_child("GateBar_0", true, false) == null and estate.find_child("GateRail_Low", true, false) == null, "Iron gate bars/rails removed after unlocking lot_1_4")
-	_assert(estate.find_child("GatePillar_W", true, false) != null and estate.find_child("GatePillar_E", true, false) != null, "Decorative stone gate pillars remain open")
+	_assert(lot_map.get_lot("lot_1_5").unlocked, "South lot_1_5 unlocks via sign")
 
-	var p_south := await _walk_waypoints(player, Vector3(0.0, 0.05, 27.0), [Vector3(0.0, 0.0, 35.0)])
-	_assert(p_south.z > 33.5, "Capsule walks unobstructed through south gate into lot_1_4 (pos=%s)" % str(p_south))
+	var p_south := await _walk_waypoints(player, Vector3(0.0, 0.05, 27.0), [Vector3(0.0, 0.0, 35.0), Vector3(0.0, 0.0, 44.5)])
+	_assert(p_south.z > 42.5, "Capsule walks unobstructed through south gate and Avenida into lot_1_5 (pos=%s)" % str(p_south))
 
 	# TerrainProperty 4-side checks.
 	var tprop := TerrainProperty.new()

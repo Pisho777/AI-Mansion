@@ -1087,7 +1087,7 @@ func _attach_garden_ambience() -> void:
 		return
 	garden_ambience = GardenAmbience.new()
 	_active_env_node.add_child(garden_ambience)
-	garden_ambience.setup(_active_env_node, MansionPlan.ESTATE_BOUNDS)
+	garden_ambience.setup(_active_env_node, OfficeHQPlan.CAMPUS_BOUNDS)
 	if graphics_settings != null:
 		garden_ambience.set_quality(graphics_settings.quality_preset)
 	garden_ambience.set_night(StylizedAtmosphere.night_factor(time_of_day_hours))
@@ -1097,8 +1097,8 @@ func _on_ground_changed() -> void:
 		grass_field.queue_rebuild()
 
 func _on_unlocked_area_changed(bounds: Rect2) -> void:
-	# Camera limits follow the usable property, never smaller than the original estate.
-	var area := bounds.grow(2.0).merge(Rect2(-20.0, -18.0, 40.0, 42.0))
+	# Camera limits follow the usable campus property (Mansion + Alameda + Office HQ + Avenue).
+	var area := bounds.grow(4.0).merge(OfficeHQPlan.CAMPUS_BOUNDS.grow(4.0))
 	cam_rig.bounds_min = area.position
 	cam_rig.bounds_max = area.end
 

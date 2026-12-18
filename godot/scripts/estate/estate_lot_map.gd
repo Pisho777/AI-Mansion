@@ -15,13 +15,13 @@ const DEFAULT_SAVE_PATH := "user://estate_lots.json"
 
 const LOT_SIZE: float = 12.0
 const GRID_ORIGIN := Vector2(-18.0, -18.0)
-## Inclusive grid ranges of the whole map.
-const MAP_MIN := Vector2i(-3, -2)
-const MAP_MAX := Vector2i(5, 5)
-## Inclusive grid ranges of the original estate (mansion + garden), unlocked from the start.
-## VIS-C: 5 x 4 lots (X -30..30, Z -18..30) for the house of the plan (about 46 x 24 m).
+## Inclusive grid ranges of the whole city map: 15 x 11 = 165 lots (180 x 132 m).
+const MAP_MIN := Vector2i(-4, -3)
+const MAP_MAX := Vector2i(10, 7)
+## Inclusive grid ranges of the initial city campus (Mansion + Alameda + Office HQ + Avenida Sul):
+## 9 x 5 = 45 lots (X -30..78, Z -18..42).
 const CORE_MIN := Vector2i(-1, 0)
-const CORE_MAX := Vector2i(3, 3)
+const CORE_MAX := Vector2i(7, 4)
 
 const CARDINAL_SIDES := {
 	"north": Vector2i(0, -1),
@@ -87,6 +87,12 @@ static func _is_core(c: Vector2i) -> bool:
 
 static func _default_environment(c: Vector2i) -> String:
 	if _is_core(c):
+		if c.y == 4:
+			return "city_avenue"
+		if c.x == 4:
+			return "alameda_central"
+		if c.x >= 5:
+			return "office_hq"
 		return "estate_core"
 	if c.y < CORE_MIN.y:
 		return "north_grove"
@@ -97,6 +103,12 @@ static func _default_environment(c: Vector2i) -> String:
 
 static func _default_name(c: Vector2i) -> String:
 	if _is_core(c):
+		if c.y == 4:
+			return "Avenida Principal"
+		if c.x == 4:
+			return "Alameda Central"
+		if c.x >= 5:
+			return "Sede Corporativa (Escritório HQ)"
 		return "Propriedade da Mansão"
 	var names := {
 		"north_grove": "Bosque Norte",
@@ -481,6 +493,11 @@ func import_dict(data: Dictionary) -> Dictionary:
 		lot.unlocked = true
 		lot.unlocked_at = int(unlocked[id])
 		restored.append(lot.id)
+	# Ensure every current city-core lot stays unlocked when migrating older saves.
+	for lot_v in lots.values():
+		var l := lot_v as EstateLot
+		if l.is_core:
+			l.unlocked = true
 	_rebuild_connections()
 	return {"ok": true, "restored": restored}
 
