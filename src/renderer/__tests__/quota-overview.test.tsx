@@ -227,6 +227,48 @@ describe('Cotas e Planos panel', () => {
     expect(groupsOnly).toContain('cota compartilhada pelo grupo');
   });
 
+  it('shows model groups, method, notes and internal consumption when expanded', () => {
+    const expanded = renderToStaticMarkup(
+      <QuotasPlansPanel
+        onNotification={() => undefined}
+        initialExpanded
+        initialOverview={{
+          ...MOCK_OVERVIEW,
+          consumption: [
+            {
+              accountKey: 'claude:default',
+              sinceMs: 0,
+              totalTokens: 400,
+              agents: [
+                {
+                  agentProfileId: 'a',
+                  agentName: 'Mock Ana',
+                  totalTokens: 300,
+                  requests: 3,
+                  sharePercent: 75,
+                },
+                {
+                  agentProfileId: null,
+                  agentName: 'Sem agente identificado',
+                  totalTokens: 100,
+                  requests: 1,
+                  sharePercent: 25,
+                },
+              ],
+            },
+          ],
+        }}
+      />
+    );
+    expect(expanded).toContain('cota compartilhada pelo grupo');
+    expect(expanded).toContain('Opus');
+    expect(expanded).toContain('Método: mock');
+    expect(expanded).toContain('medição interna, não é a cota oficial');
+    expect(expanded).toContain('Mock Ana');
+    expect(expanded).toContain('300 tokens · 75%');
+    expect(expanded).toContain('Menos detalhes');
+  });
+
   it('lays cards out in a grid that collapses to one column on narrow windows', () => {
     expect(html).toContain('repeat(auto-fill, minmax(min(100%, 420px), 1fr))');
   });

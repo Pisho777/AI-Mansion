@@ -109,8 +109,9 @@ describe('ProviderQuotaService', () => {
     const json = JSON.stringify(await service.overview());
     expect(json).not.toContain('codex.mock@example.test');
     expect(json).not.toContain('.codex-2');
-    expect(json).toContain('co•••@example.test');
-    expect(maskEmail('a@b.c')).toBe('a•••@b.c');
+    expect(json).toContain('co•••@ex•••.test');
+    expect(json).not.toContain('example');
+    expect(maskEmail('a@b.c')).toBe('a•••@b•••.c');
     expect(maskEmail('not an email')).toBeUndefined();
   });
 
@@ -264,7 +265,7 @@ describe('ProviderQuotaService', () => {
     expect(work.snapshot?.plan?.tier).toBe('free');
     expect(work.registrations.map(r => r.providerConfigId)).toEqual(['cfg-b', 'cfg-c']);
     expect(personal.registrations.map(r => r.providerConfigId)).toEqual(['cfg-a']);
-    expect(work.accountLabel).toBe('wo•••@example.test');
+    expect(work.accountLabel).toBe('wo•••@ex•••.test');
   });
 
   it('never shows a stale reading of another identity on the same sign-in', async () => {

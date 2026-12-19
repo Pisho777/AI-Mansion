@@ -105,7 +105,11 @@ export function maskEmail(email: string | undefined): string | undefined {
   const match = email?.trim().match(/^([^@\s]+)@([^@\s]+)$/);
   if (!match) return undefined;
   const [, local, domain] = match;
-  return `${local!.slice(0, Math.min(2, local!.length))}•••@${domain}`;
+  // The domain can name an employer or a school: only its ending stays readable.
+  const dot = domain!.lastIndexOf('.');
+  const ending = dot > 0 ? domain!.slice(dot) : '';
+  const head = (dot > 0 ? domain!.slice(0, dot) : domain!).slice(0, 2);
+  return `${local!.slice(0, 2)}•••@${head}•••${ending}`;
 }
 
 function identityHash(email: string | undefined): string | undefined {

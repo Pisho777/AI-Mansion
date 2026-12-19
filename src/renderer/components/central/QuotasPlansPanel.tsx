@@ -41,6 +41,8 @@ interface QuotasPlansPanelProps {
   onNotification: (msg: string, type: 'info' | 'success' | 'warning' | 'error') => void;
   /** For tests and previews: show this overview instead of asking the main process */
   initialOverview?: QuotaOverview;
+  /** For tests and previews: open every card's details */
+  initialExpanded?: boolean;
 }
 
 const muted: React.CSSProperties = { fontSize: 11.5, color: 'var(--color-text-muted)' };
@@ -133,8 +135,9 @@ const AccountCard: React.FC<{
   thresholds: QuotaThresholds;
   consumption: AgentConsumptionView | undefined;
   onRefresh: (accountKey: string) => void;
-}> = ({ account, thresholds, consumption, onRefresh }) => {
-  const [expanded, setExpanded] = useState(false);
+  initialExpanded?: boolean;
+}> = ({ account, thresholds, consumption, onRefresh, initialExpanded = false }) => {
+  const [expanded, setExpanded] = useState(initialExpanded);
   const state = accountVisualState(account, thresholds);
   const meta = ACCOUNT_STATE_META[state];
   const snapshot = account.snapshot;
@@ -307,6 +310,7 @@ const AccountCard: React.FC<{
 export const QuotasPlansPanel: React.FC<QuotasPlansPanelProps> = ({
   onNotification,
   initialOverview,
+  initialExpanded,
 }) => {
   const [overview, setOverview] = useState<QuotaOverview | null>(initialOverview ?? null);
   const [refreshingAll, setRefreshingAll] = useState(false);
@@ -417,6 +421,7 @@ export const QuotasPlansPanel: React.FC<QuotasPlansPanelProps> = ({
               thresholds={overview.thresholds}
               consumption={overview.consumption.find(c => c.accountKey === account.accountKey)}
               onRefresh={refreshOne}
+              initialExpanded={initialExpanded}
             />
           ))}
         </div>
