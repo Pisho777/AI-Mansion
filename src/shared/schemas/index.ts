@@ -946,3 +946,4 @@ export * from './central';
 export * from './channel';
 export * from './video-deliverables';
 export * from './blueprint';
+export * from './provider-quota';
