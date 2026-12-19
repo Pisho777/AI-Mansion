@@ -59,13 +59,7 @@ const RESEARCH_TOOLS = new Set([
 ]);
 
 type WorkstationTier =
-  | 'chief'
-  | 'manager'
-  | 'reviewer'
-  | 'focus'
-  | 'open_space'
-  | 'reception'
-  | 'mansion';
+  'chief' | 'manager' | 'reviewer' | 'focus' | 'open_space' | 'reception' | 'mansion';
 
 interface NormalizedWorkstation {
   id: string;
@@ -553,8 +547,10 @@ export class OfficePresenceService {
             const bSame = b.islandIndex !== null && sameChannelIslands.has(b.islandIndex) ? 1 : 0;
             if (aSame !== bSame) return bSame - aSame;
 
-            const aClean = a.islandIndex !== null && !otherChannelIslands.has(a.islandIndex) ? 1 : 0;
-            const bClean = b.islandIndex !== null && !otherChannelIslands.has(b.islandIndex) ? 1 : 0;
+            const aClean =
+              a.islandIndex !== null && !otherChannelIslands.has(a.islandIndex) ? 1 : 0;
+            const bClean =
+              b.islandIndex !== null && !otherChannelIslands.has(b.islandIndex) ? 1 : 0;
             if (aClean !== bClean) return bClean - aClean;
           }
           if (a.floor !== b.floor) return a.floor - b.floor;
@@ -743,7 +739,8 @@ export class OfficePresenceService {
       ? (workstationsById.get(profile.workstationId) ?? null)
       : null;
     const assignedFloor =
-      workstation?.floor ?? this.inferAssignedFloorForChannel(profile.channelId ?? null, officeSpace);
+      workstation?.floor ??
+      this.inferAssignedFloorForChannel(profile.channelId ?? null, officeSpace);
     const assignedBuildingId =
       workstation?.buildingId ??
       this.inferAssignedBuildingForChannel(profile.channelId ?? null, officeSpace);
@@ -774,7 +771,12 @@ export class OfficePresenceService {
     );
 
     // 1. Explicit off-duty
-    if (!profile.active || profile.availability === 'disabled' || profile.availability === 'offline' || paused) {
+    if (
+      !profile.active ||
+      profile.availability === 'disabled' ||
+      profile.availability === 'offline' ||
+      paused
+    ) {
       return {
         profileId: profile.id,
         characterId,
@@ -841,7 +843,10 @@ export class OfficePresenceService {
     );
     const failedTask =
       assignedTasks.find(t => {
-        if (t.status !== 'failed' && !(t.status === 'rejected' && t.reviewStatus !== 'revision_requested')) {
+        if (
+          t.status !== 'failed' &&
+          !(t.status === 'rejected' && t.reviewStatus !== 'revision_requested')
+        ) {
           return false;
         }
         const proj = t.projectId ? projectsById.get(t.projectId) : undefined;
@@ -851,7 +856,9 @@ export class OfficePresenceService {
       assignedTasks.find(t => t.status === 'pending' || t.status === 'assigned') ?? null;
 
     const sessionOperationalStatus =
-      activeTurn?.operationalStatus ?? activeSession?.operationalStatus ?? adapterState.operationalStatus;
+      activeTurn?.operationalStatus ??
+      activeSession?.operationalStatus ??
+      adapterState.operationalStatus;
     const activeTool = activeTurn?.activeTool ?? null;
 
     let worldActivity: OfficeWorldActivity;
@@ -872,7 +879,12 @@ export class OfficePresenceService {
     ) {
       worldActivity = 'waiting_master_approval';
       targetZoneType = 'reception';
-      targetRoomHint = this.resolveRoomForZone('reception', assignedFloor, assignedBuildingId, rooms);
+      targetRoomHint = this.resolveRoomForZone(
+        'reception',
+        assignedFloor,
+        assignedBuildingId,
+        rooms
+      );
       focusTask = waitingApprovalTask;
       busy = true;
       operationalStatus = 'waiting_approval';
@@ -886,7 +898,10 @@ export class OfficePresenceService {
     else if (
       (failedTask !== null && !runningTask && !reviewTask && !revisionTask) ||
       activeSession?.operationalStatus === 'error' ||
-      (!activeSession && !activeTurn && adapterState.operationalStatus === 'error' && assignedTasks.length > 0)
+      (!activeSession &&
+        !activeTurn &&
+        adapterState.operationalStatus === 'error' &&
+        assignedTasks.length > 0)
     ) {
       worldActivity = 'blocked_error';
       targetZoneType = ownZoneType;
@@ -894,7 +909,8 @@ export class OfficePresenceService {
       focusTask = failedTask;
       busy = false;
       operationalStatus = 'error';
-      waitingReason = failedTask?.result?.error ?? activeSession?.lastError ?? adapterState.lastError ?? null;
+      waitingReason =
+        failedTask?.result?.error ?? activeSession?.lastError ?? adapterState.lastError ?? null;
     }
     // 4. Reviewing deliverable (supervisor / QA reviewer)
     else if (reviewTask && (!runningTask || runningTask.id === reviewTask.id)) {
@@ -905,7 +921,11 @@ export class OfficePresenceService {
         : this.resolveRoomForZone('qa_review', assignedFloor, assignedBuildingId, rooms);
       focusTask = reviewTask;
       busy = true;
-      if (operationalStatus === 'idle' || operationalStatus === 'offline' || operationalStatus === 'disconnected') {
+      if (
+        operationalStatus === 'idle' ||
+        operationalStatus === 'offline' ||
+        operationalStatus === 'disconnected'
+      ) {
         operationalStatus = 'working';
       }
     }
@@ -922,13 +942,23 @@ export class OfficePresenceService {
     }
     // 6. Executing at desk / Deep focus work
     else if (runningTask) {
-      const isDeepFocus = this.isDeepFocusActivity(profile, role, workstation, operationalStatus, activeTool);
+      const isDeepFocus = this.isDeepFocusActivity(
+        profile,
+        role,
+        workstation,
+        operationalStatus,
+        activeTool
+      );
       worldActivity = isDeepFocus ? 'deep_focus_work' : 'executing_at_desk';
       targetZoneType = ownZoneType;
       targetRoomHint = ownRoomHint;
       focusTask = runningTask;
       busy = true;
-      if (operationalStatus === 'idle' || operationalStatus === 'offline' || operationalStatus === 'disconnected') {
+      if (
+        operationalStatus === 'idle' ||
+        operationalStatus === 'offline' ||
+        operationalStatus === 'disconnected'
+      ) {
         operationalStatus = isDeepFocus ? 'researching' : 'working';
       }
     }
@@ -948,7 +978,12 @@ export class OfficePresenceService {
     else if (deliveredHandoff) {
       worldActivity = 'handoff_sync';
       targetZoneType = 'meeting_room';
-      targetRoomHint = this.resolveRoomForZone('meeting_room', assignedFloor, assignedBuildingId, rooms);
+      targetRoomHint = this.resolveRoomForZone(
+        'meeting_room',
+        assignedFloor,
+        assignedBuildingId,
+        rooms
+      );
       focusTask = tasksById.get(deliveredHandoff.toTaskId) ?? pendingTask;
       handoffStatus = deliveredHandoff.status;
       waitingForProfileId = deliveredHandoff.fromAgentProfileId ?? null;
@@ -962,7 +997,12 @@ export class OfficePresenceService {
     else if (pendingTask) {
       worldActivity = 'waiting_briefing';
       targetZoneType = 'meeting_room';
-      targetRoomHint = this.resolveRoomForZone('meeting_room', assignedFloor, assignedBuildingId, rooms);
+      targetRoomHint = this.resolveRoomForZone(
+        'meeting_room',
+        assignedFloor,
+        assignedBuildingId,
+        rooms
+      );
       focusTask = pendingTask;
       busy = false;
 
@@ -993,7 +1033,10 @@ export class OfficePresenceService {
       } else if (pendingTask.waitingAvailabilityReason) {
         waitingForProfileId = pendingTask.supervisorProfileId ?? null;
         waitingReason = pendingTask.waitingAvailabilityReason;
-      } else if (pendingTask.supervisorProfileId && pendingTask.supervisorProfileId !== profile.id) {
+      } else if (
+        pendingTask.supervisorProfileId &&
+        pendingTask.supervisorProfileId !== profile.id
+      ) {
         waitingForProfileId = pendingTask.supervisorProfileId;
         const supName = profilesById.get(pendingTask.supervisorProfileId)?.name ?? 'Supervisor';
         waitingReason = `Aguardando briefing de ${supName}`;
@@ -1006,7 +1049,12 @@ export class OfficePresenceService {
     else if (primaryProject) {
       worldActivity = 'project_standby';
       targetZoneType = 'coffee_lounge';
-      targetRoomHint = this.resolveRoomForZone('coffee_lounge', assignedFloor, assignedBuildingId, rooms);
+      targetRoomHint = this.resolveRoomForZone(
+        'coffee_lounge',
+        assignedFloor,
+        assignedBuildingId,
+        rooms
+      );
       busy = false;
     }
     // 11. Leisure free (connected idle agent with no active project)
@@ -1083,12 +1131,19 @@ export class OfficePresenceService {
     // 1. Assigned review/supervisor_approval step that is running or ready for review
     const assignedReview = tasks.find(t => {
       if (t.assigneeProfileId !== profile.id) return false;
-      if (t.status === 'completed' || t.status === 'cancelled' || t.status === 'failed' || t.status === 'rejected') {
+      if (
+        t.status === 'completed' ||
+        t.status === 'cancelled' ||
+        t.status === 'failed' ||
+        t.status === 'rejected'
+      ) {
         return false;
       }
       const stepType = t.metadata.stepType;
       const isReviewStep =
-        stepType === 'review' || stepType === 'supervisor_approval' || role?.roleCategory === 'reviewer';
+        stepType === 'review' ||
+        stepType === 'supervisor_approval' ||
+        role?.roleCategory === 'reviewer';
       if (!isReviewStep) return false;
       if (t.status === 'running') return true;
       if (t.reviewStatus !== 'pending_review') return false;
@@ -1160,7 +1215,10 @@ export class OfficePresenceService {
     return roleText.includes('research') || roleText.includes('pesquis');
   }
 
-  private isCeoProfile(profile: OrganizationalAgentProfile, role?: OrganizationalRole | null): boolean {
+  private isCeoProfile(
+    profile: OrganizationalAgentProfile,
+    role?: OrganizationalRole | null
+  ): boolean {
     if (role?.roleCategory === 'supervisor' || role?.isSupervisorRole) {
       return true;
     }
@@ -1385,7 +1443,10 @@ export class OfficePresenceService {
 
     for (const ws of workstations) {
       // Only include Office HQ and custom corporate buildings (include mansion only if explicitly configured)
-      if (ws.buildingId === 'mansion' && !officeSpace.floorAssignments.some(f => f.buildingId === 'mansion')) {
+      if (
+        ws.buildingId === 'mansion' &&
+        !officeSpace.floorAssignments.some(f => f.buildingId === 'mansion')
+      ) {
         continue;
       }
       const bucket = getOrCreateBucket(ws.buildingId, ws.floor);
@@ -1589,10 +1650,7 @@ export class OfficePresenceService {
       room?.buildingId ??
       (ws.id.startsWith('office_') ||
       ws.room_id.startsWith('office_') ||
-      (ws.position.x >= 44 &&
-        ws.position.x <= 76 &&
-        ws.position.z >= -10 &&
-        ws.position.z <= 20)
+      (ws.position.x >= 44 && ws.position.x <= 76 && ws.position.z >= -10 && ws.position.z <= 20)
         ? 'office_hq'
         : 'mansion');
 
@@ -1628,7 +1686,11 @@ export class OfficePresenceService {
     };
   }
 
-  private normalizeTier(rawTier: string | undefined, wsId: string, roomId: string): WorkstationTier {
+  private normalizeTier(
+    rawTier: string | undefined,
+    wsId: string,
+    roomId: string
+  ): WorkstationTier {
     if (
       rawTier === 'chief' ||
       rawTier === 'manager' ||
@@ -1769,10 +1831,20 @@ export class OfficePresenceService {
     ) {
       return 1;
     }
-    if (role?.roleCategory === 'reviewer' || text.includes('revisor') || text.includes('reviewer') || text.includes('qa')) {
+    if (
+      role?.roleCategory === 'reviewer' ||
+      text.includes('revisor') ||
+      text.includes('reviewer') ||
+      text.includes('qa')
+    ) {
       return 2;
     }
-    if (text.includes('pesquis') || text.includes('research') || text.includes('analista') || text.includes('analyst')) {
+    if (
+      text.includes('pesquis') ||
+      text.includes('research') ||
+      text.includes('analista') ||
+      text.includes('analyst')
+    ) {
       return 3;
     }
     if (text.includes('recep') || text.includes('support') || text.includes('atend')) {
