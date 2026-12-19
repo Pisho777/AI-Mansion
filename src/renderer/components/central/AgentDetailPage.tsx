@@ -12,6 +12,7 @@ import { useMansionStore, type AgentDetailSubtabId } from '../../store/useMansio
 import { PALETTE_PRESETS } from '../../visual/character-visuals';
 import { CharacterPortrait } from '../CharacterPortrait';
 import { VNOverlay } from '../VNOverlay';
+import { AgentActivityPanel } from './AgentActivityPanel';
 import { Badge, Button, EmptyState, FormField, PanelCard, StatusChip, TabsBar } from '../ui';
 
 interface AgentDetailPageProps {
@@ -422,6 +423,7 @@ export const AgentDetailPage: React.FC<AgentDetailPageProps> = ({ character, onN
 
   const subtabs: Array<{ id: AgentDetailSubtabId; label: string }> = [
     { id: 'conversation', label: t.central.agents.subtabs.conversation },
+    { id: 'activity', label: 'Atividade' },
     { id: 'profile', label: t.central.agents.subtabs.profile },
     { id: 'personality', label: t.central.agents.subtabs.personality },
     { id: 'role', label: t.central.agents.subtabs.role },
@@ -474,6 +476,14 @@ export const AgentDetailPage: React.FC<AgentDetailPageProps> = ({ character, onN
           <div style={{ height: '100%', minHeight: 460 }}>
             <VNOverlay embedded characterId={character.id} sessionId={ensuredSessionId} />
           </div>
+        )}
+
+        {agentDetailSubtab === 'activity' && (
+          <AgentActivityPanel
+            profileId={orgEntry?.profile.id ?? null}
+            characterId={character.id}
+            agentName={character.name}
+          />
         )}
 
         {agentDetailSubtab === 'profile' && (
