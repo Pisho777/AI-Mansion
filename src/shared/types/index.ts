@@ -1159,3 +1159,4 @@ export * from './blueprint';
 export * from './operations';
 export * from './agenda';
 export * from './provider-quota';
+export * from './activity';

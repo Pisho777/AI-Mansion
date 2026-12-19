@@ -66,6 +66,8 @@ export type BridgeEventType =
   | 'task.started'
   | 'task.completed'
   | 'task.failed'
+  /** OBS-ACTIVITY-01: one persisted activity timeline entry (payload.event: AgentActivityEvent) */
+  | 'activity.appended'
   | 'orchestration.updated'
   | 'ui.central.opened'
   | 'ui.central.closed'

@@ -531,6 +531,15 @@ contextBridge.exposeInMainWorld('aiMansion', {
       ipc.on('conversation:sessionState', (_e, data) => listener(data as { session: unknown })),
   },
 
+  /** OBS-ACTIVITY-01 — real agent activity timeline (read-only) */
+  activity: {
+    list: (query: Record<string, unknown> = {}) => ipc.invoke('activity:list', query),
+    summary: (target: { profileId?: string; characterId?: string }) =>
+      ipc.invoke('activity:summary', target),
+    onAppended: (listener: (event: unknown) => void) =>
+      ipc.on('activity:appended', (_e, data) => listener(data)),
+  },
+
   store: {
     snapshot: () => ipc.invoke('store:snapshot'),
     purchase: (itemId: string, quantity = 1) => ipc.invoke('store:purchase', { itemId, quantity }),

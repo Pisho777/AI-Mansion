@@ -3,6 +3,10 @@
 
 import type React from 'react';
 import type {
+  AgentActivityEvent,
+  AgentActivityPage,
+  AgentActivityQuery,
+  AgentActivitySummary,
   ApprovalType,
   BlueprintApplyRequest,
   BlueprintApplyResult,
@@ -590,6 +594,14 @@ declare global {
         refresh: (accountKey: string) => Promise<QuotaRefreshResult>;
         refreshAll: () => Promise<QuotaRefreshResult[]>;
         onUpdated: (listener: (overview: QuotaOverview) => void) => () => void;
+      };
+      activity: {
+        list: (query?: AgentActivityQuery) => Promise<AgentActivityPage>;
+        summary: (target: {
+          profileId?: string;
+          characterId?: string;
+        }) => Promise<AgentActivitySummary | null>;
+        onAppended: (listener: (event: AgentActivityEvent) => void) => () => void;
       };
       agentChat: {
         agents: () => Promise<OperationalAgentSummary[]>;

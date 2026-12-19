@@ -78,6 +78,20 @@ export type DeliverableProcessor = (params: {
   signal: AbortSignal;
 }) => Promise<DeliverableProcessorResult | null>;
 
+export interface OrchestratorExecutionSessionContext {
+  taskId: string;
+  taskTitle: string;
+  executionId: string;
+  runId: string;
+  sessionId: string;
+  agentId: string;
+  agentProfileId: string | null;
+  characterId: string | null;
+  channelId: string | null;
+  cwd: string | null;
+  startedAt: number;
+}
+
 export interface OrchestratorEngineOptions {
   registry: AdapterRegistry;
   database: MansionDatabase;
@@ -105,6 +119,11 @@ export interface OrchestratorEngineOptions {
   maxRevisions?: number;
   defaultStepTimeoutMs?: number;
   onAgentEvent?: (event: TypedAgentEvent) => void;
+  /**
+   * OBS-ACTIVITY-01: the adapter session an execution runs on is not a conversation. This
+   * links it to its task/profile/character/cwd so its events can be attributed and shown.
+   */
+  onExecutionSession?: (context: OrchestratorExecutionSessionContext) => void;
   onOrchestrationEvent?: (event: OrchestrationEvent) => void;
   onCharacterActivity?: (activity: {
     characterId: string;
@@ -147,6 +166,7 @@ export class OrchestratorEngine {
   private readonly maxRevisions: number;
   private readonly defaultStepTimeoutMs: number;
   private readonly onAgentEvent?: (event: TypedAgentEvent) => void;
+  private readonly onExecutionSession?: (context: OrchestratorExecutionSessionContext) => void;
   private readonly onOrchestrationEvent?: (event: OrchestrationEvent) => void;
   private readonly onCharacterActivity?: OrchestratorEngineOptions['onCharacterActivity'];
 
@@ -177,6 +197,7 @@ export class OrchestratorEngine {
     this.maxRevisions = options.maxRevisions ?? 1;
     this.defaultStepTimeoutMs = options.defaultStepTimeoutMs ?? 60_000;
     this.onAgentEvent = options.onAgentEvent;
+    this.onExecutionSession = options.onExecutionSession;
     this.onOrchestrationEvent = options.onOrchestrationEvent;
     this.onCharacterActivity = options.onCharacterActivity;
   }
@@ -1073,15 +1094,33 @@ export class OrchestratorEngine {
         promptSnapshot?.composedSystemPrompt ??
         `Tarefa orquestrada (${task.id}): ${task.title}. Critérios: ${task.acceptanceCriteria.join('; ') || 'concluir com clareza'}.`;
 
+      const taskCwd = this.resolveTaskCwd(task, orgProfile);
       const sessionId = await adapter.createSession({
         sessionId: generateUUID(),
         characterId: orgProfile?.characterId ?? orgProfile?.id ?? assignedAgent,
         model: orgProfile?.modelId,
         instructions: composedInstructions,
-        cwd: this.resolveTaskCwd(task, orgProfile),
+        cwd: taskCwd,
         tools: orgProfile?.tools,
       });
       control.sessionId = sessionId;
+      try {
+        this.onExecutionSession?.({
+          taskId: task.id,
+          taskTitle: task.title,
+          executionId,
+          runId,
+          sessionId,
+          agentId: assignedAgent,
+          agentProfileId: orgProfile?.id ?? null,
+          characterId: orgProfile?.characterId ?? null,
+          channelId: task.channelId ?? null,
+          cwd: taskCwd ?? null,
+          startedAt: now,
+        });
+      } catch {
+        // Observability must never break an execution.
+      }
       execRecord.sessionId = sessionId;
       this.database.saveExecution(execRecord);
 

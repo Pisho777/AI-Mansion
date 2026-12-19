@@ -15,6 +15,8 @@ import {
   type BridgeEventEnvelope,
 } from '@shared/types';
 import {
+  agentActivityQuerySchema,
+  activitySummaryTargetSchema,
   agentProviderBindingInputSchema,
   appPreferencesPatchSchema,
   bridgeWsClientMessageSchema,
@@ -452,7 +454,12 @@ export class LocalBridgeServer {
           agentId?: unknown;
           mode?: unknown;
         } | null;
-        const mode = raw?.mode === 'teleport' ? 'teleport' : raw?.mode === 'focus' || raw?.mode === undefined ? 'focus' : null;
+        const mode =
+          raw?.mode === 'teleport'
+            ? 'teleport'
+            : raw?.mode === 'focus' || raw?.mode === undefined
+              ? 'focus'
+              : null;
         if (!mode) {
           throw new ValidationError('mode must be "focus" or "teleport"');
         }
@@ -630,6 +637,26 @@ export class LocalBridgeServer {
       if (method === 'GET' && pathname === '/v1/organization') {
         const org = this.runtime.getOrganizationSnapshot();
         this.sendJson(res, 200, org ?? { available: false });
+        return;
+      }
+
+      // OBS-ACTIVITY-01 — persisted agent activity timeline and live summary (read-only)
+      if (method === 'GET' && pathname === '/v1/activity') {
+        const parsed = agentActivityQuerySchema.safeParse(Object.fromEntries(url.searchParams));
+        if (!parsed.success) {
+          throw new ValidationError(parsed.error.issues[0]?.message ?? 'Invalid activity query');
+        }
+        this.sendJson(res, 200, { ok: true, ...this.runtime.listActivity(parsed.data) });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/v1/activity/summary') {
+        const parsed = activitySummaryTargetSchema.safeParse(Object.fromEntries(url.searchParams));
+        if (!parsed.success) {
+          throw new ValidationError(parsed.error.issues[0]?.message ?? 'Invalid activity target');
+        }
+        const summary = this.runtime.getActivitySummary(parsed.data);
+        this.sendJson(res, 200, { ok: summary !== null, summary });
         return;
       }
 
