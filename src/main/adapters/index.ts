@@ -620,6 +620,10 @@ export class AdapterRegistry {
         this.statusCache.set(registryId, 'waiting_approval');
         return;
       }
+      if (event.type === 'approval_resolved') {
+        this.statusCache.set(registryId, 'working');
+        return;
+      }
       if (event.type === 'turn_complete') {
         this.statusCache.set(registryId, event.payload.status === 'failed' ? 'error' : 'idle');
       }

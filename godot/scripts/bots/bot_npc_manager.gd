@@ -167,6 +167,16 @@ func _on_office_presence_updated(payload: Dictionary) -> void:
 		_last_roster = (payload["officeRoster"] as Array).duplicate(true)
 		_has_roster_data = true
 		_reconcile_entries()
+		_refresh_panel_profile()
+
+
+func _refresh_panel_profile() -> void:
+	if conversation_panel == null or not conversation_panel.has_method("update_profile_view"):
+		return
+	for key in bots.keys():
+		var bot := bots[key] as SessionBotNPC
+		if is_instance_valid(bot) and bot.profile_id != "":
+			conversation_panel.call("update_profile_view", bot.session)
 
 
 func _on_backend_connection_changed(connected: bool, _reason: String) -> void:
@@ -899,8 +909,14 @@ static func _fallback_position(spec: Array) -> Vector3:
 # ---------------------------------------------------------------------------
 
 func _on_bot_interacted(bot: SessionBotNPC) -> void:
-	var target_sid := bot.session_id if bot.session_id != "" else bot.profile_id
-	open_session(target_sid, str(bot.session.get("characterId", "")), bot.get_title())
+	var cid := _s(bot.session, "characterId")
+	# An employee (organizational profile) may have no conversation yet: its profile id is not a
+	# session id. The panel shows the employee and creates the session with the first message.
+	if bot.profile_id != "" and conversation_panel != null and conversation_panel.has_method("open_for_profile"):
+		conversation_panel.call("open_for_profile", bot.session, bot.session_id)
+		bot_interacted.emit(bot.session_id, cid)
+		return
+	open_session(bot.session_id, cid, bot.get_title())
 
 
 func open_session(session_id: String, character_id: String, title: String = "") -> void:

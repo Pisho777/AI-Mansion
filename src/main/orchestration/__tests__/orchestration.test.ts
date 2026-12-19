@@ -247,6 +247,69 @@ describe('Bloco H: Multi-Agent Orchestration Engine', () => {
     await registry.shutdownAll();
   });
 
+  it('only waits for the Master when the CEO gate escalates a tool approval', async () => {
+    const runWith = async (delegated: boolean) => {
+      const title = `Com ferramenta ${delegated ? 'CEO' : 'Master'}`;
+      const registry = new AdapterRegistry({ logger });
+      const statuses: string[] = [];
+      const asked: string[] = [];
+      let answer: () => void = () => undefined;
+      const answered = new Promise<void>(r => (answer = r));
+      const manager = new ApprovalManager({
+        logger,
+        delegate: () =>
+          delegated ? { decision: 'approve', reason: 'rotina', decidedBy: 'ceo' } : null,
+        onRequest: r => {
+          asked.push(r.id);
+          setTimeout(() => {
+            statuses.push(db.listTasks().find(t => t.title === title)!.status);
+            manager.resolve(r.id, 'approve');
+          }, 5);
+        },
+      });
+      const adapter = new ScriptedSupervisorAdapter(async function* () {
+        yield {
+          type: 'approval_request',
+          payload: { approvalId: 'apr-1', tool: 'Bash', preview: 'ls', toolCallId: 'tc' },
+          source: 'hermes',
+          timestamp: Date.now(),
+        };
+        await answered;
+        statuses.push(db.listTasks().find(t => t.title === title)!.status);
+        yield {
+          type: 'message_complete',
+          payload: { text: 'Entrega pronta com a ferramenta.' },
+          source: 'hermes',
+          timestamp: Date.now(),
+        };
+        yield {
+          type: 'turn_complete',
+          payload: { status: 'completed' },
+          source: 'hermes',
+          timestamp: Date.now(),
+        };
+      });
+      adapter.resolveApproval = async () => answer();
+      registry.registerAdapter(adapter, { id: 'hermes', name: 'Hermes', enabled: true });
+      await registry.healthCheckAll();
+      const engine = new OrchestratorEngine({
+        registry,
+        database: db,
+        approvalManager: manager,
+        logger,
+      });
+      const task = engine.createOrchestratedTask({ title, assignee: 'hermes' });
+      await engine.executeTask(task.id);
+      return { statuses, asked };
+    };
+
+    expect(await runWith(true)).toEqual({ statuses: ['running'], asked: [] });
+    expect(await runWith(false)).toEqual({
+      statuses: ['waiting_approval', 'running'],
+      asked: ['apr-1'],
+    });
+  });
+
   it('handles security deny, timeout, cancellation, revision retry, reassignment, and crash recovery', async () => {
     const registry = new AdapterRegistry({ logger });
     const hangingAdapter = new ScriptedSupervisorAdapter(async function* () {

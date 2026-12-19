@@ -23,6 +23,9 @@ var pending_approvals_by_id: Dictionary = {} # approval_id -> Dictionary
 
 var current_character_id: String = "hermes"
 var current_session_id: String = ""
+## Employee (organizational profile) being shown; empty when talking to a fixed character.
+var current_profile: Dictionary = {}
+var _queued_prompt: String = ""
 var active_turn_session_id: String = ""
 var active_assistant_message_id: String = ""
 var active_error_text: String = ""
@@ -559,8 +562,75 @@ func bind_backend_client(client: BackendClientScript) -> void:
 		_on_snapshot_received(client.last_snapshot)
 
 func open_for_character(character_id: String = "hermes") -> void:
-	if character_id != "":
+	if not current_profile.is_empty():
+		current_session_id = ""
+	current_profile = {}
+	_queued_prompt = ""
+	_hide_error()
+	tool_activity_label.visible = false
+	if character_id != "" and character_id != current_character_id:
 		current_character_id = character_id
+		if not _session_belongs_to(current_session_id, character_id):
+			current_session_id = ""
+	_show_panel()
+
+func _session_belongs_to(session_id: String, character_id: String) -> bool:
+	for s in sessions_by_character.get(character_id, []):
+		if s is Dictionary and BackendClientScript.safe_str(s, "id") == session_id:
+			return true
+	return false
+
+## Opens the conversation with an employee from the office roster. `session_id` may be empty: the
+## conversation is then created, bound to this profile, when the Master sends the first message.
+func open_for_profile(entry: Dictionary, session_id: String = "") -> void:
+	current_profile = entry.duplicate(true)
+	_queued_prompt = ""
+	_hide_error()
+	tool_activity_label.visible = false
+	var cid := BackendClientScript.safe_str(entry, "characterId")
+	current_character_id = cid if cid != "" else "hermes"
+	current_session_id = session_id
+	if session_id != "" and not _session_belongs_to(session_id, current_character_id):
+		_upsert_session({
+			"id": session_id,
+			"characterId": current_character_id,
+			"agentProfileId": _profile_id(),
+			"title": _get_current_character_name(),
+		})
+	_show_panel()
+	if session_id != "" and _client != null and _client.is_backend_connected:
+		_client.fetch_session_messages(session_id)
+
+## Live status of the employee on screen (office presence updates).
+func update_profile_view(entry: Dictionary) -> void:
+	if current_profile.is_empty() or _entry_profile_id(entry) != _profile_id():
+		return
+	current_profile = entry.duplicate(true)
+	if visible:
+		_refresh_status_header()
+
+static func _entry_profile_id(entry: Dictionary) -> String:
+	return BackendClientScript.safe_str(entry, "profileId", BackendClientScript.safe_str(entry, "agentProfileId"))
+
+func _profile_id() -> String:
+	return _entry_profile_id(current_profile)
+
+## Conversations offered for what is on screen: an employee only sees its own.
+func _visible_sessions() -> Array:
+	var list: Array = sessions_by_character.get(current_character_id, [])
+	if current_profile.is_empty():
+		return list
+	var own: Array = []
+	for s in list:
+		if s is Dictionary and BackendClientScript.safe_str(s, "agentProfileId") == _profile_id():
+			own.append(s)
+	return own
+
+func _create_current_session() -> void:
+	var title := _get_current_character_name() if not current_profile.is_empty() else ""
+	_client.create_session(current_character_id, title, "", _profile_id())
+
+func _show_panel() -> void:
 	show_locate_feedback(true, "")
 	visible = true
 	_layout_responsive_stage()
@@ -589,8 +659,10 @@ func open_for_session(session_id: String, character_id: String = "", title: Stri
 				break
 		if not known:
 			_upsert_session({"id": session_id, "characterId": character_id, "title": title if title != "" else "Sessão"})
-	current_session_id = session_id
 	open_for_character(current_character_id)
+	current_session_id = session_id
+	_render_session_selector()
+	_render_messages()
 	if _client != null and _client.is_backend_connected:
 		_client.fetch_session_messages(session_id)
 
@@ -608,7 +680,7 @@ func start_new_session() -> void:
 		return
 	active_error_text = ""
 	_hide_error()
-	_client.create_session(current_character_id)
+	_create_current_session()
 
 func send_prompt(text: String) -> void:
 	var trimmed := text.strip_edges()
@@ -618,8 +690,10 @@ func send_prompt(text: String) -> void:
 		_show_error("Sem conexão com o backend da AI MANSION.")
 		return
 	if current_session_id == "":
-		_client.create_session(current_character_id)
-		_show_error("Criando sessão... envie novamente em um instante.")
+		var already_creating := _queued_prompt != ""
+		_queued_prompt = trimmed if not already_creating else "%s\n%s" % [_queued_prompt, trimmed]
+		if not already_creating:
+			_create_current_session()
 		return
 
 	_hide_error()
@@ -661,6 +735,10 @@ func _on_character_selected(idx: int) -> void:
 		return
 	var ch: Dictionary = characters[idx]
 	current_character_id = BackendClientScript.safe_str(ch, "id", "hermes")
+	current_profile = {}
+	_queued_prompt = ""
+	tool_activity_label.visible = false
+	_hide_error()
 	current_session_id = ""
 	show_locate_feedback(true, "")
 	_render_session_selector()
@@ -670,7 +748,7 @@ func _on_character_selected(idx: int) -> void:
 		_client.fetch_sessions(current_character_id)
 
 func _on_session_selected(idx: int) -> void:
-	var list: Array = sessions_by_character.get(current_character_id, [])
+	var list: Array = _visible_sessions()
 	if idx < 0 or idx >= list.size():
 		return
 	var sess: Dictionary = list[idx]
@@ -684,7 +762,7 @@ func _on_backend_connection_changed(connected: bool, reason: String) -> void:
 		_show_error("Conexão com o backend perdida (%s). Reconectando..." % reason)
 	else:
 		_hide_error()
-		if _client != null:
+		if _client != null and (visible or current_profile.is_empty()):
 			_client.fetch_sessions(current_character_id)
 	_refresh_status_header()
 
@@ -730,11 +808,15 @@ func _on_sessions_loaded(character_id: String, sessions: Array) -> void:
 func _on_session_created(sess: Dictionary) -> void:
 	_upsert_session(sess)
 	var cid := BackendClientScript.safe_str(sess, "characterId")
-	if cid == current_character_id:
+	if cid == current_character_id and (current_profile.is_empty() or BackendClientScript.safe_str(sess, "agentProfileId") == _profile_id()):
 		current_session_id = BackendClientScript.safe_str(sess, "id")
 		messages_by_session[current_session_id] = []
 		_render_session_selector()
 		_render_messages()
+		if _queued_prompt != "":
+			var queued := _queued_prompt
+			_queued_prompt = ""
+			send_prompt(queued)
 
 func _on_messages_loaded(session_id: String, messages: Array) -> void:
 	messages_by_session[session_id] = messages.duplicate(true)
@@ -788,6 +870,9 @@ func _on_event_received(env: Dictionary) -> void:
 	# Strictly enforce per-character & per-session isolation
 	if char_id != "" and char_id != current_character_id:
 		return
+	# Events of other work (another conversation, or a workflow task without a conversation) must
+	# not write on this one.
+	var is_own_event := sess_id != "" and sess_id == current_session_id
 
 	if ev_type == "agent.connected" or ev_type == "agent.disconnected" or ev_type == "agent.status_changed":
 		if ev_type == "agent.disconnected":
@@ -813,8 +898,10 @@ func _on_event_received(env: Dictionary) -> void:
 		_refresh_controls()
 	elif ev_type == "tool.started":
 		var tname := BackendClientScript.safe_str(payload, "toolName")
-		tool_activity_label.text = "⚙ Executando ferramenta: %s..." % tname
-		tool_activity_label.visible = tname != ""
+		if is_own_event:
+			tool_activity_label.text = "⚙ Executando ferramenta: %s..." % tname
+		if is_own_event:
+			tool_activity_label.visible = tname != ""
 	elif ev_type == "tool.completed" or ev_type == "tool.failed":
 		tool_activity_label.visible = false
 	elif ev_type == "run.completed":
@@ -844,7 +931,8 @@ func _on_event_received(env: Dictionary) -> void:
 			active_turn_session_id = ""
 			active_assistant_message_id = ""
 		tool_activity_label.visible = false
-		_show_error(err_msg)
+		if is_own_event:
+			_show_error(err_msg)
 		if sess_id == current_session_id:
 			_render_messages()
 		_refresh_controls()
@@ -859,9 +947,8 @@ func _on_approval_requested(ap: Dictionary) -> void:
 	if aid == "":
 		return
 	pending_approvals_by_id[aid] = ap
+	# Never opens by itself: the CEO decides routine tools and the Central lists the rest.
 	_refresh_approval_card()
-	if not visible:
-		open_for_character(BackendClientScript.safe_str(ap, "characterId", "hermes"))
 
 func _on_approval_resolved(res: Dictionary) -> void:
 	var aid := BackendClientScript.safe_str(res, "approvalId")
@@ -870,6 +957,9 @@ func _on_approval_resolved(res: Dictionary) -> void:
 
 func _on_request_error(_action: String, code: String, message: String, _status_code: int) -> void:
 	_show_error("%s: %s" % [code, message])
+	if _action == "create_session" and _queued_prompt != "":
+		message_input.text = _queued_prompt
+		_queued_prompt = ""
 	if active_turn_session_id != "" and _action == "send_message":
 		active_turn_session_id = ""
 		active_assistant_message_id = ""
@@ -899,13 +989,13 @@ func _upsert_session(sess: Dictionary) -> void:
 	sessions_by_character[cid] = list
 
 func _ensure_active_session_for_character() -> void:
-	var list: Array = sessions_by_character.get(current_character_id, [])
+	var list: Array = _visible_sessions()
 	if current_session_id == "":
 		if not list.is_empty():
 			current_session_id = BackendClientScript.safe_str(list[0], "id")
 			if _client != null and not messages_by_session.has(current_session_id):
 				_client.fetch_session_messages(current_session_id)
-		elif _client != null and _client.is_backend_connected:
+		elif current_profile.is_empty() and _client != null and _client.is_backend_connected:
 			_client.create_session(current_character_id)
 	_render_session_selector()
 	_render_messages()
@@ -977,7 +1067,7 @@ func _render_session_selector() -> void:
 	if session_selector == null:
 		return
 	session_selector.clear()
-	var list: Array = sessions_by_character.get(current_character_id, [])
+	var list: Array = _visible_sessions()
 	var selected_idx := 0
 	for i in range(list.size()):
 		var s: Dictionary = list[i]
@@ -1137,12 +1227,30 @@ func _get_current_character_snapshot() -> Dictionary:
 			return ch
 	return {}
 
+## What the header describes: the employee on screen (own provider, model and status) or the
+## fixed character.
+func _get_status_source() -> Dictionary:
+	if current_profile.is_empty():
+		return _get_current_character_snapshot()
+	var view := current_profile.duplicate(true)
+	view["agentId"] = BackendClientScript.safe_str(view, "providerAdapterId", BackendClientScript.safe_str(view, "agentId", "-"))
+	view["role"] = BackendClientScript.safe_str(view, "roleName", "Agente IA")
+	view["room"] = BackendClientScript.safe_str(view, "targetRoomHint", "-")
+	view["capabilities"] = BackendClientScript.safe_dict(_get_current_character_snapshot(), "capabilities")
+	return view
+
 func _get_current_character_name() -> String:
+	if not current_profile.is_empty():
+		for key in ["displayName", "name", "title", "characterName", "roleName"]:
+			var n := BackendClientScript.safe_str(current_profile, key).strip_edges()
+			if n != "":
+				return n
+		return "Funcionário"
 	var ch := _get_current_character_snapshot()
 	return BackendClientScript.safe_str(ch, "displayName", current_character_id.capitalize())
 
 func _refresh_status_header() -> void:
-	var ch := _get_current_character_snapshot()
+	var ch := _get_status_source()
 	var backend_ok := _client != null and _client.is_backend_connected
 	backend_status_label.text = "● Backend: Conectado" if backend_ok else "○ Backend: Offline"
 	backend_status_label.add_theme_color_override("font_color", Color(0.50, 0.92, 0.60) if backend_ok else Color(1.0, 0.56, 0.56))
@@ -1210,7 +1318,7 @@ func _refresh_status_header() -> void:
 	_refresh_controls()
 
 func _refresh_controls() -> void:
-	var ch := _get_current_character_snapshot()
+	var ch := _get_status_source()
 	var caps := BackendClientScript.safe_dict(ch, "capabilities")
 	var can_cancel := BackendClientScript.safe_bool(caps, "cancellation", true)
 	var busy := active_turn_session_id != ""
@@ -1219,7 +1327,7 @@ func _refresh_controls() -> void:
 	if reconnect_btn != null:
 		var backend_ok := _client != null and _client.is_backend_connected
 		var agent_ok := backend_ok and BackendClientScript.safe_bool(ch, "connected", false)
-		reconnect_btn.visible = not agent_ok
+		reconnect_btn.visible = not agent_ok and (current_profile.is_empty() or not backend_ok)
 
 func show_locate_feedback(ok: bool, message: String) -> void:
 	if locate_feedback_label == null:
@@ -1245,7 +1353,9 @@ func _emit_locate_request(mode: String) -> void:
 			break
 	var ch := _get_current_character_snapshot()
 	var resolved_character_id := BackendClientScript.safe_str(active_session, "characterId", current_character_id)
-	var resolved_agent_id := BackendClientScript.safe_str(active_session, "agentProfileId")
+	var resolved_agent_id := _profile_id()
+	if resolved_agent_id == "":
+		resolved_agent_id = BackendClientScript.safe_str(active_session, "agentProfileId")
 	if resolved_agent_id == "":
 		resolved_agent_id = BackendClientScript.safe_str(active_session, "agentId")
 	if resolved_agent_id == "":
@@ -1285,6 +1395,12 @@ func _rebuild_model_selector() -> void:
 
 	if not backend_ok:
 		model_selector.add_item("Modelo: (offline)")
+		model_selector.disabled = true
+		return
+	if not current_profile.is_empty():
+		# The employee's model comes from its profile; changing it here would rebind the character.
+		var pm := BackendClientScript.safe_str(current_profile, "modelId")
+		model_selector.add_item(pm if pm != "" else "Modelo padrão")
 		model_selector.disabled = true
 		return
 

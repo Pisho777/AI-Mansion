@@ -890,14 +890,39 @@ func _setup_pause_and_central_ui() -> void:
 				pause_menu.update_shutdown_status(st)
 		)
 		backend_client.preferences_loaded.connect(_on_backend_preferences_loaded)
-		backend_client.approval_requested.connect(func(_ap: Dictionary) -> void:
+		backend_client.approval_requested.connect(func(ap: Dictionary) -> void:
 			_play_sfx("res://assets/audio/sfx/chime.wav")
+			_show_approval_notice(ap)
 		)
 		backend_client.backend_connection_changed.connect(func(connected: bool, _reason: String) -> void:
 			if connected:
 				backend_client.fetch_preferences()
 				backend_client.fetch_store_snapshot()
 		)
+
+## Discreet notice: only irreversible actions get here (the CEO decides the rest). It never takes
+## the screen or the keyboard; the decision is made in the Central.
+func _show_approval_notice(ap: Dictionary) -> void:
+	var old := $HUD.get_node_or_null("ApprovalNotice")
+	if old != null:
+		old.name = "ApprovalNoticeOld"
+		old.queue_free()
+	var notice := Label.new()
+	notice.name = "ApprovalNotice"
+	notice.text = "⚠ Ação irreversível aguardando você: %s. Veja em Central > Alertas e Aprovações." % str(ap.get("resource", "ferramenta"))
+	notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	notice.add_theme_font_size_override("font_size", 15)
+	notice.add_theme_color_override("font_color", Color(1.0, 0.86, 0.42))
+	notice.add_theme_color_override("font_outline_color", Color(0.05, 0.04, 0.08))
+	notice.add_theme_constant_override("outline_size", 6)
+	$HUD.add_child(notice)
+	notice.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	notice.offset_top = 64.0
+	get_tree().create_timer(15.0).timeout.connect(func() -> void:
+		if is_instance_valid(notice):
+			notice.queue_free()
+	)
 
 func _sync_preferences_to_backend() -> void:
 	if backend_client == null or not backend_client.is_backend_connected:
@@ -2437,7 +2462,7 @@ func _resolve_world_actor_for_locate(payload: Dictionary) -> Node3D:
 		if sid == "" and aid == "" and bot_manager != null:
 			for bsid in bot_manager.bots.keys():
 				var bot := bot_manager.bots[bsid] as SessionBotNPC
-				if is_instance_valid(bot) and (bot.visual_character_id == cid or str(bot.session.get("characterId", "")) == cid):
+				if is_instance_valid(bot) and (bot.visual_character_id == cid or BackendClientScript.safe_str(bot.session, "characterId") == cid):
 					return bot
 
 	return null

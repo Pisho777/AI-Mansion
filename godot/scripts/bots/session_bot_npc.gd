@@ -509,7 +509,7 @@ func has_live_connection() -> bool:
 
 
 func get_title() -> String:
-	var t := str(session.get("title", "")).strip_edges()
+	var t := _safe_str_val(session, "title").strip_edges()
 	if t != "":
 		return t
 	if channel_name != "" and role_name != "":
@@ -636,7 +636,7 @@ func get_nameplate_info() -> Dictionary:
 		label += " (%s)" % tool
 	info["state_label"] = label
 	info["subtitle"] = get_title()
-	var cid := str(session.get("characterId", ""))
+	var cid := _safe_str_val(session, "characterId")
 	if world_activity == "waiting_master_approval":
 		info["accent"] = Color(1.0, 0.86, 0.32)
 	else:

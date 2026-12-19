@@ -1115,30 +1115,46 @@ export class OrchestratorEngine {
             } else if (enriched.type === 'message_complete' && enriched.payload.text) {
               accumulatedText = enriched.payload.text;
             } else if (enriched.type === 'approval_request') {
-              this.database.updateTask(task.id, { status: 'waiting_approval' });
-              this.database.saveExecution({ ...execRecord, status: 'waiting_approval' });
-              if (this.approvalManager) {
+              const markWaiting = () => {
+                this.database.updateTask(task.id, { status: 'waiting_approval' });
+                this.database.saveExecution({ ...execRecord, status: 'waiting_approval' });
+              };
+              if (!this.approvalManager) {
+                markWaiting();
+              } else {
                 const reqApprovalId = enriched.payload.approvalId;
-                void this.approvalManager
-                  .requestDetailed({
-                    id: reqApprovalId,
-                    agentId: assignedAgent,
-                    type: inferAdapterApprovalType(enriched.payload.tool),
-                    resource: enriched.payload.tool,
-                    preview: enriched.payload.preview,
-                    details: enriched.payload.input ? { input: enriched.payload.input } : undefined,
-                    correlationId: runId,
-                  })
-                  .then(async ({ decision, reason }) => {
-                    const adapterDecision = decision === 'reject' ? 'reject' : 'approve';
-                    await adapter
-                      .resolveApproval(
-                        reqApprovalId,
-                        adapterDecision,
-                        reason ?? 'Orchestrator approval'
-                      )
-                      .catch(() => undefined);
-                  });
+                const outcome = this.approvalManager.requestDetailed({
+                  id: reqApprovalId,
+                  agentId: assignedAgent,
+                  type: inferAdapterApprovalType(enriched.payload.tool),
+                  resource: enriched.payload.tool,
+                  preview: enriched.payload.preview,
+                  details: enriched.payload.input ? { input: enriched.payload.input } : undefined,
+                  correlationId: runId,
+                });
+                // The CEO gate answers at once; the task only waits when the Master was asked.
+                const asksMaster = this.approvalManager
+                  .getPending()
+                  .some(r => r.id === reqApprovalId);
+                if (asksMaster) markWaiting();
+                void outcome.then(async ({ decision, reason }) => {
+                  if (
+                    asksMaster &&
+                    this.activeRuns.has(task.id) &&
+                    this.database.getTask(task.id)?.status === 'waiting_approval'
+                  ) {
+                    this.database.updateTask(task.id, { status: 'running' });
+                    this.database.saveExecution({ ...execRecord, status: 'running' });
+                  }
+                  const adapterDecision = decision === 'reject' ? 'reject' : 'approve';
+                  await adapter
+                    .resolveApproval(
+                      reqApprovalId,
+                      adapterDecision,
+                      reason ?? 'Orchestrator approval'
+                    )
+                    .catch(() => undefined);
+                });
               }
             } else if (enriched.type === 'error') {
               streamError = enriched.payload.message;

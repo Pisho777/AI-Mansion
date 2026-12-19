@@ -406,8 +406,10 @@ func fetch_sessions(character_id: String = "") -> void:
 		sessions_loaded.emit(character_id, safe_array(data, "sessions"))
 	)
 
-func create_session(character_id: String, title: String = "", system_prompt: String = "") -> void:
+func create_session(character_id: String, title: String = "", system_prompt: String = "", agent_profile_id: String = "") -> void:
 	var body := {"characterId": character_id}
+	if agent_profile_id != "":
+		body["agentProfileId"] = agent_profile_id
 	if title.strip_edges() != "":
 		body["title"] = title.strip_edges()
 	if system_prompt != "":

@@ -790,6 +790,28 @@ describe('WS Codec + LocalBridgeServer + MansionRuntime', () => {
     await wsClient.waitForEnvelope(
       e => e.event_type === 'run.completed' && e.session_id === session.id
     );
+
+    // Decided by the CEO gate: nothing is asked on the Master's screen
+    const askedBefore = wsClient.envelopes.filter(
+      e => e.event_type === 'approval.requested'
+    ).length;
+    approvalManager.setDelegate(() => ({
+      decision: 'approve',
+      reason: 'rotina',
+      decidedBy: 'ceo',
+    }));
+    const ceoRes = await fetch(`${baseUrl}/v1/sessions/${session.id}/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ characterId: 'hermes', content: '[approval] routine' }),
+    });
+    const { assistantMessageId } = (await ceoRes.json()) as SendConversationMessageResult;
+    await wsClient.waitForEnvelope(
+      e => e.event_type === 'run.completed' && e.message_id === assistantMessageId
+    );
+    expect(wsClient.envelopes.filter(e => e.event_type === 'approval.requested')).toHaveLength(
+      askedBefore
+    );
   });
 
   it('pauses one character individually, refuses its messages, and broadcasts to several characters', async () => {

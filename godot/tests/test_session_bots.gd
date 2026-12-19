@@ -240,6 +240,31 @@ func _run_tests() -> void:
 	_assert(panel.visible and panel.current_session_id == "s_ollama" and panel.current_character_id == "local", "another bot opens its own session")
 	panel.close_panel()
 
+	# 5b. An employee without a conversation: no "<null>", no profile id used as session id
+	var employee := {
+		"profileId": "prof_animador", "characterId": null, "characterName": "Hermes", "displayName": "Animador",
+		"providerAdapterId": "hermes", "roleName": "Animador", "sessionId": null, "connected": true,
+		"operationalStatus": "working", "worldActivity": "working_at_desk", "targetRoomHint": null, "updatedAt": 5,
+	}
+	var emp_bot := SessionBotNPC.new()
+	emp_bot.setup(employee)
+	root.add_child(emp_bot)
+	mgr._on_bot_interacted(emp_bot)
+	_assert(panel.visible and panel.current_session_id == "", "employee without conversation opens without a fake session")
+	_assert(panel.current_character_id == "hermes" and panel.title_label.text.contains("Animador") and not panel.title_label.text.contains("null"), "employee header shows its own name (%s)" % panel.title_label.text)
+	_assert(not panel.subtitle_label.text.contains("null") and panel.operational_status_label.text.contains("working"), "employee header shows its own state")
+	panel._on_event_received({"event_type": "tool.started", "character_id": null, "session_id": "outra", "payload": {"toolName": "PowerShell"}})
+	_assert(not panel.tool_activity_label.visible, "a workflow tool does not show in another conversation")
+	panel._on_session_created({"id": "s_emp", "characterId": "hermes", "agentProfileId": "prof_animador", "title": "Animador"})
+	_assert(panel.current_session_id == "s_emp", "the conversation created for the employee becomes current")
+	panel.close_panel()
+	emp_bot.free()
+
+	# 5c. Approvals never open the panel by themselves
+	panel._on_approval_requested({"id": "ap_1", "agentId": "claude", "characterId": null, "resource": "Bash"})
+	_assert(not panel.visible, "an approval request does not open the conversation window")
+	panel._on_approval_resolved({"approvalId": "ap_1"})
+
 	# ------------------------------------------------------------------
 	# 6. Removal when a session leaves the list (+ slot reuse)
 	# ------------------------------------------------------------------

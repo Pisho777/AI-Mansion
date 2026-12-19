@@ -1397,7 +1397,10 @@ export class MansionRuntime {
         });
         break;
       case 'approval_request':
-        this.refreshSessionState(sessionId, { operationalStatus: 'waiting_approval' });
+        // Only when it really waits for the Master; the CEO gate decides the rest instantly.
+        if (this.emittedApprovalRequests.has(event.payload.approvalId)) {
+          this.refreshSessionState(sessionId, { operationalStatus: 'waiting_approval' });
+        }
         break;
       case 'approval_resolved':
         this.refreshSessionState(sessionId, { operationalStatus: 'working' });
@@ -1914,12 +1917,14 @@ export class MansionRuntime {
   }
 
   handleApprovalResolved(resolution: ApprovalResolution): void {
-    this.emittedApprovalRequests.delete(resolution.approvalId);
+    const wasShownToMaster = this.emittedApprovalRequests.delete(resolution.approvalId);
     this.settledApprovalIds.add(resolution.approvalId);
     if (this.settledApprovalIds.size > 1000) {
       const oldest = this.settledApprovalIds.values().next().value;
       if (oldest) this.settledApprovalIds.delete(oldest);
     }
+    // Decided by the CEO gate: it was never shown, so there is nothing to close on screen.
+    if (!wasShownToMaster) return;
     const pending = this.findActiveTurnForAnyAgent();
     const agentId = pending?.agentId ?? 'hermes';
     const characterId = pending?.characterId ?? this.resolveCharacterIdForAgent(agentId);
@@ -2507,22 +2512,17 @@ export class MansionRuntime {
       }
 
       case 'approval_request': {
-        this.handleApprovalRequest({
-          id: event.payload.approvalId,
-          agentId: corr.agentId,
-          agentName: corr.agentId,
-          type: 'command_exec',
-          resource: event.payload.tool,
-          preview: event.payload.preview,
-          timestamp: event.timestamp,
-          timeoutMs: 60_000,
-          defaultDecision: 'reject',
-        });
+        // Not published from here: the ApprovalManager is the only source of approvals shown to the
+        // Master (handleApprovalRequest via onRequest). The orchestrator forwards this event before
+        // the CEO gate decides, so publishing it would ask the Master about routine tools.
         break;
       }
 
       case 'approval_resolved': {
-        if (!this.emittedApprovalRequests.has(event.payload.approvalId)) {
+        if (
+          !this.emittedApprovalRequests.has(event.payload.approvalId) &&
+          !this.settledApprovalIds.has(event.payload.approvalId)
+        ) {
           const resolvedTurn = this.findActiveTurnForAgent(corr.agentId);
           this.publishEnvelope({
             eventType: 'approval.resolved',
