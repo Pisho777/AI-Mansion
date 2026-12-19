@@ -436,6 +436,22 @@ func resolve_action_target(action_type: String, target_id: String, target_floor:
 						"occupied_by": "",
 						"accessible": true,
 					}
+		if is_inside_tree():
+			for n in get_tree().get_nodes_in_group(NpcPathPlanner.ELEVATOR_GROUP):
+				var lift := n as ElevatorSystem
+				if lift == null or not lift.get_floor_specs().any(func(f: Dictionary) -> bool: return int(f["storey"]) == target_floor):
+					continue
+				var landing := NpcPathPlanner.elevator_landing(lift, target_floor)
+				return {
+					"found": true,
+					"floor": target_floor,
+					"room_id": EstateBuilderScript.get_room_id_for_position(landing),
+					"position": landing,
+					"object_id": "",
+					"interaction_kinds": [],
+					"occupied_by": "",
+					"accessible": true,
+				}
 		return {"found": false, "code": "FLOOR_UNREACHABLE", "reason": "Sem escada acessível para pavimento %d" % target_floor}
 
 	if action_type == "move_to_room":
@@ -499,6 +515,11 @@ func check_reachability(from_pos: Vector3, to_pos: Vector3, from_floor: int = -1
 			"waypoints": _build_fallback_waypoints(from_pos, to_pos, f0, f1),
 			"navmesh_verified": false,
 		}
+
+	# Stairs of the estate and the elevator are links of the navigation map.
+	var route := NpcPathPlanner.plan(get_tree() if is_inside_tree() else null, nav_map, from_pos, to_pos)
+	if not route.is_empty():
+		return {"reachable": true, "waypoints": route, "navmesh_verified": true, "reason": ""}
 
 	if f0 == f1:
 		var res := _verify_nav_segment(nav_map, from_pos, to_pos)

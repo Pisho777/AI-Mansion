@@ -137,6 +137,7 @@ func _run_tests() -> void:
 	sign.interact(null)  # same path as the player pressing E
 	var guard := 0
 	while (lw.get("_bake_queued") or nav.is_baking()) and guard < 600:
+		OS.delay_msec(10)
 		await process_frame
 		await physics_frame
 		guard += 1
@@ -151,7 +152,9 @@ func _run_tests() -> void:
 
 	# Navigation reaches into the new lot (EstateLotWorld's own rebake completed above)
 	nav.bake_navigation_mesh(false)
-	for _i in range(4):
+	# The bake and the map update run on worker threads, and headless frames take no time at all.
+	for _i in range(40):
+		OS.delay_msec(10)
 		await physics_frame
 	print("navmesh polygons: ", nav.navigation_mesh.get_polygon_count(), " map=", nav.get_navigation_map(), " world map=", world_root.get_world_3d().navigation_map)
 	var nav_map := nav.get_navigation_map()

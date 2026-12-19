@@ -525,12 +525,19 @@ func _run_tests() -> void:
 	var audit_nav := estate.get_node("NavigationRegion3D") as NavigationRegion3D
 	var audit_guard := 0
 	while audit_nav.is_baking() and audit_guard < 600:
+		# Real time: the bake runs on a worker thread and headless frames take no time at all.
+		OS.delay_msec(10)
 		await process_frame
 		audit_guard += 1
 	audit_nav.bake_navigation_mesh(false)
 	await _step_physics(4)
 	var audit_nav_map := audit_nav.get_navigation_map()
-	NavigationServer3D.map_force_update(audit_nav_map)
+	# The map picks up a new bake on a worker thread; until then every query answers (0, 0, 0).
+	for _i in range(300):
+		if NavigationServer3D.map_get_closest_point(audit_nav_map, Vector3(0.0, 0.5, 2.0)) != Vector3.ZERO:
+			break
+		OS.delay_msec(5)
+		await physics_frame
 
 	var audit_bot := AIAgentScript.new()
 	audit_bot.agent_id = "audit"

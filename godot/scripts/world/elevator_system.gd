@@ -35,6 +35,13 @@ const DOOR_SPEED: float = 2.2
 const AUTO_CLOSE_COOLDOWN: float = 1.4
 const _NO_QUEUE: int = -999999
 
+## NPC passengers (NPC-NAV-01). They never call request_floor() themselves: the elevator
+## serves them between the Master's calls.
+const NPC_CAPACITY: int = 4
+const NPC_HOLD_SEC: float = 7.0   # longest wait for someone walking in or out
+const NPC_DEPART_SEC: float = 0.8 # time for others to walk in after the last passenger
+const NPC_CALL_SEC: float = 1.0   # idle time before leaving to fetch an NPC elsewhere
+
 var elevator_id: String = "elevator_main"
 var shaft_center_xz: Vector2 = Vector2.ZERO
 var door_dir: Vector3 = Vector3(0.0, 0.0, 1.0)
@@ -72,6 +79,8 @@ var _move_elapsed: float = 0.0
 var _move_duration: float = 0.5
 var _queued_storey: int = _NO_QUEUE
 var _is_setup: bool = false
+var _npc_rides: Array[Dictionary] = [] # {npc, from, to, phase: wait|board|ride|exit, slot}
+var _npc_timer: float = 0.0
 
 
 class ElevatorCallInteractable extends StaticBody3D:
@@ -363,6 +372,7 @@ func _build_shaft_and_cabin() -> void:
 		prox_area.position = Vector3(0.0, 1.2, SHAFT_HALF + 1.4)
 		prox_area.monitoring = true
 		prox_area.monitorable = false
+		prox_area.collision_mask = 1 | NpcMover.NPC_LAYER
 		var prox_col := CollisionShape3D.new()
 		var prox_box := BoxShape3D.new()
 		prox_box.size = Vector3(2.6, 2.4, 2.8)
@@ -463,6 +473,7 @@ func _build_shaft_and_cabin() -> void:
 	_cabin_area.position = Vector3(0.0, 1.15, 0.0)
 	_cabin_area.monitoring = true
 	_cabin_area.monitorable = false
+	_cabin_area.collision_mask = 1 | NpcMover.NPC_LAYER
 	var occ_col := CollisionShape3D.new()
 	var occ_box := BoxShape3D.new()
 	occ_box.size = Vector3(CABIN_SIZE - 0.16, 2.5, CABIN_SIZE - 0.16)
@@ -652,6 +663,9 @@ func _process_idle(delta: float) -> void:
 				_update_door_colliders()
 
 
+	_serve_npcs(delta)
+
+
 func _process_opening(delta: float) -> void:
 	doors_locked = false
 	_open_amount = move_toward(_open_amount, 1.0, DOOR_SPEED * delta)
@@ -763,6 +777,128 @@ func request_floor(p_storey: int) -> bool:
 
 func call_to_storey(p_storey: int) -> bool:
 	return request_floor(p_storey)
+
+
+# ---------------------------------------------------------------- NPC passengers
+
+func has_storey(p_storey: int) -> bool:
+	return _floor_by_storey.has(p_storey)
+
+
+func npc_queue_size() -> int:
+	return _npc_rides.size()
+
+
+func npc_request_ride(npc: Node3D, from_storey: int, to_storey: int) -> bool:
+	if not _is_setup or from_storey == to_storey or not _floor_by_storey.has(from_storey) or not _floor_by_storey.has(to_storey):
+		return false
+	npc_cancel_ride(npc)
+	_npc_rides.append({"npc": npc, "from": from_storey, "to": to_storey, "phase": "wait", "slot": -1})
+	return true
+
+
+func npc_cancel_ride(npc: Node3D) -> void:
+	for i in range(_npc_rides.size() - 1, -1, -1):
+		if is_same(_npc_rides[i]["npc"], npc):
+			_npc_rides.remove_at(i)
+
+
+func _npc_ride(npc: Node3D) -> Dictionary:
+	for r in _npc_rides:
+		if is_same(r["npc"], npc):
+			return r
+	return {}
+
+
+## Place in the line of those waiting on the same landing.
+func npc_wait_index(npc: Node3D) -> int:
+	var me := _npc_ride(npc)
+	var n := 0
+	for r in _npc_rides:
+		if is_same(r["npc"], npc):
+			break
+		if r["phase"] == "wait" and r["from"] == me.get("from"):
+			n += 1
+	return n
+
+
+func npc_slot(npc: Node3D) -> int:
+	return maxi(0, int(_npc_ride(npc).get("slot", 0)))
+
+
+## Lets a waiting NPC walk in: cabin here, doors open, nobody walking out, room left, and
+## the Master not inside (NPCs take the next ride).
+func npc_try_board(npc: Node3D) -> bool:
+	var ride := _npc_ride(npc)
+	if ride.is_empty() or _player_inside or state != State.IDLE or current_storey != int(ride["from"]) or _open_amount < 0.9:
+		return false
+	var used: Array[int] = []
+	for r in _npc_rides:
+		if r["phase"] == "exit" or (r["phase"] == "ride" and int(r["to"]) == current_storey):
+			return false
+		if int(r["slot"]) >= 0:
+			used.append(int(r["slot"]))
+	for s in range(NPC_CAPACITY):
+		if not used.has(s):
+			ride["slot"] = s
+			ride["phase"] = "board"
+			_npc_timer = 0.0
+			return true
+	return false
+
+
+func npc_boarded(npc: Node3D) -> void:
+	_set_npc_phase(npc, "ride")
+
+
+func npc_can_leave(npc: Node3D) -> bool:
+	var ride := _npc_ride(npc)
+	return not ride.is_empty() and state == State.IDLE and current_storey == int(ride["to"]) and _open_amount >= 0.9
+
+
+func npc_leaving(npc: Node3D) -> void:
+	_set_npc_phase(npc, "exit")
+
+
+func _set_npc_phase(npc: Node3D, phase: String) -> void:
+	var ride := _npc_ride(npc)
+	if not ride.is_empty():
+		ride["phase"] = phase
+		_npc_timer = 0.0
+
+
+## Decides the next trip for NPC passengers while the elevator is idle.
+func _serve_npcs(delta: float) -> void:
+	for i in range(_npc_rides.size() - 1, -1, -1):
+		if not is_instance_valid(_npc_rides[i]["npc"]):
+			_npc_rides.remove_at(i)
+	if _npc_rides.is_empty():
+		_npc_timer = 0.0
+		return
+	_npc_timer += delta
+	var aboard: Dictionary = {}
+	var elsewhere: Dictionary = {}
+	var waiting_here := false
+	for r in _npc_rides:
+		match str(r["phase"]):
+			"board", "exit":
+				if _npc_timer < NPC_HOLD_SEC:
+					return
+			"ride":
+				if int(r["to"]) == current_storey:
+					return # about to walk out
+				if aboard.is_empty():
+					aboard = r
+			"wait":
+				if int(r["from"]) == current_storey:
+					waiting_here = true
+				elif elsewhere.is_empty():
+					elsewhere = r
+	if not aboard.is_empty():
+		if _npc_timer >= NPC_DEPART_SEC:
+			request_floor(int(aboard["to"]))
+	elif not _player_inside and not waiting_here and not elsewhere.is_empty() and _npc_timer >= NPC_CALL_SEC:
+		request_floor(int(elsewhere["from"]))
 
 
 func get_open_amount() -> float:

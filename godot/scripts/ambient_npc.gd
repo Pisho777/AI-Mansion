@@ -23,6 +23,11 @@ var _wp_index: int = 0
 var _dwell_timer: float = 3.0
 var _moving: bool = false
 var _reserved_spot_id: String = ""
+## Teleport fallback for waypoints that cannot be reached on foot.
+const SEAT_STALL_SEC := 2.5
+const SEAT_ARRIVE_DIST := 0.9
+var _stall_timer: float = 0.0
+var _last_progress_pos: Vector3 = Vector3.ZERO
 
 func _ready() -> void:
 	character_id = "clara_sim"
@@ -31,6 +36,7 @@ func _ready() -> void:
 	floor_max_angle = deg_to_rad(46.0)
 	floor_snap_length = 0.25
 	super._ready()
+	NpcMover.apply_collision_layers(self)
 	add_to_group("ambient_npcs")
 	add_to_group(WorldNameplates.GROUP)
 
@@ -73,6 +79,8 @@ func _start_next_waypoint() -> void:
 	_wp_index = chosen
 	var wp: Dictionary = waypoints[_wp_index]
 	nav_agent.target_position = wp["pos"] as Vector3
+	_stall_timer = 0.0
+	_last_progress_pos = global_position
 	_moving = true
 
 func _physics_process(delta: float) -> void:
@@ -101,6 +109,9 @@ func _physics_process(delta: float) -> void:
 		_moving = false
 		_dwell_timer = 4.5
 		var wp: Dictionary = waypoints[_wp_index]
+		if _is_seat_waypoint(wp) and global_position.distance_to(wp["pos"] as Vector3) > SEAT_ARRIVE_DIST:
+			# The path ended short of the chair (unreachable target).
+			_teleport_to_waypoint(wp)
 		var dir_str := str(wp.get("dir", "south"))
 		facing = dir_str
 		play_state_animation(str(wp.get("anim", "idle_south")))
@@ -112,9 +123,10 @@ func _physics_process(delta: float) -> void:
 	var dir := (next_pt - global_position)
 	dir.y = 0.0
 	if dir.length() > 0.05:
-		dir = dir.normalized()
-		velocity.x = dir.x * walk_speed
-		velocity.z = dir.z * walk_speed
+		var steer := NpcMover.avoidance(self, dir.normalized(), walk_speed, not NpcPathPlanner.stair_at(global_position).is_empty())
+		dir = steer["dir"]
+		velocity.x = dir.x * walk_speed * float(steer["speed"])
+		velocity.z = dir.z * walk_speed * float(steer["speed"])
 		facing = _dir_to_8way(Vector2(dir.x, dir.z))
 		play_directional_animation(true)
 		if chibi_visual != null:
@@ -123,6 +135,24 @@ func _physics_process(delta: float) -> void:
 		velocity.x = 0.0
 		velocity.z = 0.0
 	move_and_slide()
+	if global_position.distance_to(_last_progress_pos) >= 0.05:
+		_last_progress_pos = global_position
+		_stall_timer = 0.0
+		return
+	_stall_timer += delta
+	if _stall_timer >= SEAT_STALL_SEC:
+		_teleport_to_waypoint(waypoints[_wp_index])
+		_stall_timer = 0.0
+
+func _is_seat_waypoint(wp: Dictionary) -> bool:
+	return str(wp.get("anim", "")).begins_with("sitting")
+
+func _teleport_to_waypoint(wp: Dictionary) -> void:
+	var pos := wp["pos"] as Vector3
+	if _is_spot_physically_occupied(pos):
+		return
+	velocity = Vector3.ZERO
+	global_position = pos
 
 func _resolve_waypoint_spot_id(idx: int, pos: Vector3, anim: String) -> String:
 	if not anim.begins_with("sitting"):
