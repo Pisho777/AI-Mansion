@@ -5,7 +5,7 @@
 
 import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron';
 import { basename, dirname, join } from 'node:path';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import type {
   BlueprintApplyRequest,
   BlueprintLayoutUpdate,
@@ -49,6 +49,7 @@ import {
   storeInstallSyncSchema,
   storePurchaseInputSchema,
   usageLimitInputSchema,
+  quotaAccountKeySchema,
 } from '@shared/schemas';
 import {
   IPC_CHANNELS,
@@ -65,7 +66,8 @@ import OllamaAdapter from './adapters/ollama-adapter';
 import { ResourceMonitor } from './adapters/local-llm-manager';
 import { isNativeAgentKind, ProviderManager } from './adapters/provider-manager';
 import { NATIVE_AGENT_KINDS, NativeAgentsService } from './native-agents/native-agents-service';
-import { readNativeQuota } from './native-agents/native-quota';
+import { ProviderQuotaService } from './quotas/quota-service';
+import { readQuota } from './quotas/quota-readers';
 import { NativeSessionAdoption } from './native-agents/native-session-adoption';
 import { NativeSessionsService } from './native-agents/native-sessions-service';
 import { PreferencesService } from './config/preferences-service';
@@ -138,6 +140,7 @@ let organizationService: OrganizationService;
 let personalityService: PersonalityService;
 let providerManager: ProviderManager;
 let nativeAgents: NativeAgentsService;
+let providerQuotas: ProviderQuotaService | null = null;
 let nativeSessions: NativeSessionsService;
 let nativeAdoption: NativeSessionAdoption;
 let storeService: StoreService;
@@ -465,6 +468,11 @@ function broadcastToRenderers(channel: string, payload: unknown): void {
   if (centralWindow && !centralWindow.isDestroyed()) {
     centralWindow.webContents.send(channel, payload);
   }
+}
+
+function requireQuotas(): ProviderQuotaService {
+  if (!providerQuotas) throw new Error('Cotas ainda não disponíveis');
+  return providerQuotas;
 }
 
 function nativeAgentKindArg(raw: unknown): NativeAgentKind {
@@ -874,8 +882,13 @@ function registerIPCHandlers(): void {
     nativeAgents.install(nativeAgentKindArg(kind))
   );
   ipcMain.handle('nativeAgents:quota', (_e, kind: unknown) =>
-    readNativeQuota(nativeAgentKindArg(kind), (k, args) => nativeAgents.launch(k, args))
+    requireQuotas().compactWindows(nativeAgentKindArg(kind))
   );
+  ipcMain.handle('quotas:overview', () => requireQuotas().overview());
+  ipcMain.handle('quotas:refresh', (_e, accountKey: unknown) =>
+    requireQuotas().refresh(quotaAccountKeySchema.parse(accountKey))
+  );
+  ipcMain.handle('quotas:refreshAll', () => requireQuotas().refreshAll());
   ipcMain.handle('nativeAgents:sessions', (_e, kind: unknown) =>
     nativeSessions.list(nativeAgentKindArg(kind))
   );
@@ -2524,6 +2537,26 @@ function startBackgroundServices(): void {
   nativeSessions = new NativeSessionsService((kind, args, cwd) =>
     nativeAgents.launch(kind, args, cwd)
   );
+  // Quota reads run in a folder of their own, so no project's settings or hooks apply to them.
+  const quotaReadDir = join(appPaths.dataDir, 'quota-reads');
+  mkdirSync(quotaReadDir, { recursive: true });
+  providerQuotas = new ProviderQuotaService({
+    listAgents: () => nativeAgents.list(),
+    listProviderConfigs: () => database.central.listProviderConfigs(),
+    read: target =>
+      readQuota(target, (kind, args, options) =>
+        nativeAgents.launch(kind, args, quotaReadDir, options)
+      ),
+    store: database.quotas,
+    listUsageRecords: since => database.central.queryUsageRecords({ since, limit: 1000 }),
+    providerConfigOfSession: sessionId => database.getSessionRecord(sessionId)?.providerConfigId,
+    agentNames: () =>
+      new Map(database.org.listAgentProfiles().map(profile => [profile.id, profile.name])),
+    onUpdate: overview => broadcastToRenderers('quotas:updated', overview),
+    log: (message, error) =>
+      logger.warn({ action: 'provider_quota', payload: { message, error: String(error ?? '') } }),
+  });
+  providerQuotas.start();
   nativeAdoption = new NativeSessionAdoption({
     database,
     org: { saveAgentProfile: input => organizationService.saveAgentProfile(input) },
@@ -2997,6 +3030,7 @@ Seus dados não foram alterados. ` +
 async function shutdownBackgroundServices(): Promise<void> {
   if (preparedForUpdate) return;
   maybe(updateService)?.stop();
+  providerQuotas?.stop();
   maybe(nativeAgents)?.dispose();
   await nanoBananaDriver?.close().catch(() => undefined);
   nanoBananaDriver = null;

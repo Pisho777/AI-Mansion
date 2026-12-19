@@ -69,7 +69,7 @@ describe('Blueprint — migração v11', () => {
 
     const db = new MansionDatabase(path);
     const r = db.raw;
-    expect(db.getAppliedMigrations().at(-1)?.name).toBe('v13_workflow_agenda');
+    expect(db.getAppliedMigrations().at(-1)?.name).toBe('v14_account_quota_snapshots');
     expect(
       r.prepare("SELECT department_id, role_id FROM organizational_agents WHERE id = 'a1'").get()
     ).toEqual({

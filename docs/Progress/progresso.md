@@ -3706,3 +3706,19 @@ Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 
 | Validação | Suítes novas passam; as existentes foram comparadas lado a lado com a base, sem falha nova. Conferido em imagens do jogo. **Não conferido:** áudio em caixas de som, sessão real de 30 minutos e a sensação dos controles. |
 | Dependências/bloqueios | Push, merge e publicação aguardam o Bruno. |
 | Checkbox atualizada | Não se aplica (tarefa nova, fora dos blocos numerados) |
+
+## 94. Visão Geral de Cotas e Planos dos Provedores (`PROVIDER-QUOTAS-01`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-19 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| ID da tarefa | `PROVIDER-QUOTAS-01` (missão "Implementação da visão geral de cotas e planos dos provedores") |
+| Branch | `claude/project-thread-63926b` (a partir de `main` `4a05f82`, v1.5.5); commits `c68148c`, `220a84e`, `c088f68`, `bab3ac5` + docs; sem merge/release |
+| Estado anterior | Só Codex e Antigravity mostravam uma linha de cota no painel de agentes; Claude Code "sem comando"; tabela de provedores dizia "Assinatura não exposta". |
+| Alteração | Contrato `AccountQuotaSnapshot`/`QuotaLimit` com Zod; leitores oficiais (Claude Code `get_usage` via stream-json, Codex `account/rateLimits/read`, `agy usage --json`) sem enviar mensagens; `ProviderQuotaService` (contas por login incl. `CODEX_HOME`, cache, deduplicação, 5 min + manual, dado antigo marcado como desatualizado, isolamento e rótulos mascarados); migração aditiva `v13_account_quota_snapshots`; IPC `quotas:*`; aba **Cotas e Planos** nas Configurações de IA com resumo, cartões por conta, estados 80/90/100%, detalhes por grupo de modelos e consumo por agente como medição interna. |
+| Evidência | `docs/Reports/provider-quota-overview-report.md`, capturas em `docs/Reports/provider-quotas/` (real e mock), `src/main/quotas/__tests__/*`, `src/renderer/__tests__/quota-overview.test.tsx`. Leitura real das três contas deste PC confirmada. |
+| Validação | Suíte completa 472 aprovados / 14 pulados (`.live`) / 0 falhas; `typecheck`, `lint` e `build` ok; pre-commit ok. **Não aberto na janela real do app/3D.** |
+| Dependências/bloqueios | Merge e release aguardam autorização. Limiares sem tela de ajuste; histórico sem gráfico; Claude e Antigravity com um login por usuário do Windows. |
+| Checkbox atualizada | Não se aplica (tarefa nova, fora dos blocos numerados) |
+| Nota de 2026-12-19 | Integrado na `main` na release `v1.5.6`. A migração passou a ser `v14_account_quota_snapshots` (a `v13` ficou com a agenda do CEO) e recria as tabelas da agenda se faltarem. |

@@ -77,6 +77,8 @@ import type {
   NativeAgentStatus,
   NativeLoginState,
   NativeQuotaWindow,
+  QuotaOverview,
+  QuotaRefreshResult,
   NativeSessionDetail,
   NativeSessionSummary,
   ProviderAuthActionResult,
@@ -582,6 +584,12 @@ declare global {
         ) => Promise<ConversationSession>;
         cancelLogin: (kind: NativeAgentKind) => Promise<void>;
         onLoginState: (listener: (state: NativeLoginState) => void) => () => void;
+      };
+      quotas: {
+        overview: () => Promise<QuotaOverview>;
+        refresh: (accountKey: string) => Promise<QuotaRefreshResult>;
+        refreshAll: () => Promise<QuotaRefreshResult[]>;
+        onUpdated: (listener: (overview: QuotaOverview) => void) => () => void;
       };
       agentChat: {
         agents: () => Promise<OperationalAgentSummary[]>;

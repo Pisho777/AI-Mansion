@@ -286,6 +286,7 @@ describe('Organizational & Autonomous Workflows System (ORG-001..ORG-009)', () =
       'v11_blueprint_organization',
       'v12_autonomous_operations',
       'v13_workflow_agenda',
+      'v14_account_quota_snapshots',
     ]);
 
     const dept = orgService.saveDepartment({

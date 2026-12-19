@@ -25,6 +25,18 @@ Cada métrica de consumo ou janela de cota declara sua origem real:
 - `mansion_estimated`: contagem de tokens/requisições/custos via `UsageTracker` + limites configurados no AI MANSION (`usage_limits`).
 - `unavailable`: quando o provedor não expõe limites de assinatura (ex.: janelas de 5h ou semanais), exibindo explicitamente `"Limites de assinatura não disponibilizados pelo provedor."`.
 
+### 3.1 Cotas e Planos das assinaturas (Claude Code, Codex, Antigravity)
+
+Os limites oficiais das assinaturas ficam fora do `ProviderQuotaSnapshot` acima (que continua sendo a visão de consumo de API e orçamentos do AI MANSION) e têm contrato próprio, `AccountQuotaSnapshot` ([src/shared/types/provider-quota.ts](../../src/shared/types/provider-quota.ts)), validado por Zod.
+
+- **Conta de cota = login**, não cadastro do app: o login padrão de cada agente e cada `CODEX_HOME` separado. Cadastros que usam o mesmo login compartilham uma única cota (`registrations`).
+- **Leitura oficial, sem mensagens:** `src/main/quotas/quota-readers.ts` (Claude Code `get_usage` via stream-json, Codex `account/rateLimits/read`, `agy usage --json`), normalizada em `quota-normalizers.ts`.
+- **Serviço:** `ProviderQuotaService` (`src/main/quotas/quota-service.ts`) com cache, deduplicação por conta, atualização automática a cada 5 min e manual, última leitura válida preservada como `stale`, persistência em `account_quota_snapshots` (SQLite v14).
+- **IPC:** `quotas:overview`, `quotas:refresh`, `quotas:refreshAll`, evento `quotas:updated`. O renderer recebe só rótulos mascarados.
+- **Consumo por agente** é medição interna (`UsageTracker`) e aparece separado, nunca somado à cota oficial.
+
+Detalhes e limitações: [docs/Reports/provider-quota-overview-report.md](../Reports/provider-quota-overview-report.md).
+
 ## 4. Como Adicionar um Novo Provedor
 
 1. Adicione o identificador em `ProviderKind` ([src/shared/types/central.ts](file:///D:/Github/AI%20MANSION/src/shared/types/central.ts)) e em `providerKindSchema` ([src/shared/schemas/central.ts](file:///D:/Github/AI%20MANSION/src/shared/schemas/central.ts)).

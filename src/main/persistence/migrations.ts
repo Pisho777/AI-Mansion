@@ -898,6 +898,59 @@ const MIGRATIONS: MigrationDefinition[] = [
         ON workflow_agenda_items(workflow_id, status, position);
     `,
   },
+  {
+    version: 14,
+    name: 'v14_account_quota_snapshots',
+    // Provider quota overview (docs/Reports/provider-quota-overview-report.md): the last valid
+    // official reading of each signed-in account, shown after a restart and kept, marked stale,
+    // when a new read fails. History keeps only readings that changed, capped per account.
+    // Additive only; provider_quota_snapshots (v8) keeps its API usage and budget role. Also
+    // re-creates the v13 agenda tables (IF NOT EXISTS): a preview build applied the quota schema
+    // as v13, and such a database still needs them.
+    sql: `
+      CREATE TABLE IF NOT EXISTS account_quota_snapshots (
+        account_key TEXT PRIMARY KEY,
+        provider_id TEXT NOT NULL,
+        data_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS account_quota_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_key TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        data_json TEXT NOT NULL,
+        recorded_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_account_quota_history_key
+        ON account_quota_history(account_key, recorded_at DESC);
+      -- Agenda tables (v13), idempotent for databases that applied the quota schema as v13.
+
+      CREATE TABLE IF NOT EXISTS workflow_agendas (
+        workflow_id TEXT PRIMARY KEY REFERENCES workflow_definitions(id) ON DELETE CASCADE,
+        enabled INTEGER NOT NULL DEFAULT 0,
+        paused_reason TEXT,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS workflow_agenda_items (
+        id TEXT PRIMARY KEY,
+        workflow_id TEXT NOT NULL REFERENCES workflow_definitions(id) ON DELETE CASCADE,
+        topic TEXT NOT NULL,
+        briefing TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        project_id TEXT,
+        workflow_run_id TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        started_at INTEGER,
+        finished_at INTEGER
+      );
+      CREATE INDEX IF NOT EXISTS idx_agenda_items_queue
+        ON workflow_agenda_items(workflow_id, status, position);
+    `,
+  },
 ];
 
 /** Highest schema version this build knows how to apply. */

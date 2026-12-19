@@ -14,6 +14,7 @@ import type {
 import { useTranslation } from '../../i18n/useTranslation';
 import { useMansionStore } from '../../store/useMansionStore';
 import { NativeAgentsPanel } from './NativeAgentsPanel';
+import { QuotasPlansPanel } from './QuotasPlansPanel';
 import {
   AlertBanner,
   Badge,
@@ -435,6 +436,7 @@ export const AISettingsPage: React.FC<AISettingsPageProps> = ({ onNotification }
             tabs={[
               { id: 'overview', label: 'Visão Geral' },
               { id: 'providers', label: t.central.ai.subtabs.providers, badge: providers.length },
+              { id: 'quotas', label: 'Cotas e Planos' },
               { id: 'credentials', label: 'Contas & Credenciais' },
               { id: 'models', label: 'Modelos', badge: filteredModels.length },
               { id: 'usage', label: 'Consumo & Limites' },
@@ -465,6 +467,7 @@ export const AISettingsPage: React.FC<AISettingsPageProps> = ({ onNotification }
       {/* ================================================================ */}
       {/* 1. PAINEL DE INTELIGÊNCIA ARTIFICIAL (VISÃO GERAL)              */}
       {/* ================================================================ */}
+      {aiSettingsSubtab === 'quotas' && <QuotasPlansPanel onNotification={onNotification} />}
       {aiSettingsSubtab === 'overview' && <NativeAgentsPanel onNotification={onNotification} />}
       {aiSettingsSubtab === 'overview' && (
         <PanelCard
@@ -508,7 +511,9 @@ export const AISettingsPage: React.FC<AISettingsPageProps> = ({ onNotification }
                             ? 'Local (não aplicável)'
                             : quota?.subscriptionSupported
                               ? 'Dentro do limite'
-                              : 'Assinatura não exposta';
+                              : ['claude', 'codex', 'antigravity'].includes(prov.providerKind)
+                                ? 'Ver Cotas e Planos'
+                                : 'Assinatura não exposta';
                     return (
                       <tr
                         key={prov.id}
@@ -776,7 +781,9 @@ export const AISettingsPage: React.FC<AISettingsPageProps> = ({ onNotification }
                     title={`${PROVIDER_ICON[prov.providerKind]} ${prov.name}`}
                     subtitle={`${prov.accountLabel ?? 'Conta padrão'} • ${prov.providerKind} (${prov.authMethod ?? 'none'})${prov.version ? ` • v${prov.version}` : ''}`}
                     right={
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <div
+                        style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}
+                      >
                         <StatusIndicator tone={toStatusTone(stMeta.tone)} label={stMeta.label} />
                         {diag && (
                           <StatusIndicator

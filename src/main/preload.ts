@@ -6,6 +6,7 @@
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type {
+  QuotaOverview,
   AgentAvailability,
   AgentPersonalityInput,
   AgentProviderBindingInput,
@@ -498,6 +499,14 @@ contextBridge.exposeInMainWorld('aiMansion', {
     cancelLogin: (kind: NativeAgentKind) => ipc.invoke('nativeAgents:cancelLogin', kind),
     onLoginState: (listener: (state: NativeLoginState) => void) =>
       ipc.on('nativeAgents:loginState', (_e, data) => listener(data as NativeLoginState)),
+  },
+
+  quotas: {
+    overview: () => ipc.invoke('quotas:overview'),
+    refresh: (accountKey: string) => ipc.invoke('quotas:refresh', accountKey),
+    refreshAll: () => ipc.invoke('quotas:refreshAll'),
+    onUpdated: (listener: (overview: QuotaOverview) => void) =>
+      ipc.on('quotas:updated', (_e, data) => listener(data as QuotaOverview)),
   },
 
   agentChat: {

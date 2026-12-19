@@ -60,7 +60,7 @@ export type AgentDetailSubtabId =
   'conversation' | 'profile' | 'personality' | 'role' | 'model' | 'usage' | 'tasks' | 'history';
 
 export type AISettingsSubtabId =
-  'overview' | 'providers' | 'credentials' | 'models' | 'usage' | 'bindings';
+  'overview' | 'providers' | 'quotas' | 'credentials' | 'models' | 'usage' | 'bindings';
 
 export type PauseSectionId = 'menu' | 'settings' | 'controls_help';
 export type PauseSettingsTabId = 'controls' | 'language' | 'graphics' | 'audio';

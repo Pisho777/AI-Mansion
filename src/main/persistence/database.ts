@@ -55,6 +55,7 @@ import { BlueprintRepository } from './blueprint-repository';
 import { OperationsRepository } from './operations-repository';
 import { AgendaRepository } from './agenda-repository';
 import { ChannelRepository } from './channel-repository';
+import { QuotaRepository } from './quota-repository';
 
 export interface StoredConversationMessage extends ConversationEntry {
   characterId: string;
@@ -81,6 +82,7 @@ export class MansionDatabase {
   readonly blueprint: BlueprintRepository;
   readonly operations: OperationsRepository;
   readonly agenda: AgendaRepository;
+  readonly quotas: QuotaRepository;
 
   readonly path: string;
   /** Path of the snapshot taken before migrations in this session, if any. */
@@ -129,6 +131,7 @@ export class MansionDatabase {
     this.blueprint = new BlueprintRepository(this.db);
     this.operations = new OperationsRepository(this.db);
     this.agenda = new AgendaRepository(this.db);
+    this.quotas = new QuotaRepository(this.db);
   }
 
   private migrate(): void {
