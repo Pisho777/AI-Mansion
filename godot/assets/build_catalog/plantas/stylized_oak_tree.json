@@ -2,6 +2,7 @@
   "id": "stylized_oak_tree",
   "name": "Árvore Estilizada da Mansão",
   "category": "plantas",
+  "subcategory": "árvores",
   "description": "Árvore orgânica reconstruída a partir de referência com raízes expostas, tronco sinuoso e copa em agrupamentos volumétricos.",
   "model_path": "res://assets/models/stylized_oak_tree.glb",
   "dimensions": {

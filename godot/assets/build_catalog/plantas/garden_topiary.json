@@ -2,6 +2,7 @@
   "id": "garden_topiary",
   "name": "Topiaria de Jardim",
   "category": "plantas",
+  "subcategory": "jardim",
   "description": "Arbusto esculpido em vaso para halls e areas externas.",
   "model_path": "res://assets/models/garden_topiary.glb",
   "dimensions": {

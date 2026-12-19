@@ -2,6 +2,7 @@
   "id": "vanity_classic",
   "name": "Penteadeira Classica",
   "category": "mobiliario",
+  "subcategory": "quarto",
   "description": "Penteadeira ornamentada com espelho e tampo de apoio.",
   "model_path": "res://assets/models/furniture_vanity.glb",
   "dimensions": {

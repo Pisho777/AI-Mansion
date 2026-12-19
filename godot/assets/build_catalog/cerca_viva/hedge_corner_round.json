@@ -2,6 +2,7 @@
   "id": "hedge_corner_round",
   "name": "Cerca Viva — Canto Arredondado",
   "category": "cerca_viva",
+  "subcategory": "cantos",
   "description": "Módulo de canto em L com transição curva contínua e conectores em +X e +Z.",
   "model_path": "res://assets/models/hedge_corner_round.glb",
   "dimensions": { "x": 0.75, "y": 1.0, "z": 0.75 },

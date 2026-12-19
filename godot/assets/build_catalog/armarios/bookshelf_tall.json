@@ -2,6 +2,7 @@
   "id": "bookshelf_tall",
   "name": "Estante Alta Modular",
   "category": "armarios",
+  "subcategory": "estantes",
   "description": "Estante alta modular de biblioteca com encaixes laterais para composicao.",
   "model_path": "res://assets/models/furniture_bookshelf_tall.glb",
   "dimensions": {

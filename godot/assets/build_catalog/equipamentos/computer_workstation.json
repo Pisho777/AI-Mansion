@@ -2,6 +2,7 @@
   "id": "computer_workstation",
   "name": "Computador de Mesa",
   "category": "equipamentos",
+  "subcategory": "escritório",
   "description": "Estacao de computador para posicionamento sobre mesas e escrivaninhas.",
   "model_path": "res://assets/models/computer.glb",
   "dimensions": {

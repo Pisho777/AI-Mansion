@@ -2,6 +2,7 @@
   "id": "hedge_corner_square",
   "name": "Cerca Viva — Canto Quadrado 90°",
   "category": "cerca_viva",
+  "subcategory": "cantos",
   "description": "Módulo de canto em L com ângulo reto de 90 graus e conectores em +X e +Z.",
   "model_path": "res://assets/models/hedge_corner_square.glb",
   "dimensions": { "x": 0.75, "y": 1.0, "z": 0.75 },

@@ -2,6 +2,7 @@
   "id": "hedge_cross",
   "name": "Cerca Viva — Junção Cruzada",
   "category": "cerca_viva",
+  "subcategory": "junções",
   "description": "Módulo de junção em cruz conectando 4 direções (-X, +X, -Z, +Z).",
   "model_path": "res://assets/models/hedge_cross.glb",
   "dimensions": { "x": 1.0, "y": 1.0, "z": 1.0 },

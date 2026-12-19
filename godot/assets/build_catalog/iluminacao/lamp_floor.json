@@ -2,6 +2,7 @@
   "id": "lamp_floor",
   "name": "Luminaria de Piso",
   "category": "iluminacao",
+  "subcategory": "interna",
   "description": "Luminaria alta de chao com cupula para iluminacao ambiente.",
   "model_path": "res://assets/models/lamp_floor.glb",
   "dimensions": {

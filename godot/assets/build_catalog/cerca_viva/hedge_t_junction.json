@@ -2,6 +2,7 @@
   "id": "hedge_t_junction",
   "name": "Cerca Viva — Junção em T",
   "category": "cerca_viva",
+  "subcategory": "junções",
   "description": "Módulo de junção em T conectando 3 direções (-X, +X, +Z).",
   "model_path": "res://assets/models/hedge_t_junction.glb",
   "dimensions": { "x": 1.0, "y": 1.0, "z": 0.75 },

@@ -5,6 +5,8 @@ extends Node
 ## Connects BuilderUI, BuildCatalog, BuilderWorld, FloorManager,
 ## BuilderCommandStack, BuilderPersistence, and SnapAndValidator.
 
+const BuilderCatalogPanel := preload("res://scripts/ui/builder_catalog_panel.gd")
+
 signal builder_mode_changed(active: bool)
 signal store_installs_changed(installed_counts: Dictionary)
 
@@ -97,7 +99,17 @@ func setup(
 	_world.geometry_changed.connect(func() -> void:
 		if _store_synced:
 			store_installs_changed.emit(compute_installed_counts())
+		_refresh_selection_ui()
 	)
+	# BUILD-UI: contextual controls (selected object, pool depth).
+	_ui.pool_depth_step_requested.connect(func(step: float) -> void:
+		change_pool_depth(_last_cursor_world, step)
+	)
+	_ui.selected_rotate_requested.connect(rotate_preview)
+	_ui.selected_remove_requested.connect(remove_selected_object)
+	_ui.selected_duplicate_requested.connect(duplicate_selected_object)
+	_ui.selected_deselect_requested.connect(deselect_object)
+	_ui.set_rotation_deg(current_rotation_deg)
 
 func bind_input_settings(inp: RefCounted) -> void:
 	_input_settings = inp
@@ -210,7 +222,6 @@ func set_builder_active(active: bool) -> void:
 		_preview_root.visible = false
 	else:
 		_ui.set_floor_view_mode(_floor_mgr.view_mode)
-		_ui.set_status("Builder ativo (%s)" % _floor_mgr.get_view_mode_label())
 	builder_mode_changed.emit(active)
 
 func select_tool(mode: int) -> void:
@@ -218,7 +229,7 @@ func select_tool(mode: int) -> void:
 	_wall_start_pt = null
 	_void_start_pt = null
 	_pool_start_pt = null
-	_selected_object_id = ""
+	_set_selected_object("")
 	_ui.set_active_tool(mode)
 	_clear_preview()
 
@@ -290,6 +301,8 @@ func _try_place_surface_cell(floor_idx: int, cell: Vector2i) -> void:
 
 func rotate_preview() -> void:
 	current_rotation_deg = fmod(current_rotation_deg + 90.0, 360.0)
+	if _ui != null:
+		_ui.set_rotation_deg(current_rotation_deg)
 	if _selected_object_id != "":
 		var od := _world.get_object_data(_selected_object_id)
 		if not od.is_empty():
@@ -300,14 +313,17 @@ func rotate_preview() -> void:
 			var conns: Array = od.get("connections", [])
 			var cmd := BuilderCommandStack.MoveRotateObjectCommand.new(_selected_object_id, pos, old_rot, pos, current_rotation_deg, pid, pid, conns, conns)
 			command_stack.execute_command(cmd, _world)
+			_refresh_selection_ui()
 
 func undo() -> void:
 	if command_stack.undo(_world):
 		_ui.set_status("Ação desfeita")
+		_refresh_selection_ui()
 
 func redo() -> void:
 	if command_stack.redo(_world):
 		_ui.set_status("Ação refeita")
+		_refresh_selection_ui()
 
 func save_construction(path: String = BuilderPersistence.DEFAULT_SAVE_PATH) -> Dictionary:
 	var res := BuilderPersistence.save_layout(_world, path)
@@ -334,7 +350,7 @@ func cancel_current_action() -> void:
 	_wall_start_pt = null
 	_void_start_pt = null
 	_pool_start_pt = null
-	_selected_object_id = ""
+	_set_selected_object("")
 	_clear_preview()
 	_ui.set_status("Operação cancelada")
 
@@ -447,14 +463,14 @@ func _update_preview_at(world_pos: Vector3) -> void:
 					var dim: Dictionary = meta.get("dimensions", {"x": 0.8, "y": 0.8, "z": 0.8})
 					var p: Vector3 = ev["position"]
 					_show_box_preview(p + Vector3(0, float(dim.get("y", 0.8)) * 0.5, 0), Vector3(float(dim.get("x", 0.8)), float(dim.get("y", 0.8)), float(dim.get("z", 0.8))), float(ev["rotation_deg"]), mat)
-					_ui.set_status("Mover '%s': %s" % [str(meta.get("name", aid)), str(ev.get("reason", ""))], Color(0.45, 0.95, 0.55) if ev["valid"] else Color(1.0, 0.4, 0.4))
+					_ui.set_live_status("Mover '%s': %s" % [str(meta.get("name", aid)), str(ev.get("reason", ""))], Color(0.45, 0.95, 0.55) if ev["valid"] else Color(1.0, 0.4, 0.4))
 			else:
-				_ui.set_status("Mover: clique sobre um objeto posicionado para selecionar")
+				_ui.set_live_status("Mover: clique sobre um objeto posicionado para selecionar")
 
 		BuilderConstants.ToolMode.WALL:
 			if _wall_start_pt == null:
 				_show_box_preview(snapped + Vector3(0, 1.5, 0), Vector3(0.3, 3.0, 0.3), 0.0, _mat_valid)
-				_ui.set_status("Parede: clique para iniciar em (%.2f, %.2f)" % [snapped.x, snapped.z])
+				_ui.set_live_status("Parede: clique para iniciar em (%.2f, %.2f)" % [snapped.x, snapped.z])
 			else:
 				var s: Vector3 = _wall_start_pt
 				var v := SnapAndValidator.validate_wall_segment(s, snapped, floor_idx)
@@ -464,13 +480,13 @@ func _update_preview_at(world_pos: Vector3) -> void:
 				var yaw := rad_to_deg(atan2(-diff.z, diff.x))
 				var h := BuilderConstants.get_floor_ceiling_height(floor_idx)
 				_show_box_preview(mid + Vector3(0, h * 0.5, 0), Vector3(len_w, h, BuilderConstants.DEFAULT_WALL_THICKNESS), yaw, _mat_valid if v["valid"] else _mat_invalid)
-				_ui.set_status("Parede: %.2f m (%s)" % [len_w, "Válida" if v["valid"] else str(v["reason"])])
+				_ui.set_live_status("Parede: %.2f m (%s)" % [len_w, "Válida" if v["valid"] else str(v["reason"])])
 
 		BuilderConstants.ToolMode.STAIR:
 			var dir := Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(current_rotation_deg))
 			var sv := SnapAndValidator.validate_stair_placement(snapped, dir, 6.0, 1.8, _world)
 			_show_box_preview(snapped + dir * 3.0 + Vector3(0, 2.25, 0), Vector3(1.8, 4.5, 6.0), current_rotation_deg, _mat_valid if sv["valid"] else _mat_invalid)
-			_ui.set_status("Escada 0→1: %s" % ("Válida" if sv["valid"] else str(sv["reason"])), Color(0.45, 0.95, 0.55) if sv["valid"] else Color(1.0, 0.4, 0.4))
+			_ui.set_live_status("Escada 0→1: %s" % ("Válida" if sv["valid"] else str(sv["reason"])), Color(0.45, 0.95, 0.55) if sv["valid"] else Color(1.0, 0.4, 0.4))
 
 		BuilderConstants.ToolMode.OBJECT:
 			if selected_asset_id == "":
@@ -483,11 +499,11 @@ func _update_preview_at(world_pos: Vector3) -> void:
 			var dim: Dictionary = meta.get("dimensions", {"x": 0.8, "y": 0.8, "z": 0.8})
 			var p: Vector3 = ev["position"]
 			_show_box_preview(p + Vector3(0, float(dim.get("y", 0.8)) * 0.5, 0), Vector3(float(dim.get("x", 0.8)), float(dim.get("y", 0.8)), float(dim.get("z", 0.8))), float(ev["rotation_deg"]), mat)
-			_ui.set_status(str(ev.get("reason", "")), Color(0.45, 0.95, 0.55) if ev["valid"] else Color(1.0, 0.4, 0.4))
+			_ui.set_live_status(str(ev.get("reason", "")), Color(0.45, 0.95, 0.55) if ev["valid"] else Color(1.0, 0.4, 0.4))
 
 		BuilderConstants.ToolMode.POOL:
 			if floor_idx != 0:
-				_ui.set_status("Piscinas só no térreo", Color(1.0, 0.4, 0.4))
+				_ui.set_live_status("Piscinas só no térreo", Color(1.0, 0.4, 0.4))
 				return
 			var start: Vector3 = _pool_start_pt if _pool_start_pt != null else world_pos
 			var rect := _pool_rect_from(start, world_pos)
@@ -497,14 +513,14 @@ func _update_preview_at(world_pos: Vector3) -> void:
 			_show_box_preview(Vector3(rect.get_center().x, 0.05, rect.get_center().y), Vector3(rect.size.x, 0.1, rect.size.y), 0.0, (_mat_snapped if erase else _mat_valid) if ok else _mat_invalid)
 			var verb := "Apagar" if erase else "Piscina"
 			if _pool_start_pt == null:
-				_ui.set_status("%s: clique no primeiro canto ([Shift] apaga, [+]/[-] profundidade)" % verb)
+				_ui.set_live_status("%s: clique no primeiro canto ([Shift] apaga, [+]/[-] profundidade)" % verb)
 			else:
-				_ui.set_status("%s %.1f × %.1f m: %s" % [verb, rect.size.x, rect.size.y, str((plan["check"] as Dictionary)["reason"])], Color(0.45, 0.95, 0.55) if ok else Color(1.0, 0.4, 0.4))
+				_ui.set_live_status("%s %.1f × %.1f m: %s" % [verb, rect.size.x, rect.size.y, str((plan["check"] as Dictionary)["reason"])], Color(0.45, 0.95, 0.55) if ok else Color(1.0, 0.4, 0.4))
 
 		BuilderConstants.ToolMode.POOL_STAIR:
 			var pid := _world.find_pool_at(world_pos, 0.8)
 			if pid == "":
-				_ui.set_status("Escada da piscina: aponte para a borda de uma piscina")
+				_ui.set_live_status("Escada da piscina: aponte para a borda de uma piscina")
 				return
 			var pd := _world.get_pool_data(pid)
 			var anchor := PoolShape.nearest_wall_anchor(pd, Vector2(world_pos.x, world_pos.z), 1.2)
@@ -515,9 +531,9 @@ func _update_preview_at(world_pos: Vector3) -> void:
 			if bool(sv["ok"]):
 				var r: Rect2 = sv["rect"]
 				_show_box_preview(Vector3(r.get_center().x, float(pd["rim_y"]) - 0.3, r.get_center().y), Vector3(r.size.x, 0.6, r.size.y), 0.0, _mat_valid)
-				_ui.set_status("Escada da piscina (%d degraus): clique para adicionar ou remover" % int(sv["steps"]), Color(0.45, 0.95, 0.55))
+				_ui.set_live_status("Escada da piscina (%d degraus): clique para adicionar ou remover" % int(sv["steps"]), Color(0.45, 0.95, 0.55))
 			else:
-				_ui.set_status(str(sv["reason"]), Color(1.0, 0.4, 0.4))
+				_ui.set_live_status(str(sv["reason"]), Color(1.0, 0.4, 0.4))
 
 		BuilderConstants.ToolMode.SURFACE:
 			if _world.surface_layer == null or _world.surface_catalog == null:
@@ -532,7 +548,7 @@ func _update_preview_at(world_pos: Vector3) -> void:
 			pos.y = BuilderConstants.get_floor_elevation_at(floor_idx, pos) + 0.03
 			var ok := bool(chk.get("ok", false))
 			_show_box_preview(pos, Vector3(cfg.tile_size_meters.x, 0.03, cfg.tile_size_meters.y), current_rotation_deg, _mat_valid if ok else _mat_invalid)
-			_ui.set_status("%s: %s" % [cfg.display_name, str(chk.get("reason", ""))], Color(0.45, 0.95, 0.55) if ok else Color(1.0, 0.4, 0.4))
+			_ui.set_live_status("%s: %s" % [cfg.display_name, str(chk.get("reason", ""))], Color(0.45, 0.95, 0.55) if ok else Color(1.0, 0.4, 0.4))
 
 func _pool_rect_from(start: Vector3, cur: Vector3) -> Rect2:
 	var c := PoolShape.CELL
@@ -657,16 +673,17 @@ func _handle_left_click(world_pos: Vector3) -> bool:
 					var pa: Array = od.get("position", [0, 0, 0])
 					var op := Vector3(float(pa[0]), float(pa[1]), float(pa[2]))
 					if op.distance_to(world_pos) <= 1.25:
-						_selected_object_id = str(od["id"])
 						current_rotation_deg = float(od.get("rotation_deg", 0.0))
-						_ui.set_status("Objeto selecionado (%s) — clique no destino ou pressione [R]" % str(od.get("asset_id", "")), Color(0.45, 0.88, 1.0))
+						_ui.set_rotation_deg(current_rotation_deg)
+						_set_selected_object(str(od["id"]))
+						_ui.set_status("%s selecionado · clique no destino para mover" % str(catalog.get_item(str(od.get("asset_id", ""))).get("name", od.get("asset_id", ""))), Color(0.45, 0.88, 1.0))
 						return true
 				_ui.set_status("Nenhum objeto próximo ao cursor neste pavimento")
 				return true
 			else:
 				var od := _world.get_object_data(_selected_object_id)
 				if od.is_empty():
-					_selected_object_id = ""
+					_set_selected_object("")
 					return true
 				var aid := str(od.get("asset_id", ""))
 				var meta := catalog.get_item(aid)
@@ -694,7 +711,7 @@ func _handle_left_click(world_pos: Vector3) -> bool:
 					new_conns
 				)
 				command_stack.execute_command(cmd, _world)
-				_selected_object_id = ""
+				_set_selected_object("")
 				_clear_preview()
 				_ui.set_status("Objeto movido com sucesso", Color(0.45, 0.95, 0.55))
 				return true
@@ -861,6 +878,92 @@ func _handle_left_click(world_pos: Vector3) -> bool:
 			return true
 
 	return false
+
+# --- Selected object (Mover) — BUILD-UI inspector ---------------------------------
+
+func get_selected_object_id() -> String:
+	return _selected_object_id
+
+
+## Facts the inspector shows: what the builder really stores for the object.
+func get_selected_object_info() -> Dictionary:
+	if _selected_object_id == "" or _world == null:
+		return {}
+	var od := _world.get_object_data(_selected_object_id)
+	if od.is_empty():
+		return {}
+	var aid := str(od.get("asset_id", ""))
+	var meta: Dictionary = catalog.get_item(aid) if catalog != null else {}
+	var pa: Array = od.get("position", [0, 0, 0])
+	var cat := str(meta.get("category", ""))
+	var cat_label := BuilderCatalogPanel.category_label(cat) if cat != "" else ""
+	var sub := str(meta.get("subcategory", ""))
+	if sub != "":
+		cat_label += " · " + sub.capitalize()
+	return {
+		"id": _selected_object_id,
+		"asset_id": aid,
+		"asset": meta,
+		"name": str(meta.get("name", aid)),
+		"category": cat,
+		"category_label": cat_label,
+		"floor": int(od.get("floor", 0)),
+		"position": Vector3(float(pa[0]), float(pa[1]), float(pa[2])),
+		"rotation_deg": float(od.get("rotation_deg", 0.0)),
+		"dimensions": meta.get("dimensions", {}),
+		"support_type": str(meta.get("support_type", "floor")),
+		"duplicate_blocked": not _has_available_store_stock(aid),
+	}
+
+
+func _set_selected_object(object_id: String) -> void:
+	_selected_object_id = object_id
+	_refresh_selection_ui()
+
+
+func _refresh_selection_ui() -> void:
+	if _ui == null:
+		return
+	if _selected_object_id != "" and _world != null and _world.get_object_data(_selected_object_id).is_empty():
+		_selected_object_id = "" # removed by undo/redo or another command
+	_ui.set_selected_object(get_selected_object_info())
+
+
+func deselect_object() -> void:
+	_set_selected_object("")
+	_clear_preview()
+
+
+## Removes the selected object through the command stack (undo restores it).
+func remove_selected_object() -> bool:
+	if _selected_object_id == "":
+		return false
+	var oid := _selected_object_id
+	var name_txt := str(get_selected_object_info().get("name", ""))
+	_set_selected_object("")
+	_clear_preview()
+	command_stack.execute_command(BuilderCommandStack.RemoveObjectCommand.new(oid), _world)
+	_ui.set_status("'%s' removido — Ctrl+Z desfaz" % name_txt, Color(0.95, 0.78, 0.35))
+	return true
+
+
+## Starts placing another unit of the selected asset with the same rotation: the next
+## click places it through PlaceObjectCommand (same validation and store stock checks).
+func duplicate_selected_object() -> bool:
+	var info := get_selected_object_info()
+	if info.is_empty():
+		return false
+	var aid := str(info["asset_id"])
+	var rot := float(info["rotation_deg"])
+	select_asset(aid)
+	if current_tool != BuilderConstants.ToolMode.OBJECT:
+		select_tool(BuilderConstants.ToolMode.OBJECT)
+		selected_asset_id = aid
+	current_rotation_deg = rot
+	_ui.set_rotation_deg(rot)
+	_ui.set_status("Duplicar '%s': clique no destino" % str(info["name"]), MansionNoirTheme.COLOR_ACCENT_PRIMARY)
+	return true
+
 
 func _clear_preview() -> void:
 	if _preview_root == null:

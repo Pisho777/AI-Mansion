@@ -2,6 +2,7 @@
   "id": "globe_stand",
   "name": "Globo Decorativo",
   "category": "decoracao",
+  "subcategory": "objetos de mesa",
   "description": "Globo terrestre classico para apoio sobre mesas e escrivaninhas.",
   "model_path": "res://assets/models/decor_globe_stand.glb",
   "dimensions": {

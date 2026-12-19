@@ -2,6 +2,7 @@
   "id": "bookshelf_classic",
   "name": "Estante Classica",
   "category": "armarios",
+  "subcategory": "estantes",
   "description": "Estante compacta de madeira com encaixes laterais.",
   "model_path": "res://assets/models/bookshelf.glb",
   "dimensions": {

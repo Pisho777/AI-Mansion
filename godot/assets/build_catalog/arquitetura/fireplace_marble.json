@@ -2,6 +2,7 @@
   "id": "fireplace_marble",
   "name": "Lareira de Marmore",
   "category": "arquitetura",
+  "subcategory": "lareiras",
   "description": "Lareira monumental em marmore esculpido para salas principais.",
   "model_path": "res://assets/models/decor_fireplace_marble.glb",
   "dimensions": {

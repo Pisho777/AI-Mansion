@@ -2,6 +2,7 @@
   "id": "kitchen_island",
   "name": "Ilha de Cozinha",
   "category": "mobiliario",
+  "subcategory": "cozinha",
   "description": "Ilha central de cozinha com bancada ampla para preparo e apoio.",
   "model_path": "res://assets/models/furniture_kitchen_island.glb",
   "dimensions": {

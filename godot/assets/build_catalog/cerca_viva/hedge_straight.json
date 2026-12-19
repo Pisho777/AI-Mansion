@@ -2,6 +2,7 @@
   "id": "hedge_straight",
   "name": "Cerca Viva — Segmento Reto (1m)",
   "category": "cerca_viva",
+  "subcategory": "segmentos",
   "description": "Segmento reto modular de cerca viva (1,00 x 0,50 x 1,00 m) com conectores em -X e +X.",
   "model_path": "res://assets/models/hedge_straight.glb",
   "dimensions": { "x": 1.0, "y": 1.0, "z": 0.5 },
