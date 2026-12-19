@@ -3722,3 +3722,17 @@ Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 
 | Dependências/bloqueios | Merge e release aguardam autorização. Limiares sem tela de ajuste; histórico sem gráfico; Claude e Antigravity com um login por usuário do Windows. |
 | Checkbox atualizada | Não se aplica (tarefa nova, fora dos blocos numerados) |
 | Nota de 2026-12-19 | Integrado na `main` na release `v1.5.6`. A migração passou a ser `v14_account_quota_snapshots` (a `v13` ficou com a agenda do CEO) e recria as tabelas da agenda se faltarem. |
+
+## 95. Integração Geral e Release `v1.5.6` (`RELEASE-1.5.6`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-19 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| Branch | `main` (a partir de `4a05f82` / `v1.5.5`), integrada no worktree `claude/upbeat-driscoll-f614ad` |
+| Integrado | `claude/exciting-hawking-3e1f33` (fast-forward; contém `adoring-pasteur`, `bold-rubin`, `gallant-hermann`, `vigorous-villani` e `hopeful-nobel`), `claude/project-thread-63926b` (Cotas e Planos, PR #1) e `claude/angry-rosalind-c996ed` (NPC-NAV-01, já incorporado por `80951e9`; merge só registra a branch). |
+| Trabalho salvo antes | `exciting-hawking`: formatação Prettier de 11 arquivos de `src/main/orchestration/` + 3 `.uid` de testes (`ccd4b89`). `hopeful-nobel`: merge interrompido concluído como snapshot de backup (`af57aea`), com `CHANGELOG.md` e `progresso.md` unidos; não entra na `main` porque foi substituído por `80951e9`. |
+| Conflitos | Migração: a agenda do CEO ficou `v13_workflow_agenda` e as cotas viraram `v14_account_quota_snapshots`, que também recria as tabelas da agenda (`IF NOT EXISTS`) para bancos de build de prévia que aplicaram as cotas como v13. `database.ts`, `types/index.ts` e testes: os dois lados. `progresso.md`: seções 90–93 mantidas e Cotas renumerada para 94. |
+| Correção | `src/renderer/components/ui/Icons.tsx` removido do índice: colidia com `icons.tsx` (superconjunto, o que é importado) em disco sem distinção de maiúsculas. |
+| Verificação | `npm run build`, `typecheck` e `lint` sem erros; `npm test` **64 arquivos / 524 testes aprovados, 14 `.live` ignorados, 0 falhas** (com assets git-ignorados copiados de `exciting-hawking` e `godot --import`). |
+| Checkbox atualizada | Não se aplica |

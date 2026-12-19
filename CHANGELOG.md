@@ -7,9 +7,12 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ---
 
-## [Não lançado]
+## [1.5.6] - 2026-12-19 — Cotas e Planos, CEO nas aprovações, Movimento e Caminho das IAs
 
 ### Adicionado
+- **Cotas e Planos dos provedores (`PROVIDER-QUOTAS-01`):** nova aba em Configurações de IA com uma ficha por conta conectada (Claude Code, Codex e Antigravity): plano, janelas de uso com quanto foi usado e quanto resta, horário de renovação e aviso a partir de 80%. As leituras vêm das fontes oficiais de cada programa, sem enviar mensagens, e a última leitura válida fica salva (migração SQLite `v14_account_quota_snapshots`).
+- **CEO aprova as rotinas (`CEO-APPROVAL-GATE`):** pedidos de ferramenta do dia a dia (rodar comando, editar arquivo, buscar na web) são decididos pelo CEO na hora. Só ações irreversíveis (publicar, push, pagamento, exclusão definitiva, instalação e mudanças no sistema) chegam ao Master. Segue o nível de autonomia do Gerente de Operações.
+- **Pasta de trabalho, Biblioteca e Ferramentas (`LIB-DEPS-WORKSPACE`):** a pasta de trabalho pode ser escolhida e mudada de lugar em Sistema > Pastas; a Biblioteca compartilhada entra nas tarefas e conversas de todas as IAs; a nova página Ferramentas detecta e instala os programas de produção.
 - **Movimentação (`PLAYER-LOCO-01`):** aceleração e frenagem graduais, corrida (segurar Shift), passo lento com animação própria (segurar Alt esquerdo) e pulo de altura variável (Espaço). Espaço não interage mais; use E.
 - **Piscina (`POOL-SWIM-01`):** o jogador e as IAs entram pela escada, nadam, boiam e saem. As IAs nadam de vez em quando no tempo livre, de dia.
 - **Tarefas em fluxo, histórico e agenda do CEO (`TASKS-FLOW-AGENDA`):**
@@ -19,6 +22,10 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
   - O Blueprint do workflow mostra se está livre ou em produção. Migração SQLite `v13_workflow_agenda` (só adiciona tabelas).
 
 ### Corrigido
+- Aprovações não abrem mais a janela de conversa; um aviso discreto aponta para a Central. Funcionários sem conversa abrem com o próprio nome, provedor e status.
+- O supervisor e o CEO assumem uma etapa antes de escalar ao Master, e a Central consegue aprovar etapas escaladas; a barra de decisão do Master fica acima do fluxo da produção.
+- Revisões: a decisão do revisor é lida com tolerância (JSON com campos nulos, texto `DECISAO:`), e avisos de cota do provedor contam como falha do provedor, não como revisão sem decisão.
+- Removido o arquivo duplicado `Icons.tsx`, que colidia com `icons.tsx` no Windows.
 - **Degraus (`TERRAIN-STEP-01`):** jogador e IAs não travam mais em degraus, soleiras e pisos irregulares de até 32 cm.
 - **Som "tic-tac" (`AUDIO-AMBIENT-01`):** um relógio estava gravado dentro do som ambiente interno, que também tocava fora da casa.
 - **Reflexos da piscina (`WATER-CAUSTICS-01`):** não chicoteiam mais com o tempo de jogo.
