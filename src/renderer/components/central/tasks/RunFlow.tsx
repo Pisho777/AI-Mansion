@@ -185,7 +185,9 @@ export const RunFlow: React.FC<{ run: WorkflowRun; right?: React.ReactNode }> = 
   const { t } = useTranslation();
   const organization = useMansionStore(s => s.organization);
   const refreshOrchestration = useMansionStore(s => s.refreshOrchestration);
+  const reviewTask = useMansionStore(s => s.reviewTask);
   const [pickedId, setPickedId] = useState<string | null>(null);
+  const [deciding, setDeciding] = useState<string | null>(null);
 
   const steps = useMemo(() => buildFlowSteps(run, organization), [run, organization]);
   const current = steps.filter(s => s.current);
@@ -193,6 +195,23 @@ export const RunFlow: React.FC<{ run: WorkflowRun; right?: React.ReactNode }> = 
   const selected = steps.find(s => s.task.id === pickedId) ?? current[0] ?? steps.at(-1);
   const workflowName = organization?.workflows.find(w => w.id === run.workflowId)?.name;
   const live = run.phase === 'active';
+  // Steps that wait for the Master's decision; the buttons sit above the flow so they are
+  // never hidden below a tall graph.
+  const awaitingMaster = steps.filter(
+    s =>
+      s.task.status === 'waiting_approval' ||
+      (s.task.reviewStatus === 'escalated' &&
+        s.task.status !== 'completed' &&
+        s.task.status !== 'cancelled')
+  );
+  const decide = (
+    taskId: string,
+    decision: 'approve' | 'request_revision' | 'reject',
+    notes: string
+  ): void => {
+    setDeciding(taskId);
+    void reviewTask(taskId, decision, notes).finally(() => setDeciding(null));
+  };
 
   const pick = (id: string): void => {
     setPickedId(id);
@@ -218,6 +237,42 @@ export const RunFlow: React.FC<{ run: WorkflowRun; right?: React.ReactNode }> = 
             </Button>
           ))}
         </div>
+        {awaitingMaster.map(s => (
+          <div key={s.task.id} className="tf-decision" role="group" aria-label="Sua decisão">
+            <span>
+              <strong>Sua decisão:</strong> Etapa {s.number}. {s.name}
+              {s.task.reviewStatus === 'escalated' ? ` (${s.ai.name} passou para você)` : ''}
+            </span>
+            <div className="tf-decision__actions">
+              <Button size="sm" variant="ghost" onClick={() => pick(s.task.id)}>
+                Ver entrega
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={deciding === s.task.id}
+                onClick={() => decide(s.task.id, 'approve', 'Aprovado na Central')}
+              >
+                Aprovar
+              </Button>
+              <Button
+                size="sm"
+                disabled={deciding === s.task.id}
+                onClick={() => decide(s.task.id, 'request_revision', 'Revisão solicitada')}
+              >
+                Pedir revisão
+              </Button>
+              <Button
+                size="sm"
+                variant="danger"
+                disabled={deciding === s.task.id}
+                onClick={() => decide(s.task.id, 'reject', 'Rejeitado na Central')}
+              >
+                Rejeitar
+              </Button>
+            </div>
+          </div>
+        ))}
         <ReactFlowProvider>
           <FlowCanvas steps={steps} live={live} selectedId={selected?.task.id} onSelect={pick} />
         </ReactFlowProvider>
