@@ -32,6 +32,12 @@ var _target_yaw: float = deg_to_rad(CAMERA_YAW_DEG)
 var _base_materials: Dictionary = {} # MeshInstance3D -> Array of materials (before x-ray)
 var _xray_mat: StandardMaterial3D
 var _locomotion: bool = false
+## Playback follows the speed of the body against this ground/water speed of the clip.
+const MAX_WALK_RATE := 2.35
+const MAX_RUN_RATE := 1.75
+const LEAN_MAX := 0.16
+var _lean: float = 0.0
+var _last_yaw: float = 0.0
 var _blend: float = 0.2
 
 
@@ -122,6 +128,8 @@ func play(logical: String, force: bool = false) -> bool:
 	_locomotion = clip == "walk" or clip == "run"
 	if _locomotion:
 		an = _pick_locomotion_clip()
+		if an == "":
+			return false
 	if not force and current_clip == an and anim_player.is_playing():
 		current_logical = logical
 		return true
@@ -136,7 +144,9 @@ func play(logical: String, force: bool = false) -> bool:
 
 func _pick_locomotion_clip() -> String:
 	var spd := _horizontal_speed()
-	var run_threshold := float(Catalog.setting("run_threshold", 2.2))
+	# Two thresholds: an NPC slowed down by somebody in the way does not flicker.
+	var running := _bare(current_clip) == "run"
+	var run_threshold := float(Catalog.setting("run_release", 1.9)) if running else float(Catalog.setting("run_threshold", 2.2))
 	var run_an := _anim_name_for_clip("run")
 	if spd >= run_threshold and run_an != "":
 		return run_an
@@ -199,15 +209,45 @@ func _process(delta: float) -> void:
 		if hv.length() > 0.2:
 			face_world_vector(hv)
 	rotation.y = lerp_angle(rotation.y, _target_yaw, clampf(turn_speed * delta, 0.0, 1.0))
+	_update_lean(delta)
 	if _locomotion and anim_player != null:
-		var spd := _horizontal_speed()
 		var want := _pick_locomotion_clip()
 		if want != current_clip and want != "":
-			current_clip = want
-			anim_player.play(want, 0.15)
-		var ref := float(Catalog.setting("run_reference_speed", 1.9)) if _bare(current_clip) == "run" else float(Catalog.setting("walk_reference_speed", 0.75))
-		anim_player.speed_scale = clampf(spd / maxf(ref, 0.01), 0.7, 2.2) if spd > 0.1 else 1.0
+			_switch_gait(want)
+		var running := _bare(current_clip) == "run"
+		anim_player.speed_scale = _pace("run_reference_speed" if running else "walk_reference_speed", MAX_RUN_RATE if running else MAX_WALK_RATE)
+	elif _bare(current_clip) == "swim" and anim_player != null:
+		anim_player.speed_scale = _pace("swim_reference_speed", 1.8)
 	_update_blink(delta)
+
+
+## Playback rate that keeps the feet (or strokes) matched to the real speed. The catalog
+## speeds were measured on a model of reference_height_m; longer legs cover more ground.
+func _pace(setting_key: String, max_rate: float) -> float:
+	var spd := _horizontal_speed()
+	if spd <= 0.1:
+		return 1.0
+	var size := float(profile.get("height_m", 1.25)) / maxf(float(Catalog.setting("reference_height_m", 1.25)), 0.1)
+	return clampf(spd / maxf(float(Catalog.setting(setting_key, 1.0)) * size, 0.01), 0.7, max_rate)
+
+
+## Walk <-> run keeps the same foot in front: both clips share the phase of the steps.
+func _switch_gait(want: String) -> void:
+	var phase := 0.0
+	if anim_player.is_playing() and anim_player.current_animation_length > 0.01:
+		phase = fposmod(anim_player.current_animation_position / anim_player.current_animation_length, 1.0)
+	current_clip = want
+	anim_player.play(want, 0.15)
+	anim_player.seek(phase * anim_player.current_animation_length)
+
+
+## Leans into curves, more the faster the body goes.
+func _update_lean(delta: float) -> void:
+	var rate := wrapf(rotation.y - _last_yaw, -PI, PI) / maxf(delta, 0.0001)
+	_last_yaw = rotation.y
+	var want := clampf(-rate * _horizontal_speed() * 0.012, -LEAN_MAX, LEAN_MAX) if _locomotion else 0.0
+	_lean = lerpf(_lean, want, clampf(8.0 * delta, 0.0, 1.0))
+	rotation.z = _lean
 
 
 func _on_anim_finished(anim_name: StringName) -> void:

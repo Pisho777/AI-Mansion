@@ -440,6 +440,7 @@ func _straight_stair(parent: Node3D, node_name: String, start: Vector3, dir: Vec
 
 	var end := start + horiz * run + Vector3(0.0, rise, 0.0)
 	_ramp(holder, node_name + "_Ramp", start, end, width - 0.08)
+	holder.get_node(node_name + "_Ramp").set_meta("nav_exclude", true)
 	holder.set_meta("stair_start", start)
 	holder.set_meta("stair_end", end)
 	return holder

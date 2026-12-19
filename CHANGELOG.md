@@ -18,6 +18,9 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ### Corrigido
 - Uma tarefa cancelada no instante em que começava voltava para `running`, e a IA seguia trabalhando nela.
+### Corrigido
+- **Caminho das IAs (`NPC-NAV-01`):** as IAs não ficam mais presas nas escadas. O trajeto compara escadas e elevador, as IAs usam o elevador, desviam umas das outras, de animais, do Master e de objetos, e são teleportadas para o destino quando não conseguem chegar.
+- Colisores de 27 móveis que estavam girados em relação ao modelo e criavam paredes invisíveis na mansão e no escritório.
 
 ---
 

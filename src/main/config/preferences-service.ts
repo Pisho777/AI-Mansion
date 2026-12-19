@@ -50,6 +50,22 @@ export function buildDefaultControls(): Record<string, ControlBinding> {
       physicalCode: 'KeyD',
       godotKeycode: 68,
     },
+    run: {
+      action: 'run',
+      category: 'movement',
+      labelKey: 'controls.run',
+      keyLabel: 'SHIFT',
+      physicalCode: 'ShiftLeft',
+      godotKeycode: 4194325,
+    },
+    jump: {
+      action: 'jump',
+      category: 'movement',
+      labelKey: 'controls.jump',
+      keyLabel: 'SPACE',
+      physicalCode: 'Space',
+      godotKeycode: 32,
+    },
     interact: {
       action: 'interact',
       category: 'interaction',

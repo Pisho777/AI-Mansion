@@ -31,6 +31,8 @@ func _ready() -> void:
 	floor_max_angle = deg_to_rad(46.0)
 	floor_snap_length = 0.25
 	super._ready()
+	collision_mask = NpcMover.NPC_MASK | NpcMover.NPC_LAYER
+	platform_floor_layers &= ~NpcMover.NPC_LAYER
 	_prev_foot_pos = global_position
 	add_to_group("master_player")
 	add_to_group(WorldNameplates.GROUP)

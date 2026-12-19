@@ -20,9 +20,15 @@ static func build_continuous_estate(wall_system: SmartWallSystem = null) -> Node
 	nav_region.name = "NavigationRegion3D"
 	var nav_mesh := NavigationMesh.new()
 	nav_mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
-	nav_mesh.cell_size = 0.25
+	# NPC-NAV-01: routes must keep the 0.26 m NPC capsule off walls and handrails. With 0.25 m
+	# cells the simplified outline passed closer than that and NPCs got caught on corners.
+	nav_mesh.cell_size = 0.10
 	nav_mesh.cell_height = 0.15
-	nav_mesh.agent_radius = 0.25
+	nav_mesh.edge_max_error = 1.0
+	# Both in cells: drops walkable patches on top of furniture, merges the rest as before.
+	nav_mesh.region_min_size = 12.0
+	nav_mesh.region_merge_size = 50.0
+	nav_mesh.agent_radius = 0.30
 	nav_mesh.agent_height = 1.5
 	nav_mesh.agent_max_climb = 0.30
 	nav_mesh.agent_max_slope = 45.0
@@ -44,6 +50,7 @@ static func build_continuous_estate(wall_system: SmartWallSystem = null) -> Node
 			root.add_child(gate)
 			gate.position = g_pos
 
+	# Handrails and stair flights stay out of the bake: NpcPathPlanner links the storeys.
 	var stair_rail_cols := Node3D.new()
 	stair_rail_cols.name = "StairHandrailColliders"
 	root.add_child(stair_rail_cols)
@@ -75,10 +82,15 @@ static func build_continuous_estate(wall_system: SmartWallSystem = null) -> Node
 		nav_region
 	)
 
+	NpcPathPlanner.build_stair_links(root, nav_region)
+
 	root.set_meta("levels", levels)
 
 	# Bake navigation mesh only after entering the SceneTree to avoid root-not-in-tree errors
 	nav_region.tree_entered.connect(func() -> void:
+		var nav_map := nav_region.get_navigation_map()
+		NavigationServer3D.map_set_cell_size(nav_map, nav_mesh.cell_size)
+		NavigationServer3D.map_set_cell_height(nav_map, nav_mesh.cell_height)
 		nav_region.call_deferred("bake_navigation_mesh", true)
 	, CONNECT_ONE_SHOT)
 

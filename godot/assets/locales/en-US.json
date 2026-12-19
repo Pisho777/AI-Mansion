@@ -32,6 +32,8 @@
   "controls.move_down": "Move down / back",
   "controls.move_left": "Move left",
   "controls.move_right": "Move right",
+  "controls.run": "Run (hold)",
+  "controls.jump": "Jump / leave the water",
   "controls.interact": "Interact / Talk",
   "controls.pause_menu": "Pause menu",
   "controls.master_central": "Master Command Center",

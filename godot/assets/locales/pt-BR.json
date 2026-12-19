@@ -32,6 +32,8 @@
   "controls.move_down": "Movimentar para trás / baixo",
   "controls.move_left": "Movimentar para esquerda",
   "controls.move_right": "Movimentar para direita",
+  "controls.run": "Correr (segurar)",
+  "controls.jump": "Pular / sair da água",
   "controls.interact": "Interagir / Conversar",
   "controls.pause_menu": "Menu de pausa",
   "controls.master_central": "Central do Master",
