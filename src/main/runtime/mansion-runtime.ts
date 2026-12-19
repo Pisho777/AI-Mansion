@@ -177,6 +177,8 @@ export interface MansionRuntimeDeps {
   usageTracker?: UsageTracker;
   storeService?: StoreService;
   preferencesService?: PreferencesService;
+  /** Text about the shared library, added to every conversation's instructions */
+  sharedLibraryLayer?: () => string | null;
   uiHostController?: CentralUiHostController;
   approvalManager: ApprovalManager;
   permissionManager: PermissionManager;
@@ -202,6 +204,7 @@ export class MansionRuntime {
   private readonly usageTracker?: UsageTracker;
   private readonly storeService?: StoreService;
   private readonly preferencesService?: PreferencesService;
+  private readonly sharedLibraryLayer?: () => string | null;
   private readonly uiHostController?: CentralUiHostController;
   private readonly approvalManager: ApprovalManager;
   private readonly permissionManager: PermissionManager;
@@ -268,6 +271,7 @@ export class MansionRuntime {
     this.usageTracker = deps.usageTracker;
     this.storeService = deps.storeService;
     this.preferencesService = deps.preferencesService;
+    this.sharedLibraryLayer = deps.sharedLibraryLayer;
     this.uiHostController = deps.uiHostController;
     this.approvalManager = deps.approvalManager;
     this.permissionManager = deps.permissionManager;
@@ -1624,7 +1628,11 @@ export class MansionRuntime {
       sessionId: session.id,
       characterId: character.id,
       model: effectiveModel,
-      instructions: composeTurnInstructions(binding, socialSystemPrompt),
+      instructions: composeTurnInstructions(
+        binding,
+        socialSystemPrompt,
+        this.sharedLibraryLayer?.()
+      ),
       cwd: binding.workingDirectory,
       metadata: {
         ...(providerState ?? {}),

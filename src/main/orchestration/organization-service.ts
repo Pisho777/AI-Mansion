@@ -50,6 +50,8 @@ export interface OrganizationServiceOptions {
   /** Root holding every channel workspace (ADR-013); global agents never receive paths in it. */
   channelWorkspacesRoot?: string;
   additionalProtectedPaths?: string[];
+  /** Library folder every agent may read, and the text that presents it in prompts. */
+  sharedLibrary?: { root: string; promptLayer: () => string | null };
 }
 
 export class OrganizationService {
@@ -61,6 +63,7 @@ export class OrganizationService {
   private readonly allowedRoots: string[];
   private readonly channelWorkspacesRoot?: string;
   private readonly additionalProtectedPaths: string[];
+  private readonly libraryRoot?: string;
   readonly prompts: PromptManager;
 
   constructor(options: OrganizationServiceOptions) {
@@ -72,7 +75,8 @@ export class OrganizationService {
     this.allowedRoots = options.allowedRoots ?? [];
     this.channelWorkspacesRoot = options.channelWorkspacesRoot;
     this.additionalProtectedPaths = options.additionalProtectedPaths ?? [];
-    this.prompts = new PromptManager(options.database);
+    this.libraryRoot = options.sharedLibrary?.root;
+    this.prompts = new PromptManager(options.database, options.sharedLibrary?.promptLayer);
   }
 
   // ============================================================================
@@ -249,7 +253,9 @@ export class OrganizationService {
 
   updateAgentProfile(
     id: string,
-    patch: Partial<Omit<OrganizationalAgentInput, 'workstationId'> & { workstationId?: string | null }>
+    patch: Partial<
+      Omit<OrganizationalAgentInput, 'workstationId'> & { workstationId?: string | null }
+    >
   ): OrganizationalAgentProfile {
     const existing = this.database.org.getAgentProfile(id);
     if (!existing) {
@@ -260,9 +266,7 @@ export class OrganizationService {
       ...patch,
       id: existing.id,
       workstationId:
-        patch.workstationId === null
-          ? undefined
-          : (patch.workstationId ?? existing.workstationId),
+        patch.workstationId === null ? undefined : (patch.workstationId ?? existing.workstationId),
     };
     return this.saveAgentProfile(merged);
   }
@@ -376,6 +380,11 @@ export class OrganizationService {
       ? [channel.workspaceRoot]
       : scopeRoots(basePolicy?.allowRead?.length ? basePolicy.allowRead : this.allowedRoots);
     const deptRoots = dept?.settings.allowedWorkspaceRoots;
+    // Folders the Master chose for the project, department or agent count as much as the workspace.
+    const chosen = [projectWorkspaceRoot, ...(deptRoots ?? []), profile.workingDirectory].filter(
+      (r): r is string => typeof r === 'string' && r.trim().length > 0
+    );
+    const readCeiling = channel ? baseRead : [...baseRead, ...chosen];
     const candidateRead = projectWorkspaceRoot
       ? [projectWorkspaceRoot]
       : profile.permissions.allowRead?.length
@@ -385,8 +394,12 @@ export class OrganizationService {
           : role?.permissionBaseline.allowRead;
 
     const effectiveAllowRead = scopeRoots(
-      this.filterAllowedRoots(candidateRead?.length ? candidateRead : baseRead, baseRead)
+      this.filterAllowedRoots(candidateRead?.length ? candidateRead : readCeiling, readCeiling)
     );
+    // The one folder shared by every team and channel (the Master's decision, 2026-12-19).
+    if (this.libraryRoot && !effectiveAllowRead.includes(this.libraryRoot)) {
+      effectiveAllowRead.push(this.libraryRoot);
+    }
 
     const candidateWrite = projectWorkspaceRoot
       ? [projectWorkspaceRoot]
@@ -396,8 +409,8 @@ export class OrganizationService {
     const baseWriteCeiling = channel
       ? baseRead
       : basePolicy?.allowWrite?.length
-        ? scopeRoots(basePolicy.allowWrite)
-        : baseRead;
+        ? scopeRoots([...basePolicy.allowWrite, ...chosen])
+        : readCeiling;
     const effectiveAllowWrite = candidateWrite?.length
       ? scopeRoots(this.filterAllowedRoots(candidateWrite, baseWriteCeiling))
       : undefined;
@@ -941,7 +954,6 @@ export class OrganizationService {
   // ============================================================================
 
   private validateWorkspaceRoots(roots: string[], ceiling?: string[]): void {
-    const allowedCeiling = ceiling ?? this.allowedRoots;
     for (const root of roots) {
       if (
         !ceiling &&
@@ -953,13 +965,16 @@ export class OrganizationService {
         );
       }
       const check = this.pathValidator.validatePath(root, {
-        allowedRoots: allowedCeiling.length > 0 ? allowedCeiling : [root],
+        // The Master may pick any folder; only Windows' own folders stay refused.
+        allowedRoots: ceiling?.length ? ceiling : [root],
         additionalProtectedPaths: this.additionalProtectedPaths,
         allowNonExistent: true,
       });
       if (!check.safe) {
         throw new ValidationError(
-          `Diretório de trabalho rejeitado por política de segurança ("${root}"): ${check.reason ?? check.violation}`
+          check.violation === 'protected_path'
+            ? `A pasta "${root}" é do Windows ou de programas instalados. Por segurança, escolha outra.`
+            : `Diretório rejeitado ("${root}"): ${check.reason ?? check.violation}`
         );
       }
     }

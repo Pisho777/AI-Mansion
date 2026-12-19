@@ -155,7 +155,11 @@ export function computeLineDiff(
 }
 
 export class PromptManager {
-  constructor(private readonly database: MansionDatabase) {}
+  constructor(
+    private readonly database: MansionDatabase,
+    /** Text that tells every agent about the shared library; null when there is none */
+    private readonly sharedLibraryLayer?: () => string | null
+  ) {}
 
   saveVersion(rawInput: PromptSaveInput): PromptVersion {
     const parsed = promptSaveInputSchema.safeParse(rawInput);
@@ -425,6 +429,18 @@ export class PromptManager {
           content: agentContent,
         });
       }
+    }
+
+    // 5b. Shared library: the same folder for every agent, whatever the team or channel
+    const libraryContent = this.sharedLibraryLayer?.();
+    if (libraryContent) {
+      layers.push({
+        level: 'shared_library',
+        targetId: 'shared_library',
+        label: 'Biblioteca compartilhada',
+        contentHash: hashPromptContent(libraryContent),
+        content: libraryContent,
+      });
     }
 
     // 6. Task-specific context / instructions

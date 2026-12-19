@@ -29,6 +29,11 @@ extraResources:
     to: godot
     filter:
       - '**/*'
+  # Installers and templates of the Dependencies page (no third-party program inside).
+  - from: build-resources/video-kit
+    to: video-kit
+    filter:
+      - '**/*'
 
 win:
   target:

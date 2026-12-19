@@ -22,6 +22,7 @@ import {
   type SidebarNavItem,
 } from '../ui';
 import { BlueprintPage, IconBlueprint } from '../blueprint/BlueprintPage';
+import { DependenciesPage, IconDependencies } from './DependenciesPage';
 import { AgentChatPage } from './AgentChatPage';
 import { AgentsPage } from './AgentsPage';
 import { AISettingsPage } from './AISettingsPage';
@@ -111,6 +112,7 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
       badge: openWork,
     },
     { id: 'store', label: t.central.tabs.store, icon: <IconStore /> },
+    { id: 'dependencies', label: t.central.tabs.dependencies, icon: <IconDependencies /> },
     { id: 'ai_settings', label: t.central.tabs.aiSettings, icon: <IconAISettings /> },
     { id: 'permissions', label: t.central.tabs.permissions, icon: <IconPermissions /> },
     { id: 'system', label: t.central.tabs.system, icon: <IconSystem /> },
@@ -287,6 +289,7 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
           {centralTab === 'organization' && <OrganizationPage onNotification={onNotification} />}
           {centralTab === 'tasks' && <TasksPage onNotification={onNotification} />}
           {centralTab === 'store' && <StorePage onNotification={onNotification} />}
+          {centralTab === 'dependencies' && <DependenciesPage onNotification={onNotification} />}
           {centralTab === 'ai_settings' && <AISettingsPage onNotification={onNotification} />}
           {centralTab === 'permissions' && <PermissionsPage onNotification={onNotification} />}
           {centralTab === 'system' && <SystemPage onNotification={onNotification} />}

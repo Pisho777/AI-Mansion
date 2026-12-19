@@ -7,6 +7,7 @@
  */
 
 import { existsSync, statSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 import type { BrowserWindow, Dialog, IpcMain, Shell } from 'electron';
 import type {
   BackupKind,
@@ -17,13 +18,21 @@ import type {
   UpdatePreferences,
   UpdateStatus,
   UpdateInstallResult,
+  WorkspaceLocationInfo,
+  WorkspaceMoveResult,
 } from '@shared/types';
 import type { BackupService } from '../backup/backup-service';
 import type { MansionDatabase } from '../persistence/database';
 import { LATEST_SCHEMA_VERSION } from '../persistence/migrations';
 import type { AdapterRegistry } from '../adapters';
 import type { GodotProcessManager } from '../runtime/godot-process-manager';
-import type { AppPaths } from '../runtime/app-paths';
+import { SHARED_LIBRARY_DIR_NAME, type AppPaths } from '../runtime/app-paths';
+import { readWorkspaceConfig, saveWorkspaceConfig } from '../runtime/workspace-config';
+import { copyVerified } from '../runtime/workspace-relocation';
+import { isPathInside } from '../channels/channel-scope';
+import { PathValidator } from '../security/path-validator';
+import type { DependencyService } from '../dependencies/dependency-service';
+import type { SharedLibrary } from '../library/shared-library';
 import type { UpdateService } from '../update/update-service';
 import {
   detectExternalApps,
@@ -44,6 +53,8 @@ export interface DesktopServicesDeps {
   bridge: () => { running: boolean; clients: number; url: string | null };
   backups: BackupService;
   updates: UpdateService;
+  library: SharedLibrary;
+  dependencies: DependencyService;
   externalAppsContext: () => ExternalAppsContext;
   shell: Pick<Shell, 'openPath' | 'openExternal' | 'showItemInFolder'>;
   dialog: Pick<Dialog, 'showOpenDialog' | 'showMessageBox'>;
@@ -227,6 +238,53 @@ export class DesktopServices implements DesktopSystemApi {
     return true;
   }
 
+  // ---------------------------------------------------------------- folders
+
+  workspaceInfo(): WorkspaceLocationInfo {
+    const { paths, library } = this.deps;
+    return {
+      workspaceRoot: paths.workspaceRoot,
+      libraryDir: paths.libraryDir,
+      channelWorkspacesRoot: paths.channelWorkspacesRoot,
+      programsDir: readWorkspaceConfig(paths.configDir).programsDir,
+      libraryItems: library.list().length,
+    };
+  }
+
+  /** Copies the workspace to a folder the user picks, checks it, updates the records, restarts. */
+  async moveWorkspace(): Promise<WorkspaceMoveResult> {
+    const { paths, backups, updates } = this.deps;
+    const pick = await this.pickFolder('Escolha onde ficará a pasta de trabalho');
+    if (!pick) return { moved: false };
+    const from = paths.workspaceRoot;
+    const name = 'AI MANSION Workspace';
+    const to =
+      basename(pick).toLowerCase() === name.toLowerCase() ? resolve(pick) : join(pick, name);
+    if (isPathInside(from, to) || isPathInside(to, from)) {
+      throw new Error('Escolha uma pasta fora da pasta de trabalho atual.');
+    }
+    const check = new PathValidator().validatePath(to, {
+      allowedRoots: [to],
+      allowNonExistent: true,
+    });
+    if (!check.safe) throw new Error('Essa pasta é do Windows ou de programas. Escolha outra.');
+    if (updates.getInstallBlockers().runningTasksCount > 0) {
+      throw new Error('Há tarefas em execução. Espere terminarem antes de mudar a pasta.');
+    }
+    const db = this.deps.database();
+    if (!db) throw new Error('O banco de dados ainda não abriu. Tente de novo em instantes.');
+    const { files } = await copyVerified(from, to);
+    await backups.createBackup('manual', { label: 'Antes de mudar a pasta de trabalho' });
+    // A task may have started while the files were being copied.
+    if (updates.getInstallBlockers().runningTasksCount > 0) {
+      throw new Error('Uma tarefa começou durante a cópia. Tente de novo quando ela terminar.');
+    }
+    db.rewriteStoredPaths(from, to);
+    saveWorkspaceConfig(paths.configDir, { workspaceRoot: to });
+    this.deps.relaunch();
+    return { moved: true, files, from, to };
+  }
+
   // ---------------------------------------------------------------- IPC
 
   registerIpc(ipcMain: IpcMain): void {
@@ -241,6 +299,26 @@ export class DesktopServices implements DesktopSystemApi {
     handle('desktop:openDataFolder', () => deps.shell.openPath(deps.paths.userData));
     handle('desktop:openWorkspaceFolder', () => deps.shell.openPath(deps.paths.workspaceRoot));
     handle('desktop:restartGodot', () => this.restartGodot());
+
+    // Folders, shared library and dependencies
+    handle('workspace:info', () => this.workspaceInfo());
+    handle('workspace:move', () => this.moveWorkspace());
+    handle('workspace:openLibrary', () => {
+      deps.library.ensure();
+      return deps.shell.openPath(join(deps.paths.workspaceRoot, SHARED_LIBRARY_DIR_NAME));
+    });
+    handle('workspace:chooseProgramsDir', async () => {
+      const pick = await this.pickFolder('Escolha a pasta onde instalar os programas');
+      if (pick) saveWorkspaceConfig(deps.paths.configDir, { programsDir: pick });
+      return this.workspaceInfo();
+    });
+    handle('dependencies:list', () => deps.dependencies.list());
+    handle('dependencies:install', id => deps.dependencies.install(String(id)));
+    handle('dependencies:openPage', id => deps.dependencies.openPage(String(id)));
+    handle('dependencies:locate', async id => {
+      const pick = await this.pickFolder('Escolha a pasta onde a ferramenta está');
+      return pick ? deps.dependencies.setPath(String(id), pick) : null;
+    });
     handle('desktop:externalApps', () => detectExternalApps(deps.externalAppsContext()));
     handle('desktop:openExternalApp', appId =>
       openExternalApp(

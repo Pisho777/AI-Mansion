@@ -6,6 +6,7 @@
 import Database from 'better-sqlite3';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { rewriteStoredPaths } from '../runtime/workspace-relocation';
 import type {
   AdapterId,
   Character,
@@ -155,6 +156,11 @@ export class MansionDatabase {
   /** WAL checkpoint so the main file contains every committed transaction. */
   checkpoint(): void {
     this.db.pragma('wal_checkpoint(TRUNCATE)');
+  }
+
+  /** Points every stored reference at the new workspace folder; the audit trail is left as is. */
+  rewriteStoredPaths(from: string, to: string): number {
+    return rewriteStoredPaths(this.db, from, to);
   }
 
   integrityCheck(): string[] {

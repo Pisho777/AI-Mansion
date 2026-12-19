@@ -453,6 +453,35 @@ describe('Organizational & Autonomous Workflows System (ORG-001..ORG-009)', () =
     expect(afterSnap.composedSystemPrompt).toBe(capturedSnapshot.composedSystemPrompt);
   });
 
+  it('2b. aceita pastas escolhidas fora do workspace, menos as do Windows', () => {
+    const outside = mkdtempSync(join(process.cwd(), '.tmp-vitest-org', 'fora-'));
+    try {
+      const project = orgService.saveProject({
+        name: 'Projeto em outra pasta',
+        objective: 'x',
+        workspaceRoot: outside,
+      });
+      expect(project.workspaceRoot).toBe(outside);
+      const profile = orgService.saveAgentProfile({
+        name: 'Agente em outra pasta',
+        providerAdapterId: 'hermes',
+        workingDirectory: outside,
+      });
+      expect(orgService.computeEffectivePermissions(profile.id).allowRead).toContain(outside);
+      if (process.platform === 'win32') {
+        expect(() =>
+          orgService.saveProject({
+            name: 'Projeto no Windows',
+            objective: 'x',
+            workspaceRoot: 'C:\\Windows\\System32',
+          })
+        ).toThrow(/é do Windows/);
+      }
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
   it('3. Impõe interseção restritiva de permissões (cargo nunca eleva além do provedor/Master)', () => {
     const role = orgService.saveRole({
       name: 'Agente Tentando Elevar',

@@ -159,7 +159,7 @@ export interface PromptVersion {
 }
 
 export interface PromptCompositionLayer {
-  level: 'security_guard' | PromptScope | 'channel' | 'task';
+  level: 'security_guard' | PromptScope | 'channel' | 'shared_library' | 'task';
   targetId: string;
   label: string;
   versionId?: string;

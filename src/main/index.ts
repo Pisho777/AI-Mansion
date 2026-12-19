@@ -107,6 +107,9 @@ import { PermissionManager, type PermissionProfileUpdate } from './security/perm
 import { SecretsManager } from './security/secrets-manager';
 import { StoreService } from './store/store-service';
 import { ensureAppDirectories, resolveAppPaths, type AppPaths } from './runtime/app-paths';
+import { readWorkspaceConfig } from './runtime/workspace-config';
+import { SharedLibrary } from './library/shared-library';
+import { DependencyService } from './dependencies/dependency-service';
 import { GodotProcessManager, resolveGodotRuntime } from './runtime/godot-process-manager';
 import { migrateLegacyGodotUserData } from './runtime/godot-user-data';
 import { BackupService } from './backup/backup-service';
@@ -203,6 +206,7 @@ const appPaths: AppPaths = resolveAppPaths({
   resourcesPath: process.resourcesPath,
 });
 app.setPath('userData', appPaths.userData);
+const sharedLibrary = new SharedLibrary(appPaths.libraryDir);
 let godotManager: GodotProcessManager | null = null;
 let backupService: BackupService;
 let updateService: UpdateService;
@@ -2291,7 +2295,12 @@ function startBackgroundServices(): void {
 
   // Video Production Farm (ADR-013): every channel workspace lives under one root, separate from
   // the global workspace, so global agents never receive a channel folder.
-  const channelWorkspacesRoot = join(appPaths.userData, 'channel-workspaces');
+  const channelWorkspacesRoot = appPaths.channelWorkspacesRoot;
+  try {
+    sharedLibrary.ensure();
+  } catch (err) {
+    logger.error({ action: 'shared_library_unavailable', payload: { error: String(err) } });
+  }
   organizationService = new OrganizationService({
     database,
     registry: adapterRegistry,
@@ -2299,6 +2308,10 @@ function startBackgroundServices(): void {
     logger: logger.child('organization-service'),
     allowedRoots: [appPaths.workspaceRoot],
     channelWorkspacesRoot,
+    sharedLibrary: {
+      root: appPaths.libraryDir,
+      promptLayer: () => sharedLibrary.promptLayer(),
+    },
   });
   blueprintService = new BlueprintService({
     database,
@@ -2443,6 +2456,16 @@ function startBackgroundServices(): void {
     },
     backups: backupService,
     updates: updateService,
+    library: sharedLibrary,
+    dependencies: new DependencyService({
+      configDir: appPaths.configDir,
+      kitSource: app.isPackaged
+        ? join(process.resourcesPath, 'video-kit')
+        : join(process.cwd(), 'build-resources', 'video-kit'),
+      programsDir: () => readWorkspaceConfig(appPaths.configDir).programsDir,
+      openExternal: url => shell.openExternal(url),
+      audit: (action, payload) => logger.info({ action, payload }),
+    }),
     externalAppsContext,
     shell,
     dialog,
@@ -2606,6 +2629,7 @@ function startBackgroundServices(): void {
       usageTracker,
       storeService,
       preferencesService,
+      sharedLibraryLayer: () => sharedLibrary.promptLayer(),
       uiHostController: centralUiController,
       approvalManager,
       permissionManager,

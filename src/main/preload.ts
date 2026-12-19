@@ -557,6 +557,20 @@ contextBridge.exposeInMainWorld('aiMansion', {
       ipc.on('system:godotStatus', (_e, status) => listener(status)),
   },
 
+  workspace: {
+    info: () => ipc.invoke('workspace:info'),
+    move: () => ipc.invoke('workspace:move'),
+    openLibrary: () => ipc.invoke('workspace:openLibrary'),
+    chooseProgramsDir: () => ipc.invoke('workspace:chooseProgramsDir'),
+  },
+
+  dependencies: {
+    list: () => ipc.invoke('dependencies:list'),
+    install: (id: string) => ipc.invoke('dependencies:install', id),
+    openPage: (id: string) => ipc.invoke('dependencies:openPage', id),
+    locate: (id: string) => ipc.invoke('dependencies:locate', id),
+  },
+
   permissions: {
     list: () => ipc.invoke('permissions:list'),
     update: (agentId: string, update: unknown) => ipc.invoke('permissions:update', agentId, update),

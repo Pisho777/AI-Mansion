@@ -14,6 +14,7 @@ import {
   normalizeWorldSimulation,
   validateMaxVisibleNpcs,
 } from '../org/office-space-model';
+import { WorkspaceFoldersCard } from './WorkspaceFoldersCard';
 import { Badge, Button, EmptyState, FormField, Modal, PanelCard, SwitchField } from '../ui';
 
 interface SystemPageProps {
@@ -723,6 +724,8 @@ export const SystemPage: React.FC<SystemPageProps> = ({ onNotification }) => {
           </Button>
         </div>
       </PanelCard>
+
+      <WorkspaceFoldersCard onNotification={onNotification} />
 
       {/* ---------------------------------------------------------- Diagnostics */}
       <PanelCard

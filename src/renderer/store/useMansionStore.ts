@@ -51,6 +51,7 @@ export type CentralTabId =
   | 'blueprint'
   | 'tasks'
   | 'store'
+  | 'dependencies'
   | 'ai_settings'
   | 'permissions'
   | 'system';
@@ -97,6 +98,7 @@ function normalizeCentralTab(raw?: string | null): CentralTabId {
     case 'blueprint':
     case 'tasks':
     case 'store':
+    case 'dependencies':
     case 'ai_settings':
     case 'permissions':
     case 'system':

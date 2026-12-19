@@ -1955,8 +1955,9 @@ export class OrchestratorEngine {
     if (this.allowedRoots.length === 0) {
       return [];
     }
+    const trusted = this.trustedRootsFor(task);
     if (!Array.isArray(task.metadata.allowedRoots) || task.metadata.allowedRoots.length === 0) {
-      return this.allowedRoots;
+      return trusted;
     }
     const channelRoot = this.channelWorkspacesRoot;
     const narrowed = task.metadata.allowedRoots
@@ -1966,12 +1967,42 @@ export class OrchestratorEngine {
       .filter(
         candidate =>
           this.pathValidator.validatePath(candidate, {
-            allowedRoots: this.allowedRoots,
+            allowedRoots: trusted,
             additionalProtectedPaths: this.additionalProtectedPaths,
             allowNonExistent: false,
           }).safe
       );
-    return narrowed.length > 0 ? narrowed : this.allowedRoots;
+    return narrowed.length > 0 ? narrowed : trusted;
+  }
+
+  /**
+   * The workspace plus the folders the Master chose for this task's project, department and agent.
+   * They come from saved records, never from the task itself, so an agent cannot widen its reach.
+   */
+  private trustedRootsFor(task: Task): string[] {
+    const profile = task.assigneeProfileId
+      ? this.database.org.getAgentProfile(task.assigneeProfileId)
+      : null;
+    const departmentId = task.departmentId ?? profile?.departmentId;
+    const chosen = [
+      task.projectId ? this.database.org.getProject(task.projectId)?.workspaceRoot : undefined,
+      profile?.channelId ? undefined : profile?.workingDirectory,
+      ...((departmentId
+        ? this.database.org.getDepartment(departmentId)?.settings.allowedWorkspaceRoots
+        : undefined) ?? []),
+    ].filter(
+      (dir): dir is string =>
+        typeof dir === 'string' &&
+        dir.trim().length > 0 &&
+        !this.allowedRoots.some(root => isPathInside(root, dir)) &&
+        !(this.channelWorkspacesRoot && isPathInside(this.channelWorkspacesRoot, dir)) &&
+        this.pathValidator.validatePath(dir, {
+          allowedRoots: [dir],
+          additionalProtectedPaths: this.additionalProtectedPaths,
+          allowNonExistent: false,
+        }).safe
+    );
+    return chosen.length > 0 ? [...new Set([...this.allowedRoots, ...chosen])] : this.allowedRoots;
   }
 
   private buildPromptWithDependencies(task: Task): string {

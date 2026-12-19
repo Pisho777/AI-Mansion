@@ -1,0 +1,1 @@
+{"name":"canal-a-remotion","version":"0.1.0","private":true,"type":"module","scripts":{"studio":"remotion studio","render":"remotion render"},"dependencies":{"@remotion/cli":"4.0.550","@remotion/google-fonts":"4.0.550","d3-geo":"3.1.2","react":"19.3.1","react-dom":"19.3.1","remotion":"4.0.550","topojson-client":"3.1.0","world-atlas":"2.0.2"}}

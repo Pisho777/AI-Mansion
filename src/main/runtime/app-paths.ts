@@ -9,10 +9,14 @@
 
 import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, parse, resolve } from 'node:path';
+import { readWorkspaceConfig } from './workspace-config';
 
 /** Stable folder name under %APPDATA%. Kept identical to the pre-1.0 dev builds. */
 export const USER_DATA_DIR_NAME = 'ai-mansion';
+
+/** Shared library folder, inside the workspace. */
+export const SHARED_LIBRARY_DIR_NAME = 'Biblioteca';
 
 export interface AppPathsInput {
   /** Electron app.isPackaged */
@@ -39,6 +43,12 @@ export interface AppPaths {
   bridgeDiscoveryFile: string;
   /** Default working directory handed to agents (file reads/writes, validations). */
   workspaceRoot: string;
+  /** Characters, scenes, voices and other assets every agent may reuse. */
+  libraryDir: string;
+  /** One folder per video channel (ADR-013), never inside the global workspace. */
+  channelWorkspacesRoot: string;
+  /** Where the Dependencies page installs tools; empty = each installer's default. */
+  programsDir: string;
   /** Directory with the Godot project sources (dev) or exported runtime (packaged). */
   godotDir: string;
   /** Root folder containing the Godot build catalog JSON files. */
@@ -69,11 +79,25 @@ export function resolveAppPaths(input: AppPathsInput): AppPaths {
 
   const workspaceOverride = env.AI_MANSION_WORKSPACE?.trim();
   const documents = input.documentsDir ?? join(homedir(), 'Documents');
+  const saved = readWorkspaceConfig(configDir);
+  // A saved folder on a drive that is unplugged must not keep the app from opening.
+  const chosenRoot =
+    saved.workspaceRoot && existsSync(parse(saved.workspaceRoot).root) ? saved.workspaceRoot : '';
   const workspaceRoot = workspaceOverride
     ? resolve(workspaceOverride)
-    : input.isPackaged
-      ? join(documents, 'AI MANSION Workspace')
-      : devRoot;
+    : chosenRoot
+      ? resolve(chosenRoot)
+      : input.isPackaged
+        ? join(documents, 'AI MANSION Workspace')
+        : devRoot;
+
+  // Channel folders hold whole videos, so they follow the chosen workspace to its drive. Channels
+  // that already live in the user data folder stay there: their paths are stored per channel.
+  const legacyChannels = join(userData, 'channel-workspaces');
+  const channelWorkspacesRoot =
+    chosenRoot && !workspaceOverride && !existsSync(legacyChannels)
+      ? join(dirname(workspaceRoot), `${basename(workspaceRoot)} - Canais`)
+      : legacyChannels;
 
   let godotDir: string;
   let godotCatalogDir: string;
@@ -103,6 +127,9 @@ export function resolveAppPaths(input: AppPathsInput): AppPaths {
       ? resolve(env.AI_MANSION_BRIDGE_FILE.trim())
       : join(userData, 'bridge-connection.json'),
     workspaceRoot,
+    libraryDir: join(workspaceRoot, SHARED_LIBRARY_DIR_NAME),
+    channelWorkspacesRoot,
+    programsDir: saved.programsDir,
     godotDir,
     godotCatalogDir,
     godotResRoot,

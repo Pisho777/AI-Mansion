@@ -143,6 +143,7 @@ export interface TranslationDictionary {
       organization: string;
       tasks: string;
       store: string;
+      dependencies: string;
       aiSettings: string;
       permissions: string;
       system: string;
@@ -457,6 +458,7 @@ export const MESSAGES: Record<SupportedLocale, TranslationDictionary> = {
         organization: 'Organização',
         tasks: 'Tarefas',
         store: 'Loja',
+        dependencies: 'Ferramentas',
         aiSettings: 'Configurações de IA',
         permissions: 'Permissões',
         system: 'Sistema',
@@ -783,6 +785,7 @@ export const MESSAGES: Record<SupportedLocale, TranslationDictionary> = {
         organization: 'Organization',
         tasks: 'Tasks',
         store: 'Store',
+        dependencies: 'Tools',
         aiSettings: 'AI Settings',
         permissions: 'Permissions',
         system: 'System',

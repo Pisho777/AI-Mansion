@@ -27,7 +27,10 @@ import type {
   BackupSummary,
   BackupValidationResult,
   DiagnosticsReport,
+  DependencyStatus,
   ExternalAppAvailability,
+  WorkspaceLocationInfo,
+  WorkspaceMoveResult,
   HistoryExportResult,
   PendingRestoreOutcome,
   RestoreRequestResult,
@@ -652,6 +655,18 @@ declare global {
         externalApps: () => Promise<ExternalAppAvailability[]>;
         openExternalApp: (appId: string) => Promise<{ success: boolean; error?: string }>;
         onGodotStatus: (listener: (status: unknown) => void) => () => void;
+      };
+      workspace: {
+        info: () => Promise<WorkspaceLocationInfo>;
+        move: () => Promise<WorkspaceMoveResult>;
+        openLibrary: () => Promise<string>;
+        chooseProgramsDir: () => Promise<WorkspaceLocationInfo>;
+      };
+      dependencies: {
+        list: () => Promise<DependencyStatus[]>;
+        install: (id: string) => Promise<DependencyStatus>;
+        openPage: (id: string) => Promise<void>;
+        locate: (id: string) => Promise<DependencyStatus | null>;
       };
       permissions: {
         list: () => Promise<{

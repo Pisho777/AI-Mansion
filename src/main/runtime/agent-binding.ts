@@ -110,7 +110,8 @@ export function resolveEffectiveBinding(
  */
 export function composeTurnInstructions(
   binding: EffectiveAgentBinding,
-  socialPrompt?: string
+  socialPrompt?: string,
+  sharedLibrary?: string | null
 ): string | undefined {
   const parts: string[] = [];
   if (binding.operationalPrompt) {
@@ -120,5 +121,6 @@ export function composeTurnInstructions(
   }
   if (socialPrompt?.trim())
     parts.push(`## Personalidade e estilo de conversa\n${socialPrompt.trim()}`);
+  if (sharedLibrary) parts.push(`## Biblioteca compartilhada\n${sharedLibrary}`);
   return parts.length > 0 ? parts.join('\n\n') : undefined;
 }

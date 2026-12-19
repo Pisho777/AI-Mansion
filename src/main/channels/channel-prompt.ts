@@ -34,7 +34,7 @@ export function buildChannelPromptLayer(
     'Publicação: nenhum agente publica conteúdo. O pacote final vai para aprovação do Master.'
   );
   lines.push(
-    `Arquivos: grave e leia somente dentro do workspace do canal (${channel.workspaceRoot}).`
+    `Arquivos: grave e leia somente dentro do workspace do canal (${channel.workspaceRoot}). A única exceção é a biblioteca compartilhada, quando ela aparecer nestas instruções.`
   );
 
   if (pinnedKnowledge.length > 0) {

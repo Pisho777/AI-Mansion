@@ -4,6 +4,7 @@
  */
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { OrganizationService } from '../../orchestration/organization-service';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Channel, OrganizationalAgentProfile } from '@shared/types';
 import { CHANNEL_WORKSPACE_FOLDERS } from '@shared/types';
@@ -567,6 +568,21 @@ describe('Video Production Farm — isolamento por canal (FARM-B)', () => {
     for (const root of channelPerms.allowWrite ?? []) {
       expect(isPathInside(chA.workspaceRoot, root)).toBe(true);
     }
+
+    // The shared library is the only folder outside the channel, and it reaches every agent.
+    const library = join(h.workspaces.root, '..', 'Biblioteca');
+    const withLibrary = new OrganizationService({
+      database: h.db,
+      registry: h.registry,
+      channelWorkspacesRoot: h.workspaces.root,
+      sharedLibrary: { root: library, promptLayer: () => `Pasta: ${library}` },
+    });
+    const shared = withLibrary.computeEffectivePermissions(agentA.id).allowRead;
+    expect(shared.filter(r => !isPathInside(chA.workspaceRoot, r))).toEqual([library]);
+    expect(
+      withLibrary.prompts.composeSnapshot({ agentProfileId: agentA.id, channelId: chA.id })
+        .composedSystemPrompt
+    ).toContain(`### Biblioteca compartilhada\nPasta: ${library}`);
 
     const global = h.org.saveAgentProfile({ name: 'Global', providerAdapterId: 'hermes' });
     const globalPerms = h.org.computeEffectivePermissions(global.id);

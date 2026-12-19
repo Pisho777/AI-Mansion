@@ -3662,3 +3662,17 @@ Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 
 | Correção | `orchestrator-engine.ts`: relê a tarefa depois da checagem assíncrona de permissão e não inicia se ela foi cancelada nesse intervalo. |
 | Verificação | `npm run typecheck` e ESLint sem erros; testes novos `agenda-service`, `workflow-runs` e `run-flow-model`. Tela conferida em navegador sem janela com uma cópia do banco real (status das IAs simulado). Não conferido: uma produção real de ponta a ponta iniciada pela agenda. |
 | Observação | `office-presence.test.ts` ("auto-assigns workstations…") falha de forma intermitente: perfis criados no mesmo milissegundo são desempatados por UUID aleatório. Não foi alterado aqui. |
+
+## 91. Pasta no D, Biblioteca compartilhada e aba Ferramentas (`LIB-DEPS-WORKSPACE`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-19 |
+| Agente | Claude |
+| ID da tarefa | `LIB-DEPS-WORKSPACE` |
+| Branch | `claude/adoring-pasteur-bc1702` (sobre `claude/gallant-hermann-702fb6` `26c1d6c`) |
+| Pasta de trabalho | `config/workspace.json` (`workspaceRoot`, `programsDir`), lido por `app-paths.ts`. Sistema > Pastas > "Mudar de lugar" copia, confere por SHA-256, faz backup, reescreve os caminhos guardados no banco (menos `audit_logs`) e reinicia. A pasta antiga não é apagada. Sem o arquivo, vale Documentos, como antes. |
+| Trava de diretório | Projeto, departamento e agente aceitam qualquer pasta escolhida pelo Master. Continuam recusadas as pastas do Windows, Arquivos de Programas e AppData, e as pastas de canal (ADR-013). A tarefa só alcança pastas que vêm dos registros salvos, nunca dos metadados dela. |
+| Biblioteca | `src/main/library/shared-library.ts`: `<workspace>/Biblioteca`, um item por pasta com `ficha.md`; `INDICE.md` gerado. O texto entra nas tarefas (`prompt-manager.ts`) e nas conversas (`agent-binding.ts`), inclusive de agentes de canal, que ganham leitura só dessa pasta além da do canal. |
+| Ferramentas | `src/main/dependencies/*`, `DependenciesPage.tsx` e `build-resources/video-kit/`. Catálogo fixo: o renderer envia só o id. |
+| Verificação | Typecheck, ESLint e testes; Remotion e DepthFlow instalados pelo kit numa pasta de teste e renderizados. Telas conferidas em navegador sem janela, com os dados de detecção reais e o resto simulado. Não conferido: instalação por winget, download dos modelos e o botão "Mudar de lugar" dentro do app. |
