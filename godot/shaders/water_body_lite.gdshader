@@ -32,7 +32,7 @@ void fragment() {
 	ROUGHNESS = 0.05;
 	METALLIC = 0.0;
 	SPECULAR = 0.5;
-	v_caustic = wb_caustics(v_world.xz, water_depth, n_w, t, v_wind) * trans_avg;
+	v_caustic = wb_caustics(v_world.xz, water_depth, n_w) * trans_avg;
 	v_caustic_tint = shallow_tint;
 }
 

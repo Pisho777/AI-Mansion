@@ -74,9 +74,6 @@ const LIGHT_APPLY_JUMP_HOURS := 0.05
 var _last_light_apply_hours: float = -100.0
 ## Last state written to disk, so the 1.5 s autosave only touches the disk on change.
 var _last_saved_state_json: String = ""
-## Last ambient choice (-1 unknown, 0 interior, 1 garden) and audio flag applied.
-var _ambient_applied_garden: int = -1
-var _ambient_applied_enabled: bool = false
 var day_night_cycle_enabled: bool = true
 var audio_enabled: bool = true
 
@@ -84,7 +81,7 @@ var audio_enabled: bool = true
 var nameplates: WorldNameplates
 var _prompt_keycap: Label
 
-var _ambient_player: AudioStreamPlayer
+var _ambient_bed: AmbientBed
 var _sfx_player: AudioStreamPlayer
 var backend_client: BackendClientScript
 var conversation_panel: ConversationPanelScript
@@ -296,10 +293,9 @@ func _setup_audio() -> void:
 	audio_settings.ensure_buses()
 	audio_enabled = audio_settings.enabled
 
-	_ambient_player = AudioStreamPlayer.new()
-	_ambient_player.bus = "Ambient"
-	_ambient_player.volume_db = -18.0
-	add_child(_ambient_player)
+	_ambient_bed = AmbientBed.new()
+	_ambient_bed.name = "AmbientBed"
+	add_child(_ambient_bed)
 
 	_sfx_player = AudioStreamPlayer.new()
 	_sfx_player.bus = "SFX"
@@ -321,27 +317,7 @@ func _play_sfx(path: String) -> void:
 		_sfx_player.play()
 
 func _switch_ambient_audio(_env_id: String) -> void:
-	# Called every frame from the room indicator: only act when the choice changes
-	# (it used to check the file on disk and reload the stream 240 times a second).
-	var garden_now := 1 if master.position.z > 4.2 else 0
-	if audio_enabled == _ambient_applied_enabled and garden_now == _ambient_applied_garden \
-			and (not audio_enabled or _ambient_player.playing):
-		return
-	_ambient_applied_enabled = audio_enabled
-	_ambient_applied_garden = garden_now
-	if not audio_enabled:
-		_ambient_player.stop()
-		return
-	var is_garden := master.position.z > 4.2
-	var path := "res://assets/audio/ambient/garden.wav" if is_garden else "res://assets/audio/ambient/interior.wav"
-	if ResourceLoader.exists(path):
-		var stream := load(path) as AudioStreamWAV
-		if stream != null:
-			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-			stream.loop_end = int(stream.mix_rate * 7.5)
-			if _ambient_player.stream != stream or not _ambient_player.playing:
-				_ambient_player.stream = stream
-				_ambient_player.play()
+	_ambient_bed.update(master.global_position, audio_enabled)
 
 func _on_master_step() -> void:
 	_on_master_footstep(master.global_position, false)
@@ -1205,9 +1181,11 @@ func _attach_lot_world() -> void:
 	lot_world.unlocked_area_changed.connect(_on_unlocked_area_changed)
 	lot_world.lot_unlock_finished.connect(_on_lot_unlock_finished)
 	_active_env_node.add_child(lot_world)
-	lot_world.setup(lot_map, _active_env_node, _active_env_node.get_node_or_null("NavigationRegion3D") as NavigationRegion3D)
+	# Before setup(): the ground is built there and must know the pools, or it runs through
+	# them as a lid until the first Builder edit (POOL-SWIM-01).
 	if builder_world != null:
 		lot_world.set_obstacle_source(builder_world)
+	lot_world.setup(lot_map, _active_env_node, _active_env_node.get_node_or_null("NavigationRegion3D") as NavigationRegion3D)
 
 ## 3D lawn (VIS-B): built from GroundCoverMask after the estate, lots and Builder
 ## are in the tree, and refreshed when surfaces, Builder objects or lots change.

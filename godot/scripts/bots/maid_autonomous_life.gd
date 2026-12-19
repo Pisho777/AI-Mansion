@@ -12,14 +12,21 @@ extends Node
 ## - Uses shared static reservations + physical occupancy checks so two Maids (or
 ##   Master/Clara) never claim or sit on the same seat simultaneously.
 
-enum State { YIELDED, IDLE, WALKING, SITTING, INTERACTING, SOCIALIZING }
+enum State { YIELDED, IDLE, WALKING, SITTING, INTERACTING, SOCIALIZING, SWIMMING }
+
+## A swim is an occasional choice of the free time, by day, never something done all the time.
+const SWIM_WEIGHT := 0.08
+const SWIM_HOURS := Vector2(9.0, 18.5)
+const SWIM_SEC := Vector2(35.0, 75.0)
+const SWIM_AGAIN_SEC := 420.0
 
 const SemanticZoneRegistryScript := preload("res://scripts/world/semantic_zone_registry.gd")
 const SEAT_GROUP := "mansion_seats"
 const POI_GROUP := "mansion_pois"
 const OCCUPANCY_RADIUS_XZ := 0.75
 const OCCUPANCY_RADIUS_Y := 1.0
-const STALL_TIMEOUT_SEC := 2.2
+## Failed plans in a row before a Maid standing off the navigation mesh is put back on it.
+const OFF_MESH_RETRIES := 3
 const STAND_CLEAR_RADIUS := 0.27
 const STAND_CLEAR_HEIGHT := 1.00
 const STAND_CLEAR_CENTER_Y := 0.65
@@ -75,6 +82,9 @@ var state: State = State.YIELDED
 var allow_room_strolls: bool = true
 var allow_pois: bool = true
 var allow_socializing: bool = true
+var allow_swimming: bool = true
+var _pool_visit: PoolVisit = null
+var _swim_cooldown: float = 60.0
 
 var _office_only_standby: bool = false
 var _scope_channel_id: String = ""
@@ -95,8 +105,8 @@ var _current_activity: Dictionary = {}
 var _waypoints: Array[Vector3] = []
 var _waypoint_index: int = 0
 var _dwell_timer: float = 0.0
-var _stall_timer: float = 0.0
-var _last_progress_pos: Vector3 = Vector3.ZERO
+var _mover := NpcMover.new()
+var _failed_plans: int = 0
 
 var _is_seated: bool = false
 var _sit_approach_world: Vector3 = Vector3.ZERO
@@ -120,15 +130,21 @@ func _ready() -> void:
 	set_physics_process(false)
 	if owner_body == null and get_parent() is Character2DIn3D:
 		owner_body = get_parent() as Character2DIn3D
+	_mover.setup(owner_body)
 	_register_controller()
 
 
 func setup(p_owner: Character2DIn3D) -> void:
 	owner_body = p_owner
+	_mover.setup(p_owner)
 	_register_controller()
 
 
 func _exit_tree() -> void:
+	_mover.cancel()
+	if _pool_visit != null:
+		_pool_visit.finish()
+		_pool_visit = null
 	_break_social_pair(true)
 	_hide_social_badge()
 	_unregister_controller()
@@ -212,6 +228,8 @@ func set_leisure_scope(office_only: bool, channel_id: String = "") -> void:
 	var changed := (_office_only_standby != office_only) or (_scope_channel_id != channel_id)
 	_office_only_standby = office_only
 	_scope_channel_id = channel_id
+	if changed and office_only and _pool_visit != null:
+		_pool_visit.leave()
 	if changed and office_only and owner_body != null and is_instance_valid(owner_body):
 		if state in [State.WALKING, State.SITTING, State.INTERACTING, State.SOCIALIZING]:
 			var in_office := OfficeHQPlan.is_inside_office(owner_body.global_position, 0.5)
@@ -285,9 +303,9 @@ func yield_control() -> void:
 	elif owner_body != null and is_instance_valid(owner_body) and (state == State.WALKING or state == State.SOCIALIZING):
 		owner_body.velocity.x = 0.0
 		owner_body.velocity.z = 0.0
+	_mover.cancel()
 	_waypoints.clear()
 	_waypoint_index = 0
-	_stall_timer = 0.0
 	_dwell_timer = 0.0
 	_current_activity.clear()
 	current_spot_id = ""
@@ -295,8 +313,41 @@ func yield_control() -> void:
 	state = State.YIELDED
 
 
+func is_in_pool() -> bool:
+	return _pool_visit != null
+
+
+## Called first by the owner, whatever it has to do next: somebody in the water comes out by
+## the stairs before anything else. True while this is moving the body.
+func tick_pool_exit(delta: float) -> bool:
+	if _pool_visit == null:
+		return false
+	if state == State.SWIMMING and _can_run():
+		return false # still free time: tick() goes on with it
+	if bool(owner_body.get("is_user_interacting")) and _pool_visit.phase != PoolVisit.Phase.ENTER and _pool_visit.motor.swimming:
+		_pool_visit.hold(delta)
+		return true
+	_pool_visit.leave()
+	_pool_visit.tick(delta)
+	if _pool_visit.is_over():
+		_pool_visit = null
+	return true
+
+
+func _tick_swimming(delta: float) -> void:
+	if _pool_visit == null:
+		_enter_idle_state()
+		return
+	_pool_visit.tick(delta)
+	if _pool_visit.is_over():
+		_pool_visit = null
+		_swim_cooldown = SWIM_AGAIN_SEC
+		_enter_idle_state()
+
+
 func tick(delta: float) -> void:
 	_register_controller()
+	_swim_cooldown = maxf(0.0, _swim_cooldown - delta)
 	_local_registry_age += delta
 	if not _can_run():
 		yield_control()
@@ -317,15 +368,17 @@ func tick(delta: float) -> void:
 			_tick_interacting(delta)
 		State.SOCIALIZING:
 			_tick_socializing(delta)
+		State.SWIMMING:
+			_tick_swimming(delta)
 
 
 func _enter_idle_state(dwell_override: float = -1.0) -> void:
 	_break_social_pair(true)
 	_hide_social_badge()
 	state = State.IDLE
+	_mover.cancel()
 	_waypoints.clear()
 	_waypoint_index = 0
-	_stall_timer = 0.0
 	_current_activity.clear()
 	current_spot_id = ""
 	release_owner_spots(get_owner_id())
@@ -350,65 +403,87 @@ func _tick_idle(delta: float) -> void:
 		if _plan_physics_frame == phys_frame:
 			return
 		_plan_physics_frame = phys_frame
-		if not pick_next_activity():
-			_dwell_timer = _rng.randf_range(1.0, 2.2)
+		if pick_next_activity():
+			_failed_plans = 0
+			return
+		_dwell_timer = _rng.randf_range(1.0, 2.2)
+		_failed_plans += 1
+		if _failed_plans >= OFF_MESH_RETRIES:
+			_failed_plans = 0
+			_return_to_mesh()
 
 
 func _tick_walking(delta: float) -> void:
-	if _waypoint_index >= _waypoints.size():
-		_on_arrived()
-		return
-
-	if not owner_body.is_on_floor():
-		owner_body.velocity.y -= 18.0 * delta
-	else:
-		owner_body.velocity.y = 0.0
-
-	var wp := _waypoints[_waypoint_index]
-	var xz_dist := Vector2(wp.x - owner_body.global_position.x, wp.z - owner_body.global_position.z).length()
-	var y_dist := absf(wp.y - owner_body.global_position.y)
-	var is_last := (_waypoint_index == _waypoints.size() - 1)
-	var is_social := str(_current_activity.get("type", "")) == "socialize"
-	var last_radius := maxf(0.16, move_speed * delta * 1.15) if is_social else 0.45
-	var arrive_radius := last_radius if is_last else 0.35
-
-	while xz_dist <= arrive_radius and y_dist <= 0.90:
-		_waypoint_index += 1
-		if _waypoint_index >= _waypoints.size():
+	var result := _mover.step(delta)
+	_waypoint_index = _mover.index
+	match result:
+		NpcMover.Result.ARRIVED:
 			_on_arrived()
-			return
-		wp = _waypoints[_waypoint_index]
-		is_last = (_waypoint_index == _waypoints.size() - 1)
-		arrive_radius = last_radius if is_last else 0.35
-		xz_dist = Vector2(wp.x - owner_body.global_position.x, wp.z - owner_body.global_position.z).length()
-		y_dist = absf(wp.y - owner_body.global_position.y)
-		_stall_timer = 0.0
-		_last_progress_pos = owner_body.global_position
+		NpcMover.Result.STUCK:
+			_teleport_to_destination()
 
-	var delta_vec := wp - owner_body.global_position
-	var flat_dir := Vector3(delta_vec.x, 0.0, delta_vec.z)
-	if flat_dir.length_squared() > 0.002:
-		var dir := flat_dir.normalized()
-		owner_body.velocity.x = dir.x * move_speed
-		owner_body.velocity.z = dir.z * move_speed
-		owner_body.facing = _vector_to_8dir(Vector2(dir.x, dir.z))
-		owner_body.play_directional_animation(true)
-		if owner_body.chibi_visual != null:
-			owner_body.chibi_visual.face_world_vector(dir)
+
+func _is_walking_to_seat() -> bool:
+	return state == State.WALKING and str(_current_activity.get("type", "")) == "sit"
+
+
+## The chair could not be reached on foot: sit on it directly. `_on_arrived` still refuses a
+## chair that somebody else took meanwhile.
+func _teleport_to_seat() -> void:
+	var seat: Vector3 = _current_activity.get("approach_world", owner_body.global_position)
+	if not NpcMover.may_teleport(owner_body, seat):
+		# On another floor: give up this chair and choose something else from here.
+		_recover_from_walk_stall()
+		_enter_idle_state(_rng.randf_range(1.0, 2.0))
+		return
+	_on_arrived()
+	if _is_seated:
+		# The spot where she got stuck is not a good place to stand up to.
+		_sit_return_world = _sit_approach_world
 	else:
-		owner_body.velocity.x = 0.0
-		owner_body.velocity.z = 0.0
+		_recover_from_walk_stall()
 
-	owner_body.move_and_slide()
 
-	if owner_body.global_position.distance_to(_last_progress_pos) >= 0.05:
-		_last_progress_pos = owner_body.global_position
-		_stall_timer = 0.0
+## Could not get there on foot: appear at the destination and carry on from there.
+func _teleport_to_destination() -> void:
+	if str(_current_activity.get("type", "")) == "swim":
+		_recover_from_walk_stall()
+		_enter_idle_state(_rng.randf_range(1.0, 2.0))
+		return
+	if _is_walking_to_seat():
+		_teleport_to_seat()
+		return
+	var dest: Vector3 = _waypoints[_waypoints.size() - 1] if not _waypoints.is_empty() else owner_body.global_position
+	if NpcMover.teleport_near(owner_body, dest, is_free_to_stand):
+		_on_arrived()
 	else:
-		_stall_timer += delta
-		if _stall_timer >= STALL_TIMEOUT_SEC:
-			_recover_from_walk_stall()
-			_enter_idle_state(_rng.randf_range(1.0, 2.0))
+		_recover_from_walk_stall()
+		_enter_idle_state(_rng.randf_range(1.0, 2.0))
+
+
+func is_free_to_stand(pos: Vector3) -> bool:
+	return is_stand_point_physically_clear(pos) and not _is_position_occupied(pos)
+
+
+## No activity could be planned several times: if she stands where no route starts (behind
+## furniture, outside the mesh), put her back on the nearest walkable floor.
+func _return_to_mesh() -> void:
+	var map := _get_navigation_map()
+	if not map.is_valid() or NavigationServer3D.map_get_iteration_id(map) == 0:
+		return
+	var pos := owner_body.global_position
+	if not NpcPathPlanner.stair_at(pos).is_empty() or NpcPathPlanner.elevator_containing(owner_body.get_tree(), pos) != null:
+		return
+	var near := NavigationServer3D.map_get_closest_point(map, pos)
+	if Vector2(near.x - pos.x, near.z - pos.z).length() > 0.6 or absf(near.y - pos.y) > 1.0:
+		NpcMover.teleport_near(owner_body, near, is_free_to_stand)
+
+
+func _begin_walk() -> void:
+	_waypoint_index = 0
+	var social := str(_current_activity.get("type", "")) == "socialize"
+	_mover.start(_waypoints, move_speed, 0.16 if social else 0.45)
+	state = State.WALKING
 
 
 func _on_arrived() -> void:
@@ -437,13 +512,23 @@ func _on_arrived() -> void:
 		_clear_post_stand_exceptions()
 		_sit_ignored_bodies = _find_seat_colliders(seat_node) if seat_node != null else ([] as Array[PhysicsBody3D])
 		_apply_seat_collision_exceptions(_sit_ignored_bodies)
-		owner_body.global_position = seat_world
+		owner_body.settle_at(seat_world)
 		owner_body.facing = _vector_to_8dir(Vector2(front_world.x, front_world.z))
 		owner_body.play_state_animation("sitting")
 		if owner_body.chibi_visual != null:
 			owner_body.chibi_visual.face_world_vector(front_world)
 		state = State.SITTING
 		_dwell_timer = _rng.randf_range(sit_min_sec, sit_max_sec)
+		return
+
+	if act_type == "swim":
+		var way: Dictionary = _current_activity["way"]
+		if not is_instance_valid(way["pool"]) or PoolVisit.swimmers(way["pool"]) >= PoolVisit.MAX_SWIMMERS:
+			_enter_idle_state()
+			return
+		_pool_visit = PoolVisit.new()
+		_pool_visit.start(owner_body, _mover.motor, way, _rng.randf_range(SWIM_SEC.x, SWIM_SEC.y))
+		state = State.SWIMMING
 		return
 
 	if act_type == "poi":
@@ -611,6 +696,10 @@ func _pick_next_activity_impl() -> bool:
 	if not strolls.is_empty():
 		buckets.append({"weight": 0.20, "kind": "list", "items": strolls})
 
+	var swims := _collect_swim_candidates()
+	if not swims.is_empty():
+		buckets.append({"weight": SWIM_WEIGHT, "kind": "list", "items": swims})
+
 	if buckets.is_empty():
 		return false
 
@@ -647,6 +736,18 @@ func _pick_next_activity_impl() -> bool:
 				return false
 
 	return false
+
+
+func _collect_swim_candidates() -> Array:
+	var out: Array = []
+	if not allow_swimming or _office_only_standby or _swim_cooldown > 0.0:
+		return out
+	var hour := _get_world_hour()
+	if hour < SWIM_HOURS.x or hour > SWIM_HOURS.y:
+		return out
+	for way in PoolVisit.open_ways(owner_body.get_tree(), owner_body):
+		out.append({"type": "swim", "spot_id": "swim:%s" % str((way["pool"] as Node).name), "target_pos": way["dry"], "way": way})
+	return out
 
 
 func try_start_socializing() -> bool:
@@ -716,10 +817,7 @@ func _try_start_activity(act: Dictionary, nav_map: RID, nav_ready: bool) -> bool
 	_last_spot_id = spot_id
 	_current_activity = act.duplicate(true)
 	_waypoints = wps
-	_waypoint_index = 0
-	_stall_timer = 0.0
-	_last_progress_pos = owner_body.global_position
-	state = State.WALKING
+	_begin_walk()
 	return true
 
 
@@ -1076,6 +1174,9 @@ func _classify_zone(pos: Vector3) -> String:
 
 
 func _build_waypoints(from_pos: Vector3, to_pos: Vector3, nav_map: RID, nav_ready: bool) -> Array[Vector3]:
+	if nav_ready:
+		return NpcPathPlanner.plan(owner_body.get_tree(), nav_map, from_pos, to_pos)
+	# No navigation mesh yet: hand-written portals between the zones.
 	var z0 := _classify_zone(from_pos)
 	var z1 := _classify_zone(to_pos)
 
@@ -1475,7 +1576,8 @@ func _resolve_escape_hub(seat_world: Vector3, floor_y: float, front_xz: Vector3,
 
 	for c in candidates:
 		var snapped := NavigationServer3D.map_get_closest_point(nav_map, c)
-		if absf(snapped.y - floor_y) <= 0.65:
+		# Higher than this is the top of some object (a fire pit, a low table), not the floor.
+		if absf(snapped.y - floor_y) <= 0.40:
 			return snapped
 	return NavigationServer3D.map_get_closest_point(nav_map, candidates[candidates.size() - 1])
 
@@ -1611,7 +1713,7 @@ func _stand_up_from_seat() -> void:
 			exit_pos = _sit_approach_world
 
 	if exit_pos.is_finite():
-		owner_body.global_position = exit_pos
+		owner_body.settle_at(exit_pos)
 	owner_body.velocity = Vector3.ZERO
 	_is_seated = false
 
@@ -1929,10 +2031,7 @@ func _try_start_socializing(nav_map: RID, nav_ready: bool) -> bool:
 				}
 				current_spot_id = str(_current_activity["spot_id"])
 				_waypoints = wps_a
-				_waypoint_index = 0
-				_stall_timer = 0.0
-				_last_progress_pos = p_self_cur
-				state = State.WALKING
+				_begin_walk()
 
 				partner._accept_social_invite(oid, pt_a, pt_b, wps_b, dur, icon)
 				return true
@@ -1961,10 +2060,7 @@ func _accept_social_invite(
 	}
 	current_spot_id = str(_current_activity["spot_id"])
 	_waypoints = wps
-	_waypoint_index = 0
-	_stall_timer = 0.0
-	_last_progress_pos = owner_body.global_position
-	state = State.WALKING
+	_begin_walk()
 
 
 func _pick_social_icon(pos: Vector3) -> String:

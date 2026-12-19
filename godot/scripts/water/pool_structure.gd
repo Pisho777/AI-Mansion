@@ -14,17 +14,32 @@ extends Node3D
 ##   Coping     stone rim around the outline (or weir + catch trough on an infinity edge)
 ##   Water      surface following the outline exactly, WaterBody material
 ##   Deck       optional paved deck carved around the pool
-##   Guards     StaticBody3D: thin invisible walls so nobody walks into the water
+##   Solid      what feet, hands and swimmers touch: floor, walls, rim, ledges, treads
+##   Guards     StaticBody3D on its own layer: thin invisible walls so NPCs and pets do
+##              not walk into the water by accident. The Master and swimmers ignore it.
 ##   Markers    invisible meshes tagged for GroundCoverMask (no grass in the pool)
 ##   Lights     underwater night lights
 
 const TILE_SHADER := "res://shaders/pool_tile.gdshader"
 const GUARD_HEIGHT := 1.1
+const GUARD_LAYER := 1 << 6 # layer 7
+## Floor, walls, ledges and treads under the water: only bodies, never the navmesh.
+const POOL_LAYER := 1 << 7 # layer 8
+const GROUP := "pool_structures"
 
 static var _tile_mat: ShaderMaterial
 
 var data: Dictionary = {}
 var _mats: MansionMaterials = MansionMaterials.new()
+var _cells: Dictionary = {}
+var _ledges: Dictionary = {}
+var _stairs: Array[Dictionary] = []
+var _wet_rects: Array[Rect2] = []
+var _bounds: Rect2 = Rect2()
+
+
+func _enter_tree() -> void:
+	add_to_group(GROUP)
 
 
 func setup(p_data: Dictionary) -> void:
@@ -39,6 +54,7 @@ func rebuild() -> void:
 		remove_child(c)
 		c.queue_free()
 	var cells := PoolShape.cells_of(data)
+	_cache_water_query(cells)
 	if cells.is_empty():
 		return
 	var rim := float(data["rim_y"])
@@ -54,9 +70,136 @@ func rebuild() -> void:
 	_build_water(cells, y_water, y_floor)
 	_build_deck(cells)
 	_build_guards(runs, rim)
+	_build_colliders(cells, ledges, runs, rim, y_floor, y_water, inf_side, inf_line)
 	_build_markers(cells)
 	if bool(data.get("lights", true)):
 		_build_lights(cells, y_water)
+
+
+# ------------------------------------------------------------------ water queries (ANIM-LOCO)
+
+func _cache_water_query(cells: Dictionary) -> void:
+	_cells = cells
+	_ledges = PoolShape.ledge_cells(data, cells) if not cells.is_empty() else {}
+	_stairs.clear()
+	for s in data.get("stairs", []):
+		var sv := PoolShape.stair_cells(data, s as Dictionary, cells)
+		if bool(sv["ok"]):
+			_stairs.append(sv)
+	_wet_rects = PoolShape.deck_cutouts(data)
+	_bounds = PoolShape.bounds_of(cells) if not cells.is_empty() else Rect2()
+
+
+## Pool whose water surface lies under (or over) the point, or null.
+static func pool_at(tree: SceneTree, pos: Vector3) -> PoolStructure:
+	if tree == null:
+		return null
+	for n in tree.get_nodes_in_group(GROUP):
+		var p := n as PoolStructure
+		if p != null and not p.is_queued_for_deletion() and p.has_cell_at(pos.x, pos.z):
+			return p
+	return null
+
+
+func rim_y() -> float:
+	return float(data["rim_y"])
+
+
+func water_y() -> float:
+	return rim_y() - float(data["water_drop"])
+
+
+func bottom_y() -> float:
+	return rim_y() - float(data["depth"])
+
+
+func bounds() -> Rect2:
+	return _bounds
+
+
+func has_cell_at(x: float, z: float) -> bool:
+	return _cells.has(PoolShape.cell_of(x, z))
+
+
+## True when a circle of radius `r` around the point stays inside the pool.
+func is_clear_at(x: float, z: float, r: float) -> bool:
+	if not has_cell_at(x, z):
+		return false
+	var d := r * 0.7071
+	for o: Vector2 in [Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r),
+			Vector2(d, d), Vector2(d, -d), Vector2(-d, d), Vector2(-d, -d)]:
+		if not has_cell_at(x + o.x, z + o.y):
+			return false
+	return true
+
+
+## Outside the water and outside the coping, weir and trough, which hold nobody.
+func is_dry_at(x: float, z: float, margin: float = 0.0) -> bool:
+	for r in _wet_rects:
+		if r.grow(margin).has_point(Vector2(x, z)):
+			return false
+	return true
+
+
+## On the stone edge: not over the water, but past the ground that ends under the coping.
+func is_on_rim(x: float, z: float) -> bool:
+	return not has_cell_at(x, z) and not is_dry_at(x, z)
+
+
+## Height of what one stands on under the water: floor, sun ledge or stairs.
+func floor_y_at(x: float, z: float) -> float:
+	var y := bottom_y()
+	var c := PoolShape.cell_of(x, z)
+	if _ledges.has(c):
+		y = maxf(y, rim_y() - float(_ledges[c]))
+	for s in _stairs:
+		var rect: Rect2 = s["rect"]
+		if not rect.has_point(Vector2(x, z)):
+			continue
+		var dir: Vector2 = s["dir"]
+		var from_wall := 0.0
+		if dir.y < 0.0:
+			from_wall = rect.end.y - z
+		elif dir.y > 0.0:
+			from_wall = z - rect.position.y
+		elif dir.x < 0.0:
+			from_wall = rect.end.x - x
+		else:
+			from_wall = x - rect.position.x
+		# A slope along the middle of the treads: no jerk at each step.
+		y = maxf(y, water_y() - 0.10 - maxf(0.0, from_wall / PoolShape.STEP_RUN - 0.5) * PoolShape.STEP_RISE)
+	return y
+
+
+## Places on dry ground beside the pool from which one can jump in:
+## [{"out": Vector3 (standing), "in": Vector3 (water), "dir": Vector3}].
+func entry_points(spacing: float = 3.0, min_depth: float = 1.0) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for run in PoolShape.outline_runs(_cells):
+		var a: Vector2 = run["a"]
+		var b: Vector2 = run["b"]
+		var n := Vector2(run["out"] as Vector2i)
+		var count := maxi(1, int(a.distance_to(b) / spacing))
+		for i in range(count):
+			var e := a.lerp(b, (float(i) + 0.5) / float(count))
+			var wet := e - n * 1.1
+			var dry := e + n * 0.85
+			if not is_clear_at(wet.x, wet.y, 0.45) or not is_dry_at(dry.x, dry.y, 0.05):
+				continue
+			if water_y() - floor_y_at(wet.x, wet.y) < min_depth:
+				continue
+			out.append({"out": Vector3(dry.x, rim_y(), dry.y), "in": Vector3(wet.x, water_y(), wet.y), "dir": Vector3(-n.x, 0.0, -n.y)})
+	return out
+
+
+## Straight line inside the pool with room for a swimmer, deep enough all the way.
+func is_swim_lane(from: Vector3, to: Vector3, margin: float, min_depth: float) -> bool:
+	var steps := maxi(1, int(ceil(Vector2(to.x - from.x, to.z - from.z).length() / 0.25)))
+	for i in range(steps + 1):
+		var p := from.lerp(to, float(i) / float(steps))
+		if not is_clear_at(p.x, p.z, margin) or water_y() - floor_y_at(p.x, p.z) < min_depth:
+			return false
+	return true
 
 
 # ------------------------------------------------------------------ geometry helpers
@@ -347,6 +490,8 @@ func _build_guards(runs: Array[Dictionary], rim: float) -> void:
 	var body := StaticBody3D.new()
 	body.name = "Guards"
 	body.set_meta("pool_guard", true)
+	body.collision_layer = GUARD_LAYER
+	body.collision_mask = 0
 	add_child(body)
 	for run in runs:
 		var a: Vector2 = run["a"]
@@ -360,6 +505,105 @@ func _build_guards(runs: Array[Dictionary], rim: float) -> void:
 		cs.shape = shape
 		cs.position = Vector3(mid.x, rim + GUARD_HEIGHT * 0.5, mid.y)
 		body.add_child(cs)
+
+
+static func _solid_box(body: StaticBody3D, lo: Vector3, hi: Vector3) -> void:
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = hi - lo
+	cs.shape = shape
+	cs.position = (lo + hi) * 0.5
+	body.add_child(cs)
+
+
+## The pool as something one can stand in (LOCO-01): same cells, depths and treads as the
+## drawn lining, on their own layer, so the navmesh and the mouse do not see them.
+func _build_colliders(cells: Dictionary, ledges: Dictionary, runs: Array[Dictionary], rim: float,
+		y_floor: float, y_water: float, inf_side: String, inf_line: float) -> void:
+	var body := StaticBody3D.new()
+	body.name = "Solid"
+	body.collision_layer = POOL_LAYER
+	body.collision_mask = 0
+	add_child(body)
+	for gr in PoolShape.greedy_rects(cells):
+		var r := Rect2(Vector2(gr.position) * PoolShape.CELL, Vector2(gr.size) * PoolShape.CELL)
+		_solid_box(body, Vector3(r.position.x, y_floor - 0.3, r.position.y), Vector3(r.end.x, y_floor, r.end.y))
+	var by_depth := {}
+	for k in ledges.keys():
+		var d := snappedf(float(ledges[k]), 0.001)
+		if not by_depth.has(d):
+			by_depth[d] = {}
+		(by_depth[d] as Dictionary)[k] = true
+	for d in by_depth.keys():
+		for gr in PoolShape.greedy_rects(by_depth[d]):
+			var r := Rect2(Vector2(gr.position) * PoolShape.CELL, Vector2(gr.size) * PoolShape.CELL)
+			_solid_box(body, Vector3(r.position.x, y_floor, r.position.y), Vector3(r.end.x, rim - float(d), r.end.y))
+	for run in runs:
+		var a: Vector2 = run["a"]
+		var b: Vector2 = run["b"]
+		var n := Vector2(run["out"] as Vector2i)
+		var t := (b - a).normalized()
+		var w := PoolShape.COPING_WIDTH
+		var p0 := a - t * (w if PoolShape.is_convex_end(cells, run, false) else 0.0)
+		var p1 := b + t * (w if PoolShape.is_convex_end(cells, run, true) else 0.0)
+		if _on_infinity_line(run, inf_side, inf_line):
+			# The water spills over a low lip into the trough, which is a shallow floor.
+			_solid_strip(body, p0, p1, n, 0.0, PoolShape.WEIR_LIP, y_floor, y_water)
+			_solid_strip(body, p0, p1, n, PoolShape.WEIR_LIP, PoolShape.WEIR_LIP + PoolShape.TROUGH_WIDTH, y_floor, rim - 0.16)
+		else:
+			_solid_strip(body, p0, p1, n, 0.0, w, y_floor, rim + 0.03)
+	for s in _stairs:
+		for tread in stair_treads(s):
+			var r: Rect2 = tread["rect"]
+			_solid_box(body, Vector3(r.position.x, y_floor, r.position.y), Vector3(r.end.x, float(tread["top"]), r.end.y))
+
+
+static func _solid_strip(body: StaticBody3D, a: Vector2, b: Vector2, n: Vector2, d0: float, d1: float, y0: float, y1: float) -> void:
+	var r := Rect2(a + n * d0, Vector2.ZERO).expand(b + n * d1)
+	_solid_box(body, Vector3(r.position.x, y0, r.position.y), Vector3(r.end.x, y1, r.end.y))
+
+
+## Treads of a stair from the top down: {"rect": Rect2 (from the wall), "top": float}.
+func stair_treads(s: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var rect: Rect2 = s["rect"]
+	var dir: Vector2 = s["dir"]
+	for i in range(int(s["steps"])):
+		var top := water_y() - 0.10 - float(i) * PoolShape.STEP_RISE
+		if top <= bottom_y() + 0.04:
+			break
+		var depth := float(i + 1) * PoolShape.STEP_RUN
+		var r := rect
+		if dir.y < 0.0:
+			r = Rect2(rect.position.x, rect.end.y - depth, rect.size.x, depth)
+		elif dir.y > 0.0:
+			r = Rect2(rect.position.x, rect.position.y, rect.size.x, depth)
+		elif dir.x < 0.0:
+			r = Rect2(rect.end.x - depth, rect.position.y, depth, rect.size.y)
+		else:
+			r = Rect2(rect.position.x, rect.position.y, depth, rect.size.y)
+		out.append({"rect": r, "top": top})
+	return out
+
+
+## Way in and out on foot, one for each stair: {"dry": on the deck in front of the first
+## tread, "edge": over the rim, "bottom": past the last tread, "dir": into the water}.
+func stair_ways() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for s in _stairs:
+		var rect: Rect2 = s["rect"]
+		var d2: Vector2 = s["dir"]
+		var c := rect.get_center()
+		var half := (rect.size.y if d2.x == 0.0 else rect.size.x) * 0.5
+		var wall := c - d2 * half
+		var dry := wall - d2 * 0.95
+		var deep := wall + d2 * (half * 2.0 + 0.5)
+		out.append({
+			"dry": Vector3(dry.x, rim_y(), dry.y), "edge": Vector3(wall.x, rim_y(), wall.y),
+			"bottom": Vector3(deep.x, water_y(), deep.y), "dir": Vector3(d2.x, 0.0, d2.y),
+			"width": rect.size.x if d2.x == 0.0 else rect.size.y,
+		})
+	return out
 
 
 func _marker(parent: Node, node_name: String, r: Rect2, y: float, tag: String) -> void:

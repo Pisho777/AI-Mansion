@@ -100,27 +100,28 @@ func _run_tests() -> void:
 
 	# Twin staircase of the Salão (VIS-C): from the First Floor (Y=0.5) the West and
 	# East flights climb north to the gallery of the Second Floor (Y=4.5).
-	master.position = Vector3(-2.6, 0.55, 3.6)
-	for _i in range(60):
-		master.velocity = Vector3(0.0, -4.0, -4.2)
-		master.move_and_slide()
+	var west: Vector3 = MansionPlan.STAIRS[0][2]
+	var east: Vector3 = MansionPlan.STAIRS[1][2]
+	master.set_physics_process(false) # the test presses the keys
+	master.position = west + Vector3(0.0, 0.55, 0.6)
+	for _i in range(90):
+		master.motor.move(1.0 / 60.0, Vector3(0.0, 0.0, -1.0), CharacterMotor.Pace.RUN)
 		await physics_frame
 	_assert(master.position.y >= 2.25, "Master climbs the West flight past its middle (y=%.2f)" % master.position.y)
 
-	master.position = Vector3(2.6, 0.55, 3.6)
+	master.position = east + Vector3(0.0, 0.55, 0.6)
 	for _i in range(150):
-		master.velocity = Vector3(0.0, -4.0, -4.2)
-		master.move_and_slide()
+		master.motor.move(1.0 / 60.0, Vector3(0.0, 0.0, -1.0), CharacterMotor.Pace.RUN)
 		await physics_frame
 	_assert(master.position.y >= 4.25, "Master climbs the East flight to the Upper Floor gallery (y=%.2f)" % master.position.y)
 
 	# Test seamless Ground Hall -> Garden walk without unloading scene
 	master.position = Vector3(0.0, 0.55, 3.2)
-	for _i in range(35):
-		master.velocity = Vector3(0.0, -4.0, 4.0)
-		master.move_and_slide()
+	for _i in range(45):
+		master.motor.move(1.0 / 60.0, Vector3(0.0, 0.0, 1.0), CharacterMotor.Pace.RUN)
 		await physics_frame
 	_assert(master.position.z > 4.2 and hermes.visible and clara.visible, "Master walks seamlessly from Grand Hall to Garden in continuous world")
+	master.set_physics_process(true)
 
 	# Test furniture anchor usage (Master Suite canopy bed)
 	master.position = Vector3(-11.0, 4.5, -0.4)
@@ -139,8 +140,7 @@ func _run_tests() -> void:
 	# Test Master collision against North Exterior Wall (Z = -6.0, gallery of floor 2)
 	master.position = Vector3(-3.0, 4.55, -5.1)
 	for _i in range(30):
-		master.velocity = Vector3(0.0, -4.0, -5.0)
-		master.move_and_slide()
+		master.motor.move(1.0 / 60.0, Vector3(0.0, 0.0, -1.0), CharacterMotor.Pace.RUN)
 		await physics_frame
 	_assert(master.position.z > -5.95, "Master collides with North exterior wall (z=%.2f)" % master.position.z)
 

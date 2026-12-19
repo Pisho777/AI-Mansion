@@ -29,6 +29,7 @@ func _run_tests() -> void:
 	await process_frame
 
 	var master := main.get_node("SubViewportContainer/SubViewport/World3D/MasterPlayer") as MasterPlayer
+	master.set_physics_process(false) # the test presses the keys
 	var hermes := main.get_node("SubViewportContainer/SubViewport/World3D/HermesAgent") as AIAgentNPC
 	var clara := main.get_node("SubViewportContainer/SubViewport/World3D/ClaraSimAgent") as AmbientSimNPC
 	var cam_rig := main.get_node("SubViewportContainer/SubViewport/World3D/IsometricCameraRig") as IsometricCameraRig
@@ -91,17 +92,15 @@ func _run_tests() -> void:
 	_assert((wd.get("openings", []) as Array).size() == 1, "Inserted door opening into wall")
 
 	# Verify solid wall blocks Master at x=-2.0 while door opening at x=0.0 lets Master pass!
-	master.position = Vector3(-2.0, 0.05, 8.2)
-	for _i in range(25):
-		master.velocity = Vector3(0.0, -4.0, 4.0)
-		master.move_and_slide()
+	master.position = Vector3(-2.0, 0.55, 8.2)
+	for _i in range(40):
+		master.motor.move(1.0 / 60.0, Vector3(0.0, 0.0, 1.0), CharacterMotor.Pace.RUN)
 		await physics_frame
 	_assert(master.position.z < 8.95, "Solid wall pier blocks Master (z=%.2f)" % master.position.z)
 
-	master.position = Vector3(0.0, 0.05, 8.2)
-	for _i in range(25):
-		master.velocity = Vector3(0.0, -4.0, 4.0)
-		master.move_and_slide()
+	master.position = Vector3(0.0, 0.55, 8.2)
+	for _i in range(40):
+		master.motor.move(1.0 / 60.0, Vector3(0.0, 0.0, 1.0), CharacterMotor.Pace.RUN)
 		await physics_frame
 	_assert(master.position.z > 9.3, "Master walks cleanly through door opening (z=%.2f)" % master.position.z)
 
@@ -158,9 +157,8 @@ func _run_tests() -> void:
 	bctrl.command_stack.execute_command(stair_cmd, bworld)
 
 	master.position = Vector3(-10.0, 0.05, 19.0)
-	for _i in range(120):
-		master.velocity = Vector3(0.0, -4.0, -4.5)
-		master.move_and_slide()
+	for _i in range(200):
+		master.motor.move(1.0 / 60.0, Vector3(0.0, 0.0, -1.0), CharacterMotor.Pace.RUN)
 		await physics_frame
 		if master.position.y >= 4.45:
 			break

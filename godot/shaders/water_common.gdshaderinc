@@ -21,6 +21,20 @@
 #include "res://shaders/wind_field.gdshaderinc"
 
 global uniform float water_quality;
+// Water clocks, summed up frame by frame in WorldWind.tick (WATER-CAUSTICS-01).
+//   x, y  phases of the two caustic layers; z = swell seconds.
+// All three are kept within one period of WB_K turns, and every frequency below is a
+// multiple of 1/WB_K, so the wrap is invisible and the numbers never grow.
+// NEVER multiply a running time by something the wind changes: a change of wind would then
+// move the pattern by an amount that grows with the time played (the "whip").
+global uniform vec4 water_phase;
+// Distance the two ripple layers have drifted, inside WB_LATTICE noise cells.
+global uniform vec4 water_drift;
+
+const float WB_K = 64.0;
+const float WB_LATTICE = 256.0;
+// The waves bend the caustics at most this far (metres per metre of slope and depth).
+const float WB_MAX_WARP = 0.30;
 
 group_uniforms water_look;
 uniform vec3 scatter_color : source_color = vec3(0.05, 0.36, 0.46);
@@ -67,16 +81,27 @@ vec4 wb_wind_at(vec2 xz, out vec2 wdir) {
 	return vec4(breeze, g, s, total);
 }
 
-// Seconds of "water time": follows the wind clock so the speed preset is respected
-// and there is no jump when the engine TIME rolls over.
+// Seconds of the swell: follows the wind speed preset.
 float wb_time() {
-	return wind_phase / 1.35;
+	return water_phase.z;
+}
+
+// Same noise as the wind, on a lattice that repeats, so a drift can wrap around.
+float wb_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	float n00 = dot(wf_grad2(mod(i, WB_LATTICE)), f);
+	float n10 = dot(wf_grad2(mod(i + vec2(1.0, 0.0), WB_LATTICE)), f - vec2(1.0, 0.0));
+	float n01 = dot(wf_grad2(mod(i + vec2(0.0, 1.0), WB_LATTICE)), f - vec2(0.0, 1.0));
+	float n11 = dot(wf_grad2(mod(i + vec2(1.0, 1.0), WB_LATTICE)), f - vec2(1.0, 1.0));
+	return clamp(0.5 + 0.72 * mix(mix(n00, n10, u.x), mix(n01, n11, u.x), u.y), 0.0, 1.0);
 }
 
 // One wave of the swell. dir is fixed, so only the amplitude follows the wind.
 vec3 wb_wave(vec2 xz, vec2 dir, float wavelength, float amp, float t) {
 	float k = 6.2831853 / wavelength;
-	float w = sqrt(9.81 * k);
+	float w = round(sqrt(9.81 * k) * WB_K) / WB_K;
 	float ph = k * dot(dir, xz) - w * t;
 	// x = height, yz = slope (d/dx, d/dz)
 	return vec3(amp * sin(ph), amp * k * cos(ph) * dir);
@@ -104,14 +129,14 @@ vec3 wb_swell(vec2 xz, vec4 wind, vec2 wdir, float t) {
 
 // Gradient of value-free ripple noise (finite differences of the wind noise), moving
 // with the breeze drift. Small capillary waves: the visible part of a cat's paw.
-vec2 wb_ripples(vec2 xz, float t, vec2 wdir) {
-	vec2 p = xz * 3.1 - wind_scroll * 2.2 - wdir * t * 0.6;
+vec2 wb_ripples(vec2 xz) {
+	vec2 p = xz * 3.1 - water_drift.xy;
 	float e = 0.12;
-	float n0 = wf_noise(p);
-	vec2 g1 = vec2(wf_noise(p + vec2(e, 0.0)) - n0, wf_noise(p + vec2(0.0, e)) - n0) / e;
-	vec2 q = xz * 6.7 + wind_scroll * 1.3 + wdir.yx * t * 0.9;
-	float m0 = wf_noise(q);
-	vec2 g2 = vec2(wf_noise(q + vec2(e, 0.0)) - m0, wf_noise(q + vec2(0.0, e)) - m0) / e;
+	float n0 = wb_noise(p);
+	vec2 g1 = vec2(wb_noise(p + vec2(e, 0.0)) - n0, wb_noise(p + vec2(0.0, e)) - n0) / e;
+	vec2 q = xz * 6.7 + water_drift.zw;
+	float m0 = wb_noise(q);
+	vec2 g2 = vec2(wb_noise(q + vec2(e, 0.0)) - m0, wb_noise(q + vec2(0.0, e)) - m0) / e;
 	return g1 * 0.020 + g2 * 0.010;
 }
 
@@ -120,12 +145,13 @@ vec3 wb_normal(vec2 xz, vec4 wind, vec2 wdir, float t) {
 	vec3 sw = wb_swell(xz, wind, wdir, t);
 	// Calm water barely ripples; a passing front ruffles it hard.
 	float ruffle = (0.35 * wind.x + 1.6 * wind.y + 1.9 * wind.z) * ripple_strength;
-	vec2 slope = sw.yz + wb_ripples(xz, t, wdir) * ruffle;
+	vec2 slope = sw.yz + wb_ripples(xz) * ruffle;
 	return normalize(vec3(-slope.x, 1.0, -slope.y));
 }
 
 // Animated cell distance: 0 on the borders between cells (where light focuses).
-float wb_cells(vec2 p, float t) {
+// `phase` comes from water_phase, already summed over the changing wind.
+float wb_cells(vec2 p, float phase) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
 	float d1 = 8.0;
@@ -134,7 +160,7 @@ float wb_cells(vec2 p, float t) {
 		for (int x = -1; x <= 1; x++) {
 			vec2 g = vec2(float(x), float(y));
 			vec2 h = wb_hash2(i + g);
-			vec2 o = 0.5 + 0.38 * sin(t * (0.55 + 0.35 * h.yx) + 6.2831853 * h);
+			vec2 o = 0.5 + 0.38 * sin(phase * round((0.55 + 0.35 * h.yx) * WB_K) / WB_K + 6.2831853 * h);
 			float d = length(g + o - f);
 			if (d < d1) {
 				d2 = d1;
@@ -149,17 +175,17 @@ float wb_cells(vec2 p, float t) {
 
 // Caustic light on a submerged point. depth = metres below the surface.
 // Near the surface the web is bright and crisp; deeper it widens, blurs and fades.
-float wb_caustics(vec2 xz, float depth, vec3 surf_n, float t, vec4 wind) {
+float wb_caustics(vec2 xz, float depth, vec3 surf_n) {
 	float dn = clamp(depth / 2.0, 0.0, 1.0);
 	// The surface bends the light: warp by the surface slope, more with depth.
 	vec2 warp = surf_n.xz * (0.6 + depth * 1.8);
+	warp *= WB_MAX_WARP / max(WB_MAX_WARP, length(warp));
 	vec2 p = (xz + warp) * caustic_scale;
-	float speed = 0.9 + 0.5 * clamp(wind.w, 0.0, 2.0);
 	float width = mix(0.05, 0.30, dn);
-	float c1 = 1.0 - smoothstep(0.0, width, wb_cells(p, t * speed));
+	float c1 = 1.0 - smoothstep(0.0, width, wb_cells(p, water_phase.x));
 	float c = c1 * c1;
 	if (water_quality > 0.5) {
-		float c2 = 1.0 - smoothstep(0.0, width * 1.2, wb_cells(p * 1.37 + vec2(3.1, 7.7), t * speed * 0.8 + 2.0));
+		float c2 = 1.0 - smoothstep(0.0, width * 1.2, wb_cells(p * 1.37 + vec2(3.1, 7.7), water_phase.y));
 		c = c * 0.65 + c2 * c2 * 0.45 + c * c2 * 0.6;
 	}
 	float intensity = 1.35 * exp(-depth * 1.05) + 0.10;

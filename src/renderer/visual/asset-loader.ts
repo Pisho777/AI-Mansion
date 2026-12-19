@@ -111,7 +111,7 @@ export const ASSET_AUDIO: Record<string, string> = {
   'sfx-door': './assets/audio/sfx/door.wav',
   'sfx-chime': './assets/audio/sfx/chime.wav',
   'ambient-garden': './assets/audio/ambient/garden.wav',
-  'ambient-interior': './assets/audio/ambient/interior.wav',
+  'ambient-interior': './assets/audio/ambient/interior_quiet.wav',
 };
 
 export function preloadMansionAssets(scene: Scene): void {

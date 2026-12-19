@@ -10,6 +10,8 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 ## [Não lançado]
 
 ### Adicionado
+- **Movimentação (`PLAYER-LOCO-01`):** aceleração e frenagem graduais, corrida (segurar Shift), passo lento com animação própria (segurar Alt esquerdo) e pulo de altura variável (Espaço). Espaço não interage mais; use E.
+- **Piscina (`POOL-SWIM-01`):** o jogador e as IAs entram pela escada, nadam, boiam e saem. As IAs nadam de vez em quando no tempo livre, de dia.
 - **Tarefas em fluxo, histórico e agenda do CEO (`TASKS-FLOW-AGENDA`):**
   - **Tarefas → Em andamento:** cada produção aparece como um fluxo no estilo do Blueprint, com a etapa atual destacada, o estado de cada etapa e a situação da IA responsável. Clicar em uma etapa abre ações, tentativas, entregas e revisões.
   - **Tarefas → Histórico:** a produção que termina (concluída, falhou ou cancelada) sai da tela de trabalho e libera o Blueprint. O fluxo e as entregas continuam consultáveis e o tema pode voltar à agenda.
@@ -17,6 +19,12 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
   - O Blueprint do workflow mostra se está livre ou em produção. Migração SQLite `v13_workflow_agenda` (só adiciona tabelas).
 
 ### Corrigido
+- **Degraus (`TERRAIN-STEP-01`):** jogador e IAs não travam mais em degraus, soleiras e pisos irregulares de até 32 cm.
+- **Som "tic-tac" (`AUDIO-AMBIENT-01`):** um relógio estava gravado dentro do som ambiente interno, que também tocava fora da casa.
+- **Reflexos da piscina (`WATER-CAUSTICS-01`):** não chicoteiam mais com o tempo de jogo.
+- O gramado atravessava a piscina logo abaixo da água, escondendo o fundo e bloqueando a entrada.
+- **Caminho das IAs (`NPC-NAV-01`):** as IAs não ficam mais presas nas escadas, usam o elevador e desviam umas das outras, de animais, do Master e de objetos. O teleporte é só o último recurso, no mesmo andar.
+- Colisores de 27 móveis que estavam girados em relação ao modelo e criavam paredes invisíveis na mansão e no escritório.
 - Uma tarefa cancelada no instante em que começava voltava para `running`, e a IA seguia trabalhando nela.
 
 ---

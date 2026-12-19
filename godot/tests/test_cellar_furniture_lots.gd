@@ -119,10 +119,13 @@ func _run_tests() -> void:
 	# Navigation connectivity between Floor 1 stairwell/grand_hall and basement_hall.
 	var guard := 0
 	while nav.is_baking() and guard < 600:
+		OS.delay_msec(10)
 		await process_frame
 		guard += 1
 	nav.bake_navigation_mesh(false)
-	for _i in range(4):
+	# The bake and the map update run on worker threads, and headless frames take no time at all.
+	for _i in range(40):
+		OS.delay_msec(10)
 		await physics_frame
 	var nav_map := nav.get_navigation_map()
 	NavigationServer3D.map_force_update(nav_map)

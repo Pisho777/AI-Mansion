@@ -65,7 +65,7 @@ void fragment() {
 	METALLIC = 0.0;
 	SPECULAR = 0.5;
 
-	v_caustic = wb_caustics(floor_w.xz, below, n_w, t, v_wind) * step(0.002, below);
+	v_caustic = wb_caustics(floor_w.xz, below, n_w) * step(0.002, below);
 	v_caustic_tint = trans * shallow_tint;
 }
 

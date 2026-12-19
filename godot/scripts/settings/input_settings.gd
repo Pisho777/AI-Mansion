@@ -13,6 +13,9 @@ const ACTION_DEFINITIONS := [
 	{"id": "move_down", "label_key": "controls.move_down", "is_input_map": true, "default_keycode": KEY_S},
 	{"id": "move_left", "label_key": "controls.move_left", "is_input_map": true, "default_keycode": KEY_A},
 	{"id": "move_right", "label_key": "controls.move_right", "is_input_map": true, "default_keycode": KEY_D},
+	{"id": "run", "label_key": "controls.run", "is_input_map": true, "default_keycode": KEY_SHIFT},
+	{"id": "slow_walk", "label_key": "controls.slow_walk", "is_input_map": true, "default_keycode": KEY_ALT},
+	{"id": "jump", "label_key": "controls.jump", "is_input_map": true, "default_keycode": KEY_SPACE},
 	{"id": "interact", "label_key": "controls.interact", "is_input_map": true, "default_keycode": KEY_E},
 	{"id": "toggle_camera", "label_key": "controls.toggle_camera", "is_input_map": true, "default_keycode": KEY_Y},
 	{"id": "pause_menu", "label_key": "controls.pause_menu", "is_input_map": false, "default_keycode": KEY_ESCAPE},
@@ -105,14 +108,14 @@ func apply_to_input_map() -> void:
 			continue
 		if not InputMap.has_action(aid):
 			InputMap.add_action(aid)
-		# Keep secondary helper keys like Arrow keys / Space intact where originally present, replacing primary first key
+		# Keep the secondary arrow keys intact where originally present, replacing primary first key
 		var existing := InputMap.action_get_events(aid)
 		var preserved: Array[InputEvent] = []
 		for ev in existing:
 			if ev is InputEventKey:
 				var kev := ev as InputEventKey
 				var code := kev.physical_keycode if kev.physical_keycode != 0 else kev.keycode
-				if code in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_SPACE]:
+				if code in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
 					preserved.append(kev)
 		InputMap.action_erase_events(aid)
 		var primary := InputEventKey.new()

@@ -13,7 +13,7 @@ const Catalog := preload("res://scripts/appearance/appearance_catalog.gd")
 const PetModelVisualScript := preload("res://scripts/pets/pet_model_visual.gd")
 
 const PET_COLLISION_LAYER := 1 << 4   # layer 5: pets
-const WORLD_COLLISION_MASK := 1        # layer 1: architecture / furniture
+const WORLD_COLLISION_MASK := 1 | PoolStructure.GUARD_LAYER # architecture / furniture, pool edges
 
 @export var pet_id: String = "pet"
 @export var pet_name: String = "Biscoito"

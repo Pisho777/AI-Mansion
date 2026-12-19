@@ -36,9 +36,8 @@ func _walk(waypoints: Array, max_frames: int = 400) -> void:
 		if here.distance_to(target) < 0.15:
 			idx += 1
 			continue
-		var d := (target - here).normalized() * _master.move_speed
-		_master.velocity = Vector3(d.x, 0.0 if _master.is_on_floor() else -4.0, d.y)
-		_master.move_and_slide()
+		var d := (target - here).normalized()
+		_master.motor.move(1.0 / 60.0, Vector3(d.x, 0.0, d.y), CharacterMotor.Pace.RUN)
 		_main.call("_update_smart_walls", false)
 		await physics_frame
 
@@ -56,6 +55,7 @@ func _run() -> void:
 	_main.call("_apply_day_night_lighting")
 	_master = _main.get_node("SubViewportContainer/SubViewport/World3D/MasterPlayer") as MasterPlayer
 	_master.input_enabled = false
+	_master.set_physics_process(false)
 	var rig := _main.get("cam_rig") as IsometricCameraRig
 	rig.set_mode_by_name("follow", false)
 	rig.set_ortho_size(6.5)
@@ -67,17 +67,17 @@ func _run() -> void:
 	_main.call("_update_smart_walls", true)
 	await _capture("01-hall-de-entrada")
 
-	await _walk([Vector2(0.0, 3.4), Vector2(-2.6, 3.2)])
+	await _walk([Vector2(0.0, -0.9), Vector2(-4.3, -0.9)])
 	rig.snap_to_target()
 	_main.call("_update_smart_walls", true)
 	await _capture("02-patamar-ao-pe-da-escada")
 
-	await _walk([Vector2(-2.6, 0.0)])
+	await _walk([Vector2(-4.3, -4.0)])
 	rig.snap_to_target()
 	_main.call("_update_smart_walls", true)
 	await _capture("03-subindo")
 
-	await _walk([Vector2(-2.6, -4.5)])
+	await _walk([Vector2(-4.3, -8.4)])
 	rig.snap_to_target()
 	_main.call("_update_smart_walls", true)
 	await _capture("04-galeria-2o-andar")

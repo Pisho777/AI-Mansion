@@ -14,7 +14,9 @@ const MaidAutonomousLifeScript := preload("res://scripts/bots/maid_autonomous_li
 const OfficeHQPlanScript := preload("res://scripts/office/office_hq_plan.gd")
 const OfficeDisplaysScript := preload("res://scripts/world/office_displays.gd")
 
-const WORK_MOVE_SPEED := 2.4
+const WORK_MOVE_SPEED := 2.0
+## A bot that should be sitting but has no path to its chair is placed on it after this time.
+const SEAT_RETRY_SEC := 2.5
 const VISUAL_STATES := ["idle", "thinking", "working", "waiting_approval", "error"]
 const STATE_LABELS := {
 	"idle": "ocioso",
@@ -89,8 +91,8 @@ var _work_ignored_bodies: Array[PhysicsBody3D] = []
 var _work_post_bodies: Array[PhysicsBody3D] = []
 var _work_post_origin: Vector3 = Vector3.ZERO
 var _work_post_timer: float = 0.0
-var _work_stall_timer: float = 0.0
-var _work_last_pos: Vector3 = Vector3.ZERO
+var _mover := NpcMover.new() # desk and standing walks; autonomous_life has its own
+var _seat_teleport_in: float = -1.0 # >= 0 while waiting to be teleported to the chair
 
 var _stand_nav_active: bool = false
 var _stand_arrived: bool = false
@@ -188,6 +190,8 @@ func _ready() -> void:
 	floor_max_angle = deg_to_rad(46.0)
 	floor_snap_length = 0.25
 	super._ready()
+	NpcMover.apply_collision_layers(self)
+	_mover.setup(self)
 	add_to_group("interactables")
 	add_to_group("ai_agents")
 	add_to_group("session_bots")
@@ -212,6 +216,7 @@ func _setup_autonomous_life() -> void:
 
 
 func _exit_tree() -> void:
+	_mover.cancel()
 	_clear_all_work_exceptions()
 	_release_directed_spot()
 	_update_pc_screen("", "off")
@@ -250,6 +255,8 @@ func _physics_process(delta: float) -> void:
 	if not visible or process_mode == PROCESS_MODE_DISABLED:
 		if autonomous_life != null:
 			autonomous_life.enforce_priority()
+		return
+	if autonomous_life != null and autonomous_life.tick_pool_exit(delta):
 		return
 	if _tick_workstation_behavior(delta):
 		return
@@ -875,11 +882,9 @@ func _begin_directed_seat_behavior(seat: Node3D, mode: String, reserve_seat: boo
 	var nav_region := autonomous_life._find_navigation_region()
 	var nav_ready := nav_region != null and nav_region.navigation_mesh != null and nav_region.navigation_mesh.get_polygon_count() > 0 and nav_map.is_valid() and NavigationServer3D.map_get_iteration_id(nav_map) > 0
 	var resolved := autonomous_life.resolve_safe_seat_stand_point(seat_w, seat.global_position.y, front_w, kind, pref_w, nav_map, nav_ready, true)
-	if not bool(resolved.get("ok", false)):
-		if reserve_seat:
-			_release_directed_spot()
-		return
-	var approach_w: Vector3 = resolved["pos"]
+	# No safe stand point: keep the preferred one and let the teleport fallback seat the bot.
+	var reachable := bool(resolved.get("ok", false))
+	var approach_w: Vector3 = resolved["pos"] if reachable else Vector3(pref_w.x, seat.global_position.y, pref_w.z)
 
 	_directed_mode = mode
 	_work_seat_node = seat
@@ -889,26 +894,59 @@ func _begin_directed_seat_behavior(seat: Node3D, mode: String, reserve_seat: boo
 	_work_return_world = global_position
 	_stand_nav_active = false
 	_stand_arrived = false
+	_seat_teleport_in = -1.0
 
-	if Vector2(global_position.x - approach_w.x, global_position.z - approach_w.z).length() <= 0.65 and absf(global_position.y - approach_w.y) <= 0.8:
+	if reachable and Vector2(global_position.x - approach_w.x, global_position.z - approach_w.z).length() <= 0.65 and absf(global_position.y - approach_w.y) <= 0.8:
 		_sit_at_workstation()
 		return
 
-	var wps := autonomous_life._build_waypoints(global_position, approach_w, nav_map, nav_ready)
-	if wps.is_empty():
-		if reserve_seat:
-			_release_directed_spot()
-		_work_seat_node = null
-		return
+	var wps: Array[Vector3] = []
+	if reachable:
+		wps = autonomous_life._build_waypoints(global_position, approach_w, nav_map, nav_ready)
 	_work_waypoints = wps
 	_work_wp_idx = 0
 	_work_nav_active = true
-	_work_stall_timer = 0.0
-	_work_last_pos = global_position
+	if wps.is_empty():
+		_seat_teleport_in = SEAT_RETRY_SEC
+		return
+	_mover.start(_work_waypoints, WORK_MOVE_SPEED, 0.45)
+
+
+## Fallback when the chair cannot be reached on foot. Never sits on top of someone else:
+## while the seat is taken the bot waits and tries again.
+func _teleport_to_seat() -> void:
+	if _work_seat_node == null or not is_instance_valid(_work_seat_node):
+		return
+	if _is_seat_occupied_by_other(_work_seat_node):
+		_seat_teleport_in = SEAT_RETRY_SEC
+		return
+	if not NpcMover.may_teleport(self, _work_approach_world):
+		_retry_walk_to_seat()
+		return
+	_sit_at_workstation()
+	# The spot where it got stuck is not a good place to stand up to.
+	_work_return_world = _work_approach_world
+
+
+## The desk is on another floor: look for a way on foot again, never appear there.
+func _retry_walk_to_seat() -> void:
+	_seat_teleport_in = SEAT_RETRY_SEC
+	if autonomous_life == null:
+		return
+	autonomous_life._recover_from_walk_stall()
+	var wps := NpcPathPlanner.plan(get_tree(), get_world_3d().navigation_map, global_position, _work_approach_world)
+	if wps.is_empty():
+		return
+	_seat_teleport_in = -1.0
+	_work_waypoints = wps
+	_work_wp_idx = 0
+	_mover.start(_work_waypoints, WORK_MOVE_SPEED, 0.45)
 
 
 func _sit_at_workstation() -> void:
+	_mover.cancel()
 	_work_nav_active = false
+	_seat_teleport_in = -1.0
 	_work_waypoints.clear()
 	_work_wp_idx = 0
 	if _work_seat_node == null or not is_instance_valid(_work_seat_node):
@@ -922,7 +960,7 @@ func _sit_at_workstation() -> void:
 	_work_return_world = global_position if (autonomous_life == null or autonomous_life.is_stand_point_physically_clear(global_position)) else _work_approach_world
 	_work_seated = true
 	velocity = Vector3.ZERO
-	global_position = _work_seat_world
+	settle_at(_work_seat_world)
 	facing = MaidAutonomousLifeScript._vector_to_8dir(Vector2(_work_front_world.x, _work_front_world.z))
 	if chibi_visual != null:
 		chibi_visual.face_world_vector(_work_front_world)
@@ -930,7 +968,9 @@ func _sit_at_workstation() -> void:
 
 
 func _leave_workstation() -> void:
+	_mover.cancel()
 	_work_nav_active = false
+	_seat_teleport_in = -1.0
 	_work_waypoints.clear()
 	_work_wp_idx = 0
 	_stand_nav_active = false
@@ -954,7 +994,7 @@ func _leave_workstation() -> void:
 			if bool(res.get("ok", false)):
 				exit_pos = res["pos"]
 	if exit_pos.is_finite():
-		global_position = exit_pos
+		settle_at(exit_pos)
 	velocity = Vector3.ZERO
 	_work_seated = false
 	_clear_work_post_exceptions()
@@ -984,54 +1024,21 @@ func _tick_workstation_behavior(delta: float) -> bool:
 		_leave_workstation()
 		return false
 
-	if _work_wp_idx >= _work_waypoints.size():
-		_sit_at_workstation()
+	if _seat_teleport_in >= 0.0:
+		velocity = Vector3.ZERO
+		if not current_anim_id.begins_with("idle"):
+			play_directional_animation(false)
+		_seat_teleport_in -= delta
+		if _seat_teleport_in < 0.0:
+			_teleport_to_seat()
 		return true
 
-	if not is_on_floor():
-		velocity.y -= 18.0 * delta
-	else:
-		velocity.y = 0.0
-
-	var wp := _work_waypoints[_work_wp_idx]
-	var xz_dist := Vector2(wp.x - global_position.x, wp.z - global_position.z).length()
-	var y_dist := absf(wp.y - global_position.y)
-	var arrive_r := 0.45 if _work_wp_idx == _work_waypoints.size() - 1 else 0.35
-	while xz_dist <= arrive_r and y_dist <= 0.9:
-		_work_wp_idx += 1
-		if _work_wp_idx >= _work_waypoints.size():
-			_sit_at_workstation()
-			return true
-		wp = _work_waypoints[_work_wp_idx]
-		xz_dist = Vector2(wp.x - global_position.x, wp.z - global_position.z).length()
-		y_dist = absf(wp.y - global_position.y)
-		arrive_r = 0.45 if _work_wp_idx == _work_waypoints.size() - 1 else 0.35
-		_work_stall_timer = 0.0
-		_work_last_pos = global_position
-
-	var flat := Vector3(wp.x - global_position.x, 0.0, wp.z - global_position.z)
-	if flat.length_squared() > 0.002:
-		var dir := flat.normalized()
-		velocity.x = dir.x * WORK_MOVE_SPEED
-		velocity.z = dir.z * WORK_MOVE_SPEED
-		facing = MaidAutonomousLifeScript._vector_to_8dir(Vector2(dir.x, dir.z))
-		play_directional_animation(true)
-		if chibi_visual != null:
-			chibi_visual.face_world_vector(dir)
-	else:
-		velocity.x = 0.0
-		velocity.z = 0.0
-
-	move_and_slide()
-	if global_position.distance_to(_work_last_pos) >= 0.05:
-		_work_last_pos = global_position
-		_work_stall_timer = 0.0
-	else:
-		_work_stall_timer += delta
-		if _work_stall_timer >= 2.5:
-			_work_nav_active = false
-			_play_state_animation()
-			return false
+	var result := _mover.step(delta)
+	_work_wp_idx = _mover.index
+	if result == NpcMover.Result.ARRIVED:
+		_sit_at_workstation()
+	elif result == NpcMover.Result.STUCK:
+		_teleport_to_seat()
 	return true
 
 
@@ -1109,16 +1116,22 @@ func _start_stand_navigation(target_pos: Vector3, face_dir: Vector3) -> void:
 
 	var wps := autonomous_life._build_waypoints(global_position, dest, nav_map, nav_ready)
 	if wps.is_empty():
-		_arrive_at_stand_target()
+		_teleport_to_stand_target()
 		return
 	_work_waypoints = wps
 	_work_wp_idx = 0
 	_stand_nav_active = true
-	_work_stall_timer = 0.0
-	_work_last_pos = global_position
+	_mover.start(_work_waypoints, WORK_MOVE_SPEED, 0.45)
+
+
+## No way to walk there: appear beside the target instead of "arriving" far from it.
+func _teleport_to_stand_target() -> void:
+	NpcMover.teleport_near(self, _stand_target_pos, autonomous_life.is_free_to_stand)
+	_arrive_at_stand_target()
 
 
 func _arrive_at_stand_target() -> void:
+	_mover.cancel()
 	_stand_nav_active = false
 	_stand_arrived = true
 	_work_waypoints.clear()
@@ -1136,54 +1149,14 @@ func _tick_stand_navigation(delta: float) -> bool:
 		return false
 	if not has_live_connection() or is_user_interacting or not (_directed_mode in ["approval", "standby"]):
 		_stand_nav_active = false
+		_mover.cancel()
 		return false
-	if _work_wp_idx >= _work_waypoints.size():
+	var result := _mover.step(delta)
+	_work_wp_idx = _mover.index
+	if result == NpcMover.Result.ARRIVED:
 		_arrive_at_stand_target()
-		return true
-
-	if not is_on_floor():
-		velocity.y -= 18.0 * delta
-	else:
-		velocity.y = 0.0
-
-	var wp := _work_waypoints[_work_wp_idx]
-	var xz_dist := Vector2(wp.x - global_position.x, wp.z - global_position.z).length()
-	var y_dist := absf(wp.y - global_position.y)
-	var arrive_r := 0.45 if _work_wp_idx == _work_waypoints.size() - 1 else 0.35
-	while xz_dist <= arrive_r and y_dist <= 0.9:
-		_work_wp_idx += 1
-		if _work_wp_idx >= _work_waypoints.size():
-			_arrive_at_stand_target()
-			return true
-		wp = _work_waypoints[_work_wp_idx]
-		xz_dist = Vector2(wp.x - global_position.x, wp.z - global_position.z).length()
-		y_dist = absf(wp.y - global_position.y)
-		arrive_r = 0.45 if _work_wp_idx == _work_waypoints.size() - 1 else 0.35
-		_work_stall_timer = 0.0
-		_work_last_pos = global_position
-
-	var flat := Vector3(wp.x - global_position.x, 0.0, wp.z - global_position.z)
-	if flat.length_squared() > 0.002:
-		var dir := flat.normalized()
-		velocity.x = dir.x * WORK_MOVE_SPEED
-		velocity.z = dir.z * WORK_MOVE_SPEED
-		facing = MaidAutonomousLifeScript._vector_to_8dir(Vector2(dir.x, dir.z))
-		play_directional_animation(true)
-		if chibi_visual != null:
-			chibi_visual.face_world_vector(dir)
-	else:
-		velocity.x = 0.0
-		velocity.z = 0.0
-
-	move_and_slide()
-	if global_position.distance_to(_work_last_pos) >= 0.05:
-		_work_last_pos = global_position
-		_work_stall_timer = 0.0
-	else:
-		_work_stall_timer += delta
-		if _work_stall_timer >= 2.5:
-			_arrive_at_stand_target()
-			return true
+	elif result == NpcMover.Result.STUCK:
+		_teleport_to_stand_target()
 	return true
 
 

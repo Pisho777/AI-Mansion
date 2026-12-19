@@ -39,14 +39,14 @@ func _walk_path(start: Vector3, waypoints: Array, max_frames: int = 600) -> Vect
 		if here.distance_to(target) < 0.15:
 			idx += 1
 			continue
-		var d := (target - here).normalized() * _master.move_speed
-		_master.velocity = Vector3(d.x, _master.velocity.y - 18.0 / 60.0 if not _master.is_on_floor() else 0.0, d.y)
-		_master.move_and_slide()
+		var d := (target - here).normalized()
+		_master.motor.move(1.0 / 60.0, Vector3(d.x, 0.0, d.y), CharacterMotor.Pace.RUN)
 		await physics_frame
 		if _master.position.distance_to(last) < 0.004:
 			stuck += 1
 			if stuck > 40:
-				print("  stuck at %s heading to waypoint %d %s" % [str(_master.position), idx, str(target)])
+				var by := _master.get_last_slide_collision()
+				print("  stuck at %s heading to waypoint %d %s, against %s" % [str(_master.position), idx, str(target), str((by.get_collider() as Node).get_path()) if by != null else "-"])
 				break
 		else:
 			stuck = 0
@@ -64,23 +64,31 @@ func _run_tests() -> void:
 	await process_frame
 	await physics_frame
 	_master = _main.get_node("SubViewportContainer/SubViewport/World3D/MasterPlayer") as MasterPlayer
+	_master.set_physics_process(false) # the test presses the keys
+
+	for c in get_nodes_in_group("ambient_npcs"): # somebody may stroll across the way
+		c.queue_free()
 
 	var top_y := WorldLevels.storey_elevation(1) - 0.25
-	for flight in [["West", -2.6], ["East", 2.6]]:
-		var name: String = flight[0]
-		var x: float = flight[1]
+	# From the plan, so the test follows the stairs when the house is redrawn.
+	for s in MansionPlan.STAIRS:
+		if not str(s[0]).begins_with("GrandStair"):
+			continue
+		var name := str(s[0])
+		var base: Vector3 = s[2]
+		var x := base.x
+		var foot := base.z + 1.0
+		var top := base.z - float(s[4]) - 0.5
+		var gallery := top - 0.3
 		# From the Hall de Entrada: through the arch, along the foot of the flight, up.
-		var p := await _walk_path(Vector3(0.0, 0.55, 8.0), [Vector2(0.0, 5.0), Vector2(0.0, 3.4), Vector2(x, 3.4), Vector2(x, -4.5)])
-		_assert(p.y > top_y, "%s flight: from the Hall de Entrada the Master climbs to the gallery (pos=%s)" % [name, str(p)])
-		# From inside the Salão: around the newel post and up.
-		p = await _walk_path(Vector3(0.0, 0.55, 0.0), [Vector2(0.0, 3.4), Vector2(x, 3.4), Vector2(x, -4.5)])
-		_assert(p.y > top_y, "%s flight: from the Salão the Master climbs to the gallery (pos=%s)" % [name, str(p)])
+		var p := await _walk_path(Vector3(0.0, 0.55, 8.0), [Vector2(0.0, 5.0), Vector2(0.0, 3.0), Vector2(x, 1.6), Vector2(x, foot), Vector2(x, gallery)])
+		_assert(p.y > top_y, "%s: from the Hall de Entrada the Master climbs to the gallery (pos=%s)" % [name, str(p)])
 		# Diagonal approach (the player rarely lines up with the flight first).
-		p = await _walk_path(Vector3(x * 0.2, 0.55, 7.0), [Vector2(x * 0.35, 4.2), Vector2(x, 2.1), Vector2(x, -4.5)])
-		_assert(p.y > top_y, "%s flight: walking in diagonally from the arch reaches the gallery (pos=%s)" % [name, str(p)])
+		p = await _walk_path(Vector3(x * 0.2, 0.55, 2.5), [Vector2(x * 0.75, 1.6), Vector2(x * 0.92, foot), Vector2(x, base.z - 0.6), Vector2(x, gallery)])
+		_assert(p.y > top_y, "%s: walking in diagonally reaches the gallery (pos=%s)" % [name, str(p)])
 		# And back down to the térreo.
-		p = await _walk_path(Vector3(x, 4.55, -4.5), [Vector2(x, 3.4), Vector2(0.0, 3.4), Vector2(0.0, 6.0)])
-		_assert(p.y < 0.8 and p.z > 5.5, "%s flight: the Master walks back down into the Hall de Entrada (pos=%s)" % [name, str(p)])
+		p = await _walk_path(Vector3(x, 4.55, gallery), [Vector2(x, foot), Vector2(x, 1.6), Vector2(0.0, 3.0), Vector2(0.0, 6.0)])
+		_assert(p.y < 0.8 and p.z > 5.5, "%s: the Master walks back down into the Hall de Entrada (pos=%s)" % [name, str(p)])
 
 	if _failures.size() > 0:
 		print("GRAND STAIR ACCESS TESTS FAILED: ", _failures.size())

@@ -11,12 +11,13 @@ signal nearby_prompt_changed(prompt_text: String)
 signal step_taken
 signal footstep_triggered(world_pos: Vector3, is_running: bool)
 
-@export var move_speed: float = 4.0
+## Pace names and numbers live in LocomotionProfile.for_master() (LOCO-01).
 @export var interact_radius: float = 1.75
 
 var input_enabled: bool = true
 var is_using_anchor: bool = false
 var _anchor_restore_pos: Vector3 = Vector3.ZERO
+var motor := CharacterMotor.new()
 var _last_prompt: String = ""
 var _nearby_target: Node = null
 var _prev_anim_phase: float = -1.0
@@ -28,9 +29,12 @@ func _ready() -> void:
 	character_id = "master"
 	display_name = "Master"
 	metadata_path = "res://assets/characters/master/master.json"
-	floor_max_angle = deg_to_rad(46.0)
-	floor_snap_length = 0.25
 	super._ready()
+	# The pool edge stops only who walks by on a route: the Master goes in when they want to.
+	collision_mask = NpcMover.WORLD_LAYER | NpcMover.NPC_LAYER | PoolStructure.POOL_LAYER
+	motor.setup(self, LocomotionProfile.for_master())
+	motor.landed.connect(_on_landed)
+	platform_floor_layers &= ~NpcMover.NPC_LAYER
 	_prev_foot_pos = global_position
 	add_to_group("master_player")
 	add_to_group(WorldNameplates.GROUP)
@@ -45,8 +49,10 @@ func enter_furniture_anchor(world_pos: Vector3, dir: String, anim_name: String) 
 	if not is_using_anchor:
 		_anchor_restore_pos = global_position
 	is_using_anchor = true
-	global_position = world_pos
-	velocity = Vector3.ZERO
+	settle_at(world_pos)
+	motor.reset()
+	if chibi_visual != null:
+		chibi_visual.steer_dir = Vector3.ZERO
 	facing = dir
 	play_state_animation(anim_name)
 
@@ -54,7 +60,8 @@ func exit_furniture_anchor() -> void:
 	if not is_using_anchor:
 		return
 	is_using_anchor = false
-	global_position = _anchor_restore_pos
+	settle_at(_anchor_restore_pos)
+	motor.reset()
 	play_directional_animation(false)
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -69,58 +76,68 @@ func _unhandled_input(event: InputEvent) -> void:
 			interact_requested.emit(_nearby_target)
 			get_viewport().set_input_as_handled()
 
+## Shift runs, Alt walks slowly; with both held, running wins.
+func wanted_pace() -> int:
+	if Input.is_action_pressed("run"):
+		return CharacterMotor.Pace.RUN
+	if Input.is_action_pressed("slow_walk"):
+		return CharacterMotor.Pace.SLOW
+	return CharacterMotor.Pace.WALK
+
+
 func _physics_process(delta: float) -> void:
-	if not is_on_floor():
-		velocity.y -= 18.0 * delta
-	else:
-		velocity.y = 0.0
-
 	var input_vec := Vector2.ZERO
+	var jump := false
 	if input_enabled:
-		if Input.is_action_pressed("move_right"):
-			input_vec.x += 1.0
-		if Input.is_action_pressed("move_left"):
-			input_vec.x -= 1.0
-		if Input.is_action_pressed("move_down"):
-			input_vec.y += 1.0
-		if Input.is_action_pressed("move_up"):
-			input_vec.y -= 1.0
-
-	if input_vec != Vector2.ZERO:
-		if is_using_anchor:
-			exit_furniture_anchor()
-
+		input_vec = Vector2(
+			float(Input.is_action_pressed("move_right")) - float(Input.is_action_pressed("move_left")),
+			float(Input.is_action_pressed("move_down")) - float(Input.is_action_pressed("move_up")))
+		# Same speed in the eight directions.
 		input_vec = input_vec.normalized()
-		var cam := get_viewport().get_camera_3d()
-		var cam_right := Vector3(1.0, 0.0, 1.0).normalized()
-		var cam_back := Vector3(-1.0, 0.0, 1.0).normalized()
-		if cam != null:
-			cam_right = cam.global_transform.basis.x
-			cam_right.y = 0.0
-			cam_right = cam_right.normalized()
-			cam_back = cam.global_transform.basis.z
-			cam_back.y = 0.0
-			cam_back = cam_back.normalized()
-		var move_dir := (cam_right * input_vec.x + cam_back * input_vec.y).normalized()
+		jump = Input.is_action_pressed("jump")
 
-		velocity.x = move_dir.x * move_speed
-		velocity.z = move_dir.z * move_speed
+	if is_using_anchor:
+		if input_vec == Vector2.ZERO and not jump:
+			_update_proximity()
+			return
+		exit_furniture_anchor()
+		# The press that stood the Master up is not also a jump.
+		_jump_blocked = jump
+	_jump_blocked = _jump_blocked and jump
+	jump = jump and not _jump_blocked
+	var wish := _camera_direction(input_vec)
+	if input_vec != Vector2.ZERO:
 		facing = _vector_to_8dir(input_vec)
-		play_directional_animation(true)
-	else:
-		velocity.x = move_toward(velocity.x, 0.0, move_speed * 10.0 * delta)
-		velocity.z = move_toward(velocity.z, 0.0, move_speed * 10.0 * delta)
-		if not is_using_anchor:
-			play_directional_animation(false)
-
-	if not is_using_anchor:
-		move_and_slide()
+	motor.move(delta, wish, wanted_pace(), jump)
+	LocomotionAnimator.apply(self, motor, wish)
 	_update_footsteps()
 	_update_proximity()
 
+
+var _jump_blocked: bool = false
+
+
+func _camera_direction(input_vec: Vector2) -> Vector3:
+	if input_vec == Vector2.ZERO:
+		return Vector3.ZERO
+	var right := Vector3(1.0, 0.0, 1.0)
+	var back := Vector3(-1.0, 0.0, 1.0)
+	var cam := get_viewport().get_camera_3d()
+	if cam != null:
+		right = cam.global_transform.basis.x
+		back = cam.global_transform.basis.z
+	right.y = 0.0
+	back.y = 0.0
+	return (right.normalized() * input_vec.x + back.normalized() * input_vec.y).normalized()
+
+
+func _on_landed(speed: float) -> void:
+	if not motor.is_in_water():
+		_emit_footstep(speed > 4.0)
+
 func _update_footsteps() -> void:
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()
-	var moving_on_floor := not is_using_anchor and is_on_floor() and horiz_speed > 0.35
+	var moving_on_floor := not is_using_anchor and motor.grounded and not motor.swimming and horiz_speed > 0.35
 	if not moving_on_floor:
 		_prev_anim_phase = -1.0
 		_prev_anim_name = ""
@@ -132,7 +149,7 @@ func _update_footsteps() -> void:
 	if chibi_visual != null and chibi_visual.anim_player != null and chibi_visual.anim_player.is_playing():
 		var cur_anim := str(chibi_visual.anim_player.current_animation)
 		var bare := ChibiModelVisual._bare(cur_anim)
-		if bare == "walk" or bare == "run":
+		if bare == "walk" or bare == "run" or bare == "slow_walk":
 			var anim_len := chibi_visual.anim_player.current_animation_length
 			if anim_len > 0.05:
 				anim_driven = true

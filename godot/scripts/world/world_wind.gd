@@ -70,6 +70,21 @@ static var strong_head: float = 0.0
 static var strong_seed: float = 0.0
 static var _time: float = 0.0
 
+## Water clocks (WATER-CAUSTICS-01): phases and drifts that grow by "rate now x dt". The
+## shader only reads the sum; before, it multiplied the whole time played by the wind of the
+## moment, and each gust shook the caustics more the longer the game ran.
+const WATER_TURNS := 64.0 # WB_K in water_common.gdshaderinc
+const WATER_PERIOD := TAU * WATER_TURNS
+const WATER_LATTICE := 256.0 # WB_LATTICE
+const CAUSTIC_RATE_CALM := 0.9
+## A full gust makes the light dance this much faster, never more.
+const CAUSTIC_RATE_WIND := 0.55
+const WATER_EASE := 1.1
+const WATER_MAX_DT := 0.1
+static var water_phase: Vector4 = Vector4(0.0, 2.0, 0.0, 0.0)
+static var water_drift: Vector4 = Vector4.ZERO
+static var water_agitation: float = 0.0
+
 static var _event_rng := RandomNumberGenerator.new()
 static var _rng_initialized := false
 
@@ -224,6 +239,25 @@ static func set_direction_locked(p_direction: Vector2, locked: bool = true) -> v
 	RenderingServer.global_shader_parameter_set("wind_direction", current_direction)
 
 
+## How much the wind stirs the water now, 0 (calm) .. 1 (strong front), eased so that a gust
+## comes and goes smoothly even if its strength changes at once.
+static func _tick_water(dt: float) -> void:
+	dt = minf(dt, WATER_MAX_DT)
+	var target := clampf((breeze_strength * 0.5 + gust_strength * 0.55 + strong_strength * 0.8) / 1.2, 0.0, 1.0)
+	water_agitation = lerpf(water_agitation, target, 1.0 - exp(-WATER_EASE * dt))
+	var pace := maxf(0.25, speed)
+	var rate := (CAUSTIC_RATE_CALM + CAUSTIC_RATE_WIND * water_agitation) * pace
+	water_phase.x = fposmod(water_phase.x + rate * dt, WATER_PERIOD)
+	water_phase.y = fposmod(water_phase.y + rate * 0.8 * dt, WATER_PERIOD)
+	water_phase.z = fposmod(water_phase.z + pace * dt, WATER_PERIOD)
+	var d := current_direction
+	var step := dt * pace
+	water_drift.x = fposmod(water_drift.x + d.x * (1.8 * 2.2 + 0.6) * step, WATER_LATTICE)
+	water_drift.y = fposmod(water_drift.y + d.y * (1.8 * 2.2 + 0.6) * step, WATER_LATTICE)
+	water_drift.z = fposmod(water_drift.z + (d.x * 1.8 * 1.3 + d.y * 0.9) * step, WATER_LATTICE)
+	water_drift.w = fposmod(water_drift.w + (d.y * 1.8 * 1.3 + d.x * 0.9) * step, WATER_LATTICE)
+
+
 static func tick(delta: float) -> void:
 	_ensure_rng()
 	var dt := maxf(delta, 0.0)
@@ -238,6 +272,7 @@ static func tick(delta: float) -> void:
 		_strong_elapsed = 0.0
 		_strong_veer_current = 0.0
 		current_direction = base_direction
+		_tick_water(dt)
 		_push_globals()
 		return
 	var s := maxf(0.1, speed)
@@ -330,6 +365,7 @@ static func tick(delta: float) -> void:
 	strong_head += strong_step
 	gust_scroll += gust_dir * gust_step
 	strong_scroll += strong_dir * strong_step
+	_tick_water(dt)
 	_push_globals()
 
 
@@ -343,6 +379,8 @@ static func _push_globals() -> void:
 	RenderingServer.global_shader_parameter_set("wind_cloud_scroll", cloud_scroll)
 	RenderingServer.global_shader_parameter_set("wind_gust_offset", gust_offset)
 	RenderingServer.global_shader_parameter_set("wind_phase", wind_phase)
+	RenderingServer.global_shader_parameter_set("water_phase", water_phase)
+	RenderingServer.global_shader_parameter_set("water_drift", water_drift)
 	RenderingServer.global_shader_parameter_set("wind_breeze_strength", breeze_strength)
 	RenderingServer.global_shader_parameter_set("wind_gust_strength", gust_strength)
 	RenderingServer.global_shader_parameter_set("wind_strong_strength", strong_strength)

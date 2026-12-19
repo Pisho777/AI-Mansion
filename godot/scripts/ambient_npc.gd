@@ -2,14 +2,15 @@ class_name AmbientSimNPC
 extends Character2DIn3D
 
 ## Local Ambient Simulation NPC (explicitly labeled [Simulação]).
-## Uses NavigationAgent3D over NavigationRegion3D to stroll between Mansion rooms
+## Walks with the same NpcMover as every other AI to stroll between Mansion rooms
 ## and use furniture states (reading, drinking, resting). Never represents real AI execution.
 
 const MaidAutonomousLifeScript := preload("res://scripts/bots/maid_autonomous_life.gd")
 
-@export var walk_speed: float = 2.0
+@export var walk_speed: float = 1.7
 
-var nav_agent: NavigationAgent3D
+var _mover := NpcMover.new()
+var _route: Array[Vector3] = []
 var waypoints: Array[Dictionary] = [
 	# Interior waypoints stand on the first floor (foundation top, WorldLevels Y = 0.5).
 	# VIS-C plan: reading room, Salão, kitchen, library, front garden.
@@ -23,25 +24,22 @@ var _wp_index: int = 0
 var _dwell_timer: float = 3.0
 var _moving: bool = false
 var _reserved_spot_id: String = ""
+const RETRY_SEC := 3.0
 
 func _ready() -> void:
 	character_id = "clara_sim"
 	display_name = "Clara [Simulação]"
 	metadata_path = "res://assets/characters/hermes/hermes.json"
-	floor_max_angle = deg_to_rad(46.0)
-	floor_snap_length = 0.25
 	super._ready()
+	NpcMover.apply_collision_layers(self)
+	_mover.setup(self)
 	add_to_group("ambient_npcs")
 	add_to_group(WorldNameplates.GROUP)
-
-	nav_agent = NavigationAgent3D.new()
-	nav_agent.path_desired_distance = 0.45
-	nav_agent.target_desired_distance = 0.45
-	add_child(nav_agent)
 
 	call_deferred("_start_next_waypoint")
 
 func _exit_tree() -> void:
+	_mover.cancel()
 	MaidAutonomousLifeScript.release_owner_spots(character_id)
 
 func get_nameplate_info() -> Dictionary:
@@ -72,8 +70,14 @@ func _start_next_waypoint() -> void:
 		break
 	_wp_index = chosen
 	var wp: Dictionary = waypoints[_wp_index]
-	nav_agent.target_position = wp["pos"] as Vector3
-	_moving = true
+	_route = NpcPathPlanner.plan(get_tree(), get_world_3d().navigation_map, global_position, wp["pos"] as Vector3) if is_inside_tree() else ([] as Array[Vector3])
+	_moving = not _route.is_empty()
+	if _moving:
+		_mover.start(_route, walk_speed, 0.45)
+	else:
+		# The mesh is still being built, or there is no way there now: try again soon.
+		_retry_same = not _ever_walked
+		_dwell_timer = RETRY_SEC
 
 func _physics_process(delta: float) -> void:
 	if not visible or process_mode == PROCESS_MODE_DISABLED:
@@ -81,48 +85,46 @@ func _physics_process(delta: float) -> void:
 			MaidAutonomousLifeScript.release_owner_spots(character_id)
 			_reserved_spot_id = ""
 		return
-	# Gravity: the first floor sits 0.5 m above the garden on the foundation.
-	if not is_on_floor():
-		velocity.y -= 18.0 * delta
-	else:
-		velocity.y = 0.0
-
 	if not _moving:
-		velocity.x = 0.0
-		velocity.z = 0.0
-		move_and_slide()
+		_mover.motor.move(delta, Vector3.ZERO)
 		_dwell_timer -= delta
 		if _dwell_timer <= 0.0:
-			_wp_index = (_wp_index + 1) % waypoints.size()
+			if not _retry_same:
+				_wp_index = (_wp_index + 1) % waypoints.size()
+			_retry_same = false
 			_start_next_waypoint()
 		return
 
-	if nav_agent.is_navigation_finished():
-		_moving = false
-		_dwell_timer = 4.5
-		var wp: Dictionary = waypoints[_wp_index]
-		var dir_str := str(wp.get("dir", "south"))
-		facing = dir_str
-		play_state_animation(str(wp.get("anim", "idle_south")))
-		if chibi_visual != null:
-			chibi_visual.face_world_vector(MaidAutonomousLifeScript._dir_string_to_vector(dir_str))
-		return
+	match _mover.step(delta):
+		NpcMover.Result.ARRIVED:
+			_ever_walked = true
+			_moving = false
+			_dwell_timer = 4.5
+			var wp: Dictionary = waypoints[_wp_index]
+			if _is_seat_waypoint(wp):
+				_take_seat(wp)
+			var dir_str := str(wp.get("dir", "south"))
+			facing = dir_str
+			play_state_animation(str(wp.get("anim", "idle_south")))
+			if chibi_visual != null:
+				chibi_visual.face_world_vector(MaidAutonomousLifeScript._dir_string_to_vector(dir_str))
+		NpcMover.Result.STUCK:
+			_moving = false
+			_dwell_timer = RETRY_SEC
+			play_directional_animation(false)
 
-	var next_pt := nav_agent.get_next_path_position()
-	var dir := (next_pt - global_position)
-	dir.y = 0.0
-	if dir.length() > 0.05:
-		dir = dir.normalized()
-		velocity.x = dir.x * walk_speed
-		velocity.z = dir.z * walk_speed
-		facing = _dir_to_8way(Vector2(dir.x, dir.z))
-		play_directional_animation(true)
-		if chibi_visual != null:
-			chibi_visual.face_world_vector(dir)
-	else:
-		velocity.x = 0.0
-		velocity.z = 0.0
-	move_and_slide()
+var _ever_walked: bool = false
+var _retry_same: bool = false
+
+func _is_seat_waypoint(wp: Dictionary) -> bool:
+	return str(wp.get("anim", "")).begins_with("sitting")
+
+## Beside the chair already: sit on it, unless somebody else did.
+func _take_seat(wp: Dictionary) -> void:
+	var pos := wp["pos"] as Vector3
+	if not _is_spot_physically_occupied(pos) and global_position.distance_to(pos) <= SLIDE_MAX:
+		velocity = Vector3.ZERO
+		settle_at(pos)
 
 func _resolve_waypoint_spot_id(idx: int, pos: Vector3, anim: String) -> String:
 	if not anim.begins_with("sitting"):
@@ -154,21 +156,3 @@ func _is_spot_physically_occupied(pos: Vector3) -> bool:
 				if Vector2(n.global_position.x - pos.x, n.global_position.z - pos.z).length() <= MaidAutonomousLifeScript.OCCUPANCY_RADIUS_XZ:
 					return true
 	return false
-
-func _dir_to_8way(v: Vector2) -> String:
-	var a := rad_to_deg(atan2(v.y, v.x))
-	if a >= -22.5 and a < 22.5:
-		return "east"
-	if a >= 22.5 and a < 67.5:
-		return "southeast"
-	if a >= 67.5 and a < 112.5:
-		return "south"
-	if a >= 112.5 and a < 157.5:
-		return "southwest"
-	if a >= -67.5 and a < -22.5:
-		return "northeast"
-	if a >= -112.5 and a < -67.5:
-		return "north"
-	if a >= -157.5 and a < -112.5:
-		return "northwest"
-	return "west"

@@ -3676,3 +3676,33 @@ Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 
 | Biblioteca | `src/main/library/shared-library.ts`: `<workspace>/Biblioteca`, um item por pasta com `ficha.md`; `INDICE.md` gerado. O texto entra nas tarefas (`prompt-manager.ts`) e nas conversas (`agent-binding.ts`), inclusive de agentes de canal, que ganham leitura só dessa pasta além da do canal. |
 | Ferramentas | `src/main/dependencies/*`, `DependenciesPage.tsx` e `build-resources/video-kit/`. Catálogo fixo: o renderer envia só o id. |
 | Verificação | Typecheck, ESLint e testes; Remotion e DepthFlow instalados pelo kit numa pasta de teste e renderizados. Telas conferidas em navegador sem janela, com os dados de detecção reais e o resto simulado. Não conferido: instalação por winget, download dos modelos e o botão "Mudar de lugar" dentro do app. |
+
+## 92. Caminho das IAs: escadas, elevador, desvio e teleporte (`NPC-NAV-01`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-18 |
+| Agente | Claude (thread de projeto, pedido do Bruno) |
+| Branch | `claude/angry-rosalind-c996ed` (a partir de `main` `4a05f82`, release 1.5.5); commit local, sem push |
+| Estado anterior | IAs presas na escada do subsolo. Causas reproduzidas: malha de navegação com folga menor que o corpo da IA (cápsula de `0,26 m`); corrimãos fora da malha; IAs bloqueando umas às outras fisicamente em escadas de `1,40 m`; quem desistia ficava parado como obstáculo; ninguém usava o elevador; e 27 móveis com colisor girado 90° em relação ao modelo (paredes invisíveis), um deles na porta da escada do 2º andar. |
+| Alteração | `godot/scripts/world/npc_path_planner.gd` (`NpcPathPlanner`): malha só de pisos, com escadas e elevador comparados pela distância real, custo extra para escada/elevador lotado e faixa da direita na escada. `godot/scripts/world/npc_mover.gd` (`NpcMover`): caminhada única das IAs, com desvio de IAs, animais e Master, contorno de objetos fora da malha, espera/embarque/viagem de elevador, recálculo e resultado `STUCK`, que leva ao teleporte para o destino ou para a cadeira (nunca sobre cadeira ocupada). IAs passam à camada de física 6 e não colidem entre si. `elevator_system.gd`: API de passageiros NPC (não embarcam com o Master na cabine). Malha: célula `0,10 m`, raio `0,30 m`. Colisores dos 27 móveis corrigidos em `mansion_rooms.gd` e `office_hq_rooms.gd`. Integrado em `maid_autonomous_life.gd`, `session_bot_npc.gd`, `ai_agent_npc.gd`, `ambient_npc.gd`, `environment_context.gd` e `master_player.gd`. |
+| Evidência | `godot/tests/test_npc_navigation.gd` (7 trajetos com 1 e com 14 IAs, encontro de frente, objeto no caminho, IA cercada, colisores x modelos) e `godot/tests/test_seat_teleport_fallback.gd`. |
+| Validação | Godot 4.7.2 headless: `test_npc_navigation` 26/26 (14 IAs em cada trajeto, sem teleporte) e `test_seat_teleport_fallback` 11/11. Das outras 37 suítes, as que passavam continuam passando (`maid_autonomous_life` 160, `elevator_system` 39, `session_bots` 52, `semantic_zones` 73, `new_mansion_complete` 36, `cellar_furniture_lots` 32) e `estate_lots` passou a 55/55 com a espera do teste corrigida. Falham igual na 1.5.5 limpa, rodada lado a lado: `audio_clock_teleport`, `builder_system`, `camera_floors_grass`, `estate_lots_restart`, `godot_mvp`, `grand_stair_access`, `grass_lot_continuity_and_wind2`, `visual_polish`, `world_time` e `perf_equivalence` (planejamento p50 ~12 ms contra ~11 ms, p90 ~17 ms contra ~14 ms; a meta de 5 ms já não era atingida neste PC). `ambient_life`, `environment_agent_integration` e `godot_backend_integration` não concluem em headless sem backend. Ambientes que já não tinham rota a pé na 1.5.5 e seguem sem: spa privativo, escritório do Master e suíte 2 das Maids (as IAs dirigidas a eles usam o teleporte). **Não validado visualmente no app 3D.** |
+| Dependências/bloqueios | Push/merge aguardam o Bruno. `session_bot_npc.gd` também muda no commit `a4a185b` (`claude/vigorous-villani-5c0ebb`): conferir no merge. Animais (`mansion_pet.gd`) são desviados pelas IAs, mas seguem com o caminho próprio. |
+| Checkbox atualizada | Não se aplica (tarefa nova, fora dos blocos numerados) |
+| Nota de 2026-12-19 | Integrado em `claude/exciting-hawking-3e1f33`. O teleporte de último recurso ficou restrito ao mesmo andar (ver seção 93). |
+
+## 93. Física, movimentação, piscina e áudio (`MOVE-POOL-AUDIO-01`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-19 |
+| Agente | Claude (thread de projeto, pedido do Bruno) |
+| ID da tarefa | `MOVE-POOL-AUDIO-01` (`AUDIO-AMBIENT-01`, `WATER-CAUSTICS-01`, `POOL-SWIM-01`, `TERRAIN-STEP-01`, `PLAYER-LOCO-01`) |
+| Branch | `claude/exciting-hawking-3e1f33` (sobre `claude/adoring-pasteur-bc1702` `98ce7da`); commit local, sem push |
+| Estado anterior | Relógio gravado no som interno; reflexos com fase multiplicada pelo tempo total; gramado atravessando a piscina e degraus sem colisão; 107 de 216 desníveis prendiam o personagem; velocidade instantânea. |
+| Alteração | Motor único de movimento para jogador e IAs (`godot/scripts/locomotion/`), natação e visita das IAs à piscina (`water/pool_visit.gd`), colisão real da piscina (`pool_structure.gd`), relógios da água em `world_wind.gd`, `audio/ambient_bed.gd`, clipes de andar, correr e passo lento refeitos nos 5 personagens. Une o trabalho da sessão de animação interrompida. |
+| Evidência | Seis relatórios em `docs/Reports/`: `ambient-audio-diagnosis`, `pool-caustics-fix`, `pool-interaction-swimming`, `terrain-movement`, `player-locomotion`, `integrated-validation`. |
+| Validação | Suítes novas passam; as existentes foram comparadas lado a lado com a base, sem falha nova. Conferido em imagens do jogo. **Não conferido:** áudio em caixas de som, sessão real de 30 minutos e a sensação dos controles. |
+| Dependências/bloqueios | Push, merge e publicação aguardam o Bruno. |
+| Checkbox atualizada | Não se aplica (tarefa nova, fora dos blocos numerados) |

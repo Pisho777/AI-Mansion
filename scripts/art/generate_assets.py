@@ -1258,6 +1258,16 @@ def sfx_chime() -> list[float]:
     return out
 
 
+def _seamless(out: list[float], fade: int) -> list[float]:
+    """Loop without a seam: the tail fades out under the head. Equal-power, because the two
+    parts are unrelated noise."""
+    n = len(out)
+    for i in range(fade):
+        a = i / fade
+        out[i] = out[i] * math.sin(a * math.pi / 2) + out[n - fade + i] * math.cos(a * math.pi / 2)
+    return out[: n - fade]
+
+
 def ambient_garden() -> list[float]:
     rng = random.Random(5)
     n = SR * 8
@@ -1282,15 +1292,12 @@ def ambient_interior() -> list[float]:
     lp = 0.0
     for i in range(n):
         lp += (rng.uniform(-1, 1) - lp) * 0.004
-        hum = 0.025 * math.sin(2 * math.pi * 60 * i / SR)
-        out[i] = lp * 0.25 + hum
-    # clock tick each second
-    for sec in range(8):
-        s = sec * SR
-        for j in range(int(SR * 0.015)):
-            t = j / SR
-            out[(s + j) % n] += 0.18 * math.sin(2 * math.pi * 2400 * t) * math.exp(-t * 400)
-    return out
+        out[i] = lp * 0.25
+    # No clock tick here: a room tone is heard everywhere at once, so a tick in it belongs to
+    # no object (AUDIO-AMBIENT-01). A clock that ticks must be a 3D source on the clock.
+    out = _seamless(out, int(SR * 0.4))
+    # 7.6 s hold a whole number of 60 Hz turns: the hum closes on itself.
+    return [s + 0.025 * math.sin(2 * math.pi * 60 * i / SR) for i, s in enumerate(out)]
 
 
 def gen_audio() -> None:
@@ -1300,7 +1307,7 @@ def gen_audio() -> None:
     write_wav("audio/sfx/door.wav", sfx_door())
     write_wav("audio/sfx/chime.wav", sfx_chime())
     write_wav("audio/ambient/garden.wav", ambient_garden())
-    write_wav("audio/ambient/interior.wav", ambient_interior())
+    write_wav("audio/ambient/interior_quiet.wav", ambient_interior())
 
 
 def main() -> None:

@@ -221,6 +221,50 @@ func has_visual_animation(anim_id: String) -> bool:
 		return chibi_visual.has_clip(anim_id)
 	return anim_sprite != null and anim_sprite.sprite_frames != null and anim_sprite.sprite_frames.has_animation(anim_id)
 
+## Motor clips that keep their last pose until the body itself is done (LOCO-01).
+const HELD_ANIMS: Array[String] = ["jumping", "landing", "climbing_out"]
+const SLIDE_RATE := 9.0
+const SLIDE_MAX := 1.3
+var _visual_lift: float = 0.0
+var _visual_slide: Vector3 = Vector3.ZERO
+
+## Draws the character `lift` metres above its body, only while CharacterMotor eases a step.
+func set_visual_lift(lift: float) -> void:
+	if is_equal_approx(lift, _visual_lift):
+		return
+	_visual_lift = lift
+	_place_visual()
+
+
+## Puts the body on a seat (or beside it) while the drawn character moves there.
+func settle_at(world_pos: Vector3) -> void:
+	var from := global_position + _visual_slide
+	global_position = world_pos
+	var off := from - world_pos
+	_visual_slide = off if off.length() <= SLIDE_MAX else Vector3.ZERO
+	_place_visual()
+
+
+func _update_visual_slide(delta: float) -> void:
+	if _visual_slide == Vector3.ZERO:
+		return
+	_visual_slide *= exp(-SLIDE_RATE * delta)
+	if _visual_slide.length_squared() < 0.00002:
+		_visual_slide = Vector3.ZERO
+	_place_visual()
+
+
+func _place_visual() -> void:
+	var off := global_basis.inverse() * _visual_slide + Vector3(0.0, _visual_lift, 0.0)
+	if chibi_visual != null:
+		chibi_visual.position = off
+	if anim_sprite != null:
+		anim_sprite.position = off
+	var sd := get_node_or_null("ShadowDisc") as Node3D
+	if sd != null:
+		sd.position = off + Vector3(0.0, 0.02, 0.0)
+
+
 ## Level visibility (SmartWallSystem): hides only the visuals, never the body,
 ## so simulation, navigation and collisions keep running on hidden levels.
 var is_level_visible: bool = true
@@ -325,6 +369,7 @@ func _load_from_metadata(json_path: String) -> void:
 
 func _process(delta: float) -> void:
 	_update_readability_light()
+	_update_visual_slide(delta)
 	if current_anim_id.begins_with("idle_") and current_anim_id != "idle_taunt" and not _is_locked_transition:
 		_idle_elapsed += delta
 		if _idle_elapsed >= idle_taunt_delay and (animations_meta.has("idle_taunt") or (chibi_visual != null and chibi_visual.has_clip("idle_taunt"))):
@@ -401,6 +446,8 @@ func _on_animation_finished() -> void:
 		_is_locked_transition = false
 		current_anim_type = "loop"
 		play_state_animation(_transition_target_state)
+	elif HELD_ANIMS.has(current_anim_id):
+		return # the motor says when it ends; until then the last pose stays
 	elif current_anim_type == "one_shot":
 		current_anim_type = "loop"
 		play_named_animation(_return_anim_id if _return_anim_id != "" else "idle_%s" % facing, true)

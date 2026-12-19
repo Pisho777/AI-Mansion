@@ -37,7 +37,7 @@ public/assets/
 │   └── animations/        # light-glow.png, particles.png
 └── audio/
     ├── sfx/               # step.wav, click.wav, door.wav, chime.wav
-    └── ambient/           # garden.wav, interior.wav
+    └── ambient/           # garden.wav, interior_quiet.wav
 ```
 
 ---
