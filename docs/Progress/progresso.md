@@ -3648,3 +3648,19 @@ Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 
 | Verificação integrada na `main` | `npm.cmd run typecheck` (exit `0`), `npm.cmd run lint` (exit `0`, `0` avisos), `npm.cmd test` (**53 arquivos aprovados / 7 `.live` opcionais ignorados de 60**, **429 testes aprovados / 14 opcionais ignorados de 443**, `0` falhas — incluindo `blueprint-service.test.ts` `13/13`, `blueprint-model.test.ts` `10/10`, `autonomous-operations.test.ts` `17/17`, `operations-units.test.ts` `7/7`, `office-presence.test.ts` `5/5`, `office-ui.test.tsx` `5/5` e `bridge-and-runtime.test.ts` `11/11`). No `Godot_v4.7.2-stable_win64_console.exe`: todas as **18 suítes funcionais e novas** passaram com `0` falhas (`test_pool_system.gd`, `test_fps_limiter.gd` `36/36`, `test_grass_wind_refinement.gd` `85/85`, `test_surface_system.gd` `30/30`, `test_semantic_zones_and_socializing.gd` `73/73`, `test_office_presence_and_displays.gd` `33/33`, `test_elevator_system.gd` `39/39`, `test_new_mansion_complete.gd` `36/36`, `test_mansion_plan.gd` `30/30`, `test_world_levels.gd` `56/56`, `test_cellar_furniture_lots.gd` `32/32`, `test_estate_lots.gd` `55/55`, `test_office_hq.gd` `39/39`, `test_maid_autonomous_life.gd` `160/160`, `test_mansion_refinement_e2e.gd` `24/24`, `test_vegetation.gd` `33/33`, `test_session_bots.gd` `52/52` e `test_ui_experience_flows.gd` `48/48`); as 3 suítes legadas/sensíveis (`test_perf_equivalence.gd`, `test_grass_lot_continuity_and_wind2.gd`, `test_ambient_life.gd`) mantiveram apenas os mesmos desvios pré-existentes documentados na §86 para `0d2a6c3`. |
 | Build & Publicação | Empacotamento completo Windows NSIS gerado via `npm.cmd run dist:win:full` em `release/1.5.5/` (`AI-MANSION-Setup-1.5.5.exe`, `AI-MANSION-Setup-1.5.5.exe.blockmap`, `latest.yml`), tag anotada `v1.5.5` e publicação no GitHub Releases. |
 
+
+
+## 90. Visão Geral de Cotas e Planos dos Provedores (`PROVIDER-QUOTAS-01`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-19 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| ID da tarefa | `PROVIDER-QUOTAS-01` (missão "Implementação da visão geral de cotas e planos dos provedores") |
+| Branch | `claude/project-thread-63926b` (a partir de `main` `4a05f82`, v1.5.5); commits `c68148c`, `220a84e`, `c088f68`, `bab3ac5` + docs; sem merge/release |
+| Estado anterior | Só Codex e Antigravity mostravam uma linha de cota no painel de agentes; Claude Code "sem comando"; tabela de provedores dizia "Assinatura não exposta". |
+| Alteração | Contrato `AccountQuotaSnapshot`/`QuotaLimit` com Zod; leitores oficiais (Claude Code `get_usage` via stream-json, Codex `account/rateLimits/read`, `agy usage --json`) sem enviar mensagens; `ProviderQuotaService` (contas por login incl. `CODEX_HOME`, cache, deduplicação, 5 min + manual, dado antigo marcado como desatualizado, isolamento e rótulos mascarados); migração aditiva `v13_account_quota_snapshots`; IPC `quotas:*`; aba **Cotas e Planos** nas Configurações de IA com resumo, cartões por conta, estados 80/90/100%, detalhes por grupo de modelos e consumo por agente como medição interna. |
+| Evidência | `docs/Reports/provider-quota-overview-report.md`, capturas em `docs/Reports/provider-quotas/` (real e mock), `src/main/quotas/__tests__/*`, `src/renderer/__tests__/quota-overview.test.tsx`. Leitura real das três contas deste PC confirmada. |
+| Validação | Suíte completa 472 aprovados / 14 pulados (`.live`) / 0 falhas; `typecheck`, `lint` e `build` ok; pre-commit ok. **Não aberto na janela real do app/3D.** |
+| Dependências/bloqueios | Merge e release aguardam autorização. Limiares sem tela de ajuste; histórico sem gráfico; Claude e Antigravity com um login por usuário do Windows. |
+| Checkbox atualizada | Não se aplica (tarefa nova, fora dos blocos numerados) |
