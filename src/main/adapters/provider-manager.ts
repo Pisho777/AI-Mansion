@@ -1207,7 +1207,8 @@ export class ProviderManager {
       subscriptionNote = 'Execução local gratuita ($0) — não aplicável a limites de assinatura.';
     } else if (isCliSub) {
       origin = 'unavailable';
-      subscriptionNote = 'Limites de assinatura não disponibilizados pelo provedor.';
+      subscriptionNote =
+        'Limites da assinatura lidos do provedor em Cotas e Planos (não fazem parte desta visão).';
       windows.push(
         {
           windowType: '5h',
@@ -1215,7 +1216,7 @@ export class ProviderManager {
           usedPct: null,
           remainingPct: null,
           source: 'unavailable',
-          note: 'Limites de assinatura não disponibilizados pelo provedor.',
+          note: 'Limites da assinatura lidos do provedor em Cotas e Planos (não fazem parte desta visão).',
         },
         {
           windowType: 'weekly',
@@ -1223,7 +1224,7 @@ export class ProviderManager {
           usedPct: null,
           remainingPct: null,
           source: 'unavailable',
-          note: 'Limites de assinatura não disponibilizados pelo provedor.',
+          note: 'Limites da assinatura lidos do provedor em Cotas e Planos (não fazem parte desta visão).',
         }
       );
     }

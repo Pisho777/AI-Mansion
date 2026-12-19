@@ -346,15 +346,29 @@ export class NativeAgentsService {
       : { signIn: 'signed_out' };
   }
 
-  /** Starts an authorized agent's official program, for the services that talk to it. */
-  launch(kind: NativeAgentKind, args: string[], cwd?: string): AgentProcess {
-    return this.run(kind, this.requireExecutable(kind), args, cwd);
+  /**
+   * Starts an authorized agent's official program, for the services that talk to it.
+   * codexHome selects another Codex sign-in kept in its own folder (an app account's setting).
+   */
+  launch(
+    kind: NativeAgentKind,
+    args: string[],
+    cwd?: string,
+    options: { codexHome?: string } = {}
+  ): AgentProcess {
+    return this.run(kind, this.requireExecutable(kind), args, cwd, options.codexHome);
   }
 
-  private run(kind: NativeAgentKind, path: string, args: string[], cwd?: string): AgentProcess {
+  private run(
+    kind: NativeAgentKind,
+    path: string,
+    args: string[],
+    cwd?: string,
+    codexHome?: string
+  ): AgentProcess {
     const env =
       kind === 'codex'
-        ? createCodexProcessEnv()
+        ? createCodexProcessEnv(codexHome)
         : kind === 'claude'
           ? createClaudeProcessEnv()
           : createAntigravityProcessEnv();

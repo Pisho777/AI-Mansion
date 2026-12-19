@@ -868,6 +868,32 @@ const MIGRATIONS: MigrationDefinition[] = [
       );
     `,
   },
+  {
+    version: 13,
+    name: 'v13_account_quota_snapshots',
+    // Provider quota overview (docs/Reports/provider-quota-overview-report.md): the last valid
+    // official reading of each signed-in account, shown after a restart and kept, marked stale,
+    // when a new read fails. History keeps only readings that changed, capped per account.
+    // Additive only; provider_quota_snapshots (v8) keeps its API usage and budget role.
+    sql: `
+      CREATE TABLE IF NOT EXISTS account_quota_snapshots (
+        account_key TEXT PRIMARY KEY,
+        provider_id TEXT NOT NULL,
+        data_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS account_quota_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_key TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        data_json TEXT NOT NULL,
+        recorded_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_account_quota_history_key
+        ON account_quota_history(account_key, recorded_at DESC);
+    `,
+  },
 ];
 
 /** Highest schema version this build knows how to apply. */
