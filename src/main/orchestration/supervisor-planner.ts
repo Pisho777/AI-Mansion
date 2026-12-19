@@ -15,7 +15,7 @@ import type {
   TaskResult,
   ValidationRunResult,
 } from '@shared/types';
-import { structuredReviewEvaluationSchema } from '@shared/schemas';
+import { parseReviewDecision } from './review-decision-parser';
 import { generateUUID } from '@shared/utils';
 
 export interface PlannedStepSpec {
@@ -450,47 +450,8 @@ export function parseStructuredReviewJson(
   rawText: string,
   attempt: number
 ): StructuredReviewEvaluation | null {
-  const jsonMatch = /\{[\s\S]*\}/.exec(rawText);
-  if (!jsonMatch) return null;
-
-  try {
-    const parsedRaw = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
-    const normalized: Record<string, unknown> = {
-      ...parsedRaw,
-      nextAssignee:
-        typeof parsedRaw.nextAssignee === 'string'
-          ? parsedRaw.nextAssignee
-          : typeof parsedRaw.next_assignee === 'string'
-            ? parsedRaw.next_assignee
-            : undefined,
-      issues: Array.isArray(parsedRaw.issues)
-        ? parsedRaw.issues.map((item): unknown => {
-            if (!item || typeof item !== 'object') return item;
-            const rec = item as Record<string, unknown>;
-            return {
-              severity: rec.severity ?? 'medium',
-              description: rec.description ?? '',
-              requiredChange: rec.requiredChange ?? rec.required_change ?? '',
-            };
-          })
-        : [],
-      attempt: typeof parsedRaw.attempt === 'number' ? parsedRaw.attempt : attempt,
-    };
-
-    const result = structuredReviewEvaluationSchema.safeParse(normalized);
-    if (!result.success) return null;
-
-    if (
-      result.data.decision === 'rejected' &&
-      !result.data.justification &&
-      result.data.summary.trim().length < 5
-    ) {
-      return null;
-    }
-    return result.data;
-  } catch {
-    return null;
-  }
+  const r = parseReviewDecision(rawText, attempt);
+  return r.ok ? r.evaluation : null;
 }
 
 /**
@@ -596,8 +557,8 @@ export async function evaluateWithFormalReview(params: {
 
   // 2. Review or Supervisor workflow stage: agent's own output must explicitly evaluate deliverables
   if (params.isReviewStage) {
-    const parsedSelfReview = parseStructuredReviewJson(params.output, params.attempt);
-    if (!parsedSelfReview) {
+    const parsedReview = parseReviewDecision(params.output, params.attempt);
+    if (!parsedReview.ok) {
       const escalatedNotes =
         'Avaliação inconclusiva da etapa de revisão/supervisão: resposta sem decisão JSON estruturada. Encaminhada para intervenção.';
       return {
@@ -607,7 +568,7 @@ export async function evaluateWithFormalReview(params: {
           issues: [
             {
               severity: 'medium',
-              description: 'Saída da revisão não retornou decisão estruturada válida.',
+              description: `Saída da revisão não retornou decisão estruturada válida: ${parsedReview.reason}.`,
               requiredChange: 'Reavaliar manualmente ou solicitar nova revisão estruturada.',
             },
           ],
@@ -626,6 +587,7 @@ export async function evaluateWithFormalReview(params: {
       };
     }
 
+    const parsedSelfReview = parsedReview.evaluation;
     const approved = parsedSelfReview.decision === 'approved';
     return {
       evaluation: parsedSelfReview,
@@ -702,6 +664,7 @@ export async function evaluateWithFormalReview(params: {
         `Saída produzida pelo agente (${params.task.assigneeProfileId ?? params.task.assignee ?? 'agente'}):\n${params.output}`,
         'Responda SOMENTE com JSON estrito:',
         '{"decision":"approved|rejected|revision_requested|escalated","summary":"...","justification":"...","issues":[{"severity":"low|medium|high|critical","description":"...","requiredChange":"..."}],"nextAssignee":"optional_agent_id"}',
+        'Omita campos sem valor (nunca use null).',
       ].join('\n\n');
 
       const stream = await params.supervisorAdapter.sendMessage(supSessionId, evalPrompt, {

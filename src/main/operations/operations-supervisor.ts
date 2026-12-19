@@ -13,6 +13,7 @@
  * It never calls an LLM to monitor: every check reads the database or the disk.
  */
 
+import { REVIEW_TEXT_TEMPLATE } from '../orchestration/review-decision-parser';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -465,22 +466,30 @@ export class OperationsSupervisor {
       return null;
     }
 
-    if (reruns >= 1) return null;
     const reviewText = [
       evaluation.summary,
       evaluation.justification ?? '',
       ...evaluation.issues.map(i => `${i.description} ${i.requiredChange}`),
     ].join(' ');
-    if (evaluation.decision === 'escalated' && isReviewFormatFailure(reviewText)) {
+    // Up to two format retries, each telling the agent exactly what was wrong.
+    if (reruns < 2 && evaluation.decision === 'escalated' && isReviewFormatFailure(reviewText)) {
+      const reason = /decisão estruturada válida: (.+?)\.?$/.exec(
+        evaluation.issues[0]?.description ?? ''
+      )?.[1];
       return {
         evaluation,
         rerunReview: {
-          feedback:
-            'Sua resposta anterior não trouxe a decisão em JSON válido. As evidências lidas dos arquivos estão anexadas. Responda SOMENTE com o JSON de decisão (aspas internas escapadas).',
+          feedback: [
+            `Sua resposta anterior não pôde ser lida como decisão${reason ? ` (${reason})` : ''}. Sua avaliação continua valendo: devolva a MESMA decisão no formato abaixo.`,
+            'Opção 1, JSON (omita campos sem valor, nunca null): {"decision":"approved|revision_requested|rejected|escalated","summary":"...","issues":[{"severity":"low|medium|high|critical","description":"...","requiredChange":"..."}]}',
+            `Opção 2, texto, uma linha por campo:\n${REVIEW_TEXT_TEMPLATE}`,
+            'As evidências lidas dos arquivos estão anexadas.',
+          ].join('\n'),
         },
-        note: 'Revisão sem JSON válido: o orquestrador repetiu a revisão com evidências em vez de escalar ao Master.',
+        note: `Revisão sem decisão legível${reason ? ` (${reason})` : ''}: o orquestrador mostrou o erro ao revisor e repetiu a revisão (${reruns + 1}/2) em vez de escalar ao Master.`,
       };
     }
+    if (reruns >= 1) return null;
     if (allValidated && isEvidenceComplaint(reviewText)) {
       return {
         evaluation,

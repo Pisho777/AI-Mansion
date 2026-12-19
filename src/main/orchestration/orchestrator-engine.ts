@@ -8,6 +8,7 @@
  * - Timeout, disconnect, cancellation, reassignment, and deliverable QA review
  */
 
+import { detectProviderLimitNotice, REVIEW_TEXT_TEMPLATE } from './review-decision-parser';
 import { existsSync } from 'node:fs';
 import type {
   AdapterId,
@@ -2053,6 +2054,8 @@ export class OrchestratorEngine {
         [
           'Formato obrigatório de avaliação formal (responda SOMENTE com JSON estrito):',
           '{"decision":"approved|rejected|revision_requested|escalated","summary":"...","justification":"obrigatória se rejected","issues":[{"severity":"low|medium|high|critical","description":"...","requiredChange":"..."}],"nextAssignee":"stepKey ou perfil a corrigir"}',
+          'Omita os campos sem valor (nunca escreva null). Se preferir, o mesmo vale em texto, uma linha por campo:',
+          REVIEW_TEXT_TEMPLATE,
         ].join('\n')
       );
     }
@@ -2251,7 +2254,6 @@ export class OrchestratorEngine {
       orgProfile,
       assignedAgent,
       accumulatedText,
-      streamError,
       timedOut,
       startedAt,
       completedAt,
@@ -2259,6 +2261,16 @@ export class OrchestratorEngine {
       deliverableVerification,
       validationSummary,
     } = params;
+
+    // A provider notice ("quota reached… resets in 8h") is a provider failure, not the agent's
+    // answer: it goes to retry/reassign/OPS-AUTO instead of being judged as a review without JSON.
+    const providerLimit =
+      (params.streamError ?? '') !== '' || timedOut
+        ? null
+        : detectProviderLimitNotice(accumulatedText);
+    const streamError = providerLimit
+      ? `Limite do provedor atingido: ${providerLimit}`
+      : params.streamError;
 
     const durationMs = Date.now() - startedAt;
     const stepType: WorkflowStepType =

@@ -345,6 +345,83 @@ describe('Autonomous Operations Manager — testes de aceitação (OPS-AUTO)', (
     expect(lastValidation(run.taskId('pauta'))!.status).toBe('passed');
   });
 
+  it('17. revisão com null nos campos opcionais ou só em texto é aceita; resposta ilegível é repetida com o motivo', async () => {
+    h = await createOpsHarness();
+    const writer = new FakeAgentAdapter('hermes', 'Dark', () => {
+      write(h!.workspace, 'roteiro/pauta.md', GOOD_PAUTA);
+      return 'Feito.';
+    });
+    let calls = 0;
+    const reviewer = new FakeAgentAdapter('gemini', 'Revisor', () => {
+      calls += 1;
+      // 1st: prose without a decision; 2nd: the exact shape Hermes used on 2026-12-19 (nulls)
+      if (calls === 1) return 'Li tudo e o roteiro me parece bom.';
+      return '{"decision":"approved","summary":"Pauta conferida.","justification":null,"issues":[],"nextAssignee":null}';
+    });
+    const writerId = await h.addAgent(writer, 'Dark');
+    const reviewerId = await h.addAgent(reviewer, 'Revisor', { roleId: h.reviewRoleId });
+    const run = h.startWorkflow([
+      { key: 'pauta', assigneeProfileId: writerId, contract: PAUTA_CONTRACT },
+      {
+        key: 'revisao',
+        stepType: 'review',
+        dependsOnStepKeys: ['pauta'],
+        assigneeProfileId: reviewerId,
+      },
+    ]);
+    await waitUntil(
+      () => h!.db.org.getProject(run.projectId)?.status === 'completed',
+      8000,
+      describeRun(run.runId)
+    );
+    expect(reviewer.calls).toHaveLength(2);
+    expect(reviewer.calls[1]!.message).toContain(
+      'nenhum bloco JSON {...} com "decision" foi encontrado'
+    );
+    expect(reviewer.calls[1]!.message).toContain('DECISAO:');
+    expect(task(run.taskId('revisao')).reviewStatus).toBe('approved');
+    expect(h.db.operations.listIncidents({ status: ['escalated'] })).toHaveLength(0);
+  });
+
+  it('18. aviso de cota do provedor não vira "revisão sem JSON": é falha do provedor', async () => {
+    h = await createOpsHarness();
+    const writer = new FakeAgentAdapter('hermes', 'Dark', () => {
+      write(h!.workspace, 'roteiro/pauta.md', GOOD_PAUTA);
+      return 'Feito.';
+    });
+    const capped = new FakeAgentAdapter(
+      'antigravity',
+      'Sem cota',
+      () =>
+        '\n⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 8h24m35s.\n'
+    );
+    const other = new FakeAgentAdapter('claude', 'Outro revisor', () => APPROVE);
+    const writerId = await h.addAgent(writer, 'Dark');
+    const cappedId = await h.addAgent(capped, 'Sem cota', { roleId: h.reviewRoleId });
+    const otherId = await h.addAgent(other, 'Outro revisor', { roleId: h.reviewRoleId });
+    const run = h.startWorkflow([
+      { key: 'pauta', assigneeProfileId: writerId, contract: PAUTA_CONTRACT },
+      {
+        key: 'revisao',
+        stepType: 'review',
+        dependsOnStepKeys: ['pauta'],
+        assigneeProfileId: cappedId,
+        substituteProfileIds: [otherId],
+      },
+    ]);
+    await waitUntil(
+      () => h!.db.org.getProject(run.projectId)?.status === 'completed',
+      8000,
+      describeRun(run.runId)
+    );
+    const execs = h.db.listExecutions(run.taskId('revisao'), 10);
+    const cappedExec = execs.find(e => e.agentId === 'antigravity')!;
+    expect(cappedExec.status).toBe('failed');
+    expect(cappedExec.error).toMatch(/Limite do provedor/);
+    expect(execs.some(e => /sem decisão JSON|JSON válido/.test(e.error ?? ''))).toBe(false);
+    expect(task(run.taskId('revisao')).reviewStatus).toBe('approved');
+  });
+
   it('8. ferramenta/provedor indisponível → troca para outro provedor e valida', async () => {
     h = await createOpsHarness();
     const broken = new FakeAgentAdapter('antigravity', 'Quebrado', () => ({
