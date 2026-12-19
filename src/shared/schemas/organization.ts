@@ -342,6 +342,11 @@ export const masterReviewSubmissionSchema = z
     }
   });
 
+export const agendaItemInputSchema = z.object({
+  topic: z.string().trim().min(3, 'Escreva o tema do vídeo.').max(160),
+  briefing: z.string().trim().max(7000).optional(),
+});
+
 export const workScheduleInputSchema = z.object({
   id: z.string().trim().min(1).max(128).optional(),
   name: nonEmptyTrimmed.max(160),

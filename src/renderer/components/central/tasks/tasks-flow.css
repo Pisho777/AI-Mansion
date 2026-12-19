@@ -1,0 +1,192 @@
+/* Production flow, history and agenda in Central → Tarefas. Mansion Noir tokens only (ADR-014). */
+
+.tf-progress {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-status-neutral-bg);
+  overflow: hidden;
+}
+
+.tf-progress span {
+  display: block;
+  height: 100%;
+  background: var(--color-status-success);
+  transition: width 240ms ease;
+}
+
+.tf-now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+  font-size: var(--text-sm);
+}
+
+.tf-canvas {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-input-background);
+  overflow: hidden;
+}
+
+.tf-canvas .react-flow {
+  --xy-background-color: transparent;
+  --xy-attribution-background-color: transparent;
+}
+
+.tf-canvas .react-flow__node {
+  font-family: var(--font-sans);
+  cursor: pointer;
+}
+
+.tf-canvas .react-flow__handle {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tf-step {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 12px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-border-strong);
+  border-left: 3px solid var(--tf-tone);
+  background: var(--color-surface-primary);
+  color: var(--color-text-primary);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.tf-step--finished .tf-step__name,
+.tf-step--finished .tf-step__ai {
+  color: var(--color-text-secondary);
+}
+
+.tf-step--current {
+  border-color: var(--tf-tone);
+  box-shadow: 0 0 18px -4px var(--tf-tone);
+}
+
+.tf-step--selected {
+  outline: 2px solid var(--color-accent-primary);
+  outline-offset: 2px;
+}
+
+.tf-step__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.tf-step__state {
+  color: var(--tf-tone);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tf-step__name {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.tf-step__ai {
+  margin-top: auto;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tf-step__status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+
+.tf-step__status i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.tf-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-input-background);
+  color: var(--color-text-primary);
+  font: inherit;
+  text-align: left;
+}
+
+button.tf-row {
+  cursor: pointer;
+}
+
+button.tf-row:hover {
+  background: var(--surface-hover-background);
+}
+
+.tf-row__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.tf-row__main strong {
+  display: block;
+  font-size: var(--text-sm);
+}
+
+.tf-row__main span {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tf-row__actions {
+  display: flex;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+.tf-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.tf-notice {
+  margin-top: var(--space-2);
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: var(--color-status-warning-bg);
+  color: var(--color-status-warning);
+  font-size: var(--text-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tf-progress span {
+    transition: none;
+  }
+}

@@ -34,6 +34,7 @@ import type {
   TypedAgentEvent,
   UsageFilterParams,
   WorkScheduleInput,
+  AgendaItemInput,
   WorkflowInput,
 } from '@shared/types';
 
@@ -240,8 +241,7 @@ contextBridge.exposeInMainWorld('aiMansion', {
     getMonitoring: () => ipc.invoke('org:monitoring'),
     getOfficePresence: () => ipc.invoke('org:office:presence'),
     getOfficeCapacities: () => ipc.invoke('org:office:capacities'),
-    updateOfficeSpace: (config: OfficeSpaceConfig) =>
-      ipc.invoke('org:office:updateSpace', config),
+    updateOfficeSpace: (config: OfficeSpaceConfig) => ipc.invoke('org:office:updateSpace', config),
     assignWorkstation: (profileId: string, workstationId: string | null) =>
       ipc.invoke('org:office:assignWorkstation', { profileId, workstationId }),
     autoAssignWorkstations: (channelId?: string) =>
@@ -325,6 +325,18 @@ contextBridge.exposeInMainWorld('aiMansion', {
       ipc.invoke('org:schedules:setActive', { id, active }),
     deleteSchedule: (id: string) => ipc.invoke('org:schedules:delete', id),
     triggerSchedule: (id: string) => ipc.invoke('org:schedules:trigger', id),
+
+    listAgendas: () => ipc.invoke('org:agenda:list'),
+    addAgendaItems: (workflowId: string, items: AgendaItemInput[]) =>
+      ipc.invoke('org:agenda:add', { workflowId, items }),
+    updateAgendaItem: (id: string, input: AgendaItemInput) =>
+      ipc.invoke('org:agenda:update', { id, input }),
+    removeAgendaItem: (id: string) => ipc.invoke('org:agenda:remove', id),
+    moveAgendaItem: (id: string, direction: 'up' | 'down') =>
+      ipc.invoke('org:agenda:move', { id, direction }),
+    setAgendaEnabled: (workflowId: string, enabled: boolean) =>
+      ipc.invoke('org:agenda:setEnabled', { workflowId, enabled }),
+    startNextAgendaItem: (workflowId: string) => ipc.invoke('org:agenda:startNext', workflowId),
   },
 
   // ========================================

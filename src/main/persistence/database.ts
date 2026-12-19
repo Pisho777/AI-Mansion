@@ -52,6 +52,7 @@ import { CentralRepository } from './central-repository';
 import { OrganizationRepository } from './organization-repository';
 import { BlueprintRepository } from './blueprint-repository';
 import { OperationsRepository } from './operations-repository';
+import { AgendaRepository } from './agenda-repository';
 import { ChannelRepository } from './channel-repository';
 
 export interface StoredConversationMessage extends ConversationEntry {
@@ -78,6 +79,7 @@ export class MansionDatabase {
   readonly channels: ChannelRepository;
   readonly blueprint: BlueprintRepository;
   readonly operations: OperationsRepository;
+  readonly agenda: AgendaRepository;
 
   readonly path: string;
   /** Path of the snapshot taken before migrations in this session, if any. */
@@ -125,6 +127,7 @@ export class MansionDatabase {
     this.channels = new ChannelRepository(this.db);
     this.blueprint = new BlueprintRepository(this.db);
     this.operations = new OperationsRepository(this.db);
+    this.agenda = new AgendaRepository(this.db);
   }
 
   private migrate(): void {

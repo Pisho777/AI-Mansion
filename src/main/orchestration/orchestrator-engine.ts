@@ -958,6 +958,10 @@ export class OrchestratorEngine {
       }
     }
 
+    // Cancelled while the permission check was pending: starting now would revive the task.
+    const latest = this.database.getTask(task.id);
+    if (latest?.status === 'cancelled') return latest;
+
     const adapter = this.registry.getAdapter(assignedAgent);
     if (!adapter) {
       return this.failTask(

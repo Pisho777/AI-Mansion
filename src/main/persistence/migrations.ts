@@ -868,6 +868,36 @@ const MIGRATIONS: MigrationDefinition[] = [
       );
     `,
   },
+  {
+    version: 13,
+    name: 'v13_workflow_agenda',
+    // Topics the Master queued for each workflow; the CEO starts them in sequence. Additive only.
+    sql: `
+      CREATE TABLE IF NOT EXISTS workflow_agendas (
+        workflow_id TEXT PRIMARY KEY REFERENCES workflow_definitions(id) ON DELETE CASCADE,
+        enabled INTEGER NOT NULL DEFAULT 0,
+        paused_reason TEXT,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS workflow_agenda_items (
+        id TEXT PRIMARY KEY,
+        workflow_id TEXT NOT NULL REFERENCES workflow_definitions(id) ON DELETE CASCADE,
+        topic TEXT NOT NULL,
+        briefing TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        project_id TEXT,
+        workflow_run_id TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        started_at INTEGER,
+        finished_at INTEGER
+      );
+      CREATE INDEX IF NOT EXISTS idx_agenda_items_queue
+        ON workflow_agenda_items(workflow_id, status, position);
+    `,
+  },
 ];
 
 /** Highest schema version this build knows how to apply. */

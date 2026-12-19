@@ -37,6 +37,7 @@ import type {
   TypedAgentEvent,
   UsageFilterParams,
   WorkScheduleInput,
+  AgendaItemInput,
   WorkflowInput,
 } from '@shared/types';
 import {
@@ -97,6 +98,7 @@ import { createFarmDeliverableProcessor } from './farm/deliverable-processor';
 import { FarmToolPathsStore, type FarmToolPaths } from './farm/tool-paths';
 import { PersonalityService } from './orchestration/personality-service';
 import { ScheduleManager } from './orchestration/schedule-manager';
+import { AgendaService } from './orchestration/agenda-service';
 import { ApprovalManager } from './security/approval-manager';
 import { ceoVerdictToDecision, evaluateApprovalAsCeo } from './security/ceo-approval-gate';
 import { resolveOperationsPolicy } from './operations/operations-policy';
@@ -147,6 +149,7 @@ let farmToolPaths: FarmToolPathsStore;
 let nanoBananaProfileDir = '';
 let nanoBananaDriver: ChromeCdpDriver | null = null;
 let scheduleManager: ScheduleManager | null = null;
+let agendaService: AgendaService | null = null;
 let agentIPCHandlers: AgentIPCHandlers;
 let mansionRuntime: MansionRuntime | null = null;
 let bridgeServer: LocalBridgeServer | null = null;
@@ -1625,6 +1628,29 @@ function registerOrganizationIPCHandlers(): void {
     }
     return scheduleManager.triggerSchedule(id, { manual: true });
   });
+
+  // Workflow agenda: topics queued by the Master, started in sequence by the CEO
+  const agenda = (): AgendaService => {
+    if (!agendaService) throw new Error('Agenda ainda não inicializada');
+    return agendaService;
+  };
+  ipcMain.handle('org:agenda:list', () => agendaService?.list() ?? []);
+  ipcMain.handle('org:agenda:add', (_e, p: { workflowId: string; items: AgendaItemInput[] }) =>
+    agenda().addItems(p.workflowId, p.items)
+  );
+  ipcMain.handle('org:agenda:update', (_e, p: { id: string; input: AgendaItemInput }) =>
+    agenda().updateItem(p.id, p.input)
+  );
+  ipcMain.handle('org:agenda:remove', (_e, id: string) => agenda().removeItem(id));
+  ipcMain.handle('org:agenda:move', (_e, p: { id: string; direction: 'up' | 'down' }) =>
+    agenda().moveItem(p.id, p.direction)
+  );
+  ipcMain.handle('org:agenda:setEnabled', (_e, p: { workflowId: string; enabled: boolean }) =>
+    agenda().setEnabled(p.workflowId, p.enabled)
+  );
+  ipcMain.handle('org:agenda:startNext', (_e, workflowId: string) =>
+    agenda().startNext(workflowId)
+  );
 }
 
 function handleOrchestrationRunTask(
@@ -2374,6 +2400,13 @@ function startBackgroundServices(): void {
       emitOrganizationUpdated('Ciclo de agendamento executado');
     },
   });
+  agendaService = new AgendaService({
+    database,
+    orchestrator: orchestratorEngine,
+    organization: organizationService,
+    logger: logger.child('agenda'),
+    onChanged: message => emitOrganizationUpdated(message),
+  });
 
   agentIPCHandlers = new AgentIPCHandlers({
     registry: adapterRegistry,
@@ -2618,6 +2651,7 @@ function startBackgroundServices(): void {
       }
     });
     scheduleManager.start();
+    agendaService.start();
     void orchestratorEngine.processQueue();
 
     // Forward connection state changes to Electron renderer without overwriting busy states
@@ -2964,6 +2998,7 @@ async function shutdownBackgroundServices(): Promise<void> {
   // Stop the Godot client first so it can still talk to the bridge while saving its state.
   await bounded('godot', godotManager?.stop(), 8000);
   scheduleManager?.stop();
+  agendaService?.stop();
   operationsSupervisor?.stop();
   maybe(orchestratorEngine)?.shutdown();
   maybe(approvalManager)?.cancelAll('Application shutting down');

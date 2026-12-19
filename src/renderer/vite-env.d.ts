@@ -100,6 +100,9 @@ import type {
   UsageMonitoringSummary,
   WorkSchedule,
   WorkScheduleInput,
+  AgendaItem,
+  AgendaItemInput,
+  WorkflowAgenda,
   WorkflowDefinition,
   WorkflowInput,
   WorkflowVersion,
@@ -395,6 +398,14 @@ declare global {
         setScheduleActive: (id: string, active: boolean) => Promise<WorkSchedule>;
         deleteSchedule: (id: string) => Promise<boolean>;
         triggerSchedule: (id: string) => Promise<ScheduleExecutionRecord>;
+
+        listAgendas: () => Promise<WorkflowAgenda[]>;
+        addAgendaItems: (workflowId: string, items: AgendaItemInput[]) => Promise<AgendaItem[]>;
+        updateAgendaItem: (id: string, input: AgendaItemInput) => Promise<AgendaItem>;
+        removeAgendaItem: (id: string) => Promise<boolean>;
+        moveAgendaItem: (id: string, direction: 'up' | 'down') => Promise<void>;
+        setAgendaEnabled: (workflowId: string, enabled: boolean) => Promise<void>;
+        startNextAgendaItem: (workflowId: string) => Promise<AgendaItem>;
       };
       farm: {
         listChannels: (includeArchived?: boolean) => Promise<Channel[]>;

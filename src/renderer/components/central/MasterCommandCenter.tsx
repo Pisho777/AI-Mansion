@@ -31,6 +31,7 @@ import { PermissionsPage } from './PermissionsPage';
 import { StorePage } from './StorePage';
 import { SystemPage } from './SystemPage';
 import { TasksPage } from './TasksPage';
+import { groupWorkflowRuns } from '@shared/utils/workflow-runs';
 import { TeamWorkflowsPage } from './TeamWorkflowsPage';
 
 const SIDEBAR_STORAGE_KEY = 'ai-mansion.sidebar-collapsed';
@@ -84,6 +85,13 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
 
   if (!centralOpen && !fullscreen) return null;
 
+  // Finished productions live in the history: the badge counts only what is still open.
+  const openWork =
+    groupWorkflowRuns(tasks).filter(r => r.phase === 'active').length +
+    tasks.filter(
+      tk => !tk.workflowRunId && !['completed', 'cancelled', 'rejected'].includes(tk.status)
+    ).length;
+
   const navItems: Array<SidebarNavItem<CentralTabId>> = [
     { id: 'overview', label: t.central.tabs.overview, icon: <IconOverview /> },
     {
@@ -100,7 +108,7 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
       id: 'tasks',
       label: t.central.tabs.tasks,
       icon: <IconTasks />,
-      badge: tasks.length,
+      badge: openWork,
     },
     { id: 'store', label: t.central.tabs.store, icon: <IconStore /> },
     { id: 'ai_settings', label: t.central.tabs.aiSettings, icon: <IconAISettings /> },

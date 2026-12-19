@@ -38,6 +38,7 @@ import type {
   WorkflowStep,
 } from '@shared/types';
 import { useMansionStore } from '../../store/useMansionStore';
+import { groupWorkflowRuns } from '@shared/utils/workflow-runs';
 import { Badge, Button, EmptyState, Modal } from '../ui';
 import { BlueprintNodeView, type BlueprintFlowNode } from './BlueprintNodeView';
 import { BlueprintPropertiesPanel, type BlueprintEntities } from './BlueprintPropertiesPanel';
@@ -145,6 +146,26 @@ interface PendingDelete {
 // ============================================================================
 // Page
 // ============================================================================
+
+/** Free, or in production with a link to the live flow. */
+const WorkflowRunBadge: React.FC<{ workflowId: string }> = ({ workflowId }) => {
+  const tasks = useMansionStore(s => s.tasks);
+  const openCentral = useMansionStore(s => s.openCentral);
+  const run = useMemo(
+    () => groupWorkflowRuns(tasks).find(r => r.workflowId === workflowId && r.phase === 'active'),
+    [tasks, workflowId]
+  );
+  return (
+    <>
+      <Badge tone={run ? 'info' : 'success'}>
+        {run ? `Em produção: ${run.done} de ${run.total} etapas` : 'Livre'}
+      </Badge>
+      <button type="button" onClick={() => openCentral('tasks')}>
+        {run ? 'Acompanhar' : 'Agendar temas'}
+      </button>
+    </>
+  );
+};
 
 export const BlueprintPage: React.FC<{ onNotification: Notify }> = props => (
   <ReactFlowProvider>
@@ -983,6 +1004,7 @@ const BlueprintEditor: React.FC<{ onNotification: Notify }> = ({ onNotification 
                 </button>
                 <span>›</span>
                 <span>{currentWorkflow?.name ?? 'Workflow'}</span>
+                <WorkflowRunBadge workflowId={workflowId} />
               </>
             ) : (
               <span>Organograma · versão {graph?.version ?? '—'}</span>

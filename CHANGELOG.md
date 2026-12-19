@@ -7,6 +7,20 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ---
 
+## [Não lançado]
+
+### Adicionado
+- **Tarefas em fluxo, histórico e agenda do CEO (`TASKS-FLOW-AGENDA`):**
+  - **Tarefas → Em andamento:** cada produção aparece como um fluxo no estilo do Blueprint, com a etapa atual destacada, o estado de cada etapa e a situação da IA responsável. Clicar em uma etapa abre ações, tentativas, entregas e revisões.
+  - **Tarefas → Histórico:** a produção que termina (concluída, falhou ou cancelada) sai da tela de trabalho e libera o Blueprint. O fluxo e as entregas continuam consultáveis e o tema pode voltar à agenda.
+  - **Tarefas → Agenda:** fila de temas por workflow. Com a agenda iniciada, o próximo tema começa em nome do CEO assim que o Blueprint fica livre. A agenda vem pausada e se pausa sozinha quando uma produção falha ou é cancelada.
+  - O Blueprint do workflow mostra se está livre ou em produção. Migração SQLite `v13_workflow_agenda` (só adiciona tabelas).
+
+### Corrigido
+- Uma tarefa cancelada no instante em que começava voltava para `running`, e a IA seguia trabalhando nela.
+
+---
+
 ## [1.5.5] - 2026-12-18 — Escritório Vivo, Operações Autônomas, Vento/Água e Piscinas
 
 ### Adicionado
