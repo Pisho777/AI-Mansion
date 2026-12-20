@@ -43,6 +43,7 @@ import {
 } from '@shared/utils';
 import type { StructuredLogger } from '../observability/structured-logger';
 import type { MansionRuntime } from '../runtime/mansion-runtime';
+import { bridgeSnapshot } from './bridge-snapshot';
 import type { DesktopSystemApi } from '../system/desktop-services';
 import type { WorkstationRouteContext } from '../workstations/workstation-routes';
 import {
@@ -401,7 +402,7 @@ export class LocalBridgeServer {
       }
 
       if (method === 'GET' && pathname === '/v1/snapshot') {
-        this.sendJson(res, 200, this.runtime.getSnapshot());
+        this.sendJson(res, 200, bridgeSnapshot(this.runtime.getSnapshot()));
         return;
       }
 
@@ -649,7 +650,7 @@ export class LocalBridgeServer {
       }
 
       if (method === 'GET' && pathname === '/v1/tasks') {
-        const snapshot = this.runtime.getSnapshot();
+        const snapshot = bridgeSnapshot(this.runtime.getSnapshot());
         this.sendJson(res, 200, {
           tasks: snapshot.tasks,
           orchestration: snapshot.orchestration,
@@ -1028,8 +1029,12 @@ export class LocalBridgeServer {
         clientId: client.id,
         protocolVersion: BRIDGE_PROTOCOL_VERSION,
         snapshot:
-          recovery.snapshotRequired || sinceSequence === 0 ? this.runtime.getSnapshot() : undefined,
-        missedEvents: recovery.events,
+          recovery.snapshotRequired || sinceSequence === 0
+            ? bridgeSnapshot(this.runtime.getSnapshot())
+            : undefined,
+        // A fresh client (sinceSequence 0) gets the whole snapshot, so the buffered events are redundant;
+        // sending both made the welcome pass the 3D client's 1 MB WebSocket buffer (BRIDGE-SNAPSHOT-01).
+        missedEvents: sinceSequence === 0 ? [] : recovery.events,
       },
     };
     this.writeWsText(client, JSON.stringify(welcomeEnvelope));
@@ -1180,7 +1185,7 @@ export class LocalBridgeServer {
       message_id: null,
       reliability: 'confirmed',
       payload: {
-        snapshot: this.runtime.getSnapshot(),
+        snapshot: bridgeSnapshot(this.runtime.getSnapshot()),
       },
     };
     this.writeWsText(client, JSON.stringify(snapEnvelope));
