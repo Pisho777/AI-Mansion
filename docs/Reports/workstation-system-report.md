@@ -145,7 +145,7 @@ React: Configurações › Sistema › Monitores (IPC workstations:*)
 | `godot/tests/test_workstation_director.gd` | 27/27 (registro, papéis de parede, longe/perto, sem download longe, selo honesto, cliques reais, duplicados/atrasados, AO VIVO só com quadros chegando, parada limpa a imagem, painel e Esc) |
 | `godot/tests/test_office_presence_and_displays.gd` | 33/33 (cor de status agora pelo shader do monitor) |
 | Vitest `src/main/workstations/__tests__/` | 29 testes (sinais de navegador, retenção, cache, scanner, consentimento e cache do Wallpaper Engine, distribuição, serviço, rotas, janelas do agente) |
-| Suíte completa no pre-commit | 70 arquivos, 576 aprovados, 14 `.live` pulados, 0 falhas (último commit) |
+| Suíte completa no pre-commit | 68 arquivos aprovados (7 pulados), 553 testes aprovados, 14 `.live` pulados, 0 falhas (commit `330ae1c`) |
 | Backend real sem janelas | `electron dist/main/index.js --headless` com dados isolados: 16/16 checagens HTTP+WS (401 sem token, registro, validação, papéis padrão, 404 sem quadro, recusa de controle sem agente, encerrar, parar tudo, eventos `workstation.*` sem bytes e fora do buffer de recuperação) |
 | Enumeração de janelas | Script PowerShell executado de verdade: árvore sem janela → `[]`; árvore do Explorer → 1 janela, hwnd numérico (títulos não lidos) |
 
