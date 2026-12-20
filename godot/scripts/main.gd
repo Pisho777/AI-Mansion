@@ -21,6 +21,8 @@ const ElevatorSystemScript := preload("res://scripts/world/elevator_system.gd")
 const FootstepControllerScript := preload("res://scripts/audio/footstep_controller.gd")
 const PerformanceOverlayScript := preload("res://scripts/ui/performance_overlay.gd")
 const OfficeDisplaysScript := preload("res://scripts/world/office_displays.gd")
+const WorkstationDirectorScript := preload("res://scripts/workstations/workstation_director.gd")
+const WorkstationPanelScript := preload("res://scripts/workstations/workstation_panel.gd")
 
 const STATE_PATH := "user://godot_state.json"
 const PetManagerScript := preload("res://scripts/pets/pet_manager.gd")
@@ -41,6 +43,8 @@ var pet_panel: PetCustomizerPanel = null
 ## Hermes keeps its fixed AIAgentNPC node and is adopted as the bot of its first session.
 var bot_manager: BotNPCManager = null
 var office_displays: OfficeDisplaysScript = null
+var workstation_director: WorkstationDirector = null
+var workstation_panel: WorkstationPanel = null
 @onready var sun_light: DirectionalLight3D = $SubViewportContainer/SubViewport/World3D/DirectionalLight3D
 
 @onready var world_labels_layer: Control = $HUD/WorldLabels
@@ -151,6 +155,7 @@ func _ready() -> void:
 	_setup_graphics_system()
 	_setup_backend_and_chat_ui()
 	_setup_pause_and_central_ui()
+	_setup_workstations()
 	_setup_wall_button()
 	_setup_builder_system()
 	_setup_floor_selector_hud()
@@ -568,6 +573,7 @@ func _refresh_prompt_visibility() -> void:
 		or (pause_menu != null and pause_menu.visible)
 		or (command_center_overlay != null and command_center_overlay.visible)
 		or (pet_panel != null and pet_panel.visible)
+		or (workstation_panel != null and workstation_panel.visible)
 	)
 	prompt_label.visible = (prompt_label.text != "") and (not builder_active) and (not modal_open)
 
@@ -788,7 +794,7 @@ func _sync_master_input_state() -> void:
 	var builder_blocking := builder_controller != null and builder_controller.is_active
 	var graphics_blocking := graphics_panel != null and graphics_panel.visible
 	var pause_blocking := pause_menu != null and pause_menu.visible
-	var central_blocking := (command_center_overlay != null and command_center_overlay.visible) or (pet_panel != null and pet_panel.visible)
+	var central_blocking := (command_center_overlay != null and command_center_overlay.visible) or (pet_panel != null and pet_panel.visible) or (workstation_panel != null and workstation_panel.visible)
 	var inspector_blocking := inspector_panel != null and inspector_panel.visible
 	var free_world := (
 		not chat_blocking
@@ -1055,6 +1061,18 @@ func _setup_backend_and_chat_ui() -> void:
 		var hint := bottom_bar.get_node_or_null("ControlsHint")
 		if hint != null:
 			bottom_bar.move_child(hint, bottom_bar.get_child_count() - 1)
+
+## Monitors, agent screens and the station panel (WS-SYS-01).
+func _setup_workstations() -> void:
+	workstation_director = WorkstationDirectorScript.new()
+	add_child(workstation_director)
+	workstation_director.bind(backend_client, master)
+	workstation_panel = WorkstationPanelScript.new()
+	$HUD.add_child(workstation_panel)
+	workstation_director.bind_panel(workstation_panel)
+	workstation_panel.panel_visibility_changed.connect(func(_is_open: bool) -> void:
+		_sync_master_input_state()
+	)
 
 func _setup_session_bots() -> void:
 	office_displays = OfficeDisplaysScript.new()

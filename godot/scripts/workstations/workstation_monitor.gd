@@ -125,6 +125,11 @@ func get_shown_kind() -> String:
 	return _shown_kind
 
 
+## The agent frame texture (null when there is none), for the station panel.
+func get_frame_texture() -> Texture2D:
+	return _frame_tex
+
+
 func has_frame() -> bool:
 	return _frame_tex != null and not frame_meta.is_empty()
 

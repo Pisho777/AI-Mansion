@@ -328,6 +328,8 @@ func _dispatch_envelope(env: Dictionary) -> void:
 			session_state_changed.emit(active_session)
 	elif event_type == "office.presence_updated":
 		office_presence_updated.emit(payload)
+	elif event_type.begins_with("workstation."):
+		workstation_event.emit(event_type, payload)
 	elif event_type.begins_with("task.") or event_type == "orchestration.updated":
 		task_updated.emit(env)
 	elif event_type.begins_with("environment."):
@@ -648,3 +650,46 @@ func _http_request(action: String, method: HTTPClient.Method, path: String, body
 	if err != OK:
 		req.queue_free()
 		request_error.emit(action, "REQUEST_INIT_ERROR", "Erro ao iniciar requisição HTTP (%d)" % err, 0)
+
+
+# ============================================================================
+# Workstations (WS-SYS-01): JSON routes and image bytes, token kept here
+# ============================================================================
+
+signal workstation_event(event_type: String, payload: Dictionary)
+
+## JSON call to a /v1/workstations route. callback(ok: bool, status: int, data: Dictionary).
+func workstation_request(action: String, method: HTTPClient.Method, path: String, body: Dictionary, callback: Callable) -> void:
+	if not path.begins_with("/v1/workstations"):
+		return
+	_http_request(action, method, path, body, callback)
+
+
+## Image bytes from a /v1/workstations route (frames, wallpapers). The bearer token never
+## leaves this node. callback(ok: bool, status: int, bytes: PackedByteArray, headers: Dictionary)
+## with lower-case header names.
+func workstation_fetch_bytes(path: String, callback: Callable) -> void:
+	if not path.begins_with("/v1/workstations"):
+		return
+	if http_base_url == "" or _token == "":
+		if _explicit_config or not _discover_connection():
+			callback.call(false, 0, PackedByteArray(), {})
+			return
+	var req := HTTPRequest.new()
+	req.timeout = 15.0
+	req.body_size_limit = 16 * 1024 * 1024
+	add_child(req)
+	req.request_completed.connect(func(result: int, code: int, resp_headers: PackedStringArray, body: PackedByteArray) -> void:
+		req.queue_free()
+		var headers := {}
+		for line in resp_headers:
+			var colon := line.find(":")
+			if colon > 0:
+				headers[line.substr(0, colon).strip_edges().to_lower()] = line.substr(colon + 1).strip_edges()
+		var ok := result == HTTPRequest.RESULT_SUCCESS and code >= 200 and code < 300
+		callback.call(ok, code, body, headers)
+	, CONNECT_ONE_SHOT)
+	var err := req.request(http_base_url + path, PackedStringArray(["Authorization: Bearer %s" % _token]), HTTPClient.METHOD_GET)
+	if err != OK:
+		req.queue_free()
+		callback.call(false, 0, PackedByteArray(), {})
