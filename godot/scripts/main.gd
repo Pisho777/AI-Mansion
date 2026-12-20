@@ -1569,6 +1569,17 @@ func _setup_crisp_world_labels() -> void:
 	nameplates = WorldNameplates.new()
 	world_labels_layer.add_child(nameplates)
 	nameplates.setup(cam_rig, sub_viewport, world_display_rect, _actor_seen)
+	call_deferred("_register_nameplate_keepouts")
+
+func _register_nameplate_keepouts() -> void:
+	if nameplates == null:
+		return
+	var candidates: Array = [env_label, floor_selector_hud]
+	if builder_ui != null:
+		candidates.append(builder_ui.get("_toggle_btn"))
+	for c in candidates:
+		if c is Control and not nameplates.hud_keepouts.has(c):
+			nameplates.hud_keepouts.append(c)
 
 ## Rectangle (HUD canvas) where the 3D world image is drawn: the full-resolution
 ## TextureRect in the native style, the stretched container in the pixelated one.
