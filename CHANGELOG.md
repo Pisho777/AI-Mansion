@@ -7,6 +7,21 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.5.7] - 2026-12-20 — Estações de Trabalho e Monitores
+
+### Adicionado
+- **Estações de trabalho (`WS-SYS-01`):** todos os computadores e monitores da mansão, da sede e do Builder agora usam o monitor Crell, com tela dinâmica.
+  - De longe cada tela mostra um papel de parede Mansion Noir. Perto, mostra o último screenshot real do agente, marcado como tal, com o horário. Ao observar, mostra a janela do navegador do agente ao vivo.
+  - **[E] Usar estação** abre o painel da estação: agente, tarefa, sessão, pasta, situação da captura e os botões Observar, Assumir controle, Devolver controle e Encerrar. Assumir o controle traz a janela real do agente para frente e segura as ações de navegador dele até você devolver.
+  - Só a janela de navegador do próprio agente é capturada, uma por vez, sem gravar em disco e sem mandar imagens para fora. Uma imagem antiga nunca aparece como ao vivo.
+  - **Sistema > Monitores:** papéis de parede padrão, pasta local de imagens e sincronização opcional com o Wallpaper Engine (desligada por padrão; o app só lê a lista, nunca roda nem altera o Wallpaper Engine).
+
+### Corrigido
+- A captura ao vivo era recusada pelo Electron; agora usa o pedido de captura de tela respondido só com a janela do agente.
+- As páginas dos agentes apareciam espelhadas na tela 3D.
+
+---
+
 ## [1.5.6] - 2026-12-19 — Cotas e Planos, CEO nas aprovações, Movimento e Caminho das IAs
 
 ### Adicionado

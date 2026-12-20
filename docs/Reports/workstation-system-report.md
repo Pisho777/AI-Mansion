@@ -165,3 +165,14 @@ durante a captura, e a aparência no jogo.
 - Itens de mesa colocados pelo Builder recebem o id do objeto; se a presença do escritório usar
   outro id para a mesma cadeira, falta um alias.
 - A interação usa a ação "interact" do jogo (E hoje na `main`; F na branch `project-thread-75uqqi`).
+
+## Teste ao vivo (2026-12-20)
+
+Pedido do Pisho: testar de verdade, tirar prints, corrigir o que falhar e publicar.
+
+- **Captura de uma janela real.** Um processo de teste abriu um Chromium com janela (como o navegador de um MCP do agente). `listAgentWindows` achou a janela pela árvore de processos (e nenhuma do próprio processo de teste). Resultado com `WindowsLiveCapture`: 7,8 quadros/s na meta de 8, ~22 KB por quadro JPEG 1166x720, a janela veio para frente ao assumir o controle, nenhum quadro depois de parar, a captura parou sozinha quando a janela fechou ("A janela do agente foi fechada ou minimizada; a captura parou."), nenhuma janela oculta sobrando. Memória do processo principal +7 MB durante a captura.
+- **Defeito 1, corrigido (`73dd810`):** a primeira tentativa falhou com `getUserMedia` ausente em `about:blank` (sem contexto seguro) e, depois, com a restrição `chromeMediaSource` recusada. A página oculta agora carrega um arquivo local vazio e pede `getDisplayMedia`; o processo principal responde só com a janela do agente (nunca uma tela) e só libera `media`/`display-capture`.
+- **Defeito 2, corrigido (`c930738`):** no jogo a página do agente aparecia espelhada na tela do monitor. O mapa UV do modelo usava a esquerda do observador. `test_workstation_monitors.gd` agora confere a orientação (36/36).
+- **No jogo:** `godot/tests/capture_workstations.gd` roda a cena real com quadros reais da captura: escritório de longe com papéis de parede, prompt "[E] Usar estação" perto da mesa, painel com o último screenshot, observando ao vivo, controle do Master e close da tela ao vivo.
+- **App real:** Electron + cliente Godot desta branch, com dados isolados: as 29 estações foram registradas no backend e os 8 papéis de parede servidos.
+- **Não conferido:** um turno real do Claude Code com servidor MCP de navegador (o download do servidor foi bloqueado nesta sessão). A captura usa o mesmo caminho (árvore de processos do agente → janela do navegador), coberto pelo teste acima.
