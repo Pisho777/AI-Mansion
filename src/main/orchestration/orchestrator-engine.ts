@@ -49,7 +49,11 @@ import { PathValidator } from '../security/path-validator';
 import type { PermissionManager } from '../security/permission-manager';
 import { verifyDeliverables } from './deliverable-verifier';
 import { HandoffManager } from './handoff-manager';
-import type { CeoFailoverDecision, OrchestratorOperationsHooks } from './operations-hooks';
+import type {
+  CeoFailoverDecision,
+  ExecutionRoute,
+  OrchestratorOperationsHooks,
+} from './operations-hooks';
 import type { OrganizationService } from './organization-service';
 import {
   analyzeAndPlanGoal,
@@ -857,10 +861,46 @@ export class OrchestratorEngine {
     if (!task.assignee) {
       return this.failTask(task, 'Nenhum agente atribuído para executar a tarefa.');
     }
-    const assignedAgent: AdapterId = task.assignee;
     const orgProfile: OrganizationalAgentProfile | null = task.assigneeProfileId
       ? this.database.org.getAgentProfile(task.assigneeProfileId)
       : null;
+
+    // The CEO picks the model for this step (task demand + the user's quotas), once per task;
+    // a provider failover decided later takes precedence.
+    if (
+      orgProfile &&
+      task.metadata.ceoRoute === undefined &&
+      task.metadata.modelOverride === undefined &&
+      this.operationsHooks?.routeExecution
+    ) {
+      let route: ExecutionRoute | null = null;
+      try {
+        route = this.operationsHooks.routeExecution(
+          task,
+          orgProfile,
+          this.stepTimeoutFor(task, orgProfile)
+        );
+      } catch {
+        route = null;
+      }
+      if (route) {
+        task =
+          this.database.updateTask(task.id, {
+            assignee: route.adapterId,
+            metadata: {
+              ...task.metadata,
+              modelOverride: route.modelId,
+              ceoRoute: {
+                adapterId: route.adapterId,
+                modelId: route.modelId,
+                reason: route.reason,
+                at: Date.now(),
+              },
+            },
+          }) ?? task;
+      }
+    }
+    const assignedAgent: AdapterId = task.assignee ?? orgProfile?.providerAdapterId ?? 'hermes';
 
     if (orgProfile && (!orgProfile.active || orgProfile.availability === 'disabled')) {
       return this.failTask(
@@ -1620,7 +1660,8 @@ export class OrchestratorEngine {
     const override = task.metadata.modelOverride;
     if (typeof override === 'string' && override.length > 0) return override;
     if (override === null) return undefined;
-    return orgProfile?.modelId;
+    // "auto" asks the CEO to choose; without a choice the account's default model runs.
+    return orgProfile?.modelId === 'auto' ? undefined : orgProfile?.modelId;
   }
 
   /** Executes the CEO's decision on a failed run (see decideProviderOutage). */

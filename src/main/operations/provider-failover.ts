@@ -304,7 +304,7 @@ export function quotaForModel(
 ): QuotaReading | undefined {
   const active = limits.filter(l => !l.inactive && l.remainingPercent !== undefined);
   const forModel = modelId
-    ? active.filter(l => l.modelIds?.some(m => m === modelId || modelId.startsWith(m)))
+    ? active.filter(l => l.modelIds?.some(m => modelMatches(m, modelId)))
     : [];
   const pool =
     forModel.length > 0
@@ -319,4 +319,22 @@ export function quotaForModel(
     remainingPercent: tightest.remainingPercent,
     ...(Number.isFinite(resetsAt) ? { resetsAt } : {}),
   };
+}
+
+const tokens = (s: string): string[] =>
+  s
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+
+/**
+ * A provider names the models of a limit for people ("Gemini Neon", "Claude Opus 5.5") while the
+ * app uses ids ("gemini-4-neon-xhigh", "claude-opus-5-5"): every word of the name must appear in
+ * the id.
+ */
+export function modelMatches(limitModel: string, modelId: string): boolean {
+  if (limitModel === modelId || modelId.startsWith(limitModel)) return true;
+  const want = tokens(limitModel);
+  const have = tokens(modelId);
+  return want.length > 0 && want.every(t => have.includes(t));
 }

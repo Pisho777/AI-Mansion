@@ -78,7 +78,8 @@ function agentSubtitle(
   roles: Map<string, OrganizationalRole>
 ): string {
   const role = agent.roleId ? roles.get(agent.roleId)?.name : undefined;
-  const model = agent.modelId ?? 'modelo padrão da conta';
+  const model =
+    agent.modelId === 'auto' ? 'automático (CEO)' : (agent.modelId ?? 'modelo padrão da conta');
   return [role, model].filter(Boolean).join(' · ');
 }
 

@@ -476,7 +476,10 @@ const AgentProps: React.FC<PanelProps & { node: BlueprintNode }> = ({
         >
           {select(
             'modelId',
-            models.filter(m => m.available).map(m => ({ id: m.id, name: m.name })),
+            [
+              { id: 'auto', name: 'Automático (o CEO escolhe por etapa e cota)' },
+              ...models.filter(m => m.available).map(m => ({ id: m.id, name: m.name })),
+            ],
             'Padrão da conta'
           )}
         </FormField>

@@ -30,6 +30,7 @@ import {
   type OperationsStatusSnapshot,
   type OrchestrationEvent,
   type OrchestrationMessage,
+  type OrganizationalAgentProfile,
   type RecoveryActionKind,
   type RecoveryDecision,
   type StructuredReviewEvaluation,
@@ -44,6 +45,7 @@ import type { OrchestratorEngine } from '../orchestration/orchestrator-engine';
 import type {
   OrchestratorOperationsHooks,
   PreflightDecision,
+  ExecutionRoute,
   ProviderOutageContext,
   ReviewGuardResult,
 } from '../orchestration/operations-hooks';
@@ -68,6 +70,7 @@ import {
   type QuotaReading,
 } from './provider-failover';
 import { codexHomeAccountKey } from '../quotas/quota-service';
+import { AUTO_MODEL, decideRoute, modelTier, type RouteOption } from './model-routing';
 import { planRecovery, type RecoveryCandidate } from './recovery-planner';
 import {
   contractHasRules,
@@ -218,6 +221,8 @@ export class OperationsSupervisor {
       validateDelivery: (task, ctx) => this.validateDelivery(task, ctx),
       guardReviewDecision: ctx => this.guardReviewDecision(ctx.task, ctx.evaluation),
       decideProviderOutage: ctx => this.decideProviderOutage(ctx),
+      routeExecution: (task, profile, stepTimeoutMs) =>
+        this.routeExecution(task, profile, stepTimeoutMs),
       onEvent: ev => this.handleEvent(ev),
     };
   }
@@ -312,6 +317,79 @@ export class OperationsSupervisor {
     });
     this.recordProviderOutage(task, ctx, diagnosis.kind, diagnosis.summary, decision);
     return decision;
+  }
+
+  // ------------------------------------------------- model routing (CEO picks the model)
+
+  /**
+   * Before a step runs, the CEO picks its model from how demanding the step is and the user's
+   * quotas. An agent set to "auto" always gets the CEO's choice; an agent with a fixed model keeps
+   * it unless that model lacks quota for the step. Returns null to keep the agent's own model.
+   */
+  routeExecution(
+    task: Task,
+    profile: OrganizationalAgentProfile,
+    stepTimeoutMs: number
+  ): ExecutionRoute | null {
+    const auto = profile.modelId === AUTO_MODEL;
+    const adapterId = task.assignee ?? profile.providerAdapterId;
+    const infos = this.registry.listPublicInfo();
+    const healthOf = new Map(infos.map(i => [i.id, i.healthy]));
+    const configs = this.db.central.listProviderConfigs();
+    const currentCfg = configs.find(c => c.adapterId === adapterId || c.id === adapterId);
+    const defaultModel = currentCfg?.defaultModel ? currentCfg.defaultModel : undefined;
+    const currentModel = auto ? defaultModel : profile.modelId;
+    const option = (cfgAdapter: string, cfgName: string, modelId?: string, modelName?: string) =>
+      ({
+        adapterId: cfgAdapter,
+        ...(modelId ? { modelId } : {}),
+        label: modelName ? `${cfgName} · ${modelName}` : cfgName,
+        tier: modelTier(modelId),
+        healthy: healthOf.get(cfgAdapter) ?? false,
+        ...this.quotaField(cfgAdapter, modelId),
+      }) satisfies RouteOption;
+    const current = option(adapterId, currentCfg?.name ?? adapterId, currentModel, currentModel);
+    const options: RouteOption[] = [];
+    // A fixed agent stays on its account unless it has no quota there; "auto" looks everywhere.
+    for (const cfg of configs) {
+      if (!cfg.enabled || cfg.providerKind === 'mock') continue;
+      if (!infos.some(i => i.id === cfg.adapterId)) continue;
+      const models = this.db.central
+        .listProviderModels(cfg.id)
+        .filter(m => m.available && m.capabilities.text !== false)
+        .slice(0, 24);
+      if (models.length === 0)
+        options.push(option(cfg.adapterId, cfg.name, cfg.defaultModel || undefined));
+      for (const m of models) options.push(option(cfg.adapterId, cfg.name, m.id, m.name));
+    }
+    const role = profile.roleId ? this.db.org.getRole(profile.roleId) : null;
+    const decision = decideRoute({
+      step: {
+        title: task.title,
+        ...(typeof task.metadata.stepType === 'string' ? { stepType: task.metadata.stepType } : {}),
+        ...(role ? { roleName: role.name } : {}),
+        stepTimeoutMs,
+      },
+      auto,
+      current,
+      options,
+    });
+    if (!decision.changed && !auto) return null;
+    const target = decision.target;
+    this.appendMessage(
+      task,
+      task.supervisorProfileId ?? 'ceo',
+      `Modelo para "${task.title}": ${target.label}. ${decision.reason}`
+    );
+    this.options.logger?.info({
+      action: 'ceo_model_route',
+      payload: { taskId: task.id, target: target.label, changed: decision.changed, auto },
+    });
+    return {
+      adapterId: target.adapterId,
+      modelId: target.modelId ?? null,
+      reason: decision.reason,
+    };
   }
 
   private recordProviderOutage(

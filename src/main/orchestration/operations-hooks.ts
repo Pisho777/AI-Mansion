@@ -8,6 +8,7 @@ import type {
   ContractValidationResult,
   FailureClass,
   OrchestrationEvent,
+  OrganizationalAgentProfile,
   StructuredReviewEvaluation,
   Task,
 } from '@shared/types';
@@ -40,9 +41,22 @@ export interface ProviderOutageContext {
   stepTimeoutMs: number;
 }
 
+export interface ExecutionRoute {
+  adapterId: string;
+  /** null: the account's default model */
+  modelId: string | null;
+  reason: string;
+}
+
 export interface OrchestratorOperationsHooks {
   /** Before an execution starts: budget, time limits and contract creation */
   preflight?(task: Task): PreflightDecision;
+  /** The CEO picks the model (and provider) for a step before it runs; null keeps the agent's own */
+  routeExecution?(
+    task: Task,
+    profile: OrganizationalAgentProfile,
+    stepTimeoutMs: number
+  ): ExecutionRoute | null;
   /** Contract requirements shown to the executor in its prompt */
   contractBrief?(task: Task): string | null;
   /** Evidence read directly from upstream files, appended to review prompts */

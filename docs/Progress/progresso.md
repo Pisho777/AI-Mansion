@@ -3780,3 +3780,21 @@ Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 
 | Validação | `typecheck`, `lint`, `npm test` completo (80 arquivos) sem falhas depois de copiar os assets ignorados e rodar `godot --headless --import` no worktree. |
 | Dependências/bloqueios | Merge e build de release só com autorização do Pisho. A 2ª tentativa da animação no app instalado (1.5.8) ainda usa o prazo fixo antigo. |
 | Checkbox atualizada | Não se aplica (tarefa nova) |
+
+## 99. OPS-ROUTE-01 — o CEO escolhe o modelo de cada etapa (2026-12-20)
+
+Pedido: o CEO/orquestrador deve escolher o modelo de cada etapa considerando a tarefa e as cotas, e não só quando um provedor cai.
+
+- `src/main/operations/model-routing.ts` (puro):
+  - `stepDemand`: revisão, aprovação, roteiro, orquestração, QA e planejamento são etapas de raciocínio (nível 3); o resto é produção (nível 2).
+  - `modelTier`: Opus, xhigh e orchestrator são topo (3); Haiku, mini, flash e low são leves (1); o resto é capaz (2).
+  - `decideRoute`:
+    - agente com modelo fixo: mantém o modelo enquanto houver cota para a etapa (25% para etapas de 30 min ou mais, senão 10%); sem cota, vai para o modelo mais próximo do nível da etapa, preferindo a mesma conta;
+    - agente com modelo `auto`: escolhe sempre entre todas as contas.
+- Hook `routeExecution` (OperationsSupervisor), chamado pelo motor uma vez por tarefa antes de executar:
+  - grava `metadata.ceoRoute` e `modelOverride`, troca `assignee` quando muda de provedor e avisa o CEO pela conversa da tarefa;
+  - um failover posterior tem precedência.
+- `quotaForModel` passou a casar nomes de modelo do provedor ("Gemini Neon", "Claude Opus 5.5") com os ids do app (`gemini-4-neon-xhigh`, `claude-opus-5-5-high`). Antes, o Antigravity caía sempre no limite mais apertado da conta.
+- Blueprint, campo Modelo: nova opção "Automático (o CEO escolhe por etapa e cota)". Conversas fora de tarefas usam o modelo padrão da conta.
+- O painel da tarefa mostra "Modelo escolhido pelo CEO".
+- Testes: `model-routing.test.ts` (6) e o novo cenário "cota já conhecida como esgotada" em `provider-failover.test.ts`.

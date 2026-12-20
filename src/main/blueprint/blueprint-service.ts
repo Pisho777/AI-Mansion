@@ -184,7 +184,13 @@ export class BlueprintService {
       }
       return {
         ready: true,
-        status: { tone: 'ok', text: agent.modelId ?? (account.defaultModel || account.name) },
+        status: {
+          tone: 'ok',
+          text:
+            agent.modelId === 'auto'
+              ? 'modelo automático (CEO)'
+              : (agent.modelId ?? (account.defaultModel || account.name)),
+        },
       };
     }
     const healthy = this.isAdapterHealthy?.(agent.providerAdapterId);

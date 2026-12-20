@@ -65,6 +65,16 @@ export const TaskDetailPanel: React.FC<{ task: Task }> = ({ task }) => {
     };
   }, [task]);
 
+  // The model the CEO chose for this step (task demand + quotas).
+  const ceoRoute = useMemo(() => {
+    const raw = task.metadata.ceoRoute as { modelId?: unknown; reason?: unknown } | undefined;
+    if (!raw || typeof raw.reason !== 'string') return undefined;
+    return {
+      model: typeof raw.modelId === 'string' ? raw.modelId : 'padrão da conta',
+      reason: raw.reason,
+    };
+  }, [task]);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
@@ -92,6 +102,12 @@ export const TaskDetailPanel: React.FC<{ task: Task }> = ({ task }) => {
           }}
         >
           <strong>Aguardando agente elegível / disponível:</strong> {waitingReason}
+        </div>
+      )}
+
+      {ceoRoute && (
+        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+          <strong>Modelo escolhido pelo CEO:</strong> {ceoRoute.model}. {ceoRoute.reason}
         </div>
       )}
 

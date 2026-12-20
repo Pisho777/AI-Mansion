@@ -3656,7 +3656,9 @@ export class MansionRuntime {
         providerName: account?.name,
         accountLabel: account?.accountLabel,
         adapterId,
-        modelId: nonEmpty(profile.modelId) ?? nonEmpty(account?.defaultModel),
+        modelId:
+          (profile.modelId === 'auto' ? undefined : nonEmpty(profile.modelId)) ??
+          nonEmpty(account?.defaultModel),
         active: profile.active,
         connected,
         operationalStatus: live?.operationalStatus ?? (connected ? 'idle' : 'disconnected'),

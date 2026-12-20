@@ -324,7 +324,7 @@ describe('queda de provedor numa execução real (CEO decide)', () => {
     registerConfig('antigravity', 'antigravity');
     registerConfig('claude', 'claude');
     registerConfig('codex', 'codex');
-    h.db.quotas.saveSnapshot('antigravity:default', snapshot('antigravity', 0));
+    // The capped provider did not report its quota beforehand: the CLI only says so when it runs.
     h.db.quotas.saveSnapshot('claude:default', snapshot('claude', 4));
     h.db.quotas.saveSnapshot('codex:default', snapshot('codex', 75));
 
@@ -346,6 +346,35 @@ describe('queda de provedor numa execução real (CEO decide)', () => {
     expect(inc.decision?.action).toBe('switch_tool');
   });
 
+  it('cota já conhecida como esgotada: o CEO escolhe outro modelo antes de rodar', async () => {
+    h = await createOpsHarness();
+    const capped = new FakeAgentAdapter('antigravity', 'Sem cota', () => 'não devia rodar');
+    const low = new FakeAgentAdapter('claude', 'Quase sem cota', () => 'não devia rodar');
+    const rich = new FakeAgentAdapter('codex', 'Com cota', () => {
+      write(h!.workspace, 'roteiro/pauta.md', GOOD_PAUTA);
+      return 'Pauta pronta.';
+    });
+    const cappedId = await h.addAgent(capped, 'Sem cota');
+    await h.addAgent(low, 'Quase sem cota');
+    await h.addAgent(rich, 'Com cota');
+    registerConfig('antigravity', 'antigravity');
+    registerConfig('claude', 'claude');
+    registerConfig('codex', 'codex');
+    h.db.quotas.saveSnapshot('antigravity:default', snapshot('antigravity', 0));
+    h.db.quotas.saveSnapshot('claude:default', snapshot('claude', 4));
+    h.db.quotas.saveSnapshot('codex:default', snapshot('codex', 75));
+
+    const run = h.startWorkflow([
+      { key: 'pauta', assigneeProfileId: cappedId, contract: PAUTA_CONTRACT },
+    ]);
+    await waitUntil(() => task(run.taskId('pauta')).status === 'completed', 8000);
+    expect(capped.calls).toHaveLength(0);
+    expect(low.calls).toHaveLength(0);
+    expect(rich.calls).toHaveLength(1);
+    const route = task(run.taskId('pauta')).metadata.ceoRoute as Record<string, unknown>;
+    expect(route.adapterId).toBe('codex');
+    expect(String(route.reason)).toMatch(/75% da cota livre/);
+  });
   it('cota que volta em minutos: a tarefa espera e não roda antes da hora', async () => {
     h = await createOpsHarness();
     const capped = new FakeAgentAdapter(
