@@ -8,8 +8,8 @@ render_mode unshaded, cull_back, depth_draw_opaque;
 
 uniform sampler2D screen_tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec2 tex_size = vec2(1024.0, 512.0);
-// Width / height of the physical screen face (0.60 m x 0.298 m on Monitor Crell1).
-uniform float screen_aspect = 2.014;
+// Width / height of the physical screen face (0.60 m x 0.337 m, 16:9 27" panel).
+uniform float screen_aspect = 1.7778;
 // 0 = wallpaper (cover), 1 = agent frame (contain).
 uniform int content_kind = 0;
 // 0 = no badge, 1 = last screenshot (not live), 2 = live capture.

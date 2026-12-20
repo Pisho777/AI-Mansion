@@ -65,7 +65,7 @@ func _run() -> void:
 	# ---------------------------------------------------------------- 2. geometry
 	if screen != null:
 		var aabb := screen.get_aabb()
-		_assert(absf(aabb.size.x - 0.5998) < 0.01 and absf(aabb.size.y - 0.2978) < 0.01 and aabb.size.z < 0.01, "Screen face is 0.60 x 0.298 m and flat (%s)" % str(aabb.size))
+		_assert(absf(aabb.size.x - 0.5998) < 0.01 and absf(aabb.size.y - 0.3374) < 0.01 and aabb.size.z < 0.01 and absf(aabb.size.x / aabb.size.y - 16.0 / 9.0) < 0.02, "Screen face is 0.60 x 0.337 m, 16:9 (27 in), and flat (%s)" % str(aabb.size))
 		var arrays := screen.mesh.surface_get_arrays(0)
 		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 		var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
@@ -98,7 +98,7 @@ func _run() -> void:
 			var box := mon.global_transform.affine_inverse() * mi2.global_transform * mi2.get_aabb()
 			model_aabb = box if first else model_aabb.merge(box)
 			first = false
-	_assert(absf(model_aabb.position.y) < 0.01 and absf(model_aabb.size.y - 0.477) < 0.02, "Model origin sits at the bottom of the stand, height 0.477 m (%s)" % str(model_aabb))
+	_assert(absf(model_aabb.position.y) < 0.01 and absf(model_aabb.size.y - 0.517) < 0.02, "Model origin sits at the bottom of the stand, height 0.517 m (%s)" % str(model_aabb))
 
 	# ---------------------------------------------------------------- 3. content
 	var mat := smat as ShaderMaterial

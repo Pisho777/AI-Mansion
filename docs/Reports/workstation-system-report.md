@@ -176,3 +176,7 @@ Pedido do Pisho: testar de verdade, tirar prints, corrigir o que falhar e public
 - **No jogo:** `godot/tests/capture_workstations.gd` roda a cena real com quadros reais da captura: escritório de longe com papéis de parede, prompt "[E] Usar estação" perto da mesa, painel com o último screenshot, observando ao vivo, controle do Master e close da tela ao vivo.
 - **App real:** Electron + cliente Godot desta branch, com dados isolados: as 29 estações foram registradas no backend e os 8 papéis de parede servidos.
 - **Não conferido:** um turno real do Claude Code com servidor MCP de navegador (o download do servidor foi bloqueado nesta sessão). A captura usa o mesmo caminho (árvore de processos do agente → janela do navegador), coberto pelo teste acima.
+
+## Monitor 27" 16:9 (2026-12-20)
+
+A pedido do Pisho, depois de ver a prévia lado a lado: a face da tela passou de 0,60 × 0,30 m (2:1, 26,4") para 0,60 × 0,337 m (16:9, 27,1"). `build_monitor.py` estica o painel para cima numa cópia do `.blend` (largura, pé e base iguais; o monitor fica 4 cm mais alto, 0,517 m). `--aspect source` ainda gera o formato original. O shader, o tamanho da tela no Godot e o modelo de reserva seguem 16:9; `test_workstation_monitors.gd` confere 16:9 (36/36).

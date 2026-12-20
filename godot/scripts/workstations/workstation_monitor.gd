@@ -20,8 +20,8 @@ signal station_interacted(monitor: WorkstationMonitor)
 const MODEL_PATH := "res://assets/models/monitor_crell.glb"
 const SCREEN_SHADER := preload("res://shaders/workstation_screen.gdshader")
 ## Physical screen face of Monitor Crell1 (metres, before node scale).
-const SCREEN_SIZE := Vector2(0.5998, 0.2978)
-const MODEL_SIZE := Vector3(0.618, 0.477, 0.201)
+const SCREEN_SIZE := Vector2(0.5998, 0.3374)
+const MODEL_SIZE := Vector3(0.618, 0.517, 0.201)
 const GROUP := "workstation_monitors"
 
 const STATUS_COLORS := {
@@ -353,7 +353,7 @@ func _build_fallback_model() -> void:
 	var parts := [
 		[Vector3(0.24, 0.012, 0.16), Vector3(0.0, 0.006, -0.04)], # base
 		[Vector3(0.035, 0.30, 0.03), Vector3(0.0, 0.16, -0.06)], # neck
-		[Vector3(MODEL_SIZE.x, 0.31, 0.018), Vector3(0.0, 0.32, -0.009)], # panel
+		[Vector3(MODEL_SIZE.x, 0.35, 0.018), Vector3(0.0, 0.34, -0.009)], # panel
 	]
 	for p in parts:
 		var mi := MeshInstance3D.new()
@@ -368,7 +368,7 @@ func _build_fallback_model() -> void:
 	var quad := QuadMesh.new()
 	quad.size = SCREEN_SIZE
 	_screen_mesh.mesh = quad
-	_screen_mesh.position = Vector3(0.0, 0.32, 0.0005)
+	_screen_mesh.position = Vector3(0.0, 0.34, 0.0005)
 	add_child(_screen_mesh)
 
 

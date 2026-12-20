@@ -7,6 +7,7 @@ Run with Blender in background mode on a COPY of the source file:
 build_monitor.sh makes the copy, so the original .blend is never opened for writing.
 
 What the script does to the copy:
+  * the panel is stretched upwards so the screen face is 16:9 (27"), see TARGET_ASPECT;
   * the "Tela" face (material index 1) becomes its own object named "Screen", with
     its normal pointing out of the front and planar UVs 0..1 (u left->right, v bottom->top
     as seen from the front), so Godot can put a dynamic texture on the screen only;
@@ -27,6 +28,17 @@ argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 if not argv:
     raise SystemExit("usage: blender -b copy.blend --python build_monitor.py -- out.glb")
 OUT_PATH = argv[0]
+# The source screen face is 2:1 (0.60 x 0.30 m). The game uses a 27" 16:9 panel (Pisho,
+# 2026-12-20): the face keeps its width and gets 16:9 (0.60 x 0.337 m, 27.1").
+# "--aspect W:H" picks another aspect; "--aspect source" keeps the source face.
+TARGET_ASPECT = 16.0 / 9.0
+if "--aspect" in argv:
+    _arg = argv[argv.index("--aspect") + 1]
+    if _arg == "source":
+        TARGET_ASPECT = None
+    else:
+        _a = _arg.replace(":", "/").split("/")
+        TARGET_ASPECT = float(_a[0]) / float(_a[1])
 
 BODY_NAME = "Monitor CRELL"
 TEXT_NAME = "Texto"
@@ -76,6 +88,29 @@ if text_obj is not None:
     bsdf.inputs["Roughness"].default_value = 0.35
     logo.data.materials.clear()
     logo.data.materials.append(logo_mat)
+
+# --- 1b. optional panel stretch ------------------------------------------------------
+# Every vertex above the middle of the screen moves up by the extra height: the screen face,
+# the top bezel and the top of the back panel. The bottom bezel, the stand and the base stay.
+if TARGET_ASPECT is not None:
+    bm0 = bmesh.new()
+    bm0.from_mesh(body.data)
+    tela = [f for f in bm0.faces if f.material_index == SCREEN_MATERIAL_INDEX]
+    tv = {v for f in tela for v in f.verts}
+    z0 = min(v.co.z for v in tv)
+    z1 = max(v.co.z for v in tv)
+    xs = [v.co.x for v in tv]
+    ys = [v.co.y for v in tv]
+    face_w = max(max(xs) - min(xs), max(ys) - min(ys))
+    extra = face_w / TARGET_ASPECT - (z1 - z0)
+    z_mid = (z0 + z1) * 0.5
+    bm0.free()
+    for o in [o for o in (body, logo) if o is not None]:
+        for v in o.data.vertices:
+            if v.co.z > z_mid:
+                v.co.z += extra
+        o.data.update()
+    print("MONITOR_BUILD stretch aspect=%.4f extra_height=%.4f" % (TARGET_ASPECT, extra))
 
 # --- 2. split the screen face into its own object ----------------------------------
 activate(body)
