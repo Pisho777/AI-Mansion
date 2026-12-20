@@ -607,6 +607,12 @@ func _apply_pc_mode_to_meshes(ws_id: String, mode: String) -> void:
 		if not (raw_m is MeshInstance3D) or not is_instance_valid(raw_m):
 			continue
 		var mesh := raw_m as MeshInstance3D
+		# Monitor Crell screens (WS-MON-01) show wallpaper or agent frames: the state is a
+		# discreet line on the screen edge instead of tinting the whole screen.
+		var monitor := _owning_monitor(mesh)
+		if monitor != null:
+			monitor.set_status_mode(mode)
+			continue
 		var mat := mesh.material_override as StandardMaterial3D
 		if mat == null:
 			mat = StandardMaterial3D.new()
@@ -616,6 +622,17 @@ func _apply_pc_mode_to_meshes(ws_id: String, mode: String) -> void:
 		mat.emission_enabled = bool(spec["emission_enabled"])
 		mat.emission = spec["emission"] as Color
 		mat.emission_energy_multiplier = float(spec["energy"])
+
+
+static func _owning_monitor(mesh: Node) -> WorkstationMonitor:
+	if not bool(mesh.get_meta("workstation_monitor", false)):
+		return null
+	var n := mesh.get_parent()
+	while n != null:
+		if n is WorkstationMonitor:
+			return n as WorkstationMonitor
+		n = n.get_parent()
+	return null
 
 
 func _pick_primary_project() -> Dictionary:

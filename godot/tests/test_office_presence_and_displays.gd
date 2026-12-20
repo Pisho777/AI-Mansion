@@ -90,6 +90,17 @@ func _find_pc_mesh(ws_id: String) -> MeshInstance3D:
 	return null
 
 
+## Status line color the Monitor Crell screen shader shows for a workstation (WS-MON-01).
+func _pc_status_color(ws_id: String) -> Color:
+	var mesh := _find_pc_mesh(ws_id)
+	if mesh == null:
+		return Color(0, 0, 0, 0)
+	var mat := mesh.get_surface_override_material(0) as ShaderMaterial
+	if mat == null:
+		return Color(0, 0, 0, 0)
+	return mat.get_shader_parameter("status_color") as Color
+
+
 func _run() -> void:
 	# ------------------------------------------------------------------
 	# 1. Boot real main.tscn & verify 3D display meshes + OfficeDisplays
@@ -319,15 +330,13 @@ func _run() -> void:
 	, 480)
 	_assert(exec_a._work_seated and ws01_node != null and exec_a.global_position.distance_to(ws01_node.global_position) < 0.7, "Executor A moved from War Room and sat at fixed office_ws_01")
 	_assert(displays.get_workstation_screen_mode("office_ws_01") == "active", "Executor A PC monitor switched to 'active'")
-	var pc01 := _find_pc_mesh("office_ws_01")
-	var pc01_mat := pc01.material_override as StandardMaterial3D if pc01 != null else null
-	_assert(pc01_mat != null and pc01_mat.emission_enabled and pc01_mat.emission.b > 0.7, "office_ws_01 MeshInstance3D material shows cyan active emission")
+	var pc01_col := _pc_status_color("office_ws_01")
+	_assert(pc01_col.a > 0.5 and pc01_col.b > 0.7, "office_ws_01 Monitor Crell screen shows the cyan 'active' status line")
 
 	_assert(qa_bot._work_seated and qa01_node != null and qa_bot.global_position.distance_to(qa01_node.global_position) < 0.7, "QA Reviewer seated at office_qa_01")
 	_assert(displays.get_workstation_screen_mode("office_qa_01") == "review", "QA Reviewer PC monitor switched to 'review'")
-	var pc_qa := _find_pc_mesh("office_qa_01")
-	var pc_qa_mat := pc_qa.material_override as StandardMaterial3D if pc_qa != null else null
-	_assert(pc_qa_mat != null and pc_qa_mat.emission_enabled and pc_qa_mat.emission.r > 0.7 and pc_qa_mat.emission.g > 0.5, "office_qa_01 MeshInstance3D material shows warm amber review emission")
+	var pc_qa_col := _pc_status_color("office_qa_01")
+	_assert(pc_qa_col.a > 0.5 and pc_qa_col.r > 0.7 and pc_qa_col.g > 0.5, "office_qa_01 Monitor Crell screen shows the amber 'review' status line")
 
 	# Step 3: Executor A -> blocked_error (monitor 'error' crimson glow)
 	var team_step3 := [
@@ -341,7 +350,8 @@ func _run() -> void:
 	})
 	await _step_physics(15)
 	_assert(exec_a.visual_state == "error" and displays.get_workstation_screen_mode("office_ws_01") == "error", "blocked_error sets visual_state='error' and PC monitor='error'")
-	_assert(pc01_mat.emission_enabled and pc01_mat.emission.r > 0.7 and pc01_mat.emission.g < 0.45, "office_ws_01 MeshInstance3D material shows crimson error emission")
+	pc01_col = _pc_status_color("office_ws_01")
+	_assert(pc01_col.a > 0.5 and pc01_col.r > 0.7 and pc01_col.g < 0.45, "office_ws_01 Monitor Crell screen shows the crimson 'error' status line")
 
 	# Step 4: Executor A -> waiting_master_approval (goes to Lobby/Reception with golden indicator)
 	var team_step4 := [
@@ -372,7 +382,7 @@ func _run() -> void:
 	})
 	await _step_physics(10)
 	_assert(not exec_a._work_seated and exec_a.visual_state == "idle" and exec_a.can_run_autonomous_life(), "leisure_free frees seat hold, sets visual_state='idle', and enables full autonomous wandering")
-	_assert(displays.get_workstation_screen_mode("office_ws_01") == "off" and not pc01_mat.emission_enabled, "leisure_free turns office_ws_01 PC monitor 'off'")
+	_assert(displays.get_workstation_screen_mode("office_ws_01") == "off" and _pc_status_color("office_ws_01").a == 0.0, "leisure_free turns office_ws_01 PC monitor status 'off'")
 
 	# Verify event-driven SubViewport behavior (zero per-frame continuous rendering)
 	await process_frame

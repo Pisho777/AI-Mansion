@@ -252,21 +252,15 @@ func _spawn_workstation(
 	pc_dir.y = 0.0
 	var pc_yaw := rad_to_deg(atan2(pc_dir.x, pc_dir.z)) if pc_dir.length_squared() > 1e-5 else 0.0
 	var pc_y := 0.80 if desk_filename == "desk.glb" else 0.86
-	var pc := _spawn_glb(parent, "PC_%s" % ws_id, "computer.glb", desk_pos + Vector3(0.0, pc_y, 0.0), pc_yaw, Vector3(0.9, 0.9, 0.9))
-	var pc_screen := MeshInstance3D.new()
-	pc_screen.name = "Screen_%s" % ws_id
-	var pc_quad := QuadMesh.new()
-	pc_quad.size = Vector2(0.52, 0.30)
-	pc_screen.mesh = pc_quad
-	pc_screen.position = Vector3(0.0, 0.306, -0.034)
-	var pc_screen_mat := StandardMaterial3D.new()
-	pc_screen_mat.albedo_color = Color(0.05, 0.06, 0.08)
-	pc_screen_mat.roughness = 0.18
-	pc_screen.material_override = pc_screen_mat
+	var monitor := WorkstationMonitor.spawn(parent, "PC_%s" % ws_id, desk_pos + Vector3(0.0, pc_y, 0.0), pc_yaw, 0.9, ws_id, room_id, anchor_label)
+	# Status glow and the office displays find the screen through this group (OfficeDisplays).
+	var pc_screen := monitor.get_screen_mesh()
+	if pc_screen == null:
+		monitor._build_model()
+		pc_screen = monitor.get_screen_mesh()
 	pc_screen.add_to_group("office_pc_screens")
 	pc_screen.set_meta("workstation_id", ws_id)
 	pc_screen.set_meta("room_id", room_id)
-	pc.add_child(pc_screen)
 
 	var chair_file := "chair.glb" if is_chair_model_modern else "furniture_dining_chair.glb"
 	var seat := _spawn_seat(parent, "Chair_%s" % ws_id, chair_file, chair_pos, face_target, "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
