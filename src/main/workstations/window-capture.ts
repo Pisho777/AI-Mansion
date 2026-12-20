@@ -13,6 +13,10 @@
  */
 
 import { execFile } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { LiveCaptureController, LiveCaptureStartResult } from './workstation-service';
 
 export interface AgentWindow {
@@ -130,10 +134,14 @@ interface ElectronLike {
     destroy(): void;
     isDestroyed(): boolean;
     webContents: {
-      executeJavaScript(code: string): Promise<unknown>;
+      executeJavaScript(code: string, userGesture?: boolean): Promise<unknown>;
       session: {
         setPermissionRequestHandler(
           h: (wc: unknown, perm: string, cb: (ok: boolean) => void) => void
+        ): void;
+        setPermissionCheckHandler(h: (wc: unknown, perm: string) => boolean): void;
+        setDisplayMediaRequestHandler(
+          h: (req: unknown, cb: (streams: { video?: DesktopSourceLike }) => void) => void
         ): void;
       };
     };
@@ -143,8 +151,13 @@ interface ElectronLike {
       types: Array<'window'>;
       thumbnailSize: { width: number; height: number };
       fetchWindowIcons?: boolean;
-    }): Promise<Array<{ id: string; name: string }>>;
+    }): Promise<DesktopSourceLike[]>;
   };
+}
+
+interface DesktopSourceLike {
+  id: string;
+  name: string;
 }
 
 interface ActiveCapture {
@@ -156,12 +169,18 @@ interface ActiveCapture {
   stopped: boolean;
 }
 
-const CAPTURE_PAGE_SCRIPT = (sourceId: string, maxWidth: number, fps: number): string => `
+const CAPTURE_PAGE_SCRIPT = (maxWidth: number, fps: number): string => `
 (async () => {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: false,
-    video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: ${JSON.stringify(sourceId)}, maxWidth: ${maxWidth}, maxFrameRate: ${fps} } }
-  });
+  let stream;
+  try {
+    // The main process answers this request with the agent's window and nothing else.
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      audio: false,
+      video: { width: { max: ${maxWidth} }, frameRate: { max: ${fps} } }
+    });
+  } catch (e) {
+    throw new Error(String((e && e.name) || 'Error') + ': ' + String((e && e.message) || e));
+  }
   const video = document.createElement('video');
   video.muted = true; video.srcObject = stream; await video.play();
   const canvas = document.createElement('canvas');
@@ -178,6 +197,22 @@ const CAPTURE_PAGE_SCRIPT = (sourceId: string, maxWidth: number, fps: number): s
   };
   return true;
 })()`;
+
+function describeError(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (err && typeof err === 'object' && 'message' in err) return String(err.message);
+  return typeof err === 'string' ? err : JSON.stringify(err);
+}
+
+let capturePage: string | null = null;
+function capturePageUrl(): string {
+  if (!capturePage) {
+    const file = join(tmpdir(), 'ai-mansion-window-capture.html');
+    writeFileSync(file, '<!doctype html><meta charset="utf-8"><title>capture</title>');
+    capturePage = pathToFileURL(file).href;
+  }
+  return capturePage;
+}
 
 export class WindowsLiveCapture implements LiveCaptureController {
   private readonly active = new Map<string, ActiveCapture>();
@@ -206,7 +241,8 @@ export class WindowsLiveCapture implements LiveCaptureController {
         fetchWindowIcons: false,
       })
       .catch(() => []);
-    if (!sources.some(s => s.id === sourceId)) {
+    const source = sources.find(s => s.id === sourceId);
+    if (!source) {
       return { ok: false, reason: 'A janela do agente não pode ser capturada pelo Windows agora.' };
     }
     const win = new this.electron.BrowserWindow({
@@ -221,17 +257,24 @@ export class WindowsLiveCapture implements LiveCaptureController {
         sandbox: true,
       },
     });
-    win.webContents.session.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === 'media'));
+    const allowed = new Set(['media', 'display-capture']);
+    win.webContents.session.setPermissionRequestHandler((_wc, perm, cb) => cb(allowed.has(perm)));
+    win.webContents.session.setPermissionCheckHandler((_wc, perm) => allowed.has(perm));
+    // Only this page asks, and it always gets exactly the agent's window: never a screen.
+    win.webContents.session.setDisplayMediaRequestHandler((_req, cb) => cb({ video: source }));
     try {
-      await win.loadURL('about:blank');
+      // getUserMedia needs a secure context: about:blank and data: URLs have none, a local
+      // file has. The page is empty; the capture script is injected below.
+      await win.loadURL(capturePageUrl());
       await win.webContents.executeJavaScript(
-        CAPTURE_PAGE_SCRIPT(sourceId, options.maxWidth, options.fps)
+        CAPTURE_PAGE_SCRIPT(options.maxWidth, options.fps),
+        true
       );
     } catch (err) {
       if (!win.isDestroyed()) win.destroy();
       return {
         ok: false,
-        reason: `A captura da janela falhou: ${err instanceof Error ? err.message : String(err)}`,
+        reason: `A captura da janela falhou: ${describeError(err)}`,
       };
     }
     const cap: ActiveCapture = {
