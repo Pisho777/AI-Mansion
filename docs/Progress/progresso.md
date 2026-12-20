@@ -3798,3 +3798,15 @@ Pedido: o CEO/orquestrador deve escolher o modelo de cada etapa considerando a t
 - Blueprint, campo Modelo: nova opção "Automático (o CEO escolhe por etapa e cota)". Conversas fora de tarefas usam o modelo padrão da conta.
 - O painel da tarefa mostra "Modelo escolhido pelo CEO".
 - Testes: `model-routing.test.ts` (6) e o novo cenário "cota já conhecida como esgotada" em `provider-failover.test.ts`.
+
+## 100. LIB-V2 — biblioteca compartilhada organizada para reaproveitar assets (2026-12-20)
+
+Pedido: uma pasta onde todas as IAs guardam personagens, cenários, objetos e elencos fixos, organizada para a IA reconhecer o que existe sem gerar tudo de novo.
+
+- `src/main/library/shared-library.ts`:
+  - nova categoria `elencos` (o elenco fixo de um canal ou série);
+  - LEIA-ME v2 com nomes padrão de imagem (`ref-frente.png`, `pose-<ação>.png`, `expressao-<emoção>.png`, `geral.png`, `noite.png`, `ref.png`…) e as linhas `Estilo:`, `Tags:` e `Canal:` na ficha. O LEIA-ME v1 que ninguém editou é atualizado; um editado fica como está.
+- INDICE.md e a camada de prompt de todo agente passam a mostrar o estilo, as tags e as imagens de cada item.
+- Fora do repositório:
+  - o comando dos canais ganhou `biblioteca --buscar` e `biblioteca --guardar`, e o storyboard aceita `"imagem": "biblioteca:<categoria>/<item>/<arquivo>"`, que copia em vez de gerar;
+  - foi criado o Canal B (anime, Wan 2.2, sem 3D) no Blueprint.

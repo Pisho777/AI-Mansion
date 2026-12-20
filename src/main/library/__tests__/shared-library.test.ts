@@ -42,6 +42,7 @@ describe('SharedLibrary', () => {
         name: 'Gregor MacGregor',
         summary: 'oficial escocês, 36 anos, casaco vermelho.',
         files: 1,
+        images: ['frente.png'],
       },
     ]);
     expect(library.promptLayer()).toContain(
@@ -54,5 +55,30 @@ describe('SharedLibrary', () => {
     library.ensure();
     mkdirSync(join(library.root, 'vozes', 'narrador'));
     expect(library.list()[0]).toMatchObject({ slug: 'narrador', name: 'narrador', summary: '' });
+  });
+
+  it('upgrades the untouched first README and lists style, tags and images of an item', () => {
+    library.ensure();
+    const readme = join(library.root, 'LEIA-ME.md');
+    expect(readFileSync(readme, 'utf8')).toContain('biblioteca v2');
+    expect(existsSync(join(library.root, 'elencos'))).toBe(true);
+    const dir = join(library.root, 'personagens', 'kaito-anime');
+    mkdirSync(dir);
+    writeFileSync(
+      join(dir, 'ficha.md'),
+      '# Kaito\nResumo: protagonista do Canal B.\nEstilo: Anime\nTags: protagonista, cabelo azul\n'
+    );
+    writeFileSync(join(dir, 'ref-frente.png'), 'x');
+    writeFileSync(join(dir, 'pose-correndo.png'), 'x');
+    expect(library.list()[0]).toMatchObject({
+      style: 'anime',
+      tags: ['protagonista', 'cabelo azul'],
+      images: ['pose-correndo.png', 'ref-frente.png'],
+    });
+    const layer = library.promptLayer()!;
+    expect(layer).toContain('estilo anime; imagens: pose-correndo.png, ref-frente.png');
+    const index = readFileSync(join(library.root, 'INDICE.md'), 'utf8');
+    expect(index).toContain('[anime]');
+    expect(index).toContain('imagens: pose-correndo.png, ref-frente.png');
   });
 });
