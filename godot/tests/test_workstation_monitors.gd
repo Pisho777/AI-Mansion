@@ -80,6 +80,16 @@ func _run() -> void:
 			vmin = minf(vmin, uv.y)
 			vmax = maxf(vmax, uv.y)
 		_assert(umin < 0.01 and umax > 0.99 and vmin < 0.01 and vmax > 0.99, "Screen UVs cover 0..1 (u %.2f..%.2f, v %.2f..%.2f)" % [umin, umax, vmin, vmax])
+		# Seen from the front (looking along -Z) the viewer's right is +X and up is +Y; texture
+		# u grows to the right and v grows downwards. A mirrored UV map shows pages backwards.
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var du_dx := 0.0
+		var dv_dy := 0.0
+		for i in verts.size():
+			du_dx += (uvs[i].x - 0.5) * verts[i].x
+			dv_dy += (uvs[i].y - 0.5) * verts[i].y
+		_assert(du_dx > 0.0, "Screen image is not mirrored: u grows to the viewer's right (%.4f)" % du_dx)
+		_assert(dv_dy < 0.0, "Screen image is not upside down: v grows downwards (%.4f)" % dv_dy)
 	var model_aabb := AABB()
 	var first := true
 	for n in all_nodes:

@@ -123,9 +123,10 @@ for f in bm.faces:
         f.normal_flip()
 bm.normal_update()
 
-# Planar UVs seen from the front: right = front x up.
+# Planar UVs seen from the front. A viewer in front looks along -front, so their right is
+# (-front) x up = up x front. (front x up is their LEFT and mirrors every image.)
 up = mathutils.Vector((0.0, 0.0, 1.0))
-right = front.cross(up)
+right = up.cross(front)
 us = [v.co.dot(right) for v in bm.verts]
 vs = [v.co.dot(up) for v in bm.verts]
 u_min, u_max = min(us), max(us)
