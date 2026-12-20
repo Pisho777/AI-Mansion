@@ -11,6 +11,9 @@ import type {
   StructuredReviewEvaluation,
   Task,
 } from '@shared/types';
+import type { CeoFailoverDecision } from '../operations/provider-failover';
+
+export type { CeoFailoverDecision };
 
 export type PreflightDecision =
   { allowed: true } | { allowed: false; reason: string; failureClass: FailureClass };
@@ -21,6 +24,20 @@ export interface ReviewGuardResult {
   rerunReview?: { feedback: string };
   /** Why the decision was changed (audit trail) */
   note?: string;
+}
+
+export interface ProviderOutageContext {
+  task: Task;
+  adapterId: string;
+  profileId?: string;
+  modelId?: string;
+  error: string;
+  output: string;
+  timedOut: boolean;
+  /** Last event received from the agent (epoch ms) */
+  lastActivityAt?: number;
+  startedAt: number;
+  stepTimeoutMs: number;
 }
 
 export interface OrchestratorOperationsHooks {
@@ -40,6 +57,11 @@ export interface OrchestratorOperationsHooks {
     task: Task;
     evaluation: StructuredReviewEvaluation;
   }): ReviewGuardResult | null;
+  /**
+   * A run failed outside the content (timeout, provider down, quota, model error). The CEO
+   * decides what happens next; null or 'escalate' leaves the engine's own failure handling.
+   */
+  decideProviderOutage?(ctx: ProviderOutageContext): CeoFailoverDecision | null;
   /** Every orchestration event, after the engine persisted the state it describes */
   onEvent?(event: OrchestrationEvent): void;
 }

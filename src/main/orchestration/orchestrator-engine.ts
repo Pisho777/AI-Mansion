@@ -49,7 +49,7 @@ import { PathValidator } from '../security/path-validator';
 import type { PermissionManager } from '../security/permission-manager';
 import { verifyDeliverables } from './deliverable-verifier';
 import { HandoffManager } from './handoff-manager';
-import type { OrchestratorOperationsHooks } from './operations-hooks';
+import type { CeoFailoverDecision, OrchestratorOperationsHooks } from './operations-hooks';
 import type { OrganizationService } from './organization-service';
 import {
   analyzeAndPlanGoal,
@@ -145,7 +145,16 @@ interface ActiveRunControl {
   timedOut: boolean;
   timer?: ReturnType<typeof setTimeout>;
   validationAbort?: AbortController;
+  /** Last event received from the agent (epoch ms): a step is not cut while the agent works */
+  lastActivityAt?: number;
+  /** Times the step deadline was extended because the agent was still active */
+  extensions?: number;
 }
+
+/** An agent that produced an event within this window is still working. */
+export const ACTIVE_AGENT_WINDOW_MS = 15 * 60_000;
+/** Extra time granted each time the deadline finds the agent still working. */
+export const DEADLINE_EXTENSION_MS = 15 * 60_000;
 
 export class OrchestratorEngine {
   private readonly registry: AdapterRegistry;
@@ -1098,7 +1107,7 @@ export class OrchestratorEngine {
       const sessionId = await adapter.createSession({
         sessionId: generateUUID(),
         characterId: orgProfile?.characterId ?? orgProfile?.id ?? assignedAgent,
-        model: orgProfile?.modelId,
+        model: this.modelFor(task, orgProfile),
         instructions: composedInstructions,
         cwd: taskCwd,
         tools: orgProfile?.tools,
@@ -1124,27 +1133,59 @@ export class OrchestratorEngine {
       execRecord.sessionId = sessionId;
       this.database.saveExecution(execRecord);
 
-      const stepTimeoutMs =
-        typeof task.metadata.stepTimeoutMs === 'number'
-          ? task.metadata.stepTimeoutMs
-          : (orgProfile?.executionLimits.timeoutMs ?? this.defaultStepTimeoutMs);
+      const stepTimeoutMs = this.stepTimeoutFor(task, orgProfile);
 
       const stream = await adapter.sendMessage(sessionId, prompt, { stream: true });
 
+      // The step limit cuts an agent that stopped answering, not one still working: when the
+      // deadline arrives and the agent produced something in the last minutes (a long render it
+      // is polling, for instance), the deadline moves forward, up to a hard cap.
+      const hardCapMs =
+        typeof task.metadata.maxStepWallClockMs === 'number'
+          ? task.metadata.maxStepWallClockMs
+          : stepTimeoutMs * 3;
+      // Only a real event from the agent counts as activity (a hung stream never sets it).
+      control.lastActivityAt = undefined;
+      const activeWindowMs = Math.min(ACTIVE_AGENT_WINDOW_MS, stepTimeoutMs);
       const timeoutPromise = new Promise<never>((_resolve, reject) => {
-        control.timer = setTimeout(() => {
+        const expire = () => {
+          const at = Date.now();
+          const elapsed = at - now;
+          const quietFor = at - (control.lastActivityAt ?? now);
+          const working = control.lastActivityAt !== undefined && quietFor < activeWindowMs;
+          const extension = Math.min(DEADLINE_EXTENSION_MS, stepTimeoutMs);
+          if (working && elapsed + extension <= hardCapMs) {
+            control.extensions = (control.extensions ?? 0) + 1;
+            this.logMessage({
+              taskId: task.id,
+              executionId,
+              fromAgentId: 'orchestrator',
+              toAgentId: assignedAgent,
+              role: 'supervisor',
+              content: `Prazo da etapa estendido em ${Math.max(1, Math.round(extension / 60_000))} min: o agente segue trabalhando (última atividade há ${Math.max(1, Math.round(quietFor / 60_000))} min).`,
+              status: 'delivered',
+            });
+            control.timer = setTimeout(expire, extension);
+            return;
+          }
           control.timedOut = true;
           void adapter.cancelTurn(sessionId).catch(() => undefined);
           reject(
-            new Error(`Timeout após ${stepTimeoutMs}ms aguardando resposta de ${assignedAgent}`)
+            new Error(
+              working
+                ? `Timeout após ${elapsed}ms (limite máximo da etapa) aguardando resposta de ${assignedAgent}; o agente ainda estava ativo`
+                : `Timeout após ${elapsed}ms aguardando resposta de ${assignedAgent}`
+            )
           );
-        }, stepTimeoutMs);
+        };
+        control.timer = setTimeout(expire, stepTimeoutMs);
       });
 
       await Promise.race([
         (async () => {
           for await (const rawEv of stream) {
             if (control.cancelled || control.timedOut) break;
+            control.lastActivityAt = Date.now();
             const enriched: TypedAgentEvent = {
               ...rawEv,
               sessionId: rawEv.sessionId ?? sessionId,
@@ -1559,12 +1600,83 @@ export class OrchestratorEngine {
       accumulatedText,
       streamError,
       timedOut: control.timedOut,
+      lastActivityAt: control.lastActivityAt,
       startedAt: now,
       completedAt,
       attempt,
       deliverableVerification,
       validationSummary,
     });
+  }
+
+  private stepTimeoutFor(task: Task, orgProfile: OrganizationalAgentProfile | null): number {
+    return typeof task.metadata.stepTimeoutMs === 'number'
+      ? task.metadata.stepTimeoutMs
+      : (orgProfile?.executionLimits.timeoutMs ?? this.defaultStepTimeoutMs);
+  }
+
+  /** The CEO may run a task on another model or provider than the agent's own. */
+  private modelFor(task: Task, orgProfile: OrganizationalAgentProfile | null): string | undefined {
+    const override = task.metadata.modelOverride;
+    if (typeof override === 'string' && override.length > 0) return override;
+    if (override === null) return undefined;
+    return orgProfile?.modelId;
+  }
+
+  /** Executes the CEO's decision on a failed run (see decideProviderOutage). */
+  private applyFailoverDecision(
+    task: Task,
+    decision: CeoFailoverDecision,
+    error: string
+  ): Task | null {
+    const current = this.database.getTask(task.id) ?? task;
+    const failovers =
+      typeof current.metadata.ceoFailovers === 'number' ? current.metadata.ceoFailovers : 0;
+    const metadata: Record<string, unknown> = {
+      ...current.metadata,
+      ceoFailovers: failovers + 1,
+      lastReviewFeedback: `Tentativa anterior falhou (${error}). Decisão do CEO: ${decision.reason} Continue de onde parou: confira o que já existe na pasta do projeto antes de refazer qualquer coisa.`,
+    };
+    delete metadata.notBefore;
+    if (decision.action === 'continue_same' && decision.stepTimeoutMs) {
+      metadata.stepTimeoutMs = decision.stepTimeoutMs;
+    }
+    if (decision.action === 'wait_quota' && decision.retryNotBefore) {
+      metadata.notBefore = decision.retryNotBefore;
+      const wait = Math.max(0, decision.retryNotBefore - Date.now());
+      const timer = setTimeout(() => {
+        if (!this.isStopped()) void this.processQueue();
+      }, wait + 1_000);
+      timer.unref();
+    }
+    if (decision.action === 'switch_model' && decision.target) {
+      metadata.modelOverride = decision.target.modelId ?? null;
+    }
+    let updated: Task | null;
+    if (decision.action === 'switch_agent' && decision.target?.profileId) {
+      delete metadata.modelOverride;
+      this.database.updateTask(task.id, { metadata });
+      updated = this.reassignTaskProfile(task.id, decision.target.profileId);
+    } else if (decision.action === 'switch_provider' && decision.target) {
+      metadata.modelOverride = decision.target.modelId ?? null;
+      updated = this.database.updateTask(task.id, {
+        status: 'pending',
+        assignee: decision.target.adapterId,
+        metadata,
+      });
+    } else {
+      updated = this.database.updateTask(task.id, { status: 'pending', metadata });
+    }
+    this.emitOrchestration({
+      type: 'execution_progress',
+      taskId: task.id,
+      projectId: task.projectId,
+      workflowRunId: task.workflowRunId,
+      message: `CEO decidiu após falha do provedor: ${decision.reason}`,
+      timestamp: Date.now(),
+    });
+    void this.processQueue();
+    return updated;
   }
 
   /** Cancel active or queued task execution and propagate cancellation safely */
@@ -2211,9 +2323,9 @@ export class OrchestratorEngine {
     // 2. Check existing assigned organizational profile availability / provider health
     if (task.assigneeProfileId) {
       const profile = this.database.org.getAgentProfile(task.assigneeProfileId);
-      const info = profile
-        ? this.registry.listPublicInfo().find(a => a.id === profile.providerAdapterId)
-        : undefined;
+      // The CEO may have moved the task to another provider (switch_provider): check that one.
+      const runsOn = task.assignee ?? profile?.providerAdapterId;
+      const info = profile ? this.registry.listPublicInfo().find(a => a.id === runsOn) : undefined;
       const isUnavailable =
         !profile ||
         !profile.active ||
@@ -2281,6 +2393,7 @@ export class OrchestratorEngine {
     accumulatedText: string;
     streamError?: string;
     timedOut: boolean;
+    lastActivityAt?: number;
     startedAt: number;
     completedAt: number;
     attempt: number;
@@ -2323,6 +2436,42 @@ export class OrchestratorEngine {
     const retryCount = typeof task.metadata.retryCount === 'number' ? task.metadata.retryCount : 0;
     const failurePolicy: WorkflowFailurePolicy =
       (task.metadata.onFailure as WorkflowFailurePolicy | undefined) ?? 'retry';
+
+    // A failure outside the content (timeout, provider down, quota, model error): the CEO is told
+    // why and decides — continue, wait for the quota, switch model, agent or provider — weighing
+    // the task and the user's quotas (OPS-AUTO, src/main/operations/provider-failover.ts).
+    if (Boolean(streamError ?? timedOut) && this.operationsHooks?.decideProviderOutage) {
+      const error = streamError ?? 'Timeout sem resposta do agente';
+      let decision: CeoFailoverDecision | null = null;
+      try {
+        decision = this.operationsHooks.decideProviderOutage({
+          task,
+          adapterId: assignedAgent,
+          profileId: orgProfile?.id,
+          modelId: this.modelFor(task, orgProfile),
+          error,
+          output: accumulatedText,
+          timedOut,
+          lastActivityAt: params.lastActivityAt,
+          startedAt,
+          stepTimeoutMs: this.stepTimeoutFor(task, orgProfile),
+        });
+      } catch {
+        decision = null;
+      }
+      if (decision && decision.action !== 'escalate') {
+        this.database.saveExecution({
+          ...execRecord,
+          status: 'failed',
+          completedAt,
+          durationMs,
+          output: accumulatedText,
+          error,
+        });
+        this.notifyCharacterIdle(orgProfile, assignedAgent, task.id, 'idle');
+        return this.applyFailoverDecision(task, decision, error);
+      }
+    }
 
     // Handle adapter/runtime failure or timeout respecting retry/reassign/escalate policy
     if (Boolean(streamError ?? timedOut) && retryCount < maxRetries && failurePolicy === 'retry') {

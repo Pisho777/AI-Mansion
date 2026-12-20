@@ -44,6 +44,7 @@ import type { OrchestratorEngine } from '../orchestration/orchestrator-engine';
 import type {
   OrchestratorOperationsHooks,
   PreflightDecision,
+  ProviderOutageContext,
   ReviewGuardResult,
 } from '../orchestration/operations-hooks';
 import type { OrganizationService } from '../orchestration/organization-service';
@@ -57,6 +58,16 @@ import {
   type FailureDiagnosis,
 } from './failure-classifier';
 import { resolveOperationsPolicy } from './operations-policy';
+import {
+  decideFailover,
+  diagnoseOutage,
+  quotaForModel,
+  type CeoFailoverDecision,
+  type FailoverOption,
+  type OutageKind,
+  type QuotaReading,
+} from './provider-failover';
+import { codexHomeAccountKey } from '../quotas/quota-service';
 import { planRecovery, type RecoveryCandidate } from './recovery-planner';
 import {
   contractHasRules,
@@ -83,6 +94,10 @@ export interface OperationsSupervisorOptions {
 }
 
 const REPEATED_FAILURE_THRESHOLD = 3;
+/** Provider failovers the CEO decides for one task before the Master is asked. */
+const MAX_CEO_FAILOVERS = 4;
+/** A quota reading older than this is not used to decide (Cotas e Planos refreshes every 5 min). */
+const QUOTA_MAX_AGE_MS = 60 * 60_000;
 
 function startOfLocalDay(ts: number): number {
   const d = new Date(ts);
@@ -202,8 +217,231 @@ export class OperationsSupervisor {
       collectReviewEvidence: task => this.collectReviewEvidence(task),
       validateDelivery: (task, ctx) => this.validateDelivery(task, ctx),
       guardReviewDecision: ctx => this.guardReviewDecision(ctx.task, ctx.evaluation),
+      decideProviderOutage: ctx => this.decideProviderOutage(ctx),
       onEvent: ev => this.handleEvent(ev),
     };
+  }
+
+  // ------------------------------------------------- provider outage (CEO decides)
+
+  /**
+   * A run failed in the provider. The CEO (the step's supervisor, Orquestrador Geral) is told the
+   * cause and decides, from the task and the user's quotas, what happens next. The decision is a
+   * deterministic policy, not a model call: the provider that failed may be the CEO's own.
+   */
+  decideProviderOutage(ctx: ProviderOutageContext): CeoFailoverDecision | null {
+    const { task } = ctx;
+    const now = this.now();
+    const infos = this.registry.listPublicInfo();
+    const healthOf = new Map(infos.map(i => [i.id, i.healthy]));
+    const currentQuota = this.quotaOf(ctx.adapterId, ctx.modelId);
+    const diagnosis = diagnoseOutage({
+      error: ctx.error,
+      output: ctx.output,
+      timedOut: ctx.timedOut,
+      lastActivityAt: ctx.lastActivityAt,
+      startedAt: ctx.startedAt,
+      now,
+      adapterHealthy: healthOf.get(ctx.adapterId) ?? true,
+      ...(currentQuota ? { quota: currentQuota } : {}),
+    });
+
+    const stepType = task.metadata.stepType as string | undefined;
+    const isReviewStage = stepType === 'review' || stepType === 'supervisor_approval';
+    const options: FailoverOption[] = [];
+    for (const c of this.alternativesFor(task, isReviewStage)) {
+      const p = this.db.org.getAgentProfile(c.profileId);
+      options.push({
+        kind: 'switch_agent',
+        adapterId: c.adapterId,
+        profileId: c.profileId,
+        ...(p?.modelId ? { modelId: p.modelId } : {}),
+        label: `${c.name} (${this.providerName(c.adapterId)})`,
+        healthy: true,
+        ...this.quotaField(c.adapterId, p?.modelId),
+      });
+    }
+    const configs = this.db.central.listProviderConfigs();
+    const currentConfig = configs.find(
+      c => c.adapterId === ctx.adapterId || c.id === ctx.adapterId
+    );
+    if (currentConfig) {
+      const models = this.db.central
+        .listProviderModels(currentConfig.id)
+        .filter(m => m.available && m.id !== ctx.modelId && m.capabilities.text !== false)
+        .slice(0, 12);
+      for (const m of models) {
+        options.push({
+          kind: 'switch_model',
+          adapterId: ctx.adapterId,
+          modelId: m.id,
+          label: `${currentConfig.name} · ${m.name}`,
+          healthy: healthOf.get(ctx.adapterId) ?? true,
+          ...this.quotaField(ctx.adapterId, m.id),
+        });
+      }
+    }
+    for (const cfg of configs) {
+      if (!cfg.enabled || cfg.adapterId === ctx.adapterId || cfg.providerKind === 'mock') continue;
+      if (!infos.some(i => i.id === cfg.adapterId)) continue;
+      options.push({
+        kind: 'switch_provider',
+        adapterId: cfg.adapterId,
+        ...(cfg.defaultModel ? { modelId: cfg.defaultModel } : {}),
+        label: cfg.name,
+        healthy: healthOf.get(cfg.adapterId) ?? false,
+        ...this.quotaField(cfg.adapterId, cfg.defaultModel || undefined),
+      });
+    }
+
+    const executions = this.db.listExecutions(task.id, 50);
+    const failuresOnCurrent =
+      executions.filter(e => e.agentId === ctx.adapterId && e.status === 'failed').length + 1;
+    const policy = this.policyFor(task.channelId);
+    const decision = decideFailover({
+      diagnosis,
+      failuresOnCurrent,
+      failoversSoFar:
+        typeof task.metadata.ceoFailovers === 'number' ? task.metadata.ceoFailovers : 0,
+      maxFailovers: MAX_CEO_FAILOVERS,
+      stepTimeoutMs: ctx.stepTimeoutMs,
+      maxStepTimeoutMs: policy.maxTaskWallClockMs,
+      ...(currentQuota ? { currentQuota } : {}),
+      options,
+      now,
+    });
+    this.recordProviderOutage(task, ctx, diagnosis.kind, diagnosis.summary, decision);
+    return decision;
+  }
+
+  private recordProviderOutage(
+    task: Task,
+    ctx: ProviderOutageContext,
+    kind: OutageKind,
+    summary: string,
+    decision: CeoFailoverDecision
+  ): void {
+    const ceo = task.supervisorProfileId ?? 'ceo';
+    const actionLabel: Record<CeoFailoverDecision['action'], string> = {
+      continue_same: 'continuar com o mesmo agente, com mais prazo',
+      retry_same: 'tentar de novo com o mesmo agente',
+      wait_quota: 'esperar a cota voltar',
+      switch_model: 'trocar de modelo',
+      switch_agent: 'passar a tarefa para outro agente',
+      switch_provider: 'trocar de provedor',
+      escalate: 'pedir a decisão do Master',
+    };
+    const failureClass: FailureClass =
+      kind === 'quota_exhausted' ? 'budget' : kind === 'provider_down' ? 'tool' : 'communication';
+    const evidence: EvidenceItem[] = [];
+    this.supersedePrevious(task.id);
+    const { incident } = this.db.operations.upsertIncident({
+      dedupeKey: `outage:${task.id}:${ctx.startedAt}`,
+      scopeId: task.channelId ?? MAIN_ORGANIZATION_SCOPE,
+      channelId: task.channelId,
+      projectId: task.projectId,
+      workflowRunId: task.workflowRunId,
+      taskId: task.id,
+      agentProfileId: ctx.profileId,
+      kind: 'provider_outage',
+      failureClass,
+      severity: decision.action === 'escalate' ? 'high' : 'medium',
+      status: decision.action === 'escalate' ? 'escalated' : 'recovering',
+      diagnosis: summary,
+      evidence,
+    });
+    const recovery: RecoveryDecision = {
+      action:
+        decision.action === 'escalate'
+          ? 'escalate'
+          : decision.action === 'switch_provider' ||
+              decision.action === 'switch_model' ||
+              (decision.action === 'switch_agent' &&
+                (kind === 'provider_down' || kind === 'quota_exhausted'))
+            ? 'switch_tool'
+            : decision.action === 'switch_agent'
+              ? 'reassign'
+              : 'retry_corrected',
+      reason: `CEO: ${decision.reason}`,
+      ...(decision.target?.profileId ? { targetProfileId: decision.target.profileId } : {}),
+      requiresApproval: false,
+      fingerprint: `outage:${task.id}:${ctx.startedAt}`,
+      alternativesConsidered: decision.considered,
+    };
+    this.db.operations.updateIncident(incident.id, {
+      decision: recovery,
+      status: decision.action === 'escalate' ? 'escalated' : 'recovering',
+    });
+    const current = this.db.getTask(task.id) ?? task;
+    this.db.updateTask(task.id, {
+      metadata: {
+        ...current.metadata,
+        ceoFailover: {
+          incidentId: incident.id,
+          cause: kind,
+          summary,
+          action: decision.action,
+          reason: decision.reason,
+          target: decision.target?.label,
+          considered: decision.considered,
+          at: this.now(),
+        },
+      },
+    });
+    const notice = `Queda na execução de "${task.title}" (${this.providerName(ctx.adapterId)}). Causa: ${summary}`;
+    this.appendMessage(
+      task,
+      ceo,
+      `${notice} Cotas e alternativas analisadas; decisão: ${actionLabel[decision.action]}.`
+    );
+    this.appendMessage(
+      task,
+      'master',
+      `CEO decidiu ${actionLabel[decision.action]}. ${decision.reason}${decision.considered.length > 0 ? ` Descartado: ${decision.considered.join('; ')}.` : ''}`
+    );
+    this.options.logger?.info({
+      action: 'ceo_provider_failover',
+      payload: {
+        taskId: task.id,
+        cause: kind,
+        decision: decision.action,
+        target: decision.target?.label,
+      },
+    });
+    const fresh = this.db.operations.getIncident(incident.id);
+    if (fresh) this.options.onIncident?.(fresh);
+  }
+
+  private providerName(adapterId: string): string {
+    return (
+      this.db.central.listProviderConfigs().find(c => c.adapterId === adapterId)?.name ?? adapterId
+    );
+  }
+
+  private quotaField(adapterId: string, modelId?: string): { quota?: QuotaReading } {
+    const quota = this.quotaOf(adapterId, modelId);
+    return quota ? { quota } : {};
+  }
+
+  /**
+   * The user's quota for an adapter and model, from the provider's own last reading (Cotas e
+   * Planos). Unknown (undefined) when the provider does not report it or the reading is old.
+   */
+  private quotaOf(adapterId: string, modelId?: string): QuotaReading | undefined {
+    const cfg = this.db.central
+      .listProviderConfigs()
+      .find(c => c.adapterId === adapterId || c.id === adapterId);
+    if (!cfg) return undefined;
+    const home =
+      cfg.providerKind === 'codex' && typeof cfg.settings.codexHome === 'string'
+        ? cfg.settings.codexHome.trim()
+        : '';
+    const key = home ? codexHomeAccountKey(home) : `${cfg.providerKind}:default`;
+    const snap = this.db.quotas.listSnapshots().find(s => s.accountKey === key)?.snapshot;
+    if (!snap || snap.status === 'error' || snap.status === 'unavailable') return undefined;
+    const updated = snap.lastUpdatedAt ? Date.parse(snap.lastUpdatedAt) : NaN;
+    if (!Number.isFinite(updated) || this.now() - updated > QUOTA_MAX_AGE_MS) return undefined;
+    return quotaForModel(snap.limits, modelId);
   }
 
   private preflight(task: Task): PreflightDecision {
@@ -754,6 +992,8 @@ export class OperationsSupervisor {
 
   private inspectPending(task: Task, byId: ReadonlyMap<string, Task>): void {
     if (this.engine.isTaskActive(task.id)) return;
+    // Waiting on purpose (the CEO is waiting for a provider quota): not a stalled task.
+    if (typeof task.metadata.notBefore === 'number' && task.metadata.notBefore > this.now()) return;
     const deps = task.dependencies.map(id => byId.get(id));
     if (deps.some(d => !d || d.status !== 'completed')) return;
     const policy = this.policyFor(task.channelId);
