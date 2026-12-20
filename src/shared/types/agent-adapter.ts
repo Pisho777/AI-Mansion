@@ -13,6 +13,7 @@ import type {
   SessionConfig,
   TypedAgentEvent,
 } from './index';
+import type { WorkstationSignal } from './workstation';
 
 export type {
   AdapterConfig,
@@ -156,6 +157,22 @@ export interface AgentAdapter {
 
   /** Discover available models supported by this runtime instance */
   listModels?(): Promise<AdapterModelInfo[]>;
+
+  /**
+   * Workstation signals (WS-CAP-01): browser screenshots and actions the agent's MCP tools
+   * produced, outside the event stream. Adapters without browser tools omit it.
+   */
+  onWorkstationSignal?(handler: (signal: WorkstationSignal) => void): () => void;
+
+  /**
+   * Holds (true) or releases (false) the agent's browser tool requests of a session while the
+   * Master controls its station (WS-CTRL-01). Only adapters that can really pause them implement it.
+   */
+  setWorkstationHold?(
+    sessionId: string,
+    hold: boolean,
+    reason?: string
+  ): { held: boolean; released: number } | Promise<{ held: boolean; released: number }>;
 
   /** Retrieve conversation history for a session if supported by runtime */
   getHistory?(

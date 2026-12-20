@@ -17,6 +17,7 @@ import type {
   MessageOptions,
   SessionConfig,
   TypedAgentEvent,
+  WorkstationSignal,
 } from '@shared/types';
 import { AdapterError, generateUUID } from '@shared/utils';
 import type { WorkerMethod, WorkerRequestMessage, WorkerResponseMessage } from './adapter-worker';
@@ -148,6 +149,7 @@ export class AdapterHost implements AgentAdapter {
   private pending = new Map<string, PendingRequest>();
   private streams = new Map<string, StreamQueue>();
   private listeners = new Set<(event: TypedAgentEvent) => void>();
+  private workstationListeners = new Set<(signal: WorkstationSignal) => void>();
   private resumeStates = new Map<string, Record<string, string>>();
   /** Sessions that exist in the current worker process */
   private liveSessions = new Set<string>();
@@ -317,6 +319,34 @@ export class AdapterHost implements AgentAdapter {
     };
   }
 
+  /** WS-CAP-01: signals relayed from the worker, kept out of the event stream. */
+  onWorkstationSignal(handler: (signal: WorkstationSignal) => void): () => void {
+    this.workstationListeners.add(handler);
+    return () => {
+      this.workstationListeners.delete(handler);
+    };
+  }
+
+  async setWorkstationHold(
+    sessionId: string,
+    hold: boolean,
+    reason?: string
+  ): Promise<{ held: boolean; released: number }> {
+    const result = (await this.invoke('setWorkstationHold', { sessionId, hold, reason })) as {
+      held: boolean;
+      released: number;
+    } | null;
+    if (!result) {
+      throw new AdapterError(
+        `Adapter "${this.id}" cannot pause browser actions`,
+        this.id,
+        'HOLD_UNSUPPORTED',
+        false
+      );
+    }
+    return result;
+  }
+
   private spawnWorker(): void {
     this.child = this.forker(this.workerPath, [], {
       serviceName: `ai-mansion-adapter-${this.id}`,
@@ -464,6 +494,11 @@ export class AdapterHost implements AgentAdapter {
       } else {
         pending.resolve(msg.result);
       }
+      return;
+    }
+
+    if (msg.type === 'workstation_signal') {
+      for (const listener of this.workstationListeners) listener(msg.signal);
       return;
     }
 

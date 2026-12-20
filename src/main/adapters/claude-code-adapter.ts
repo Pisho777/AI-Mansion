@@ -20,8 +20,10 @@ import type {
   ContextUsage,
   TokenUsage,
   TypedAgentEvent,
+  WorkstationSignal,
 } from '@shared/types';
 import { AdapterError, generateUUID, sanitizeErrorMessage } from '@shared/utils';
+import { BrowserSignalTracker } from './browser-signals';
 import type { StructuredLogger } from '../observability/structured-logger';
 import {
   CLAUDE_DEFAULT_MODELS,
@@ -139,6 +141,15 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
   private readonly sessions = new Map<string, ClaudeSessionRecord>();
   private readonly activeTurns = new Map<string, ActiveClaudeTurn>();
   private readonly pendingApprovals = new Map<string, PendingClaudeApproval>();
+  /** WS-CAP-01: browser screenshots/actions from MCP tool calls, and the Master's hold */
+  private readonly workstationListeners = new Set<(signal: WorkstationSignal) => void>();
+  private readonly browserSignals = new BrowserSignalTracker(
+    () => this._id,
+    signal => {
+      for (const listener of this.workstationListeners) listener(signal);
+    }
+  );
+  private holdExpiryTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(options: ClaudeCodeAdapterOptions = {}) {
     this.logger = options.logger;
@@ -477,6 +488,10 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
   }
 
   async shutdown(): Promise<void> {
+    if (this.holdExpiryTimer) {
+      clearInterval(this.holdExpiryTimer);
+      this.holdExpiryTimer = null;
+    }
     for (const [approvalId] of this.pendingApprovals.entries()) {
       await this.resolveApproval(approvalId, 'reject', 'Adapter encerrado').catch(() => undefined);
     }
@@ -496,6 +511,69 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
     return () => {
       this.listeners.delete(handler);
     };
+  }
+
+  /** Out-of-band workstation signals (WS-CAP-01): never part of the agent event stream. */
+  onWorkstationSignal(handler: (signal: WorkstationSignal) => void): () => void {
+    this.workstationListeners.add(handler);
+    return () => {
+      this.workstationListeners.delete(handler);
+    };
+  }
+
+  /**
+   * Master takes / returns a station (WS-CTRL-01). While held, the agent's browser tool
+   * permission requests wait unanswered, so the agent cannot act on the page at the same time
+   * as the Master. On release they go through the normal approval path in order. Requests that
+   * waited longer than MAX_HOLD_MS are refused with the reason, which the agent reads.
+   */
+  setWorkstationHold(
+    sessionId: string,
+    hold: boolean,
+    reason = ''
+  ): { held: boolean; released: number } {
+    if (hold) {
+      this.browserSignals.hold(sessionId, reason || 'O Master assumiu o controle desta estação.');
+      if (!this.holdExpiryTimer) {
+        this.holdExpiryTimer = setInterval(() => this.expireHeldRequests(), 30_000);
+        this.holdExpiryTimer.unref();
+      }
+      return { held: true, released: 0 };
+    }
+    const queued = this.browserSignals.release(sessionId);
+    const ctx = this.activeTurns.get(sessionId);
+    let released = 0;
+    for (const msg of queued) {
+      if (ctx && !ctx.completed) {
+        this.handleControlRequest(ctx, msg);
+        released += 1;
+      }
+    }
+    return { held: false, released };
+  }
+
+  private expireHeldRequests(): void {
+    for (const item of this.browserSignals.takeExpired()) {
+      const ctx = this.activeTurns.get(item.sessionId);
+      if (!ctx || ctx.completed) continue;
+      const requestId = (item.msg.request_id as string | undefined) ?? generateUUID();
+      const line = JSON.stringify({
+        type: 'control_response',
+        response: {
+          subtype: 'success',
+          request_id: requestId,
+          response: {
+            behavior: 'deny',
+            message: `${item.reason} A ação no navegador foi recusada porque o Master ainda controla a estação; tente de novo mais tarde.`,
+          },
+        },
+      });
+      try {
+        ctx.child.stdin.write(`${line}\n`);
+      } catch {
+        // The turn process already ended
+      }
+    }
   }
 
   private hasExplicitApiKey(): boolean {
@@ -573,6 +651,7 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
     promptText: string
   ): void {
     const child = ctx.child;
+    this.browserSignals.processStarted(ctx.mansionSessionId, child.pid);
     const stdoutRl = createInterface({ input: child.stdout, crlfDelay: Infinity });
     const stderrLines: string[] = [];
     const stderrRl = createInterface({ input: child.stderr, crlfDelay: Infinity });
@@ -610,6 +689,7 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
       }
 
       const type = msg.type as string | undefined;
+      if (this.browserSignals.observe(ctx.mansionSessionId, msg) === 'held') return;
 
       if (type === 'control_response') {
         const resp = msg.response as Record<string, unknown> | undefined;
@@ -668,6 +748,7 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
     child.on('exit', code => {
       stdoutRl.close();
       stderrRl.close();
+      this.browserSignals.processExited(ctx.mansionSessionId);
       if (ctx.child !== child) return;
       this.cleanupPendingApprovalsForSession(session.mansionSessionId);
       if (ctx.completed) return;

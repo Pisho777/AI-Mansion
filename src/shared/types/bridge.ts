@@ -76,6 +76,13 @@ export type BridgeEventType =
   | 'character.resumed'
   | 'world.locate_agent'
   | 'office.presence_updated'
+  /** WS-SYS-01: workstation events. Frame/action/capture events are transient (not buffered). */
+  | 'workstation.status_changed'
+  | 'workstation.frame'
+  | 'workstation.action'
+  | 'workstation.capture'
+  | 'workstation.control'
+  | 'workstation.wallpapers_changed'
   | EnvironmentEventType;
 
 export type OfficeWorldActivity =

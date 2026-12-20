@@ -18,6 +18,7 @@ import type {
   AgentStatus,
   HealthCheckResult,
   TypedAgentEvent,
+  WorkstationSignal,
 } from '@shared/types';
 import { AdapterHost, type UtilityProcessForker } from '../adapter-host';
 import type { StructuredLogger } from '../observability/structured-logger';
@@ -53,6 +54,9 @@ export class AdapterRegistry {
   private readonly initErrors = new Map<AdapterId, string>();
   private readonly statusCache = new Map<AdapterId, AgentStatus>();
   private readonly statusUnsubscribers = new Map<AdapterId, () => void>();
+  /** WS-CAP-01: workstation signals of every adapter, re-bound when an adapter is replaced */
+  private readonly workstationUnsubscribers = new Map<AdapterId, () => void>();
+  private readonly workstationListeners = new Set<(signal: WorkstationSignal) => void>();
   private readonly registrationListeners = new Set<
     (id: AdapterId, adapter: AgentAdapter, config?: AdapterConfig) => void
   >();
@@ -404,6 +408,31 @@ export class AdapterRegistry {
     }
   }
 
+  /** Browser screenshots/actions from any adapter (out of the event stream). */
+  onWorkstationSignal(handler: (signal: WorkstationSignal) => void): () => void {
+    this.workstationListeners.add(handler);
+    return () => {
+      this.workstationListeners.delete(handler);
+    };
+  }
+
+  /** Provider kind of a registered adapter instance (e.g. "claude" for a Claude Code account). */
+  getProviderKind(id: AdapterId): string {
+    return this.configs.get(id)?.providerKind ?? id;
+  }
+
+  /** Pauses/resumes an adapter's browser tool requests for a session (WS-CTRL-01). */
+  async setWorkstationHold(
+    id: AdapterId,
+    sessionId: string,
+    hold: boolean,
+    reason?: string
+  ): Promise<{ held: boolean; released: number } | null> {
+    const adapter = this.adapters.get(id);
+    if (!adapter || typeof adapter.setWorkstationHold !== 'function') return null;
+    return await adapter.setWorkstationHold(sessionId, hold, reason);
+  }
+
   getAdapter(id: AdapterId): AgentAdapter | undefined {
     return this.adapters.get(id);
   }
@@ -605,6 +634,25 @@ export class AdapterRegistry {
     if (prevUnsub) {
       prevUnsub();
       this.statusUnsubscribers.delete(registryId);
+    }
+
+    this.workstationUnsubscribers.get(registryId)?.();
+    this.workstationUnsubscribers.delete(registryId);
+    if (typeof adapter.onWorkstationSignal === 'function') {
+      this.workstationUnsubscribers.set(
+        registryId,
+        adapter.onWorkstationSignal(signal => {
+          // Signals carry the registry id, so one provider with several accounts stays apart.
+          const tagged = { ...signal, adapterId: registryId };
+          for (const listener of this.workstationListeners) {
+            try {
+              listener(tagged);
+            } catch {
+              // A broken listener must not break the adapter
+            }
+          }
+        })
+      );
     }
 
     if (typeof adapter.onEvent !== 'function') {

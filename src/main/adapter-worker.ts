@@ -10,6 +10,7 @@ import type {
   MessageOptions,
   SessionConfig,
   TypedAgentEvent,
+  WorkstationSignal,
 } from '@shared/types';
 import AntigravityAdapter from './adapters/antigravity-adapter';
 import ClaudeCodeAdapter from './adapters/claude-code-adapter';
@@ -31,6 +32,7 @@ export type WorkerMethod =
   | 'sendMessage'
   | 'resolveApproval'
   | 'cancelTurn'
+  | 'setWorkstationHold'
   | 'shutdown';
 
 export interface WorkerRequestMessage {
@@ -45,7 +47,8 @@ export type WorkerResponseMessage =
   | { type: 'stream_event'; requestId: string; event: TypedAgentEvent }
   | { type: 'stream_end'; requestId: string }
   | { type: 'adapter_event'; event: TypedAgentEvent }
-  | { type: 'resume_state'; sessionId: string; state: Record<string, string> | null };
+  | { type: 'resume_state'; sessionId: string; state: Record<string, string> | null }
+  | { type: 'workstation_signal'; signal: WorkstationSignal };
 
 export interface ParentPortLike {
   postMessage(message: WorkerResponseMessage): void;
@@ -124,6 +127,9 @@ export function createWorkerMessageHandler(
   adapter.onEvent(event => {
     publishResumeState(event.sessionId);
     postMessage({ type: 'adapter_event', event });
+  });
+  adapter.onWorkstationSignal?.(signal => {
+    postMessage({ type: 'workstation_signal', signal });
   });
 
   return async (raw: unknown): Promise<void> => {
@@ -256,6 +262,19 @@ export function createWorkerMessageHandler(
           const { sessionId } = payload as { sessionId: string };
           await adapter.cancelTurn(sessionId);
           postMessage({ type: 'response', requestId, result: { ok: true } });
+          break;
+        }
+        case 'setWorkstationHold': {
+          const { sessionId, hold, reason } = payload as {
+            sessionId: string;
+            hold: boolean;
+            reason?: string;
+          };
+          const result =
+            typeof adapter.setWorkstationHold === 'function'
+              ? await adapter.setWorkstationHold(sessionId, hold, reason)
+              : null;
+          postMessage({ type: 'response', requestId, result });
           break;
         }
         case 'shutdown': {
