@@ -13,6 +13,7 @@ import {
   BRIDGE_PROTOCOL_VERSION,
   type BridgeDiscoveryInfo,
   type BridgeEventEnvelope,
+  type BridgeEventType,
 } from '@shared/types';
 import {
   agentProviderBindingInputSchema,
@@ -41,6 +42,7 @@ import {
 import type { StructuredLogger } from '../observability/structured-logger';
 import type { MansionRuntime } from '../runtime/mansion-runtime';
 import type { DesktopSystemApi } from '../system/desktop-services';
+import type { WorkstationRouteContext } from '../workstations/workstation-routes';
 import {
   WS_OPCODE,
   WebSocketFrameDecoder,
@@ -77,6 +79,8 @@ export interface LocalBridgeServerOptions {
   getSystemInfo?: () => Record<string, unknown>;
   /** Desktop services (diagnostics, updates, backups) for the Godot client. */
   systemApi?: DesktopSystemApi;
+  /** Workstation routes (/v1/workstations/...); return true when the route was handled. */
+  workstationRoutes?: (ctx: WorkstationRouteContext) => Promise<boolean>;
 }
 
 export class LocalBridgeServer {
@@ -90,6 +94,7 @@ export class LocalBridgeServer {
   private readonly onQuitRequested?: () => void;
   private readonly getSystemInfo?: () => Record<string, unknown>;
   private readonly systemApi?: DesktopSystemApi;
+  private workstationRoutes?: (ctx: WorkstationRouteContext) => Promise<boolean>;
   private readonly heartbeatIntervalMs: number;
   private readonly maxBodyBytes: number;
 
@@ -114,6 +119,7 @@ export class LocalBridgeServer {
     this.onQuitRequested = options.onQuitRequested;
     this.getSystemInfo = options.getSystemInfo;
     this.systemApi = options.systemApi;
+    this.workstationRoutes = options.workstationRoutes;
     this.heartbeatIntervalMs = options.heartbeatIntervalMs ?? 20_000;
     this.maxBodyBytes = options.maxBodyBytes ?? 1_048_576;
 
@@ -320,6 +326,23 @@ export class LocalBridgeServer {
     res.end(body);
   }
 
+  private sendBytes(
+    res: ServerResponse,
+    statusCode: number,
+    contentType: string,
+    bytes: Buffer,
+    headers: Record<string, string> = {}
+  ): void {
+    res.writeHead(statusCode, {
+      'Content-Type': contentType,
+      'Content-Length': bytes.length,
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      ...headers,
+    });
+    res.end(bytes);
+  }
+
   private sendError(res: ServerResponse, statusCode: number, code: string, message: string): void {
     this.sendJson(res, statusCode, {
       ok: false,
@@ -452,7 +475,12 @@ export class LocalBridgeServer {
           agentId?: unknown;
           mode?: unknown;
         } | null;
-        const mode = raw?.mode === 'teleport' ? 'teleport' : raw?.mode === 'focus' || raw?.mode === undefined ? 'focus' : null;
+        const mode =
+          raw?.mode === 'teleport'
+            ? 'teleport'
+            : raw?.mode === 'focus' || raw?.mode === undefined
+              ? 'focus'
+              : null;
         if (!mode) {
           throw new ValidationError('mode must be "focus" or "teleport"');
         }
@@ -839,6 +867,22 @@ export class LocalBridgeServer {
         return;
       }
 
+      if (
+        this.workstationRoutes &&
+        pathname.startsWith('/v1/workstations') &&
+        (await this.workstationRoutes({
+          method,
+          pathname,
+          url,
+          readJson: () => this.readJsonBody(req),
+          sendJson: (status, data) => this.sendJson(res, status, data),
+          sendBytes: (status, contentType, bytes, headers) =>
+            this.sendBytes(res, status, contentType, bytes, headers),
+        }))
+      ) {
+        return;
+      }
+
       this.sendError(res, 404, 'NOT_FOUND', `Unknown route: ${method} ${pathname}`);
     } catch (error) {
       this.handleRouteError(res, error);
@@ -1149,6 +1193,40 @@ export class LocalBridgeServer {
       notified += 1;
     }
     return notified;
+  }
+
+  /** Installs the workstation routes once their services exist (after start-up). */
+  setWorkstationRoutes(routes: (ctx: WorkstationRouteContext) => Promise<boolean>): void {
+    this.workstationRoutes = routes;
+  }
+
+  /**
+   * Frequent, disposable events (workstation frames/actions): sent to the connected clients
+   * with the current sequence and never stored in the recovery buffer, so a reconnecting
+   * client is not flooded with stale frames. They carry metadata only, never image bytes.
+   */
+  broadcastTransient(input: {
+    eventType: BridgeEventType;
+    payload: Record<string, unknown>;
+    agentId?: string | null;
+    characterId?: string | null;
+    sessionId?: string | null;
+  }): void {
+    if (this.wsClients.size === 0) return;
+    this.broadcastEnvelope({
+      event_id: generateUUID(),
+      sequence: this.runtime.getCurrentSequence(),
+      timestamp: Date.now(),
+      event_type: input.eventType,
+      agent_id: input.agentId ?? 'system',
+      character_id: input.characterId ?? null,
+      session_id: input.sessionId ?? null,
+      run_id: null,
+      task_id: null,
+      message_id: null,
+      reliability: 'confirmed',
+      payload: input.payload,
+    });
   }
 
   private broadcastEnvelope(envelope: BridgeEventEnvelope): void {

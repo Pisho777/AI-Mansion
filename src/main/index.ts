@@ -3,7 +3,16 @@
  * Electron main process with security-hardened configuration.
  */
 
-import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  desktopCapturer,
+  dialog,
+  ipcMain,
+  nativeImage,
+  screen,
+  shell,
+} from 'electron';
 import { basename, dirname, join } from 'node:path';
 import { existsSync, mkdirSync } from 'node:fs';
 import type {
@@ -24,6 +33,7 @@ import type {
   DepartmentInput,
   MasterReviewSubmission,
   OrganizationalAgentInput,
+  OfficeAgentPresenceView,
   OrganizationalRoleInput,
   PersonalityTemplateInput,
   ProjectInput,
@@ -68,6 +78,12 @@ import { isNativeAgentKind, ProviderManager } from './adapters/provider-manager'
 import { NATIVE_AGENT_KINDS, NativeAgentsService } from './native-agents/native-agents-service';
 import { ProviderQuotaService } from './quotas/quota-service';
 import { readQuota } from './quotas/quota-readers';
+import {
+  createWorkstationHost,
+  nativeImageConverter,
+  type WorkstationHost,
+} from './workstations/workstation-host';
+import { WindowsLiveCapture } from './workstations/window-capture';
 import { NativeSessionAdoption } from './native-agents/native-session-adoption';
 import { NativeSessionsService } from './native-agents/native-sessions-service';
 import { PreferencesService } from './config/preferences-service';
@@ -141,6 +157,7 @@ let personalityService: PersonalityService;
 let providerManager: ProviderManager;
 let nativeAgents: NativeAgentsService;
 let providerQuotas: ProviderQuotaService | null = null;
+let workstationHost: WorkstationHost | null = null;
 let nativeSessions: NativeSessionsService;
 let nativeAdoption: NativeSessionAdoption;
 let storeService: StoreService;
@@ -468,6 +485,11 @@ function broadcastToRenderers(channel: string, payload: unknown): void {
   if (centralWindow && !centralWindow.isDestroyed()) {
     centralWindow.webContents.send(channel, payload);
   }
+}
+
+function requireWorkstations(): WorkstationHost {
+  if (!workstationHost) throw new Error('Estações de trabalho ainda não disponíveis');
+  return workstationHost;
 }
 
 function requireQuotas(): ProviderQuotaService {
@@ -889,6 +911,26 @@ function registerIPCHandlers(): void {
     requireQuotas().refresh(quotaAccountKeySchema.parse(accountKey))
   );
   ipcMain.handle('quotas:refreshAll', () => requireQuotas().refreshAll());
+  ipcMain.handle('workstations:settings', () => requireWorkstations().getSettings());
+  ipcMain.handle('workstations:updatePreferences', (_e, patch: unknown) =>
+    requireWorkstations().updatePreferences(
+      patch && typeof patch === 'object' ? (patch as Record<string, unknown>) : {}
+    )
+  );
+  ipcMain.handle('workstations:syncWallpaperEngine', () =>
+    requireWorkstations().syncWallpaperEngine()
+  );
+  ipcMain.handle('workstations:refreshLocal', () => requireWorkstations().refreshLocalFolder());
+  ipcMain.handle('workstations:redistribute', () => requireWorkstations().redistribute());
+  ipcMain.handle('workstations:restoreDefaults', () => requireWorkstations().restoreDefaults());
+  ipcMain.handle('workstations:stopCapture', () => {
+    requireWorkstations().stopAllCapture();
+    return requireWorkstations().getSettings();
+  });
+  ipcMain.handle('workstations:openLocalFolder', async () => {
+    const err = await shell.openPath(requireWorkstations().wallpapers.localFolder);
+    return err === '';
+  });
   ipcMain.handle('nativeAgents:sessions', (_e, kind: unknown) =>
     nativeSessions.list(nativeAgentKindArg(kind))
   );
@@ -2752,6 +2794,46 @@ function startBackgroundServices(): void {
       getSystemInfo: () => getSystemInfo(),
       systemApi: desktopServices,
     });
+    // Workstations (WS-SYS-01): monitors, agent screenshots, single-window live capture.
+    {
+      const runtime = mansionRuntime;
+      const bridge = bridgeServer;
+      let roster: OfficeAgentPresenceView[] | null = null;
+      const getRoster = (): OfficeAgentPresenceView[] => {
+        if (!roster) {
+          try {
+            roster = runtime.getOfficePresenceSnapshot().officeRoster;
+          } catch {
+            return [];
+          }
+        }
+        return roster;
+      };
+      workstationHost = createWorkstationHost({
+        userDataDir: app.getPath('userData'),
+        registry: adapterRegistry,
+        getRoster,
+        resolveSessionCharacter: sessionId =>
+          database.getSessionRecord(sessionId)?.characterId ?? null,
+        getWorkingDirectory: profileId =>
+          organizationService
+            .listAgentProfiles({ includeInactive: true })
+            .find(p => p.id === profileId)?.workingDirectory ?? null,
+        broadcast: input => bridge.broadcastTransient(input),
+        converter: nativeImageConverter(nativeImage),
+        capture:
+          process.platform === 'win32'
+            ? new WindowsLiveCapture({ BrowserWindow, desktopCapturer })
+            : undefined,
+      });
+      bridge.setWorkstationRoutes(workstationHost.routes);
+      runtime.subscribe(envelope => {
+        if (envelope.event_type !== 'office.presence_updated') return;
+        const next = envelope.payload.officeRoster;
+        if (Array.isArray(next)) roster = next as OfficeAgentPresenceView[];
+        workstationHost?.onRosterUpdated();
+      });
+    }
     // 7. Local bridge (HTTP + WebSocket on loopback, token-authenticated)
     const bridgeInfo = await bridgeServer.start();
     // 8-9. Godot 3D client, supervised by Electron
@@ -3055,6 +3137,9 @@ async function shutdownBackgroundServices(): Promise<void> {
     });
   // Stop the Godot client first so it can still talk to the bridge while saving its state.
   await bounded('godot', godotManager?.stop(), 8000);
+  // Stop window capture and release any held agent before the adapters go away.
+  workstationHost?.dispose();
+  workstationHost = null;
   scheduleManager?.stop();
   agendaService?.stop();
   operationsSupervisor?.stop();

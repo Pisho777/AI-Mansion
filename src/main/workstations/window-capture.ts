@@ -140,7 +140,7 @@ interface ElectronLike {
   };
   desktopCapturer: {
     getSources(opts: {
-      types: string[];
+      types: Array<'window'>;
       thumbnailSize: { width: number; height: number };
       fetchWindowIcons?: boolean;
     }): Promise<Array<{ id: string; name: string }>>;

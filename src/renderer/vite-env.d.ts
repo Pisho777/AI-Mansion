@@ -78,6 +78,8 @@ import type {
   NativeLoginState,
   NativeQuotaWindow,
   QuotaOverview,
+  WorkstationPreferences,
+  WorkstationSettingsView,
   QuotaRefreshResult,
   NativeSessionDetail,
   NativeSessionSummary,
@@ -590,6 +592,18 @@ declare global {
         refresh: (accountKey: string) => Promise<QuotaRefreshResult>;
         refreshAll: () => Promise<QuotaRefreshResult[]>;
         onUpdated: (listener: (overview: QuotaOverview) => void) => () => void;
+      };
+      workstations: {
+        settings: () => Promise<WorkstationSettingsView>;
+        updatePreferences: (
+          patch: Partial<WorkstationPreferences>
+        ) => Promise<WorkstationSettingsView>;
+        syncWallpaperEngine: () => Promise<WorkstationSettingsView>;
+        refreshLocal: () => Promise<WorkstationSettingsView>;
+        redistribute: () => Promise<WorkstationSettingsView>;
+        restoreDefaults: () => Promise<WorkstationSettingsView>;
+        stopCapture: () => Promise<WorkstationSettingsView>;
+        openLocalFolder: () => Promise<boolean>;
       };
       agentChat: {
         agents: () => Promise<OperationalAgentSummary[]>;

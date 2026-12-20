@@ -509,6 +509,18 @@ contextBridge.exposeInMainWorld('aiMansion', {
       ipc.on('quotas:updated', (_e, data) => listener(data as QuotaOverview)),
   },
 
+  workstations: {
+    settings: () => ipc.invoke('workstations:settings'),
+    updatePreferences: (patch: Record<string, unknown>) =>
+      ipc.invoke('workstations:updatePreferences', patch),
+    syncWallpaperEngine: () => ipc.invoke('workstations:syncWallpaperEngine'),
+    refreshLocal: () => ipc.invoke('workstations:refreshLocal'),
+    redistribute: () => ipc.invoke('workstations:redistribute'),
+    restoreDefaults: () => ipc.invoke('workstations:restoreDefaults'),
+    stopCapture: () => ipc.invoke('workstations:stopCapture'),
+    openLocalFolder: () => ipc.invoke('workstations:openLocalFolder'),
+  },
+
   agentChat: {
     agents: () => ipc.invoke('conversation:agents'),
     sessions: (characterId?: string) => ipc.invoke('conversation:sessions', characterId),
