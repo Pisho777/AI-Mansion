@@ -39,6 +39,12 @@ signal shutdown_requested(reason: String)
 signal active_sessions_received(sessions: Array)
 signal session_state_changed(session: Dictionary)
 signal office_presence_updated(payload: Dictionary)
+## Agent Activity observability (OBS-ACTIVITY-01, src/shared/types/activity.ts).
+## One AgentActivityEvent per WebSocket `activity.appended`; pages from GET /v1/activity
+## and the derived AgentActivitySummary from GET /v1/activity/summary.
+signal activity_appended(event: Dictionary)
+signal activity_loaded(query: Dictionary, events: Array, latest_sequence: int)
+signal activity_summary_loaded(query: Dictionary, summary: Dictionary)
 
 const DEFAULT_RECONNECT_BASE_SEC := 1.0
 const DEFAULT_RECONNECT_MAX_SEC := 10.0
@@ -328,6 +334,10 @@ func _dispatch_envelope(env: Dictionary) -> void:
 			session_state_changed.emit(active_session)
 	elif event_type == "office.presence_updated":
 		office_presence_updated.emit(payload)
+	elif event_type == "activity.appended":
+		var activity_event := safe_dict(payload, "event")
+		if not activity_event.is_empty():
+			activity_appended.emit(activity_event)
 	elif event_type.begins_with("task.") or event_type == "orchestration.updated":
 		task_updated.emit(env)
 	elif event_type.begins_with("environment."):
@@ -393,6 +403,43 @@ func fetch_office_presence() -> void:
 			_emit_http_error("fetch_office_presence", status, data)
 			return
 		office_presence_updated.emit(data)
+	)
+
+## Query keys of AgentActivityQuery accepted by the bridge (empty values are left out).
+const ACTIVITY_QUERY_KEYS := ["profileId", "characterId", "sessionId", "taskId", "executionId", "channelId", "sinceSequence", "beforeSequence", "limit"]
+
+static func activity_query_string(query: Dictionary) -> String:
+	var parts: PackedStringArray = PackedStringArray()
+	for key in ACTIVITY_QUERY_KEYS:
+		if not query.has(key) or query[key] == null:
+			continue
+		var v := str(query[key]).strip_edges()
+		if v == "":
+			continue
+		parts.append("%s=%s" % [key, v.uri_encode()])
+	return "" if parts.is_empty() else "?" + "&".join(parts)
+
+## GET /v1/activity -> { ok, events: AgentActivityEvent[] (ascending), latestSequence }.
+func fetch_activity(query: Dictionary) -> void:
+	var q := query.duplicate(true)
+	_http_request("fetch_activity", HTTPClient.METHOD_GET, "/v1/activity" + activity_query_string(q), {}, func(ok: bool, status: int, data: Dictionary) -> void:
+		if not ok:
+			_emit_http_error("fetch_activity", status, data)
+			return
+		activity_loaded.emit(q, safe_array(data, "events"), safe_int(data, "latestSequence", 0))
+	)
+
+## GET /v1/activity/summary?profileId= | ?characterId= -> { ok, summary: AgentActivitySummary }.
+func fetch_activity_summary(query: Dictionary) -> void:
+	var q := {}
+	for key in ["profileId", "characterId"]:
+		if query.has(key) and str(query[key]) != "":
+			q[key] = str(query[key])
+	_http_request("fetch_activity_summary", HTTPClient.METHOD_GET, "/v1/activity/summary" + activity_query_string(q), {}, func(ok: bool, status: int, data: Dictionary) -> void:
+		if not ok:
+			_emit_http_error("fetch_activity_summary", status, data)
+			return
+		activity_summary_loaded.emit(q, safe_dict(data, "summary"))
 	)
 
 func fetch_sessions(character_id: String = "") -> void:
