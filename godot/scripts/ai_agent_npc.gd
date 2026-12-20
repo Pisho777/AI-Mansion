@@ -1,6 +1,8 @@
 class_name AIAgentNPC
 extends Character2DIn3D
 
+const InteractionPrompt := preload("res://scripts/ui/interaction_prompt.gd")
+
 ## AI Agent NPC in 3D Isometric Space (Hermes).
 ## Represents a real AI agent honestly: shows disconnected/offline when Hermes Gateway
 ## is unreachable, never invents operational activity, and separates optional demo mode.
@@ -304,7 +306,7 @@ func get_display_status() -> String:
 	return "paused" if is_paused else operational_status
 
 func get_interact_prompt() -> String:
-	return "[E] Falar com %s · %s" % [display_name, AgentStatusText.label(get_display_status())]
+	return InteractionPrompt.format("Falar com %s · %s" % [display_name, AgentStatusText.label(get_display_status())])
 
 func get_nameplate_info() -> Dictionary:
 	var info := super.get_nameplate_info()

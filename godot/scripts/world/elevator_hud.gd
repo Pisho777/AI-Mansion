@@ -3,7 +3,7 @@ extends PanelContainer
 
 ## Automatic in-cabin floor selector panel for ElevatorSystem, styled with
 ## MansionNoirTheme (ADR-014). Opens automatically when the Master enters the
-## elevator cabin and hides when stepping out (no [E] prompt required inside).
+## elevator cabin and hides when stepping out (no [F] prompt required inside).
 
 signal floor_selected(storey: int)
 

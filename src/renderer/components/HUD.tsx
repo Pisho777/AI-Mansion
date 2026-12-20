@@ -1,6 +1,6 @@
 /**
  * HUD Component — AI MANSION (Ambiente A: Clean Virtual World)
- * Minimalist diegetic HUD showing only current room/floor, contextual [E] prompt,
+ * Minimalist diegetic HUD showing only current room/floor, contextual [F] prompt,
  * active approvals alert if present, and compact ESC / TAB quick keys.
  */
 
@@ -84,7 +84,7 @@ export const HUD: React.FC<HUDProps> = ({ style }) => {
           borderRadius: 999,
           background: 'var(--bg-glass)',
           border: '1px solid var(--border-subtle)',
-          
+
           pointerEvents: 'auto',
           color: 'var(--text-primary)',
           fontSize: 12.5,
@@ -142,7 +142,7 @@ export const HUD: React.FC<HUDProps> = ({ style }) => {
         <button
           type="button"
           className="mansion-btn mansion-btn--sm"
-          style={{ background: 'var(--bg-glass)',  }}
+          style={{ background: 'var(--bg-glass)' }}
           onClick={() => openCentral('overview')}
         >
           {t.hud.tabCentral}
@@ -151,7 +151,7 @@ export const HUD: React.FC<HUDProps> = ({ style }) => {
         <button
           type="button"
           className="mansion-btn mansion-btn--sm"
-          style={{ background: 'var(--bg-glass)',  }}
+          style={{ background: 'var(--bg-glass)' }}
           onClick={() => setPauseOpen(true, 'menu')}
         >
           {t.hud.escPause}

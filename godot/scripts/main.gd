@@ -25,6 +25,11 @@ const OfficeDisplaysScript := preload("res://scripts/world/office_displays.gd")
 const STATE_PATH := "user://godot_state.json"
 const PetManagerScript := preload("res://scripts/pets/pet_manager.gd")
 const PetCustomizerPanelScript := preload("res://scripts/ui/pet_customizer_panel.gd")
+const ControlsHelpCardScript := preload("res://scripts/ui/controls_help_card.gd")
+const InteractionPrompt := preload("res://scripts/ui/interaction_prompt.gd")
+## First-start flags for the small "F1 Ajuda" hint (CTRL-01).
+const UI_HINTS_PATH := "user://ui_hints.json"
+const HELP_HINT_SECONDS := 6.0
 
 @onready var native_display: TextureRect = get_node_or_null("NativeViewportDisplay") as TextureRect
 @onready var sub_vc: SubViewportContainer = $SubViewportContainer
@@ -80,6 +85,11 @@ var audio_enabled: bool = true
 ## HUD nameplates for agents, the Master, lot signs and portal markers (VIS-UI-01/02).
 var nameplates: WorldNameplates
 var _prompt_keycap: Label
+## Controls help card (F1 / H) and the first-start "F1 Ajuda" hint (CTRL-01).
+var controls_help_card: ControlsHelpCardScript
+var ui_hints_path: String = UI_HINTS_PATH
+var _help_hint_active: bool = false
+var _help_hint_tween: Tween
 
 var _ambient_bed: AmbientBed
 var _sfx_player: AudioStreamPlayer
@@ -155,6 +165,7 @@ func _ready() -> void:
 	_setup_builder_system()
 	_setup_floor_selector_hud()
 	_setup_elevator_hud()
+	_setup_controls_help()
 	_apply_fantasy_hud_style()
 	_sync_master_input_state()
 
@@ -542,8 +553,8 @@ func _layout_prompt() -> void:
 	prompt_label.offset_left = -w * 0.5
 	prompt_label.offset_right = w * 0.5
 
-## "[E] Falar com Hermes" -> {key: "E", text: "Falar com Hermes"} (VIS-UI-03): the key is
-## drawn as a keycap. "[E] / WASD: Levantar" keeps its tail as text.
+## "[F] Falar com Hermes" -> {key: "F", text: "Falar com Hermes"} (VIS-UI-03): the key is
+## drawn as a keycap. "[F] / WASD: Levantar" keeps its tail as text.
 static func split_prompt(text: String) -> Dictionary:
 	var t := text.strip_edges()
 	if t.begins_with("["):
@@ -570,6 +581,107 @@ func _refresh_prompt_visibility() -> void:
 		or (pet_panel != null and pet_panel.visible)
 	)
 	prompt_label.visible = (prompt_label.text != "") and (not builder_active) and (not modal_open)
+
+## --- Controls help (CTRL-01) ---------------------------------------------------
+
+func _setup_controls_help() -> void:
+	var hud := get_node_or_null("HUD") as CanvasLayer
+	if hud == null:
+		return
+	controls_help_card = ControlsHelpCardScript.new()
+	hud.add_child(controls_help_card)
+	controls_help_card.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	controls_help_card.position = Vector2(18, 64)
+	controls_help_card.setup(input_settings, localization)
+	if input_settings != null and not input_settings.bindings_updated.is_connected(_on_bindings_updated):
+		input_settings.bindings_updated.connect(_on_bindings_updated)
+	_start_help_hint()
+
+func _on_bindings_updated(_bindings: Dictionary) -> void:
+	_refresh_hud()
+	if floor_selector_hud != null and floor_selector_hud.has_method("refresh_key_hints"):
+		floor_selector_hud.refresh_key_hints()
+
+## F1 (remappable "controls_help"); H too, while no action is bound to H.
+func is_help_key(key: InputEventKey) -> bool:
+	if key == null or key.ctrl_pressed or key.alt_pressed or key.meta_pressed:
+		return false
+	if _matches_action_key("controls_help", key, KEY_F1):
+		return true
+	var kc := key.keycode if key.keycode != KEY_NONE else key.physical_keycode
+	return kc == KEY_H and (input_settings == null or input_settings.find_conflict("", KEY_H) == "")
+
+func _matches_action_key(action_id: String, key: InputEventKey, fallback: int) -> bool:
+	if input_settings != null:
+		return input_settings.matches_key(action_id, key)
+	return key.keycode == fallback
+
+func toggle_controls_help() -> void:
+	if controls_help_card == null:
+		return
+	controls_help_card.toggle()
+	if controls_help_card.visible:
+		_hide_help_hint(false)
+
+func help_hint_text() -> String:
+	var key_lbl := input_settings.get_key_label("controls_help") if input_settings != null else "F1"
+	if localization != null:
+		return localization.t("hud.hints_minimal", {"help": key_lbl})
+	return "%s Ajuda" % key_lbl
+
+## Tiny "F1 Ajuda" note at the first start only; it fades out after a few seconds.
+func _start_help_hint() -> void:
+	_help_hint_active = not _help_hint_seen()
+	var hint_lbl := get_node_or_null("HUD/BottomBar/ControlsHint") as Label
+	if hint_lbl == null:
+		return
+	hint_lbl.text = help_hint_text()
+	hint_lbl.visible = _help_hint_active
+	hint_lbl.modulate.a = 1.0
+	if not _help_hint_active:
+		return
+	get_tree().create_timer(HELP_HINT_SECONDS).timeout.connect(func() -> void: _hide_help_hint(true))
+
+func _hide_help_hint(fade: bool) -> void:
+	if not _help_hint_active:
+		return
+	_help_hint_active = false
+	_mark_help_hint_seen()
+	var hint_lbl := get_node_or_null("HUD/BottomBar/ControlsHint") as Label
+	if hint_lbl == null:
+		return
+	if not fade or not hint_lbl.is_inside_tree():
+		hint_lbl.visible = false
+		return
+	if _help_hint_tween != null and _help_hint_tween.is_valid():
+		_help_hint_tween.kill()
+	_help_hint_tween = hint_lbl.create_tween()
+	_help_hint_tween.tween_property(hint_lbl, "modulate:a", 0.0, 0.8)
+	_help_hint_tween.tween_callback(func() -> void:
+		hint_lbl.visible = false
+		hint_lbl.modulate.a = 1.0
+	)
+
+func is_help_hint_showing() -> bool:
+	return _help_hint_active
+
+func _help_hint_seen() -> bool:
+	if not FileAccess.file_exists(ui_hints_path):
+		return false
+	var f := FileAccess.open(ui_hints_path, FileAccess.READ)
+	if f == null:
+		return false
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	return parsed is Dictionary and bool((parsed as Dictionary).get("help_hint_seen", false))
+
+func _mark_help_hint_seen() -> void:
+	if not _persist_state_enabled:
+		return
+	var f := FileAccess.open(ui_hints_path, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify({"help_hint_seen": true}))
+		f.close()
 
 func _on_object_inspected(title: String, detail: String) -> void:
 	inspector_title.text = title
@@ -608,9 +720,12 @@ func _refresh_hud() -> void:
 	audio_button.text = "Som: ON" if audio_enabled else "Som: OFF"
 	if wall_button != null and smart_walls != null:
 		wall_button.text = "%s [V]" % smart_walls.get_mode_label()
-	var hint_lbl := $HUD/BottomBar/ControlsHint as Label
-	if hint_lbl != null and localization != null:
-		hint_lbl.text = localization.t("hud.hints_minimal")
+	var hint_lbl := get_node_or_null("HUD/BottomBar/ControlsHint") as Label
+	if hint_lbl != null:
+		hint_lbl.text = help_hint_text()
+		hint_lbl.visible = _help_hint_active
+	if controls_help_card != null:
+		controls_help_card.refresh()
 	var builder_active := builder_controller != null and builder_controller.is_active
 	var top_bar := $HUD/TopBar as Control
 	var bottom_bar := $HUD/BottomBar as Control
@@ -907,10 +1022,12 @@ func _sync_preferences_to_backend() -> void:
 	for def in InputSettingsScript.ACTION_DEFINITIONS:
 		var aid := str(def["id"])
 		var kc := input_settings.get_keycode(aid)
+		if kc <= 0:
+			continue # unbound after a migration: nothing to mirror
 		var label := OS.get_keycode_string(kc)
 		controls_patch[aid] = {
 			"action": aid,
-			"category": "interface" if aid in ["pause_menu", "master_central"] else ("builder" if aid in ["toggle_builder", "builder_rotate"] else ("camera" if aid in ["toggle_camera", "smart_walls"] else ("interaction" if aid == "interact" else "movement"))),
+			"category": "interface" if aid in ["pause_menu", "master_central", "open_pets", "controls_help"] else ("builder" if aid in ["toggle_builder", "builder_rotate"] else ("camera" if aid in ["toggle_camera", "smart_walls", "camera_rotate_left", "camera_rotate_right"] else ("interaction" if aid == "interact" else "movement"))),
 			"labelKey": str(def["label_key"]),
 			"keyLabel": label,
 			"physicalCode": "Key%s" % label if label.length() == 1 else label,
@@ -1301,7 +1418,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key := event as InputEventKey
 		if key.pressed and not key.echo:
 			var is_esc := key.keycode == KEY_ESCAPE or (input_settings != null and input_settings.matches_key("pause_menu", key))
-			if is_esc:
+			if is_esc and controls_help_card != null and controls_help_card.visible:
+				controls_help_card.close()
+				get_viewport().set_input_as_handled()
+			elif is_help_key(key):
+				toggle_controls_help()
+				get_viewport().set_input_as_handled()
+			elif is_esc:
 				if inspector_panel != null and inspector_panel.visible:
 					inspector_panel.visible = false
 				elif graphics_panel != null and graphics_panel.visible:
@@ -1315,7 +1438,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif key.keycode == KEY_G and master.input_enabled:
 				_on_toggle_graphics_pressed()
 				get_viewport().set_input_as_handled()
-			elif key.keycode == KEY_P and master.input_enabled and pet_panel != null:
+			elif _matches_action_key("open_pets", key, KEY_P) and master.input_enabled and pet_panel != null:
 				open_pet_customizer()
 				get_viewport().set_input_as_handled()
 			elif key.keycode == KEY_C and master.input_enabled and conversation_panel != null:
@@ -1405,10 +1528,11 @@ func _apply_fantasy_hud_style() -> void:
 		env_label.add_theme_font_size_override("font_size", 17)
 	var hint_lbl := get_node_or_null("HUD/BottomBar/ControlsHint") as Label
 	if hint_lbl != null:
+		# Small, quiet "F1 Ajuda" note (CTRL-01): no permanent controls ribbon.
 		hint_lbl.add_theme_stylebox_override("normal", MansionUIStyle.ribbon())
-		hint_lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.84))
+		hint_lbl.add_theme_color_override("font_color", MansionNoirTheme.COLOR_TEXT_SECONDARY)
 		hint_lbl.add_theme_constant_override("outline_size", 0)
-		hint_lbl.add_theme_font_size_override("font_size", 14)
+		hint_lbl.add_theme_font_size_override("font_size", 12)
 	if prompt_label != null:
 		prompt_label.add_theme_stylebox_override("normal", MansionUIStyle.prompt(48 if (_prompt_keycap != null and _prompt_keycap.visible) else 16))
 		prompt_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.80))
@@ -1422,7 +1546,10 @@ func _apply_fantasy_hud_style() -> void:
 			_prompt_keycap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_prompt_keycap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			_prompt_keycap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			_prompt_keycap.add_theme_stylebox_override("normal", MansionUIStyle.keycap())
+			# Champagne keycap (Mansion Noir #C5AA72) with ink text: the key stands out.
+			var cap_style := MansionUIStyle.keycap()
+			cap_style.bg_color = MansionUIStyle.GOLD
+			_prompt_keycap.add_theme_stylebox_override("normal", cap_style)
 			_prompt_keycap.add_theme_color_override("font_color", MansionUIStyle.INK)
 			_prompt_keycap.add_theme_font_size_override("font_size", 14)
 			_prompt_keycap.custom_minimum_size = Vector2(26, 24)

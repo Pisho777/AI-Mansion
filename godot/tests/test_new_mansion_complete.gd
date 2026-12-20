@@ -142,7 +142,7 @@ func _run() -> void:
 	_assert(p_mansion_in.y > 0.40 and p_mansion_in.z < 11.5, "MasterPlayer climbs Mansion Front entrance stairs into Entrance Hall (pos=%s)" % p_mansion_in)
 
 	# ----------------------------------------------------------
-	# 4. Integrated 3-Floor Elevator + Auto-HUD + Locking Doors + [E] Call
+	# 4. Integrated 3-Floor Elevator + Auto-HUD + Locking Doors + [F] Call
 	# ----------------------------------------------------------
 	var elev := get_first_node_in_group("elevators") as ElevatorSystemScript
 	_assert(elev != null, "MansionElevator registered in 'elevators' group")
@@ -155,7 +155,7 @@ func _run() -> void:
 			await process_frame
 		_assert(elev.current_storey == 0 and elev.get("_open_amount") > 0.75, "Elevator doors auto-open on Master approach at Floor 1 (open=%.2f)" % float(elev.get("_open_amount")))
 
-		# Step inside cabin (9.5, 0.5, 0.0) -> ElevatorHUD opens automatically (NO [E] needed!)
+		# Step inside cabin (9.5, 0.5, 0.0) -> ElevatorHUD opens automatically (NO [F] needed!)
 		master.global_position = Vector3(9.5, 0.5, 0.0)
 		await _step_frames(6)
 		_assert(elev.is_player_inside() and elevator_hud.visible, "ElevatorHUD opens automatically upon stepping inside cabin")
@@ -179,13 +179,13 @@ func _run() -> void:
 		await _step_frames(8)
 		_assert(not elev.is_player_inside() and not elevator_hud.visible, "ElevatorHUD closes automatically after leaving cabin")
 
-		# Call from Floor 2 panel [E] while elevator is at Subsolo (-1)
+		# Call from Floor 2 panel [F] while elevator is at Subsolo (-1)
 		var call_f2: Node = null
 		for item in get_nodes_in_group("interactables"):
 			if item is ElevatorSystemScript.ElevatorCallInteractable and int(item.get("floor_storey")) == 1:
 				call_f2 = item
 				break
-		_assert(call_f2 != null and call_f2.call("is_interaction_possible"), "Floor 2 [E] call button enabled while cabin is at Subsolo")
+		_assert(call_f2 != null and call_f2.call("is_interaction_possible"), "Floor 2 [F] call button enabled while cabin is at Subsolo")
 		if call_f2 != null:
 			call_f2.call("interact", master)
 			var w2 := 0
@@ -193,7 +193,7 @@ func _run() -> void:
 				await physics_frame
 				await process_frame
 				w2 += 1
-			_assert(elev.current_storey == 1 and not call_f2.call("is_interaction_possible"), "Floor 2 [E] call brought cabin to Floor 2 and disabled redundant [E] prompt")
+			_assert(elev.current_storey == 1 and not call_f2.call("is_interaction_possible"), "Floor 2 [F] call brought cabin to Floor 2 and disabled redundant [F] prompt")
 
 	# ----------------------------------------------------------
 	# 5. All 3 AutoGates (South, East, West) for Player AND NPC/Maid + NavMesh

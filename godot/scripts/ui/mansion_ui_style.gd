@@ -75,7 +75,7 @@ static func keycap() -> StyleBoxFlat:
 	return sb
 
 
-## Interaction prompt ("[E] Interagir").
+## Interaction prompt ("[F] Interagir").
 static func prompt(pad_left: int = 14) -> StyleBoxFlat:
 	var sb := _base(Color(0.067, 0.071, 0.094, 0.88), 10, 14, 6)
 	sb.content_margin_left = pad_left

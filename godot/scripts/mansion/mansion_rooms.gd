@@ -1,6 +1,8 @@
 class_name MansionRooms
 extends RefCounted
 
+const InteractionPrompt := preload("res://scripts/ui/interaction_prompt.gd")
+
 ## Modular room & resort decorator for the 3-floor AI MANSION (Godot 4.7).
 ## Instantiates verified .glb furniture, bespoke architectural luxury props,
 ## accent lighting, POIs, and WorldInteractable anchors inside the Objects node
@@ -188,7 +190,7 @@ func _spawn_anchor(
 	var wi := WorldInteractable.new()
 	wi.name = node_name
 	wi.interact_kind = "anchor"
-	wi.title = prompt.trim_prefix("[E] ")
+	wi.title = InteractionPrompt.strip_key(prompt)
 	wi.anchor_local_offset = local_offset
 	wi.anchor_facing = facing
 	wi.anchor_animation = anim
@@ -640,7 +642,7 @@ func _populate_cellar(parent: Node3D) -> void:
 
 	# Wine bar counter at X=-9.2, Z=8.2
 	_spawn_glb(g, "CellarWineBar", "furniture_kitchen_island.glb", Vector3(-9.4, 0.0, 8.2), 90.0, Vector3(0.75, 0.98, 0.82), Vector3(1.65, 0.98, 0.85))
-	_spawn_anchor(g, "Anchor_Cellar", "[E] Degustar na Adega", Vector3(-14.45, 0.0, 7.05), Vector3(0.0, 0.16, 0.0), "south", "sitting")
+	_spawn_anchor(g, "Anchor_Cellar", "Degustar na Adega", Vector3(-14.45, 0.0, 7.05), Vector3(0.0, 0.16, 0.0), "south", "sitting")
 	_spawn_glb(g, "CellarLamp", "lamp_floor.glb", Vector3(-18.6, 0.0, 5.1), 0.0, Vector3.ONE, Vector3(0.45, 1.8, 0.45))
 	_info(g, "Info_Cellar", "Adega & Sala de Degustação", "Garrafas raras climatizadas em nogueira, mesa de degustação para 8 pessoas e bar.", Vector3(-18.2, 0.0, 6.2))
 
@@ -872,7 +874,7 @@ func _populate_living_room(parent: Node3D) -> void:
 	var piano_pos := Vector3(-9.5, 0.0, 9.0)
 	_spawn_glb(g, "GrandPiano", "decor_piano_grand.glb", piano_pos, 0.0, Vector3.ONE, Vector3(1.7, 1.0, 1.9))
 	_spawn_seat(g, "PianoBench", "bench_garden.glb", Vector3(-9.5, 0.0, 10.45), piano_pos, "chair", Vector3(0.65, 0.68, 0.65), Vector3(0.9, 0.65, 0.5))
-	_spawn_anchor(g, "Anchor_Piano", "[E] Tocar Piano de Cauda", Vector3(-9.5, 0.0, 10.45), Vector3(0.0, 0.16, 0.0), "north", "sitting")
+	_spawn_anchor(g, "Anchor_Piano", "Tocar Piano de Cauda", Vector3(-9.5, 0.0, 10.45), Vector3(0.0, 0.16, 0.0), "north", "sitting")
 
 	# Chic cocktail bar counter + 3 bar stools
 	_spawn_glb(g, "CocktailBar", "furniture_kitchen_island.glb", Vector3(-9.8, 0.0, 5.45), 0.0, Vector3(0.88, 1.02, 0.82), Vector3(1.9, 1.0, 0.85))
@@ -924,7 +926,7 @@ func _populate_kitchen(parent: Node3D) -> void:
 	_spawn_seat(g, "BistroChair_S", "furniture_dining_chair.glb", Vector3(10.5, 0.0, -3.15), bistro_pos, "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
 	_spawn_seat(g, "BistroChair_W", "furniture_dining_chair.glb", Vector3(9.35, 0.0, -4.3), bistro_pos, "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
 	_spawn_seat(g, "BistroChair_E", "furniture_dining_chair.glb", Vector3(11.65, 0.0, -4.3), bistro_pos, "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
-	_spawn_anchor(g, "Anchor_Bistro", "[E] Sentar na Copa", Vector3(9.35, 0.0, -4.3), Vector3(0.0, 0.16, 0.0), "east", "sitting")
+	_spawn_anchor(g, "Anchor_Bistro", "Sentar na Copa", Vector3(9.35, 0.0, -4.3), Vector3(0.0, 0.16, 0.0), "east", "sitting")
 
 
 func _populate_pantry(parent: Node3D) -> void:
@@ -971,7 +973,7 @@ func _populate_dining_room(parent: Node3D) -> void:
 		_spawn_seat(g, "DiningChair_S_%d" % i, "furniture_dining_chair.glb", Vector3(cx, 0.0, 9.75), Vector3(cx, 0.0, 8.5), "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
 	_spawn_seat(g, "DiningChair_W", "furniture_dining_chair.glb", Vector3(11.8, 0.0, 8.5), table_pos, "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
 	_spawn_seat(g, "DiningChair_E", "furniture_dining_chair.glb", Vector3(18.2, 0.0, 8.5), table_pos, "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
-	_spawn_anchor(g, "Anchor_Dining", "[E] Sentar na Sala de Jantar", Vector3(15.0, 0.0, 9.75), Vector3(0.0, 0.16, 0.0), "north", "sitting")
+	_spawn_anchor(g, "Anchor_Dining", "Sentar na Sala de Jantar", Vector3(15.0, 0.0, 9.75), Vector3(0.0, 0.16, 0.0), "north", "sitting")
 
 	# Illuminated sideboard/credenza along North wall + drapes/paintings
 	_box_prop(g, "DiningCredenza", Vector3(15.0, 0.45, 5.45), Vector3(3.2, 0.90, 0.52), _mats.walnut_wood(), true)
@@ -1010,7 +1012,7 @@ func _populate_gallery_and_upper_salon(parent: Node3D) -> void:
 	_spawn_seat(g, "SalonArmchair_W", "furniture_armchair_velvet.glb", Vector3(-2.2, 0.0, 8.4), salon_table, "armchair", Vector3.ONE, Vector3(0.9, 1.0, 0.9))
 	_spawn_seat(g, "SalonArmchair_E", "furniture_armchair_velvet.glb", Vector3(2.2, 0.0, 8.4), salon_table, "armchair", Vector3.ONE, Vector3(0.9, 1.0, 0.9))
 	_spawn_seat(g, "BelvedereArmchair", "furniture_armchair_velvet.glb", Vector3(-4.6, 0.0, 10.2), Vector3(-4.6, 0.0, 22.0), "armchair", Vector3.ONE, Vector3(0.9, 1.0, 0.9))
-	_spawn_anchor(g, "Anchor_Belvedere", "[E] Contemplar o Jardim", Vector3(-4.6, 0.0, 10.2), Vector3(0.0, 0.16, 0.0), "south", "sitting")
+	_spawn_anchor(g, "Anchor_Belvedere", "Contemplar o Jardim", Vector3(-4.6, 0.0, 10.2), Vector3(0.0, 0.16, 0.0), "south", "sitting")
 	_spawn_glb(g, "SalonPiano", "piano.glb", Vector3(4.8, 0.0, 6.4), 0.0)
 	_spawn_glb(g, "BelvedereGlobe", "decor_globe_stand.glb", Vector3(5.3, 0.0, 10.8), 0.0, Vector3.ONE, Vector3(0.6, 1.1, 0.6))
 	_spawn_glb(g, "BelvedereLamp", "lamp_floor.glb", Vector3(-5.3, 0.0, 10.8), 0.0, Vector3.ONE, Vector3(0.45, 1.8, 0.45))
@@ -1032,7 +1034,7 @@ func _populate_master_suite(parent: Node3D) -> void:
 	# Super King Canopy Bed (headboard West, facing East) + nightstands & lamps
 	var bed_pos := Vector3(-18.2, 0.0, -7.0)
 	_spawn_bed_nightstands(g, "Master", "furniture_bed_canopy.glb", bed_pos, -90.0, Vector3(1.1, 1.04, 1.12), 1.45)
-	_spawn_anchor(g, "Anchor_MasterBed", "[E] Repousar na Suíte Master", bed_pos, Vector3(0.2, 0.36, 0.0), "east", "sleeping")
+	_spawn_anchor(g, "Anchor_MasterBed", "Repousar na Suíte Master", bed_pos, Vector3(0.2, 0.36, 0.0), "east", "sleeping")
 
 	# Private fireplace on East wall + lounge sofa & armchair
 	_spawn_glb(g, "MasterFireplace", "decor_fireplace_marble.glb", Vector3(-8.55, 0.0, -7.0), 90.0, Vector3.ONE, Vector3(1.9, 1.6, 0.8))
@@ -1231,7 +1233,7 @@ func _populate_pool_terrace(parent: Node3D) -> void:
 	_spawn_parasol(g, "PoolParasol_E_1", Vector3(13.15, deck_y, -19.92), Color(0.96, 0.94, 0.88))
 	_spawn_parasol(g, "PoolParasol_E_2", Vector3(13.15, deck_y, -16.42), Color(0.96, 0.94, 0.88))
 
-	_spawn_anchor(g, "Anchor_PoolLounge", "[E] Relaxar na Piscina", Vector3(-13.2, deck_y, -19.05), Vector3(0.0, 0.16, 0.0), "east", "sitting")
+	_spawn_anchor(g, "Anchor_PoolLounge", "Relaxar na Piscina", Vector3(-13.2, deck_y, -19.05), Vector3(0.0, 0.16, 0.0), "east", "sitting")
 
 
 func _populate_gourmet_pergola(parent: Node3D) -> void:
@@ -1287,7 +1289,7 @@ func _populate_garden(parent: Node3D) -> void:
 
 	# Benches facing the south fountain (outside ±5.5 driveway)
 	_spawn_seat(g, "GardenBench_W", "bench_garden.glb", Vector3(-6.4, 0.0, 21.5), south_fountain, "bench", Vector3.ONE, Vector3(1.4, 0.9, 0.8))
-	_spawn_anchor(g, "Anchor_GardenBench", "[E] Sentar no Jardim", Vector3(-6.4, 0.0, 21.5), Vector3(0.0, 0.16, 0.0), "east", "sitting")
+	_spawn_anchor(g, "Anchor_GardenBench", "Sentar no Jardim", Vector3(-6.4, 0.0, 21.5), Vector3(0.0, 0.16, 0.0), "east", "sitting")
 	_spawn_seat(g, "GardenBench_E", "bench_garden.glb", Vector3(6.4, 0.0, 21.5), south_fountain, "bench", Vector3.ONE, Vector3(1.4, 0.9, 0.8))
 	_spawn_seat(g, "GardenBench_SW", "bench_garden.glb", Vector3(-6.4, 0.0, 25.4), south_fountain, "bench", Vector3.ONE, Vector3(1.4, 0.9, 0.8))
 	_spawn_seat(g, "GardenBench_SE", "bench_garden.glb", Vector3(6.4, 0.0, 25.4), south_fountain, "bench", Vector3.ONE, Vector3(1.4, 0.9, 0.8))

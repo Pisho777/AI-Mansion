@@ -579,7 +579,8 @@ func _refresh_control_rows() -> void:
 		var code := int(_pending_bindings.get(aid, int(def["default_keycode"])))
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(180, 28)
-		btn.text = _t("controls.press_key") if _capturing_action == aid else OS.get_keycode_string(code)
+		var key_text := OS.get_keycode_string(code) if code > 0 else _t("controls.unbound")
+		btn.text = _t("controls.press_key") if _capturing_action == aid else key_text
 		btn.pressed.connect(func() -> void:
 			_capturing_action = aid
 			_controls_status_label.text = _t("controls.press_key")

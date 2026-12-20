@@ -145,7 +145,7 @@ func _run() -> void:
 	_assert(landing_shape_l.disabled and cabin_shape_l.disabled, "Landing & cabin door colliders disable when fully open")
 
 	# ------------------------------------------------------------------
-	# 2. Automatic HUD on Cabin Enter & Close on Exit (no [E] key!)
+	# 2. Automatic HUD on Cabin Enter & Close on Exit (no [F] key!)
 	# ------------------------------------------------------------------
 	player.global_position = Vector3(shaft_center.x, 0.51, shaft_center.y)
 	await _step_physics(4)
@@ -224,13 +224,13 @@ func _run() -> void:
 	_assert(not hud.visible, "ElevatorHUD hides after stepping out on 2º Andar")
 
 	# ------------------------------------------------------------------
-	# 5. [E] ElevatorCallInteractable behavior
+	# 5. [F] ElevatorCallInteractable behavior
 	# ------------------------------------------------------------------
 	# Move player to floor 0 call panel while cabin is IDLE at floor 1
 	var panel_0 := elevator.get_call_panel(0)
 	_assert(panel_0 != null and panel_0.is_in_group("interactables"), "Floor 0 CallPanel exists and is in 'interactables' group")
 	_assert(panel_0.is_interaction_possible(), "CallPanel on floor 0 allows interaction while cabin is on floor 1")
-	_assert(panel_0.get_interact_prompt().begins_with("[E] Chamar Elevador"), "CallPanel prompt describes elevator call: %s" % panel_0.get_interact_prompt())
+	_assert(panel_0.get_interact_prompt().begins_with("[F] Chamar Elevador"), "CallPanel prompt describes elevator call: %s" % panel_0.get_interact_prompt())
 
 	player.global_position = Vector3(shaft_center.x + 1.1, 0.5, shaft_center.y + 2.2)
 	panel_0.interact(player)

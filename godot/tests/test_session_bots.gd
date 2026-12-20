@@ -6,7 +6,7 @@ extends SceneTree
 ## - removal when the session leaves the list
 ## - workstation allocation without overlap (+ spaced fallback slots)
 ## - nameplate text (instance/character, model, real state, not-connected hint)
-## - [E] opens the ConversationPanel on the exact session_id
+## - [F] opens the ConversationPanel on the exact session_id
 ## - interaction ring sits on the floor under props with an elevated pivot
 ## Simulated sessions exist ONLY here; the runtime never invents them.
 ## Run: Godot_v4.7-stable_win64_console.exe --headless --path godot -s res://tests/test_session_bots.gd
@@ -223,15 +223,15 @@ func _run_tests() -> void:
 	_assert(not mgr.get_bot("s_ollama").nameplate.text.contains("backend offline"), "hint cleared when backend reconnects")
 
 	# ------------------------------------------------------------------
-	# 5. [E] opens the panel on the exact session
+	# 5. [F] opens the panel on the exact session
 	# ------------------------------------------------------------------
 	var opened: Array = []
 	mgr.bot_interacted.connect(func(sid: String, _cid: String) -> void: opened.append(sid))
 	var h2 := mgr.get_bot("s_hermes2")
-	_assert(h2.get_interact_prompt().begins_with("[E]") and h2.get_interact_prompt().contains("Segunda conversa"), "bot [E] prompt names the conversation")
+	_assert(h2.get_interact_prompt().begins_with("[F]") and h2.get_interact_prompt().contains("Segunda conversa"), "bot [F] prompt names the conversation")
 	h2.interact(null)
 	await process_frame
-	_assert(panel.visible, "[E] on a bot opens the ConversationPanel")
+	_assert(panel.visible, "[F] on a bot opens the ConversationPanel")
 	_assert(panel.current_session_id == "s_hermes2" and panel.current_character_id == "hermes", "panel focused on the bot's session_id (%s)" % panel.current_session_id)
 	_assert(opened == ["s_hermes2"], "bot_interacted carries the session_id")
 	panel.close_panel()
@@ -313,7 +313,7 @@ func _run_tests() -> void:
 	_assert(absf(ring.global_position.y - 0.56) < 0.01, "characters keep the ring at their feet")
 
 	# ------------------------------------------------------------------
-	# 8. Main scene wiring (Hermes stays, manager present, [E] on Hermes)
+	# 8. Main scene wiring (Hermes stays, manager present, [F] on Hermes)
 	# ------------------------------------------------------------------
 	for p in ["user://godot_state.json", "user://pets.json", "user://graphics_settings.json"]:
 		_backup_file(p)
@@ -343,11 +343,11 @@ func _run_tests() -> void:
 		hermes.interact(null)
 		await process_frame
 		var cp = main.get("conversation_panel")
-		_assert(cp.visible and cp.current_session_id == "m_hermes", "[E] on Hermes opens its bound session")
+		_assert(cp.visible and cp.current_session_id == "m_hermes", "[F] on Hermes opens its bound session")
 		cp.close_panel()
 		mb.interact(null)
 		await process_frame
-		_assert(cp.visible and cp.current_session_id == "m_codex", "[E] on a main-world bot opens its session")
+		_assert(cp.visible and cp.current_session_id == "m_codex", "[F] on a main-world bot opens its session")
 		cp.close_panel()
 		bm.sync_sessions([])
 		await process_frame

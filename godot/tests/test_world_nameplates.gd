@@ -2,7 +2,7 @@ extends SceneTree
 
 ## VIS-UI-01/02/03: floating nameplates sit on the heads in the frame being drawn,
 ## through the real screen <-> SubViewport mapping, with Portuguese states, zoom tiers,
-## no overlaps, readable lot signs and contextual [E] prompts.
+## no overlaps, readable lot signs and contextual [F] prompts.
 ## Run: Godot_v4.7.2-stable_win64_console.exe --headless --path godot -s res://tests/test_world_nameplates.gd
 
 var _failures: Array[String] = []
@@ -49,10 +49,10 @@ func _run() -> void:
 	_assert(WorldNameplates.zoom_tier(5.0) == "detail" and WorldNameplates.zoom_tier(8.0) == "full", "close zoom shows the state")
 	_assert(WorldNameplates.zoom_tier(14.0) == "name" and WorldNameplates.zoom_tier(23.0) == "hidden", "far zoom: name only, then nothing")
 	_assert(WorldNameplates.zoom_alpha(20.0) > 0.0 and WorldNameplates.zoom_alpha(20.0) < 1.0, "names fade out between 18 and 22.5")
-	var sp: Dictionary = load("res://scripts/main.gd").split_prompt("[E] Falar com Hermes · ocioso")
-	_assert(sp["key"] == "E" and sp["text"] == "Falar com Hermes · ocioso", "prompt split into keycap and text")
-	var sp2: Dictionary = load("res://scripts/main.gd").split_prompt("[E] / WASD: Levantar")
-	_assert(sp2["key"] == "E" and str(sp2["text"]).begins_with("Levantar"), "stand-up prompt reads 'Levantar (ou WASD)'")
+	var sp: Dictionary = load("res://scripts/main.gd").split_prompt("[F] Falar com Hermes · ocioso")
+	_assert(sp["key"] == "F" and sp["text"] == "Falar com Hermes · ocioso", "prompt split into keycap and text")
+	var sp2: Dictionary = load("res://scripts/main.gd").split_prompt("[F] / WASD: Levantar")
+	_assert(sp2["key"] == "F" and str(sp2["text"]).begins_with("Levantar"), "stand-up prompt reads 'Levantar (ou WASD)'")
 
 	# ------------------------------------------------------------ scene
 	var main := (load("res://scenes/main.tscn") as PackedScene).instantiate()
@@ -192,15 +192,15 @@ func _run() -> void:
 	# Contextual prompt fallback names the object.
 	var dummy := StaticBody3D.new()
 	dummy.name = "Anchor_GardenSwing2"
-	_assert(MasterPlayer.interact_prompt_for(dummy) == "[E] Interagir com Garden Swing", "Fallback prompt names the object (%s)" % MasterPlayer.interact_prompt_for(dummy))
+	_assert(MasterPlayer.interact_prompt_for(dummy) == "[F] Interagir com Garden Swing", "Fallback prompt names the object (%s)" % MasterPlayer.interact_prompt_for(dummy))
 	dummy.free()
-	_assert(claude.get_interact_prompt().begins_with("[E] Conversar com Claude"), "Bot prompt: Conversar com <nome>")
+	_assert(claude.get_interact_prompt().begins_with("[F] Conversar com Claude"), "Bot prompt: Conversar com <nome>")
 
 	# Prompt pill: keycap never covers the text, and the pill shrinks back for a shorter prompt.
-	main._on_prompt_changed("[E] Conversar com Antigravity · pesquisando · Sessão de Antigravity")
+	main._on_prompt_changed("[F] Conversar com Antigravity · pesquisando · Sessão de Antigravity")
 	await process_frame
 	var long_w: float = main.prompt_label.size.x
-	main._on_prompt_changed("[E] Falar com Hermes · ocioso")
+	main._on_prompt_changed("[F] Falar com Hermes · ocioso")
 	await process_frame
 	await process_frame
 	var pl: Label = main.prompt_label

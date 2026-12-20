@@ -78,6 +78,22 @@ export function buildDefaultControls(): Record<string, ControlBinding> {
       action: 'interact',
       category: 'interaction',
       labelKey: 'controls.interact',
+      keyLabel: 'F',
+      physicalCode: 'KeyF',
+      godotKeycode: 70,
+    },
+    camera_rotate_left: {
+      action: 'camera_rotate_left',
+      category: 'camera',
+      labelKey: 'controls.camera_rotate_left',
+      keyLabel: 'Q',
+      physicalCode: 'KeyQ',
+      godotKeycode: 81,
+    },
+    camera_rotate_right: {
+      action: 'camera_rotate_right',
+      category: 'camera',
+      labelKey: 'controls.camera_rotate_right',
       keyLabel: 'E',
       physicalCode: 'KeyE',
       godotKeycode: 69,
@@ -130,7 +146,58 @@ export function buildDefaultControls(): Record<string, ControlBinding> {
       physicalCode: 'KeyR',
       godotKeycode: 82,
     },
+    open_pets: {
+      action: 'open_pets',
+      category: 'interface',
+      labelKey: 'controls.open_pets',
+      keyLabel: 'P',
+      physicalCode: 'KeyP',
+      godotKeycode: 80,
+    },
+    controls_help: {
+      action: 'controls_help',
+      category: 'interface',
+      labelKey: 'controls.controls_help',
+      keyLabel: 'F1',
+      physicalCode: 'F1',
+      godotKeycode: 4194332,
+    },
   };
+}
+
+/**
+ * Saved controls from before CTRL-01 had interaction on E and no camera rotation
+ * actions. Interaction moves to F (E now rotates the camera), unless the Master had
+ * chosen another key; a new default that collides with a saved key is left out, so no
+ * two actions ever share a key. Mirrors InputSettings.load_from_disk() in Godot.
+ */
+export function migrateSavedControls(
+  saved: Record<string, ControlBinding> | undefined
+): Record<string, ControlBinding> {
+  const defaults = buildDefaultControls();
+  if (!saved || Object.keys(saved).length === 0) {
+    return defaults;
+  }
+  const result: Record<string, ControlBinding> = { ...saved };
+  const legacy = !('camera_rotate_right' in saved) && !('camera_rotate_left' in saved);
+  const sameKey = (a: ControlBinding, b: ControlBinding): boolean =>
+    a.physicalCode.toLowerCase() === b.physicalCode.toLowerCase();
+  if (legacy && result.interact && result.interact.physicalCode.toLowerCase() === 'keye') {
+    const fTaken = Object.values(result).some(
+      binding => binding.action !== 'interact' && sameKey(binding, defaults.interact!)
+    );
+    if (!fTaken) {
+      result.interact = defaults.interact!;
+    }
+  }
+  for (const [action, binding] of Object.entries(defaults)) {
+    if (action in result) continue;
+    const collides = Object.values(result).some(existing => sameKey(existing, binding));
+    if (!collides) {
+      result[action] = binding;
+    }
+  }
+  return result;
 }
 
 export function buildDefaultPreferences(): AppPreferences {
@@ -198,7 +265,7 @@ export class PreferencesService {
           saved.officeSpace?.floorAssignments ?? defaults.officeSpace!.floorAssignments,
         roomOverrides: saved.officeSpace?.roomOverrides ?? defaults.officeSpace!.roomOverrides,
       },
-      controls: { ...defaults.controls, ...saved.controls },
+      controls: migrateSavedControls(saved.controls),
       ui: { ...defaults.ui, ...saved.ui },
       updatedAt: saved.updatedAt,
     };
@@ -213,22 +280,24 @@ export class PreferencesService {
     const patch = parsed.data;
     const current = this.getPreferences();
 
-    const mergedControls: Record<string, ControlBinding> = { ...current.controls };
+    let mergedControls: Record<string, ControlBinding> = { ...current.controls };
     if (patch.controls) {
       const incomingControls = patch.controls as Record<string, ControlBinding>;
+      // The whole patch is applied first, so swapping two keys in one patch (or the
+      // full map Godot sends) is checked against the final map, not the old one.
+      mergedControls = { ...mergedControls, ...incomingControls };
       for (const [action, binding] of Object.entries(incomingControls)) {
         // Detect duplicate physical key assignments cleanly
-        const conflict = Object.values(mergedControls).find(
-          existing =>
-            existing.action !== action &&
+        const conflict = Object.entries(mergedControls).find(
+          ([otherAction, existing]) =>
+            otherAction !== action &&
             existing.physicalCode.toLowerCase() === binding.physicalCode.toLowerCase()
         );
         if (conflict) {
           throw new ValidationError(
-            `Conflito de atalho: "${binding.keyLabel}" já está atribuído a "${conflict.action}".`
+            `Conflito de atalho: "${binding.keyLabel}" já está atribuído a "${conflict[0]}".`
           );
         }
-        mergedControls[action] = binding;
       }
     }
 

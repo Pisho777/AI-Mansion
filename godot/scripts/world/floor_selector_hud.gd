@@ -9,6 +9,7 @@ signal auto_mode_toggled(enabled: bool)
 signal rotate_camera_requested(delta_step: int)
 
 const DOCK_WIDTH := 56.0
+const InteractionPrompt := preload("res://scripts/ui/interaction_prompt.gd")
 
 var up_button: Button
 var floor_label: Label
@@ -102,19 +103,28 @@ func _build_ui() -> void:
 	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(divider)
 
-	rotate_ccw_button = _make_compact_button("⟲", "Girar câmera -90° [Q / ,]")
+	rotate_ccw_button = _make_compact_button("⟲", "")
 	rotate_ccw_button.name = "RotateCCWBtn"
 	rotate_ccw_button.pressed.connect(func() -> void:
 		rotate_camera_requested.emit(-1)
 	)
 	vbox.add_child(rotate_ccw_button)
 
-	rotate_cw_button = _make_compact_button("⟳", "Girar câmera +90° [.]")
+	rotate_cw_button = _make_compact_button("⟳", "")
 	rotate_cw_button.name = "RotateCWBtn"
 	rotate_cw_button.pressed.connect(func() -> void:
 		rotate_camera_requested.emit(1)
 	)
 	vbox.add_child(rotate_cw_button)
+	refresh_key_hints()
+
+
+## Rotation tooltips name the live keys ("[Q]" / "[E]"), so remapping shows here too.
+func refresh_key_hints() -> void:
+	if rotate_ccw_button != null:
+		rotate_ccw_button.tooltip_text = "Girar câmera -90° [%s]" % InteractionPrompt.action_key_label("camera_rotate_left", "Q")
+	if rotate_cw_button != null:
+		rotate_cw_button.tooltip_text = "Girar câmera +90° [%s]" % InteractionPrompt.action_key_label("camera_rotate_right", "E")
 
 
 func _make_compact_button(label_text: String, tip: String) -> Button:

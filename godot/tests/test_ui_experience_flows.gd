@@ -2,7 +2,7 @@ extends SceneTree
 
 ## End-to-end automated verification for AI MANSION Godot 4.7 UI & UX Reformulation:
 ## - Clean Ambiente A HUD (no permanent dashboards/clutter)
-## - Contextual [E] interactions, priority, and impossibility guards
+## - Contextual [F] interactions, priority, and impossibility guards; F1 help card
 ## - Pause Menu (ESC) world pause without disconnecting backend
 ## - Real InputMap key remapping, conflict detection & persistence
 ## - Key-based Localization (pt-BR / en-US) & persistence
@@ -59,6 +59,7 @@ func _run_tests() -> void:
 		"user://audio_settings.json",
 		"user://graphics_settings.json",
 		"user://godot_state.json",
+		"user://ui_hints.json",
 	]
 	for p in pref_paths:
 		_backup_file(p)
@@ -87,14 +88,40 @@ func _run_tests() -> void:
 	_assert(not title_lbl.visible and not hermes_badge.visible, "Clean World hides permanent title & technical badge")
 	_assert(env_lbl.visible, "Clean World preserves discrete location pill")
 	_assert(not cam_btn.visible and (chat_btn == null or not chat_btn.visible), "Clean World hides permanent toolbar button clutter")
-	_assert(hint_lbl.visible and hint_lbl.text.contains("TAB"), "Clean World keeps minimal interaction hint")
+	# CTRL-01: no permanent controls ribbon; only a small "F1 Ajuda" note on first start.
+	_assert(not hint_lbl.text.contains("[E]") and not hint_lbl.text.contains("Interagir") and not hint_lbl.text.contains("TAB"), "Permanent controls ribbon is gone (%s)" % hint_lbl.text)
+	_assert(hint_lbl.visible and hint_lbl.text.contains("F1"), "First start shows the small F1 help hint (%s)" % hint_lbl.text)
+	var help_card: Control = main.controls_help_card
+	_assert(help_card != null and not help_card.visible, "Controls help card exists and starts closed")
+	var ev_f1 := InputEventKey.new()
+	ev_f1.keycode = KEY_F1
+	ev_f1.pressed = true
+	main._unhandled_input(ev_f1)
+	_assert(help_card.visible, "F1 opens the controls help card")
+	_assert(not main.is_help_hint_showing(), "Opening the help card dismisses the F1 hint")
+	var help_keys: Array = []
+	for row in help_card.row_data():
+		help_keys.append_array(row["keys"])
+	_assert("F" in help_keys and "Q" in help_keys and "E" in help_keys and "Tab" in help_keys and "P" in help_keys and "B" in help_keys, "Help card lists F, Q, E, Tab, B and P from InputSettings (%s)" % str(help_keys))
+	var ev_esc := InputEventKey.new()
+	ev_esc.keycode = KEY_ESCAPE
+	ev_esc.pressed = true
+	main._unhandled_input(ev_esc)
+	_assert(not help_card.visible and not main.pause_menu.visible, "ESC closes the help card before opening the pause menu")
+	var ev_h := InputEventKey.new()
+	ev_h.keycode = KEY_H
+	ev_h.pressed = true
+	main._unhandled_input(ev_h)
+	_assert(help_card.visible, "H (free key) also toggles the help card")
+	main._unhandled_input(ev_h)
+	_assert(not help_card.visible, "H again closes the help card")
 
-	# 2. Contextual [E] Proximity, Priority & Impossibility guard
+	# 2. Contextual [F] Proximity, Priority & Impossibility guard
 	var master: MasterPlayer = main.master
 	var hermes: AIAgentNPC = main.hermes
 	master.global_position = hermes.global_position + Vector3(0.4, 0.0, 0.2)
 	master.call("_update_proximity")
-	_assert(master._last_prompt.begins_with("[E] Falar com Hermes"), "Proximity near Hermes yields the contextual prompt [E] Falar com Hermes (%s)" % master._last_prompt)
+	_assert(master._last_prompt.begins_with("[F] Falar com Hermes"), "Proximity near Hermes yields the contextual prompt [F] Falar com Hermes (%s)" % master._last_prompt)
 
 	# Impossible interactable (light without linked_light) must be skipped cleanly
 	var dummy_light := WorldInteractable.new()
@@ -116,7 +143,7 @@ func _run_tests() -> void:
 		main.cam_rig.set_mode_by_name("follow", false)
 		main._update_smart_walls(true)
 		master.call("_update_proximity")
-		_assert(master._last_prompt == "[E] Consultar acervo da biblioteca", "Storage prop formats clean '[E] Consultar ...' prompt (got '%s')" % master._last_prompt)
+		_assert(master._last_prompt == "[F] Consultar acervo da biblioteca", "Storage prop formats clean '[F] Consultar ...' prompt (got '%s')" % master._last_prompt)
 
 	# 3. ConversationPanel focus lock (no Master movement leak when TextEdit loses focus)
 	var conv: ConversationPanel = main.conversation_panel
@@ -158,13 +185,18 @@ func _run_tests() -> void:
 	var inp: InputSettingsScript = main.input_settings
 	var conflict_res: Dictionary = inp.set_binding("interact", KEY_W)
 	_assert(not bool(conflict_res.get("ok", true)) and str(conflict_res.get("conflict", "")) == "move_up", "Conflict detection rejects binding W to interact")
-	var ok_remap: Dictionary = inp.set_binding("interact", KEY_F)
-	_assert(ok_remap.get("ok", false) and inp.get_keycode("interact") == KEY_F, "Remapping interact to F updates InputMap cleanly")
+	var e_conflict: Dictionary = inp.set_binding("interact", KEY_E)
+	_assert(not bool(e_conflict.get("ok", true)) and str(e_conflict.get("conflict", "")) == "camera_rotate_right", "E is camera rotation: binding interact to E is a conflict")
+	var ok_remap: Dictionary = inp.set_binding("interact", KEY_N)
+	_assert(ok_remap.get("ok", false) and inp.get_keycode("interact") == KEY_N, "Remapping interact to N updates InputMap cleanly")
+	master.global_position = hermes.global_position + Vector3(0.4, 0.0, 0.2)
+	master.call("_update_proximity")
+	_assert(master._last_prompt.begins_with("[N] Falar com Hermes"), "Remapped key shows in the prompt (%s)" % master._last_prompt)
 	inp.save_to_disk()
 
 	var i18n: LocalizationScript = main.localization
 	_assert(i18n.set_locale("en-US", true), "Localization switches to en-US and saves")
-	_assert(hint_lbl.text.contains("Command Center"), "HUD hint immediately updates from i18n key bundle")
+	_assert(hint_lbl.text.contains("Help"), "HUD help hint immediately updates from i18n key bundle (%s)" % hint_lbl.text)
 
 	var aud: AudioSettingsScript = main.audio_settings
 	aud.master_volume = 0.45
@@ -241,7 +273,8 @@ func _run_tests() -> void:
 	await process_frame
 	await process_frame
 
-	_assert(reloaded.input_settings.get_keycode("interact") == KEY_F, "Remapped control (F for interact) persisted across scene reload")
+	_assert(reloaded.input_settings.get_keycode("interact") == KEY_N, "Remapped control (N for interact) persisted across scene reload")
+	_assert(not reloaded.is_help_hint_showing(), "F1 hint is shown only on the first start")
 	_assert(reloaded.localization.current_locale == "en-US", "Selected language persisted across scene reload")
 	_assert(reloaded.audio_settings.master_volume < 0.5, "Saved Audio volume persisted across scene reload")
 

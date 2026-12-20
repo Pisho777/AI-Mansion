@@ -172,7 +172,7 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.92, 0.90, 0.84, 0.88)
 theme_override_colors/font_outline_color = Color(0.05, 0.05, 0.1, 0.92)
 theme_override_constants/outline_size = 4
-text = "WASD Mover  |  [E] Interagir  |  [TAB] Central  |  [ESC] Pausa  |  [B] Construção"
+text = "F1 Ajuda"
 
 [node name="PromptLabel" type="Label" parent="HUD"]
 anchors_preset = 7
@@ -190,7 +190,6 @@ theme_override_colors/font_color = Color(0.99, 0.91, 0.65, 1.0)
 theme_override_colors/font_outline_color = Color(0.05, 0.05, 0.1, 0.95)
 theme_override_constants/outline_size = 4
 horizontal_alignment = 1
-text = "[E] Interagir"
 
 [node name="InspectorPanel" type="PanelContainer" parent="HUD"]
 anchors_preset = 3

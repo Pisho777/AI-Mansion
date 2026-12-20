@@ -12,6 +12,7 @@ enum Mode { FOLLOW, FREE }
 
 const ISO_PITCH_DEG := -35.264
 const ISO_YAW_DEG := 45.0
+const InteractionPrompt := preload("res://scripts/ui/interaction_prompt.gd")
 
 @export var follow_smoothing: float = 8.0
 @export var free_pan_speed: float = 8.5
@@ -145,11 +146,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		var ke := event as InputEventKey
 		if ke.pressed and not ke.echo and not (ke.ctrl_pressed or ke.alt_pressed or ke.meta_pressed):
 			var kc := ke.keycode if ke.keycode != KEY_NONE else ke.physical_keycode
-			if kc == KEY_COMMA or kc == KEY_BRACKETLEFT or kc == KEY_Q:
+			# Q / E (remappable: camera_rotate_left / camera_rotate_right) turn the view
+			# 90° in opposite directions; , . [ ] stay as fixed aliases (CTRL-01).
+			if kc == KEY_COMMA or kc == KEY_BRACKETLEFT or InteractionPrompt.event_matches("camera_rotate_left", ke):
 				rotate_ccw()
 				get_viewport().set_input_as_handled()
 				return
-			if kc == KEY_PERIOD or kc == KEY_BRACKETRIGHT:
+			if kc == KEY_PERIOD or kc == KEY_BRACKETRIGHT or InteractionPrompt.event_matches("camera_rotate_right", ke):
 				rotate_cw()
 				get_viewport().set_input_as_handled()
 				return
