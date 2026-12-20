@@ -33,7 +33,9 @@ import { BUILTIN_WALLPAPERS, DEFAULT_WALLPAPER_ID } from '@shared/constants/work
 import { scanWallpaperEngine, sniffImageType, type ScanOptions } from './wallpaper-engine-scanner';
 
 export const DEFAULT_WORKSTATION_PREFERENCES: WorkstationPreferences = {
-  wallpaperEngineSync: false,
+  // On by default since 2026-12-20 (Pisho): the screens show the user's own wallpapers. Only
+  // project.json and the preview image are read, locally; the switch turns it off and forgets them.
+  wallpaperEngineSync: true,
   customWallpapers: true,
   liveCaptureFps: 8,
   liveCaptureMaxWidth: 1280,
@@ -49,7 +51,8 @@ export interface WallpaperImageConverter {
 }
 
 interface PersistedState {
-  version: 1;
+  /** 2: Wallpaper Engine sync on by default; a v1 "false" was the old default, not a choice. */
+  version: 2;
   preferences: WorkstationPreferences;
   assignments: Record<string, string>;
   wallpaperEngine: Pick<
@@ -57,6 +60,8 @@ interface PersistedState {
     'lastSyncAt' | 'found' | 'skipped' | 'installed' | 'installPath' | 'libraryPaths' | 'lastError'
   >;
   imageEntries: WallpaperEntry[];
+  /** The user chose "Restaurar wallpapers padrão": keep the built-in set until a new draw. */
+  builtinChosen?: boolean;
 }
 
 export interface WallpaperServiceOptions {
@@ -248,9 +253,20 @@ export class WallpaperService {
       const scan = await scanWallpaperEngine(this.scanOptions);
       const fresh: WallpaperEntry[] = [];
       let skipped = scan.skipped;
+      // Previews converted on an earlier sync are reused: no re-decoding on every start.
+      const known = new Map(
+        this.state.imageEntries.filter(e => e.source === 'wallpaper_engine').map(e => [e.id, e])
+      );
       for (const project of scan.projects) {
         if (!this.state.preferences.wallpaperEngineSync) break; // turned off mid-scan
         const id = `we:${hashId(project.projectId)}`;
+        const cached = known.get(id);
+        if (cached && existsSync(this.cachePath(id))) {
+          fresh.push({ ...cached, name: project.title.slice(0, 120) || cached.name });
+          continue;
+        }
+        // Yield between decodes: nativeImage is synchronous and the bridge shares this thread.
+        await new Promise<void>(r => setImmediate(r));
         const entry = await this.cacheImage(
           id,
           project.previewPath,
@@ -283,6 +299,7 @@ export class WallpaperService {
       };
       this.removeStaleCache();
       this.repairAssignments();
+      this.moveOffBuiltin();
       this.save();
     } catch (err) {
       this.state.wallpaperEngine.lastError = err instanceof Error ? err.message : String(err);
@@ -330,6 +347,7 @@ export class WallpaperService {
         ? workstationIds
         : Object.keys(this.state.assignments);
     const pool = this.pool().map(e => e.id);
+    this.state.builtinChosen = false;
     let bag: string[] = [];
     for (const id of ids) {
       if (bag.length === 0) bag = shuffle([...pool], this.random);
@@ -343,6 +361,7 @@ export class WallpaperService {
   /** "Restaurar wallpapers padrão": the built-in collection only, redistributed. */
   restoreDefaults(): Record<string, string> {
     const ids = Object.keys(this.state.assignments);
+    this.state.builtinChosen = true;
     let bag: string[] = [];
     for (const id of ids) {
       if (bag.length === 0)
@@ -373,6 +392,20 @@ export class WallpaperService {
     const min = Math.min(...usage.values());
     const candidates = [...usage.entries()].filter(([, n]) => n === min).map(([id]) => id);
     return candidates[Math.floor(this.random() * candidates.length)] ?? DEFAULT_WALLPAPER_ID;
+  }
+
+  /**
+   * Once the user's own images are available, stations still on a built-in wallpaper (the
+   * dark fallback) get one of them, drawn at random with as few repeats as possible.
+   */
+  private moveOffBuiltin(): void {
+    if (this.state.builtinChosen === true || !this.pool().some(e => e.source !== 'builtin')) return;
+    const ids = Object.entries(this.state.assignments)
+      .filter(([, wid]) => wid.startsWith('builtin:'))
+      .map(([ws]) => ws);
+    if (ids.length === 0) return;
+    for (const ws of shuffle(ids, this.random)) this.state.assignments[ws] = this.pickFor(ws);
+    this.onAssignmentsChanged?.(this.getAssignments());
   }
 
   /** Stations whose wallpaper disappeared get another one; the others keep theirs. */
@@ -450,7 +483,7 @@ export class WallpaperService {
 
   private load(): PersistedState {
     const fresh: PersistedState = {
-      version: 1,
+      version: 2,
       preferences: { ...DEFAULT_WORKSTATION_PREFERENCES },
       assignments: {},
       wallpaperEngine: {
@@ -466,13 +499,18 @@ export class WallpaperService {
     };
     if (!existsSync(this.statePath)) return fresh;
     try {
-      const raw = JSON.parse(readFileSync(this.statePath, 'utf8')) as Partial<PersistedState>;
+      const raw = JSON.parse(readFileSync(this.statePath, 'utf8')) as Partial<
+        Omit<PersistedState, 'version'>
+      > & { version?: number };
+      const savedPrefs: Partial<WorkstationPreferences> = { ...(raw.preferences ?? {}) };
+      if (raw.version !== 2) delete savedPrefs.wallpaperEngineSync;
       return {
         ...fresh,
-        preferences: { ...fresh.preferences, ...(raw.preferences ?? {}) },
+        preferences: { ...fresh.preferences, ...savedPrefs },
         assignments:
           raw.assignments && typeof raw.assignments === 'object' ? { ...raw.assignments } : {},
         wallpaperEngine: { ...fresh.wallpaperEngine, ...(raw.wallpaperEngine ?? {}) },
+        builtinChosen: raw.builtinChosen === true,
         imageEntries: Array.isArray(raw.imageEntries)
           ? raw.imageEntries.filter(e => existsSync(this.cachePath(e.id)))
           : [],

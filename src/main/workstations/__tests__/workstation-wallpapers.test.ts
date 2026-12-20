@@ -133,14 +133,72 @@ describe('WallpaperService', () => {
     });
   }
 
-  it('starts with sync off and only built-in wallpapers', async () => {
+  it('starts with sync on and refuses to read the library once it is turned off', async () => {
     const svc = service(makeSteam());
-    expect(svc.getPreferences().wallpaperEngineSync).toBe(false);
+    expect(svc.getPreferences().wallpaperEngineSync).toBe(true);
     expect(svc.listEntries()).toHaveLength(BUILTIN_WALLPAPERS.length);
-    // Refused without consent: the library is not read.
+    svc.updatePreferences({ wallpaperEngineSync: false });
+    // Refused while off: the library is not read.
     const status = await svc.syncWallpaperEngine();
     expect(status.enabled).toBe(false);
     expect(status.found).toBe(0);
+  });
+
+  it('turns sync on for state saved by 1.5.7, where off was only the old default', () => {
+    mkdirSync(join(root, 'state'), { recursive: true });
+    writeFileSync(
+      join(root, 'state', 'workstations.json'),
+      JSON.stringify({ version: 1, preferences: { wallpaperEngineSync: false, liveCaptureFps: 5 } })
+    );
+    const svc = service();
+    expect(svc.getPreferences().wallpaperEngineSync).toBe(true);
+    expect(svc.getPreferences().liveCaptureFps).toBe(5);
+    // A choice saved by this version is kept.
+    svc.updatePreferences({ wallpaperEngineSync: false });
+    expect(service().getPreferences().wallpaperEngineSync).toBe(false);
+  });
+
+  it('moves stations off the dark built-in set once the user wallpapers arrive', async () => {
+    const svc = service(makeSteam());
+    svc.ensureAssigned(['a', 'b', 'c', 'd']);
+    for (const id of Object.values(svc.getAssignments()))
+      expect(id.startsWith('builtin:')).toBe(true);
+    await svc.syncWallpaperEngine();
+    const after = Object.values(svc.getAssignments());
+    expect(after.every(id => id.startsWith('we:'))).toBe(true);
+    // Two previews for four stations: each used twice, no more.
+    expect(new Set(after).size).toBe(2);
+  });
+
+  it('reuses converted previews instead of decoding them again', async () => {
+    let calls = 0;
+    const counting = {
+      toJpeg: (p: string, w: number) => {
+        calls += 1;
+        return fakeConverter.toJpeg(p, w);
+      },
+    };
+    const steam = makeSteam();
+    const mk = () =>
+      new WallpaperService({
+        rootDir: join(root, 'state'),
+        converter: counting,
+        scanOptions: { steamPath: steam, extraSteamPaths: [] },
+      });
+    await mk().syncWallpaperEngine();
+    expect(calls).toBe(2);
+    await mk().syncWallpaperEngine();
+    expect(calls).toBe(2);
+  });
+
+  it('keeps the built-in set after "Restaurar padrão" even when the library syncs again', async () => {
+    const svc = service(makeSteam());
+    await svc.syncWallpaperEngine();
+    svc.ensureAssigned(['a', 'b']);
+    svc.restoreDefaults();
+    await svc.syncWallpaperEngine();
+    for (const id of Object.values(svc.getAssignments()))
+      expect(id.startsWith('builtin:')).toBe(true);
   });
 
   it('imports previews after consent and forgets them when turned off', async () => {

@@ -81,6 +81,7 @@ import { readQuota } from './quotas/quota-readers';
 import {
   createWorkstationHost,
   nativeImageConverter,
+  browserImageDecoder,
   type WorkstationHost,
 } from './workstations/workstation-host';
 import { WindowsLiveCapture } from './workstations/window-capture';
@@ -2820,7 +2821,7 @@ function startBackgroundServices(): void {
             .listAgentProfiles({ includeInactive: true })
             .find(p => p.id === profileId)?.workingDirectory ?? null,
         broadcast: input => bridge.broadcastTransient(input),
-        converter: nativeImageConverter(nativeImage),
+        converter: nativeImageConverter(nativeImage, browserImageDecoder(BrowserWindow)),
         capture:
           process.platform === 'win32'
             ? new WindowsLiveCapture({ BrowserWindow, desktopCapturer })

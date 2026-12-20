@@ -14,6 +14,8 @@ class FeedBackend extends Node:
 	var frames: Dictionary = {}
 	var views: Dictionary = {}
 	var agent_ws := "office_ws_02"
+	## Optional real wallpaper images (--wallpapers=<dir of .jpg>), served like the backend does.
+	var wall_files: Array = []
 
 	func workstation_request(_a: String, _m: int, path: String, body: Dictionary, cb: Callable) -> void:
 		if path == "/v1/workstations/register":
@@ -25,13 +27,15 @@ class FeedBackend extends Node:
 				var id := str(s["workstationId"])
 				views[id] = _view(id)
 				out.append(views[id])
-				assign[id] = walls[i % walls.size()]
+				assign[id] = ("we:%d" % (i % wall_files.size())) if not wall_files.is_empty() else walls[i % walls.size()]
 				i += 1
 			cb.call(true, 200, {"stations": out, "assignments": assign})
 		elif path == "/v1/workstations/wallpapers":
 			var list: Array = []
 			for spec in _specs():
 				list.append({"id": spec["id"], "source": "builtin", "spec": spec})
+			for k in wall_files.size():
+				list.append({"id": "we:%d" % k, "source": "wallpaper_engine", "name": "WE %d" % k})
 			cb.call(true, 200, {"wallpapers": list})
 		elif path.ends_with("/control"):
 			var id := path.get_slice("/", 3)
@@ -54,6 +58,13 @@ class FeedBackend extends Node:
 			cb.call(true, 200, {"station": v2})
 
 	func workstation_fetch_bytes(path: String, cb: Callable) -> void:
+		if path.begins_with("/v1/workstations/wallpapers/"):
+			var k := int(path.get_slice("/", 4).uri_decode().trim_prefix("we:"))
+			if k < wall_files.size():
+				cb.call(true, 200, FileAccess.get_file_as_bytes(wall_files[k]), {"content-type": "image/jpeg"})
+			else:
+				cb.call(false, 404, PackedByteArray(), {})
+			return
 		var id := path.get_slice("/", 3)
 		if not frames.has(id):
 			cb.call(false, 404, PackedByteArray(), {})
@@ -100,12 +111,15 @@ class FeedBackend extends Node:
 
 var out_dir := "user://ws_captures"
 var frames_dir := ""
+var walls_dir := ""
 
 
 func _init() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--out="):
 			out_dir = arg.trim_prefix("--out=")
+		elif arg.begins_with("--wallpapers="):
+			walls_dir = arg.trim_prefix("--wallpapers=")
 		elif arg.begins_with("--frames="):
 			frames_dir = arg.trim_prefix("--frames=")
 	call_deferred("_run")
@@ -141,6 +155,10 @@ func _run() -> void:
 	var director: WorkstationDirector = main.get("workstation_director")
 	var panel: WorkstationPanel = main.get("workstation_panel")
 	var feed := FeedBackend.new()
+	if walls_dir != "":
+		for f in DirAccess.get_files_at(walls_dir):
+			if f.ends_with(".jpg"):
+				feed.wall_files.append(walls_dir.path_join(f))
 	root.add_child(feed)
 	director.bind(feed, master)
 	director._scan_monitors()

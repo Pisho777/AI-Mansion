@@ -4,8 +4,9 @@ import { Badge, Button, Modal, PanelCard, SwitchField } from '../ui';
 
 /**
  * Monitores (WS-WALL-03): wallpapers of the workstation screens and capture settings.
- * Wallpaper Engine sync is off by default; turning it on is the user's consent, asked in a
- * dialog that says exactly what is read. Turning it off forgets the imported previews.
+ * Wallpaper Engine sync is on by default (Pisho, 2026-12-20). Turning it back on after the user
+ * switched it off asks again in a dialog that says exactly what is read. Turning it off forgets
+ * the imported previews.
  */
 
 interface MonitorsCardProps {
