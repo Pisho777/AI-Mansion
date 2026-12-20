@@ -7,6 +7,25 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.5.8] - 2026-12-20 — Teclas novas, menu ⋮, atividade dos agentes e telas ligadas
+
+### Adicionado
+- **Menu ⋮ no canto superior direito:** um pop-up com Modo Construção, Central do Master, Pets, Gráficos, Todos os atalhos e Menu de pausa, cada um com a tecla atual. Substitui o botão "Construir [B]" fixo e a faixa de atalhos.
+- **Teclas novas:** **F** interage, **Q** e **E** giram a câmera. O aviso de interação mostra a tecla em uso e **F1** abre o cartão com todos os atalhos. Teclas salvas antigas migram sozinhas de E para F.
+- **Atividade dos agentes:** linha do tempo salva (migração SQLite `v15_agent_activity_events`) ligando tarefa, execução, sessão e personagem, com a nova subaba Atividade na Central.
+- **Conversa estilo Visual Novel** no jogo, com uma gaveta da atividade técnica do agente.
+- **Builder reorganizado:** barra agrupada, catálogo em grade e inspetor do objeto.
+- **Telas ligadas:** os monitores mostram por padrão papéis de parede reais da biblioteca do Wallpaper Engine do usuário (só a imagem de prévia, o app nunca roda nem altera o Wallpaper Engine). Prévias em GIF usam um quadro do meio, sem quadros pretos.
+
+### Alterado
+- **Monitor de 27" 16:9** em todas as mesas e no Builder, no lugar da tela 2:1. A imagem cabe sem distorção.
+
+### Corrigido
+- NPC aparecia "trabalhando" com o chat vazio: a execução agora fica ligada à tarefa e ao personagem certos.
+- O nome real das ferramentas do Claude Code se perdia na atividade.
+
+---
+
 ## [1.5.7] - 2026-12-20 — Estações de Trabalho e Monitores
 
 ### Adicionado
