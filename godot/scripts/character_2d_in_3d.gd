@@ -453,7 +453,7 @@ func _on_animation_finished() -> void:
 		play_named_animation(_return_anim_id if _return_anim_id != "" else "idle_%s" % facing, true)
 
 
-## Real-input reactions (3D only): the Master walked up to this character or pressed [E].
+## Real-input reactions (3D only): the Master walked up to this character or pressed [F].
 ## They never replace an operational animation: a busy agent only turns its head/body.
 func on_master_approached(master: Node3D) -> void:
 	if chibi_visual == null or master == null:

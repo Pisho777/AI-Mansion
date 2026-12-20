@@ -2,6 +2,7 @@
   "id": "dining_table",
   "name": "Mesa de Jantar",
   "category": "mesas",
+  "subcategory": "jantar",
   "description": "Mesa retangular de jantar com multiplas posicoes de apoio no tampo.",
   "model_path": "res://assets/models/furniture_dining_table.glb",
   "dimensions": {

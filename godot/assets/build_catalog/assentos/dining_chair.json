@@ -2,6 +2,7 @@
   "id": "dining_chair",
   "name": "Cadeira de Jantar",
   "category": "assentos",
+  "subcategory": "jantar",
   "description": "Cadeira classica com encosto alto para mesas de jantar.",
   "model_path": "res://assets/models/furniture_dining_chair.glb",
   "dimensions": {

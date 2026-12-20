@@ -2,6 +2,7 @@
   "id": "sofa_emerald",
   "name": "Sofa Esmeralda",
   "category": "assentos",
+  "subcategory": "sala",
   "description": "Sofa amplo de tres lugares estofado em verde esmeralda.",
   "model_path": "res://assets/models/furniture_sofa_emerald.glb",
   "dimensions": {

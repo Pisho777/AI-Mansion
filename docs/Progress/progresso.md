@@ -3737,7 +3737,21 @@ Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 
 | Verificação | `npm run build`, `typecheck` e `lint` sem erros; `npm test` **64 arquivos / 524 testes aprovados, 14 `.live` ignorados, 0 falhas** (com assets git-ignorados copiados de `exciting-hawking` e `godot --import`). |
 | Checkbox atualizada | Não se aplica |
 
-## 96. Estações de trabalho, monitores e integração com agentes (`WS-SYS-01`)
+## 96. Reformulação da Experiência Visual, Observabilidade e Interação (`GAME-EXP-OBS`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-19 |
+| Agente | Claude (thread de projeto, pedido do Pisho), coordenador com subagentes para VN, Builder e controles |
+| Branch | `claude/project-thread-75uqqi` (a partir de `main` `5473b45` / `v1.5.6`), sem push |
+| Commits | `b2d0ad8` observabilidade, `375e507` aba Atividade, `abda299` Builder, `8c79d6f` controles, `d097f8b` conversa VN, `2c8de26` teste de paleta, `747d7f3` placas sob o HUD |
+| Entregue | Timeline de atividade persistida (migração `v15_agent_activity_events`) ligando tarefa, execução, sessão e personagem; causa raiz do "NPC trabalhando com chat vazio" corrigida na origem; `/v1/activity`, `/v1/activity/summary`, WS `activity.appended` e IPC; subaba Atividade na Central; conversa Visual Novel no Godot com gaveta técnica; Builder com barra agrupada, catálogo em grade, miniaturas e inspetor; Q/E câmera, F interagir, indicador [F] e ajuda F1; paleta React↔Godot testada. |
+| Verificação | `npm test` 68 arquivos / 561 aprovados / 0 falhas; testes Godot novos e afetados aprovados; 7 falhas antigas (SmartWall e superfície da sala de música) iguais na `main` 1.5.6. Capturas fora da tela em `%TEMP%\aim-game-exp-shots`, `aim-vn-shots` e `aim-builder-shots`. |
+| Pendente | Validação no app real com Claude Code e Hermes (aguarda autorização para abrir janelas); merge e release só com autorização do Pisho. |
+| Relatório | `docs/Reports/game-experience-observability-redesign-report.md` |
+| Checkbox atualizada | Não se aplica |
+
+## 97. Estações de trabalho, monitores e integração com agentes (`WS-SYS-01`)
 
 | Campo | Preenchimento |
 | --- | --- |

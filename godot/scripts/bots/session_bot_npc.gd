@@ -1,9 +1,11 @@
 class_name SessionBotNPC
 extends Character2DIn3D
 
+const InteractionPrompt := preload("res://scripts/ui/interaction_prompt.gd")
+
 ## One active conversation or organizational agent profile drawn as a bot in the world.
 ## Everything it shows comes from the backend's ActiveSessionView or officeRoster entry:
-## it never invents activity. Pressing [E] near it asks the BotNPCManager to open the
+## it never invents activity. Pressing [F] near it asks the BotNPCManager to open the
 ## ConversationPanel on this exact session/profile.
 
 signal bot_interacted(bot: SessionBotNPC)
@@ -613,7 +615,7 @@ func _play_state_animation() -> void:
 
 
 func get_interact_prompt() -> String:
-	return "[E] Conversar com %s · %s" % [get_character_name(), get_title()]
+	return InteractionPrompt.format("Conversar com %s · %s" % [get_character_name(), get_title()])
 
 
 ## Status key for the HUD: backend down or session not connected win over the state.

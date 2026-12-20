@@ -1,6 +1,8 @@
 class_name WorldInteractable
 extends StaticBody3D
 
+const InteractionPrompt := preload("res://scripts/ui/interaction_prompt.gd")
+
 ## Interactive 3D prop, furniture anchor, light, or portal in AI MANSION (Godot 4.7).
 
 signal portal_triggered(target_env: String, spawn_pos: Vector3)
@@ -31,15 +33,15 @@ func is_interaction_possible() -> bool:
 func get_interact_prompt() -> String:
 	match interact_kind:
 		"portal":
-			return "[E] %s" % title
+			return InteractionPrompt.format(title)
 		"light":
-			return "[E] Alternar %s" % title
+			return InteractionPrompt.format("Alternar %s" % title)
 		"anchor":
-			return "[E] %s" % title
+			return InteractionPrompt.format(title)
 		"storage":
-			return "[E] Consultar %s" % title
+			return InteractionPrompt.format("Consultar %s" % title)
 		_:
-			return "[E] Consultar %s" % title
+			return InteractionPrompt.format("Consultar %s" % title)
 
 func interact(_master: Node) -> void:
 	if not is_interaction_possible():

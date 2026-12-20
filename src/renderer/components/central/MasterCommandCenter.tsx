@@ -122,7 +122,7 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
   const selectedChar = characters.find(c => c.id === centralAgentId);
   const pageSubtitle =
     centralTab === 'agents' && selectedChar
-      ? `${selectedChar.name} — ${t.central.agents.subtabs[agentDetailSubtab]}`
+      ? `${selectedChar.name} — ${agentDetailSubtab === 'activity' ? 'Atividade' : t.central.agents.subtabs[agentDetailSubtab]}`
       : undefined;
 
   const totalAlerts = pendingApprovals.length + (usageSummary?.evaluations.length ?? 0);

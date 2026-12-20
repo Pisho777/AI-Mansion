@@ -2,6 +2,7 @@
   "id": "column_classical",
   "name": "Coluna Classica",
   "category": "arquitetura",
+  "subcategory": "colunas",
   "description": "Coluna arquitetonica estriada para sustentacao e composicao espacial.",
   "model_path": "res://assets/models/decor_column_classical.glb",
   "dimensions": {

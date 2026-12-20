@@ -57,7 +57,15 @@ export type CentralTabId =
   | 'system';
 
 export type AgentDetailSubtabId =
-  'conversation' | 'profile' | 'personality' | 'role' | 'model' | 'usage' | 'tasks' | 'history';
+  | 'conversation'
+  | 'activity'
+  | 'profile'
+  | 'personality'
+  | 'role'
+  | 'model'
+  | 'usage'
+  | 'tasks'
+  | 'history';
 
 export type AISettingsSubtabId =
   'overview' | 'providers' | 'quotas' | 'credentials' | 'models' | 'usage' | 'bindings';

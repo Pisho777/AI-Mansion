@@ -22,7 +22,7 @@ func is_interaction_possible() -> bool:
 
 
 func get_interact_prompt() -> String:
-	return "[E] Desbloquear %s" % title
+	return InteractionPrompt.format("Desbloquear %s" % title)
 
 
 func interact(_master: Node) -> void:

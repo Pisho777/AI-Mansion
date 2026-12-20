@@ -1160,3 +1160,4 @@ export * from './operations';
 export * from './agenda';
 export * from './provider-quota';
 export * from './workstation';
+export * from './activity';

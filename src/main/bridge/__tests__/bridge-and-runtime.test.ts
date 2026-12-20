@@ -3,6 +3,8 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import type { AgentActivityPage, AgentActivitySummary } from '@shared/types/activity';
+import { ActivityRepository } from '../../persistence/activity-repository';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -642,6 +644,128 @@ describe('WS Codec + LocalBridgeServer + MansionRuntime', () => {
     expect(histJson.messages).toHaveLength(2);
     expect(histJson.messages[1]?.status).toBe('completed');
     expect(histJson.messages[1]?.content).toBe('Olá Master, tudo verificado.');
+  });
+
+  it('records a conversation turn in the persisted activity timeline (HTTP, WS, after reopen)', async () => {
+    await wsClient.connect(wsUrl, token);
+    await wsClient.waitForEnvelope(e => e.event_type === 'system.welcome');
+    const auth = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+    const sessRes = await fetch(`${baseUrl}/v1/sessions`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ characterId: 'hermes', title: 'Atividade' }),
+    });
+    const { session } = (await sessRes.json()) as { session: { id: string } };
+    await fetch(`${baseUrl}/v1/sessions/${session.id}/messages`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ characterId: 'hermes', content: 'Pesquise o clima' }),
+    });
+    await wsClient.waitForEnvelope(
+      e => e.event_type === 'message.completed' && e.session_id === session.id
+    );
+    const appended = await wsClient.waitForEnvelope(
+      e => e.event_type === 'activity.appended' && e.session_id === session.id
+    );
+    expect((appended.payload.event as { characterId: string }).characterId).toBe('hermes');
+
+    const res = await fetch(`${baseUrl}/v1/activity?characterId=hermes`, { headers: auth });
+    const page = (await res.json()) as AgentActivityPage & { ok: boolean };
+    expect(page.ok).toBe(true);
+    const kinds = page.events.map(e => e.kind);
+    expect(kinds).toContain('tool_started');
+    expect(kinds).toContain('message_completed');
+    const tool = page.events.find(e => e.kind === 'tool_started');
+    expect(tool?.toolName).toBe('web_search');
+    expect(tool?.sessionId).toBe(session.id);
+    // ordered, no duplicates
+    const seqs = page.events.map(e => e.sequence);
+    expect([...seqs].sort((a, b) => a - b)).toEqual(seqs);
+    expect(new Set(page.events.map(e => e.id)).size).toBe(page.events.length);
+
+    const bad = await fetch(`${baseUrl}/v1/activity/summary`, { headers: auth });
+    expect(bad.status).toBe(400);
+    const sumRes = await fetch(`${baseUrl}/v1/activity/summary?characterId=hermes`, {
+      headers: auth,
+    });
+    const { summary } = (await sumRes.json()) as { summary: AgentActivitySummary };
+    expect(summary.conversationSessionId).toBe(session.id);
+    expect(summary.lastEvent).not.toBeNull();
+
+    const reopened = new MansionDatabase(dbPath);
+    const persisted = new ActivityRepository(reopened.raw).list({ characterId: 'hermes' });
+    expect(persisted.map(e => e.id)).toEqual(page.events.map(e => e.id));
+    reopened.close();
+  });
+
+  it('links an orchestrated execution (no conversation) to its task, profile, files and cwd', async () => {
+    const auth = { Authorization: `Bearer ${token}` };
+    const task = database.createTask({
+      title: 'Ilustrar capa',
+      description: 'Criar a capa',
+      priority: 'normal',
+      status: 'running',
+      assignee: 'hermes',
+      creator: 'master',
+      dependencies: [],
+      subtasks: [],
+      acceptanceCriteria: ['capa.md criada'],
+      metadata: {},
+    } as never);
+    runtime.registerExecutionSession({
+      taskId: task.id,
+      taskTitle: task.title,
+      executionId: 'exe-test',
+      runId: 'run-test',
+      sessionId: 'adapter-session-not-a-conversation',
+      agentId: 'hermes',
+      agentProfileId: null,
+      characterId: 'hermes',
+      channelId: null,
+      cwd: 'D:/AI MANSION Workspace/projetos/capa',
+      startedAt: Date.now(),
+    });
+    runtime.handleOrchestrationEvent({
+      type: 'execution_started',
+      taskId: task.id,
+      executionId: 'exe-test',
+      agentId: 'hermes',
+      message: 'Iniciando',
+      timestamp: Date.now(),
+    } as never);
+    const base = {
+      source: 'hermes',
+      sessionId: 'adapter-session-not-a-conversation',
+      runId: 'run-test',
+      reliability: 'confirmed' as const,
+    };
+    eventBus.emitEvent({
+      ...base,
+      type: 'tool_start',
+      timestamp: Date.now(),
+      sequence: 1,
+      payload: { tool: 'write_file', toolCallId: 'tc1', preview: '{"path":"out/capa.md"}' },
+    });
+
+    const res = await fetch(`${baseUrl}/v1/activity?characterId=hermes`, { headers: auth });
+    const page = (await res.json()) as AgentActivityPage;
+    const tool = page.events.find(e => e.kind === 'tool_started');
+    expect(tool?.taskId).toBe(task.id);
+    expect(tool?.executionId).toBe('exe-test');
+    expect(tool?.sessionId).toBeNull(); // not a conversation
+    expect(tool?.executionSessionId).toBe('adapter-session-not-a-conversation');
+    expect(tool?.cwd).toBe('D:/AI MANSION Workspace/projetos/capa');
+    expect(tool?.files).toEqual([{ path: 'out/capa.md', op: 'write' }]);
+    expect(page.events.some(e => e.kind === 'task_received' && e.taskId === task.id)).toBe(true);
+
+    const sumRes = await fetch(`${baseUrl}/v1/activity/summary?characterId=hermes`, {
+      headers: auth,
+    });
+    const { summary } = (await sumRes.json()) as { summary: AgentActivitySummary };
+    expect(summary.displayState).toBe('using_tool');
+    expect(summary.activeTool?.name).toBe('write_file');
+    expect(summary.cwd).toBe('D:/AI MANSION Workspace/projetos/capa');
+    expect(summary.currentExecution?.executionId).toBe('exe-test');
   });
 
   it('exposes each live conversation as a bot with isolated state (snapshot, WS and HTTP)', async () => {

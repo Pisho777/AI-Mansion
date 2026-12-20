@@ -1,10 +1,12 @@
 class_name ElevatorSystem
 extends Node3D
 
+const InteractionPrompt := preload("res://scripts/ui/interaction_prompt.gd")
+
 ## Reusable multi-storey panoramic elevator for AI MANSION & Office HQ.
 ## Supports arbitrary floor specs, smooth cabin transport with zero fall-through,
 ## proximity auto-opening when idle, locked doors during travel, automatic HUD
-## occupancy detection, exterior [E] call panels, and SmartWallSystem integration.
+## occupancy detection, exterior call panels (interaction key), and SmartWallSystem integration.
 
 signal cabin_occupancy_changed(player_inside: bool, elevator: ElevatorSystem)
 signal cabin_moved(world_y: float, player_inside: bool)
@@ -102,13 +104,13 @@ class ElevatorCallInteractable extends StaticBody3D:
 
 	func get_interact_prompt() -> String:
 		if elevator == null or not is_instance_valid(elevator):
-			return "[E] Chamar Elevador"
+			return InteractionPrompt.format("Chamar Elevador")
 		if elevator.state == ElevatorSystem.State.MOVING:
-			return "[E] Chamar Elevador (em movimento para %s)" % elevator.get_storey_short(elevator.target_storey)
+			return InteractionPrompt.format("Chamar Elevador (em movimento para %s)" % elevator.get_storey_short(elevator.target_storey))
 		var cur_short := elevator.get_storey_short(elevator.current_storey)
 		if cur_short != "":
-			return "[E] Chamar Elevador (está no %s)" % cur_short
-		return "[E] Chamar Elevador"
+			return InteractionPrompt.format("Chamar Elevador (está no %s)" % cur_short)
+		return InteractionPrompt.format("Chamar Elevador")
 
 	func interact(_master: Node) -> void:
 		if elevator != null and is_instance_valid(elevator):
@@ -319,7 +321,7 @@ func _build_shaft_and_cabin() -> void:
 	_add_box_mesh(_shaft_root, "ShaftRoofCap", Vector3(SHAFT_SIZE + 0.12, 0.24, SHAFT_SIZE + 0.12), Vector3(0.0, top_y - 0.12, 0.0), bronze_mat)
 	_add_box_mesh(_shaft_root, "ShaftRoofLED", Vector3(SHAFT_SIZE - 0.30, 0.03, SHAFT_SIZE - 0.30), Vector3(0.0, top_y - 0.24, 0.0), led_mat, false)
 
-	# Per-floor safety rails, front jamb pockets, landing double doors, proximity Area3D, and [E] Call Panel
+	# Per-floor safety rails, front jamb pockets, landing double doors, proximity Area3D, and Call Panel
 	for i in range(_floor_specs.size()):
 		var spec := _floor_specs[i]
 		var s := int(spec["storey"])

@@ -2,6 +2,7 @@
   "id": "hedge_end_cap",
   "name": "Cerca Viva — Terminal",
   "category": "cerca_viva",
+  "subcategory": "segmentos",
   "description": "Peça terminal com fechamento arredondado de folhagem e conector em -X.",
   "model_path": "res://assets/models/hedge_end_cap.glb",
   "dimensions": { "x": 0.75, "y": 1.0, "z": 0.5 },

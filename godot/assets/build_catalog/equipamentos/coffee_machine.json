@@ -2,6 +2,7 @@
   "id": "coffee_machine",
   "name": "Cafeteira Expresso",
   "category": "equipamentos",
+  "subcategory": "cozinha",
   "description": "Maquina de cafe expresso para bancadas e ilhas de cozinha.",
   "model_path": "res://assets/models/coffee_machine.glb",
   "dimensions": {

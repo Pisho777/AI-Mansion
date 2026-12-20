@@ -2,6 +2,7 @@
   "id": "poste_jardim_1",
   "name": "Poste de Jardim 1",
   "category": "iluminacao",
+  "subcategory": "externa",
   "description": "Poste de iluminação ornamental para área externa e caminhos do jardim.",
   "model_path": "res://assets/models/poste_jardim_1.glb",
   "dimensions": {

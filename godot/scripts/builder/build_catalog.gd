@@ -138,6 +138,14 @@ func validate_item_metadata(data: Dictionary) -> Array[String]:
 	if data.has("allowed_floors") and not (data["allowed_floors"] is Array):
 		errors.append("field 'allowed_floors' must be an Array")
 
+	# Optional presentation fields (BUILD-UI): the catalog grid reads them.
+	for opt_str in ["subcategory", "thumbnail_path", "description", "availability"]:
+		if data.has(opt_str) and not (data[opt_str] is String):
+			errors.append("field '%s' must be a String" % opt_str)
+
+	if data.has("metadata") and not (data["metadata"] is Dictionary):
+		errors.append("field 'metadata' must be an Object")
+
 	return errors
 
 
@@ -187,26 +195,60 @@ func get_items_by_category(category: String) -> Array[Dictionary]:
 	return result
 
 
-func search_items(query: String, category: String = "") -> Array[Dictionary]:
+func search_items(query: String, category: String = "", subcategory: String = "") -> Array[Dictionary]:
 	var q := query.strip_edges().to_lower()
 	var pool: Array[Dictionary] = (
 		get_all_items() if category.strip_edges().is_empty()
 		else get_items_by_category(category)
 	)
-	if q.is_empty():
+	var sub := subcategory.strip_edges()
+	if q.is_empty() and sub.is_empty():
 		return pool
 
 	var result: Array[Dictionary] = []
 	for item in pool:
-		var hay := "%s %s %s %s" % [
+		if not sub.is_empty() and str(item.get("subcategory", "")) != sub:
+			continue
+		var hay := "%s %s %s %s %s" % [
 			str(item.get("id", "")),
 			str(item.get("name", "")),
 			str(item.get("category", "")),
+			str(item.get("subcategory", "")),
 			str(item.get("description", "")),
 		]
-		if hay.to_lower().contains(q):
+		if q.is_empty() or hay.to_lower().contains(q):
 			result.append(item)
 	return result
+
+
+## Categories present in the catalog: the known order first, then any new category a
+## dropped-in asset brings (so it shows up without code changes).
+func get_categories(known_order: Array = []) -> Array[String]:
+	var out: Array[String] = []
+	for c in known_order:
+		if _items_by_category.has(str(c)):
+			out.append(str(c))
+	var extra: Array[String] = []
+	for c in _items_by_category.keys():
+		if not out.has(str(c)):
+			extra.append(str(c))
+	extra.sort()
+	out.append_array(extra)
+	return out
+
+
+## Subcategories used by items of `category` (all items when empty), sorted.
+func get_subcategories(category: String = "") -> Array[String]:
+	var out: Array[String] = []
+	for item_id in _items_by_id.keys():
+		var item := _items_by_id[item_id] as Dictionary
+		if not category.is_empty() and str(item.get("category", "")) != category:
+			continue
+		var sub := str(item.get("subcategory", "")).strip_edges()
+		if sub != "" and not out.has(sub):
+			out.append(sub)
+	out.sort()
+	return out
 
 
 static func load_model_scene(model_path: String) -> PackedScene:

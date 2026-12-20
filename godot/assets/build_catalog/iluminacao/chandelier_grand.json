@@ -2,6 +2,7 @@
   "id": "chandelier_grand",
   "name": "Lustre Imperial",
   "category": "iluminacao",
+  "subcategory": "interna",
   "description": "Lustre monumental suspenso para fixacao no teto.",
   "model_path": "res://assets/models/decor_chandelier_grand.glb",
   "dimensions": {

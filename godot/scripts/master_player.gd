@@ -11,8 +11,19 @@ signal nearby_prompt_changed(prompt_text: String)
 signal step_taken
 signal footstep_triggered(world_pos: Vector3, is_running: bool)
 
+const InteractionPrompt := preload("res://scripts/ui/interaction_prompt.gd")
+
 ## Pace names and numbers live in LocomotionProfile.for_master() (LOCO-01).
 @export var interact_radius: float = 1.75
+## Proximity indicator (CTRL-01). The current target is kept until it leaves
+## interact_radius + target_keep_margin, or until another one scores better by
+## target_switch_margin: no flicker at the edge or between two equidistant targets.
+@export var target_keep_margin: float = 0.35
+@export var target_switch_margin: float = 0.2
+## AI agents win close ties against furniture (VIS-UI-03).
+const AGENT_PRIORITY_BONUS := 0.35
+## Small bonus for a target in front of the Master (last walking direction).
+const FACING_BONUS := 0.25
 
 var input_enabled: bool = true
 var is_using_anchor: bool = false
@@ -24,6 +35,8 @@ var _prev_anim_phase: float = -1.0
 var _prev_anim_name: String = ""
 var _stride_dist_acc: float = 0.0
 var _prev_foot_pos: Vector3 = Vector3.ZERO
+## Last horizontal walking direction (world space), used for the facing bonus.
+var facing_world_dir: Vector3 = Vector3.ZERO
 
 func _ready() -> void:
 	character_id = "master"
@@ -72,8 +85,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			exit_furniture_anchor()
 			get_viewport().set_input_as_handled()
 			return
-		if _nearby_target != null:
-			interact_requested.emit(_nearby_target)
+		var target := get_nearby_target()
+		if target != null and is_target_usable(target):
+			interact_requested.emit(target)
 			get_viewport().set_input_as_handled()
 
 ## Shift runs, Alt walks slowly; with both held, running wins.
@@ -108,6 +122,7 @@ func _physics_process(delta: float) -> void:
 	var wish := _camera_direction(input_vec)
 	if input_vec != Vector2.ZERO:
 		facing = _vector_to_8dir(input_vec)
+		facing_world_dir = wish
 	motor.move(delta, wish, wanted_pace(), jump)
 	LocomotionAnimator.apply(self, motor, wish)
 	_update_footsteps()
@@ -185,34 +200,14 @@ func _emit_footstep(is_running: bool) -> void:
 
 func _update_proximity() -> void:
 	if is_using_anchor:
-		var stand_prompt := "[E] / WASD: Levantar"
+		var stand_prompt := "[%s] / WASD: Levantar" % InteractionPrompt.key()
 		if stand_prompt != _last_prompt:
 			_last_prompt = stand_prompt
 			nearby_prompt_changed.emit(stand_prompt)
 		return
 
-	var best_node: Node = null
-	var best_dist := interact_radius
-	var best_prompt := ""
-
-	for node in get_tree().get_nodes_in_group("interactables"):
-		if not is_instance_valid(node) or not (node is Node3D):
-			continue
-		var n3d := node as Node3D
-		if not n3d.is_visible_in_tree():
-			continue
-		if n3d.has_method("is_interaction_possible") and not bool(n3d.call("is_interaction_possible")):
-			continue
-		var d := global_position.distance_to(n3d.global_position)
-		if d > interact_radius:
-			continue
-		# Prioridade contextual: Agentes IA vencem empates próximos (<= 0.35m) sobre móveis
-		var is_agent := n3d.is_in_group("ai_agents")
-		var effective_dist := d - (0.35 if is_agent else 0.0)
-		if best_node == null or effective_dist < best_dist:
-			best_dist = effective_dist
-			best_node = n3d
-			best_prompt = interact_prompt_for(n3d)
+	var best_node := pick_interaction_target(get_tree().get_nodes_in_group("interactables"))
+	var best_prompt := interact_prompt_for(best_node) if best_node != null else ""
 
 	if best_node != _nearby_target and best_node != null and best_node.has_method("on_master_approached"):
 		best_node.call("on_master_approached", self)
@@ -221,9 +216,57 @@ func _update_proximity() -> void:
 		_last_prompt = best_prompt
 		nearby_prompt_changed.emit(best_prompt)
 
+## Whether a node can be the interaction target at all right now.
+static func is_target_usable(node: Node) -> bool:
+	if not is_instance_valid(node) or not (node is Node3D):
+		return false
+	if not (node as Node3D).is_visible_in_tree():
+		return false
+	if node.has_method("is_interaction_possible") and not bool(node.call("is_interaction_possible")):
+		return false
+	return true
+
+## Lower is better: distance, minus the AI-agent bonus, minus a facing bonus for
+## targets in front of the Master.
+func target_score(n3d: Node3D) -> float:
+	var to_target := n3d.global_position - global_position
+	var score := to_target.length()
+	if n3d.is_in_group("ai_agents"):
+		score -= AGENT_PRIORITY_BONUS
+	var flat := Vector3(to_target.x, 0.0, to_target.z)
+	if facing_world_dir.length_squared() > 0.0001 and flat.length_squared() > 0.0001:
+		score -= FACING_BONUS * maxf(0.0, flat.normalized().dot(facing_world_dir.normalized()))
+	return score
+
+## Chooses one target among the candidates (CTRL-01): only usable ones inside the
+## radius; the current one stays while it is inside radius + margin and nothing is
+## clearly better.
+func pick_interaction_target(candidates: Array) -> Node:
+	var best: Node3D = null
+	var best_score := INF
+	for node in candidates:
+		if not is_target_usable(node):
+			continue
+		var n3d := node as Node3D
+		if global_position.distance_to(n3d.global_position) > interact_radius:
+			continue
+		var sc := target_score(n3d)
+		if best == null or sc < best_score:
+			best = n3d
+			best_score = sc
+	var current := _nearby_target
+	if current != null and is_target_usable(current) and current in candidates:
+		var cur3d := current as Node3D
+		if global_position.distance_to(cur3d.global_position) <= interact_radius + target_keep_margin:
+			if best == null or best == cur3d:
+				return cur3d
+			if best_score > target_score(cur3d) - target_switch_margin:
+				return cur3d
+	return best
+
 ## Prompt for a target (VIS-UI-03): its own get_interact_prompt(), otherwise a
-## fallback that still names the object ("[E] Interagir com Estante"), never a bare
-## "[E] Interagir".
+## fallback that still names the object ("[F] Interagir com Estante"), never a bare
+## "[F] Interagir". The key is the live interaction binding.
 static func interact_prompt_for(target: Node) -> String:
 	if target == null:
 		return ""
@@ -231,7 +274,7 @@ static func interact_prompt_for(target: Node) -> String:
 		var p := str(target.call("get_interact_prompt")).strip_edges()
 		if p != "":
 			return p
-	return "[E] Interagir com %s" % object_display_name(target)
+	return InteractionPrompt.format("Interagir com %s" % object_display_name(target))
 
 static func object_display_name(target: Node) -> String:
 	for prop in ["display_name", "title"]:
@@ -246,7 +289,7 @@ static func object_display_name(target: Node) -> String:
 	raw = raw.rstrip("0123456789_")
 	return raw.capitalize() if raw != "" else "objeto"
 
-## What the Master would interact with on [E] right now (null if nothing).
+## What the Master would interact with on the interaction key right now (null if nothing).
 func get_nearby_target() -> Node:
 	return _nearby_target if is_instance_valid(_nearby_target) else null
 

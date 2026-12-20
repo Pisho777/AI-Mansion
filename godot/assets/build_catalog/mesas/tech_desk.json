@@ -2,6 +2,7 @@
   "id": "tech_desk",
   "name": "Escrivaninha Tech",
   "category": "mesas",
+  "subcategory": "escritório",
   "description": "Mesa de trabalho ampla ideal para computadores e equipamentos.",
   "model_path": "res://assets/models/furniture_tech_desk.glb",
   "dimensions": {

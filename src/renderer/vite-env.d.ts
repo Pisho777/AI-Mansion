@@ -3,6 +3,10 @@
 
 import type React from 'react';
 import type {
+  AgentActivityEvent,
+  AgentActivityPage,
+  AgentActivityQuery,
+  AgentActivitySummary,
   ApprovalType,
   BlueprintApplyRequest,
   BlueprintApplyResult,
@@ -604,6 +608,14 @@ declare global {
         restoreDefaults: () => Promise<WorkstationSettingsView>;
         stopCapture: () => Promise<WorkstationSettingsView>;
         openLocalFolder: () => Promise<boolean>;
+      };
+      activity: {
+        list: (query?: AgentActivityQuery) => Promise<AgentActivityPage>;
+        summary: (target: {
+          profileId?: string;
+          characterId?: string;
+        }) => Promise<AgentActivitySummary | null>;
+        onAppended: (listener: (event: AgentActivityEvent) => void) => () => void;
       };
       agentChat: {
         agents: () => Promise<OperationalAgentSummary[]>;

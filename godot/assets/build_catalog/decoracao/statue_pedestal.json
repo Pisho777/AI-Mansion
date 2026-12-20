@@ -2,6 +2,7 @@
   "id": "statue_pedestal",
   "name": "Estatua em Pedestal",
   "category": "decoracao",
+  "subcategory": "esculturas",
   "description": "Escultura classica montada sobre pedestal de marmore.",
   "model_path": "res://assets/models/decor_statue_pedestal.glb",
   "dimensions": {

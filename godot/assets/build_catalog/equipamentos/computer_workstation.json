@@ -2,11 +2,12 @@
   "id": "computer_workstation",
   "name": "Monitor Crell",
   "category": "equipamentos",
+  "subcategory": "escritório",
   "description": "Estacao de trabalho com o monitor Crell: mostra o wallpaper da estacao e o trabalho real do agente.",
   "model_path": "res://scenes/props/workstation_monitor.tscn",
   "dimensions": {
     "x": 0.62,
-    "y": 0.48,
+    "y": 0.52,
     "z": 0.2
   },
   "origin_offset": {
@@ -48,7 +49,7 @@
       },
       "size": {
         "x": 0.62,
-        "y": 0.48,
+        "y": 0.52,
         "z": 0.2
       }
     }

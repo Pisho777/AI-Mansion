@@ -335,3 +335,30 @@ export type OrchestrationGoalBridgeRequestSchema = z.infer<
   typeof orchestrationGoalBridgeRequestSchema
 >;
 export type BridgeWsClientMessage = z.infer<typeof bridgeWsClientMessageSchema>;
+
+// ============================================================================
+// OBS-ACTIVITY-01 — agent activity timeline queries (bridge + IPC)
+// ============================================================================
+
+const optionalId = z.string().trim().min(1).max(200).optional();
+
+export const agentActivityQuerySchema = z
+  .object({
+    profileId: optionalId,
+    characterId: optionalId,
+    sessionId: optionalId,
+    taskId: optionalId,
+    executionId: optionalId,
+    channelId: optionalId,
+    sinceSequence: z.coerce.number().int().min(0).optional(),
+    beforeSequence: z.coerce.number().int().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(500).optional(),
+  })
+  .strict();
+
+export const activitySummaryTargetSchema = z
+  .object({ profileId: optionalId, characterId: optionalId })
+  .strict()
+  .refine(v => Boolean(v.profileId ?? v.characterId), {
+    message: 'profileId or characterId is required',
+  });

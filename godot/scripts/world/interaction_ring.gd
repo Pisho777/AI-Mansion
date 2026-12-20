@@ -3,7 +3,7 @@ extends MeshInstance3D
 
 ## Soft golden ring that pulses under whatever the Master can interact with right
 ## now (VIS-AFK-06): the world answers "this is usable" before the player presses
-## E, like the highlight rings of fantasy RPGs. Purely visual; no collision.
+## the interaction key (F), like the highlight rings of fantasy RPGs. Purely visual; no collision.
 
 const BASE_RADIUS := 0.62
 const PULSE_HZ := 1.4

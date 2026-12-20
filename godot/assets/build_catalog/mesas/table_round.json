@@ -2,6 +2,7 @@
   "id": "table_round",
   "name": "Mesa Redonda",
   "category": "mesas",
+  "subcategory": "sala",
   "description": "Mesa redonda de apoio central com tampo para objetos decorativos.",
   "model_path": "res://assets/models/table_round.glb",
   "dimensions": {

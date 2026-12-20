@@ -53,6 +53,8 @@ import type {
 import {
   appConfigSchema,
   createSessionRequestSchema,
+  agentActivityQuerySchema,
+  activitySummaryTargetSchema,
   sendConversationMessageRequestSchema,
   setSessionAgentRequestSchema,
   providerPricingInputSchema,
@@ -102,7 +104,10 @@ import { LocalBridgeServer } from './bridge/local-bridge-server';
 import { StructuredLogger } from './observability/structured-logger';
 import { MansionDatabase, type StoredConversationMessage } from './persistence/database';
 import { HandoffManager } from './orchestration/handoff-manager';
-import { OrchestratorEngine } from './orchestration/orchestrator-engine';
+import {
+  OrchestratorEngine,
+  type OrchestratorExecutionSessionContext,
+} from './orchestration/orchestrator-engine';
 import { OperationsSupervisor } from './operations/operations-supervisor';
 import { OrganizationService } from './orchestration/organization-service';
 import { BlueprintService } from './blueprint/blueprint-service';
@@ -176,6 +181,8 @@ let scheduleManager: ScheduleManager | null = null;
 let agendaService: AgendaService | null = null;
 let agentIPCHandlers: AgentIPCHandlers;
 let mansionRuntime: MansionRuntime | null = null;
+/** Execution sessions announced before the runtime started (OBS-ACTIVITY-01) */
+const pendingExecutionSessions: OrchestratorExecutionSessionContext[] = [];
 let bridgeServer: LocalBridgeServer | null = null;
 
 const isHeadlessMode =
@@ -973,6 +980,19 @@ function registerIPCHandlers(): void {
     requireRuntime().listSessions(typeof characterId === 'string' ? characterId : undefined, 50)
   );
   ipcMain.handle('conversation:activeSessions', () => mansionRuntime?.listActiveSessions() ?? []);
+  // OBS-ACTIVITY-01 — agent activity timeline (read-only)
+  ipcMain.handle(
+    'activity:list',
+    (_e, raw: unknown) =>
+      mansionRuntime?.listActivity(agentActivityQuerySchema.parse(raw ?? {})) ?? {
+        events: [],
+        latestSequence: 0,
+      }
+  );
+  ipcMain.handle('activity:summary', (_e, raw: unknown) => {
+    const target = activitySummaryTargetSchema.parse(raw ?? {});
+    return mansionRuntime?.getActivitySummary(target) ?? null;
+  });
   ipcMain.handle('conversation:createSession', (_e, raw: unknown) =>
     requireRuntime().createSession(createSessionRequestSchema.parse(raw))
   );
@@ -2425,6 +2445,11 @@ function startBackgroundServices(): void {
       eventBus.emitEvent(event);
       broadcastToRenderers(AGENT_IPC_CHANNELS.AGENT_EVENT, event);
     },
+    onExecutionSession: ctx => {
+      // OBS-ACTIVITY-01: executions resumed before the runtime exists are linked once it starts.
+      if (mansionRuntime) mansionRuntime.registerExecutionSession(ctx);
+      else pendingExecutionSessions.push(ctx);
+    },
     onOrchestrationEvent: orchEvent => {
       broadcastToRenderers('orchestration:event', orchEvent);
       mansionRuntime?.handleOrchestrationEvent(orchEvent);
@@ -2716,6 +2741,9 @@ function startBackgroundServices(): void {
       logger: logger.child('runtime'),
     });
     mansionRuntime.start();
+    for (const ctx of pendingExecutionSessions.splice(0))
+      mansionRuntime.registerExecutionSession(ctx);
+    mansionRuntime.onActivityAppended(event => broadcastToRenderers('activity:appended', event));
     agentIPCHandlers.setWorldLocateHandler(req => {
       if (!mansionRuntime) {
         return { ok: false, deliveredClients: 0, message: 'Runtime ainda não iniciado.' };

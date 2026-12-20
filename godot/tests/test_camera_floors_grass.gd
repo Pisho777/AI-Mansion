@@ -125,7 +125,7 @@ func _test_camera_rotation_and_walls() -> void:
 	_assert(_cam_rig.get_yaw_step() == 3 and is_equal_approx(_cam_rig.get_target_yaw_deg(), 315.0), "rotate_ccw wraps 0->3 (315 deg)")
 	_cam_rig.set_yaw_step(0, true)
 
-	# Keybindings: Q / , / [ -> CCW; . / ] -> CW; Ctrl+Q ignored.
+	# Keybindings: Q / , / [ -> CCW; E / . / ] -> CW; Ctrl+Q / Ctrl+E ignored.
 	_cam_rig.input_enabled = true
 	var ev_period := InputEventKey.new()
 	ev_period.keycode = KEY_PERIOD
@@ -145,6 +145,21 @@ func _test_camera_rotation_and_walls() -> void:
 	ev_ctrl_q.pressed = true
 	_cam_rig._unhandled_input(ev_ctrl_q)
 	_assert(_cam_rig.get_yaw_step() == 0, "Ctrl+Q does not rotate camera")
+
+	# E rotates the opposite way to Q (CTRL-01): CW 0 -> 1, then Q back to 0.
+	var ev_e := InputEventKey.new()
+	ev_e.keycode = KEY_E
+	ev_e.pressed = true
+	_cam_rig._unhandled_input(ev_e)
+	_assert(_cam_rig.get_yaw_step() == 1, "KEY_E rotates CW to step 1 (opposite of Q)")
+	var ev_ctrl_e := InputEventKey.new()
+	ev_ctrl_e.keycode = KEY_E
+	ev_ctrl_e.ctrl_pressed = true
+	ev_ctrl_e.pressed = true
+	_cam_rig._unhandled_input(ev_ctrl_e)
+	_assert(_cam_rig.get_yaw_step() == 1, "Ctrl+E does not rotate camera")
+	_cam_rig._unhandled_input(ev_q)
+	_assert(_cam_rig.get_yaw_step() == 0, "KEY_Q after KEY_E returns to step 0")
 
 	var ev_comma := InputEventKey.new()
 	ev_comma.keycode = KEY_COMMA
@@ -315,7 +330,9 @@ func _test_floor_selector_and_modes() -> void:
 	_assert(_walls.is_floor_auto_mode() and _walls.get_displayed_storey() == WorldLevels.GROUND_STOREY, "Re-enabling Auto restores Master's Solo view")
 	_assert(hud.floor_label.text == "Solo" and _walls.is_level_visible("roof"), "Roof returns when back on Solo in Auto mode")
 
-	# HUD camera buttons
+	# HUD camera buttons (tooltips name the live keys)
+	_assert(hud.rotate_ccw_button.tooltip_text.contains("[Q]"), "HUD CCW tooltip names [Q] (%s)" % hud.rotate_ccw_button.tooltip_text)
+	_assert(hud.rotate_cw_button.tooltip_text.contains("[E]"), "HUD CW tooltip names [E] (%s)" % hud.rotate_cw_button.tooltip_text)
 	hud.rotate_cw_button.pressed.emit()
 	_assert(_cam_rig.get_yaw_step() == 1, "HUD rotate CW button rotates camera to step 1")
 	hud.rotate_ccw_button.pressed.emit()

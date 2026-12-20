@@ -951,6 +951,47 @@ const MIGRATIONS: MigrationDefinition[] = [
         ON workflow_agenda_items(workflow_id, status, position);
     `,
   },
+  {
+    version: 15,
+    name: 'v15_agent_activity_events',
+    // OBS-ACTIVITY-01 (docs/Reports/game-experience-observability-redesign-report.md): ordered,
+    // persisted timeline of what each agent really did (tasks, tools, files, approvals, replies),
+    // so the Master can follow an execution with no conversation open and after a restart.
+    // Additive only. `id` is the dedupe key; `sequence` the global order.
+    sql: `
+      CREATE TABLE IF NOT EXISTS agent_activity_events (
+        sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+        id TEXT NOT NULL UNIQUE,
+        timestamp INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        status TEXT NOT NULL,
+        profile_id TEXT,
+        character_id TEXT,
+        agent_id TEXT,
+        provider_kind TEXT,
+        session_id TEXT,
+        execution_session_id TEXT,
+        run_id TEXT,
+        task_id TEXT,
+        execution_id TEXT,
+        channel_id TEXT,
+        tool_name TEXT,
+        tool_call_id TEXT,
+        duration_ms INTEGER,
+        exit_code INTEGER,
+        files_json TEXT NOT NULL DEFAULT '[]',
+        cwd TEXT,
+        summary TEXT NOT NULL DEFAULT '',
+        reliability TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_activity_profile ON agent_activity_events(profile_id, sequence);
+      CREATE INDEX IF NOT EXISTS idx_activity_character ON agent_activity_events(character_id, sequence);
+      CREATE INDEX IF NOT EXISTS idx_activity_session ON agent_activity_events(session_id, sequence);
+      CREATE INDEX IF NOT EXISTS idx_activity_task ON agent_activity_events(task_id, sequence);
+      CREATE INDEX IF NOT EXISTS idx_activity_exec_session
+        ON agent_activity_events(execution_session_id, sequence);
+    `,
+  },
 ];
 
 /** Highest schema version this build knows how to apply. */

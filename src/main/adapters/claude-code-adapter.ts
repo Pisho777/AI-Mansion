@@ -106,6 +106,8 @@ interface ActiveClaudeTurn {
   /** Tokens in context after the last call of the main conversation */
   contextTokens?: number;
   emittedToolStarts: Set<string>;
+  /** toolCallId → tool name/start time, so results carry the real tool name and duration */
+  toolCalls: Map<string, { name: string; startedAt: number; hasInput: boolean }>;
   completed: boolean;
   cancelled: boolean;
   events: TypedAgentEvent[];
@@ -377,6 +379,7 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
       accumulatedText: '',
       sawStreamDeltas: false,
       emittedToolStarts: new Set<string>(),
+      toolCalls: new Map(),
       completed: false,
       cancelled: false,
       events: [],
@@ -839,6 +842,7 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
         const tool = (block.name as string | undefined) ?? 'tool';
         if (!ctx.emittedToolStarts.has(toolCallId)) {
           ctx.emittedToolStarts.add(toolCallId);
+          ctx.toolCalls.set(toolCallId, { name: tool, startedAt: Date.now(), hasInput: false });
           this.setStatus('working', ctx.mansionSessionId, ctx.runId);
           this.enqueueAndEmit(ctx, {
             type: 'tool_start',
@@ -902,10 +906,18 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
         }
       } else if (block.type === 'tool_use') {
         const toolCallId = (block.id as string | undefined) ?? generateUUID();
-        if (!ctx.emittedToolStarts.has(toolCallId)) {
+        const known = ctx.toolCalls.get(toolCallId);
+        // The streamed start carries only the name; the assistant block brings the input.
+        // Emit it once more (same toolCallId) so the activity timeline can enrich the entry.
+        if (!ctx.emittedToolStarts.has(toolCallId) || (known && !known.hasInput && block.input)) {
           ctx.emittedToolStarts.add(toolCallId);
-          const tool = (block.name as string | undefined) ?? 'tool';
-          const preview = block.input ? JSON.stringify(block.input).slice(0, 160) : tool;
+          const tool = (block.name as string | undefined) ?? known?.name ?? 'tool';
+          ctx.toolCalls.set(toolCallId, {
+            name: tool,
+            startedAt: known?.startedAt ?? Date.now(),
+            hasInput: Boolean(block.input),
+          });
+          const preview = block.input ? JSON.stringify(block.input).slice(0, 400) : tool;
           this.setStatus('working', ctx.mansionSessionId, ctx.runId);
           this.enqueueAndEmit(ctx, {
             type: 'tool_start',
@@ -928,6 +940,9 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
       if (block.type !== 'tool_result') continue;
       const toolCallId = (block.tool_use_id as string | undefined) ?? generateUUID();
       const isErr = Boolean(block.is_error);
+      const call = ctx.toolCalls.get(toolCallId);
+      const toolName = call?.name ?? 'claude_tool';
+      const duration = call ? Math.max(0, Date.now() - call.startedAt) : 0;
       const preview =
         typeof block.content === 'string'
           ? block.content.slice(0, 160)
@@ -935,7 +950,7 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
       if (isErr) {
         this.enqueueAndEmit(ctx, {
           type: 'tool_error',
-          payload: { tool: 'claude_tool', error: preview || 'Tool execution error', toolCallId },
+          payload: { tool: toolName, error: preview || 'Tool execution error', toolCallId },
           source: this._id,
           timestamp: Date.now(),
           sessionId: ctx.mansionSessionId,
@@ -945,7 +960,7 @@ export default class ClaudeCodeAdapter implements AgentAdapter {
       } else {
         this.enqueueAndEmit(ctx, {
           type: 'tool_complete',
-          payload: { tool: 'claude_tool', duration: 0, preview: preview || 'OK', toolCallId },
+          payload: { tool: toolName, duration, preview: preview || 'OK', toolCallId },
           source: this._id,
           timestamp: Date.now(),
           sessionId: ctx.mansionSessionId,

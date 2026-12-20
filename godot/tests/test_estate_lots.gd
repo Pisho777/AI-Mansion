@@ -132,9 +132,9 @@ func _run_tests() -> void:
 	var signs := estate.find_children("LotSign_lot_8_2", "", true, false)
 	_assert(signs.size() == 1, "Available east lot has a sign")
 	var sign := signs[0] as EstateLotSign
-	_assert(sign.get_interact_prompt().begins_with("[E] Desbloquear"), "Sign prompt")
+	_assert(sign.get_interact_prompt().begins_with("[F] Desbloquear"), "Sign prompt")
 
-	sign.interact(null)  # same path as the player pressing E
+	sign.interact(null)  # same path as the player pressing F
 	var guard := 0
 	while (lw.get("_bake_queued") or nav.is_baking()) and guard < 600:
 		OS.delay_msec(10)

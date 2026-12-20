@@ -2,6 +2,7 @@
   "id": "piano_grand",
   "name": "Piano de Cauda",
   "category": "mobiliario",
+  "subcategory": "sala de música",
   "description": "Piano de cauda de concerto em acabamento laqueado.",
   "model_path": "res://assets/models/decor_piano_grand.glb",
   "dimensions": {

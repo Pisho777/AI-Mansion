@@ -42,6 +42,12 @@ var display_rect_provider: Callable = Callable()
 ## Optional Callable(actor: Node3D) -> bool: false hides the plate (agent behind walls).
 var visibility_filter: Callable = Callable()
 
+## HUD controls that world plates must not cover (room label, build button, floor HUD).
+## A plate whose final rect touches one of them fades to HUD_KEEPOUT_ALPHA instead of
+## printing over the HUD text (GAME-EXP-NOIR).
+var hud_keepouts: Array[Control] = []
+const HUD_KEEPOUT_ALPHA := 0.18
+
 var _plates: Dictionary = {} # Node3D -> Plate
 var _last_tier: String = ""
 var _last_info_ms: int = -100000
@@ -187,6 +193,7 @@ func refresh() -> void:
 				_seen_cache.erase(key)
 
 	_resolve_overlaps(entries)
+	var keepouts := _keepout_rects()
 	for e in entries:
 		var pl := e["plate"] as Control
 		var r := e["rect"] as Rect2
@@ -198,6 +205,26 @@ func refresh() -> void:
 			continue
 		if pl.position != np:
 			pl.position = np
+		if not keepouts.is_empty():
+			var under_hud := false
+			var pr := Rect2(np, r.size)
+			for k in keepouts:
+				if pr.intersects(k):
+					under_hud = true
+					break
+			if under_hud:
+				pl.modulate.a = minf(pl.modulate.a, HUD_KEEPOUT_ALPHA)
+
+
+func _keepout_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	var inv := get_global_transform().affine_inverse()
+	for c in hud_keepouts:
+		if not is_instance_valid(c) or not c.is_visible_in_tree():
+			continue
+		var g := c.get_global_rect()
+		out.append(Rect2(inv * g.position, g.size).grow(2.0))
+	return out
 
 
 ## Agents before signs; lower on screen (nearer the camera) first. Later plates that

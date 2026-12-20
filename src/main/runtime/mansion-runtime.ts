@@ -83,7 +83,10 @@ import type { StateRecoveryManager } from '../events/state-recovery';
 import type { UsageTracker } from '../events/usage-tracker';
 import type { AgentIPCHandlers } from '../ipc/handlers';
 import type { StructuredLogger } from '../observability/structured-logger';
-import type { OrchestratorEngine } from '../orchestration/orchestrator-engine';
+import type {
+  OrchestratorEngine,
+  OrchestratorExecutionSessionContext,
+} from '../orchestration/orchestrator-engine';
 import {
   OfficePresenceService,
   type OfficePresenceSnapshot,
@@ -95,6 +98,20 @@ import type { ApprovalManager } from '../security/approval-manager';
 import type { PermissionManager } from '../security/permission-manager';
 import type { StoreService } from '../store/store-service';
 import { nonEmpty } from '../adapters/cloud-api-common';
+import { ActivityRepository } from '../persistence/activity-repository';
+import { ActivityService, type ExecutionContextRecord } from '../observability/activity-service';
+import {
+  normalizeAgentEvent,
+  sanitizeActivityText,
+  type ActivityContext,
+} from '../observability/activity-normalizer';
+import type {
+  AgentActivityEvent,
+  AgentActivityPage,
+  AgentActivityQuery,
+  AgentActivitySummary,
+  AgentActivityTaskView,
+} from '@shared/types/activity';
 
 const DEFAULT_CAPABILITIES: AgentCapabilities = {
   streaming: false,
@@ -213,6 +230,8 @@ export class MansionRuntime {
   private readonly dedupManager?: DedupManager;
   private readonly stateRecovery?: StateRecoveryManager;
   private readonly logger: StructuredLogger;
+  /** OBS-ACTIVITY-01: persisted activity timeline (null when the database has no raw handle) */
+  private readonly activity: ActivityService | null;
 
   private readonly maxBufferedEvents: number;
   private readonly eventBuffer: BridgeEventEnvelope[] = [];
@@ -281,6 +300,22 @@ export class MansionRuntime {
     this.stateRecovery = deps.stateRecovery;
     this.logger = deps.logger.child('mansion-runtime');
     this.maxBufferedEvents = deps.maxBufferedEvents ?? 1000;
+    this.activity = this.createActivityService();
+  }
+
+  private createActivityService(): ActivityService | null {
+    let raw: unknown;
+    try {
+      raw = (this.database as { raw?: unknown }).raw;
+    } catch {
+      raw = null;
+    }
+    if (!raw) return null;
+    const service = new ActivityService(new ActivityRepository(raw as never), {
+      resolveTask: target => this.resolveActivityTask(target),
+    });
+    service.onAppended(event => this.publishActivityAppended(event));
+    return service;
   }
 
   setBridgeClientCountProvider(provider: () => number): void {
@@ -1572,6 +1607,15 @@ export class MansionRuntime {
         content: req.content,
       },
     });
+    this.recordConversationActivity({
+      kind: 'message_sent',
+      agentId,
+      characterId: character.id,
+      sessionId: session.id,
+      runId: null,
+      idSuffix: `user:${userMessage.id}`,
+      summary: `Master: ${req.content}`,
+    });
 
     if (req.orchestrate) {
       return this.startOrchestratedGoalTurn(session, character, userMessage, req.content, now);
@@ -2025,6 +2069,14 @@ export class MansionRuntime {
         handoffId: event.handoffId,
       },
     });
+    this.recordActivityFromOrchestration(event, {
+      agentId,
+      characterId,
+      profileId: event.agentProfileId ?? task?.assigneeProfileId ?? null,
+      taskTitle: task?.title ?? event.taskId,
+      channelId: task?.channelId ?? null,
+      conversationSessionId: link?.sessionId ?? null,
+    });
     this.publishOfficePresenceUpdated(`orchestration:${event.type}`);
   }
 
@@ -2180,6 +2232,69 @@ export class MansionRuntime {
         },
       });
     }
+    if (finalContent) {
+      this.recordConversationActivity({
+        kind:
+          status === 'completed'
+            ? 'message_completed'
+            : status === 'interrupted'
+              ? 'run_cancelled'
+              : 'run_failed',
+        agentId: turn.agentId,
+        characterId: turn.characterId,
+        sessionId: turn.sessionId,
+        runId: turn.runId,
+        idSuffix: status === 'completed' ? 'msg:final' : 'run:end',
+        summary: finalContent,
+      });
+    }
+  }
+
+  /** Conversation-side timeline entries the runtime itself knows (user line, final reply). */
+  private recordConversationActivity(input: {
+    kind: 'message_sent' | 'message_completed' | 'run_cancelled' | 'run_failed';
+    agentId: string;
+    characterId: string;
+    sessionId: string;
+    runId: string | null;
+    idSuffix: string;
+    summary: string;
+  }): void {
+    if (!this.activity) return;
+    try {
+      const ctx = this.activityContextFor({
+        agentId: input.agentId,
+        characterId: input.characterId,
+        sessionId: input.sessionId,
+        runId: input.runId,
+        turn: this.activeTurnsBySession.get(input.sessionId),
+      });
+      this.activity.record(
+        {
+          id: `${input.agentId}:${input.sessionId}:${input.runId ?? 'norun'}:${input.idSuffix}`,
+          timestamp: Date.now(),
+          kind: input.kind,
+          status:
+            input.kind === 'run_failed'
+              ? 'failed'
+              : input.kind === 'run_cancelled'
+                ? 'info'
+                : 'completed',
+          toolName: null,
+          toolCallId: null,
+          durationMs: null,
+          exitCode: null,
+          files: [],
+          summary: sanitizeActivityText(input.summary, 200),
+          reliability: 'confirmed',
+          filesInferred: false,
+          upsert: false,
+        },
+        { ...ctx, sessionId: input.sessionId }
+      );
+    } catch {
+      // never block a conversation on observability
+    }
   }
 
   private handleTypedAgentEvent(event: TypedAgentEvent): void {
@@ -2237,9 +2352,11 @@ export class MansionRuntime {
       event.reliability === 'confirmed' || event.reliability === 'inferred'
         ? event.reliability
         : 'fallback';
+    const execution = this.activity?.getExecution(sessionId);
     const characterId =
       turn?.characterId ??
       this.extractString(event.payload, 'characterId') ??
+      execution?.characterId ??
       this.resolveCharacterIdForAgent(agentId);
 
     if (runId) {
@@ -2285,6 +2402,14 @@ export class MansionRuntime {
       reliability,
     });
     this.trackSessionEvent(event, live, sessionId ?? null);
+    this.recordActivityFromEvent(event, {
+      agentId,
+      characterId,
+      sessionId: sessionId ?? null,
+      runId,
+      turn,
+      execution,
+    });
     if (event.type !== 'message_delta' && event.type !== 'message_complete') {
       this.publishOfficePresenceUpdated(`agent_event:${event.type}`);
     }
@@ -2703,6 +2828,338 @@ export class MansionRuntime {
     }
   }
 
+  // ==========================================================================
+  // OBS-ACTIVITY-01 — agent activity timeline
+  // ==========================================================================
+
+  /** Called by the orchestrator when an execution gets its (non-conversation) adapter session. */
+  registerExecutionSession(ctx: OrchestratorExecutionSessionContext): void {
+    if (!this.activity) return;
+    const record: ExecutionContextRecord = {
+      executionSessionId: ctx.sessionId,
+      taskId: ctx.taskId,
+      executionId: ctx.executionId,
+      runId: ctx.runId,
+      profileId: ctx.agentProfileId,
+      characterId: ctx.characterId ?? this.resolveCharacterIdForProfile(ctx.agentProfileId),
+      agentId: ctx.agentId,
+      channelId: ctx.channelId,
+      cwd: ctx.cwd,
+      startedAt: ctx.startedAt,
+      endedAt: null,
+      status: 'running',
+    };
+    this.activity.registerExecution(record);
+  }
+
+  listActivity(query: AgentActivityQuery): AgentActivityPage {
+    if (!this.activity) return { events: [], latestSequence: 0 };
+    return this.activity.list(query);
+  }
+
+  getActivitySummary(target: {
+    profileId?: string | null;
+    characterId?: string | null;
+  }): AgentActivitySummary | null {
+    if (!this.activity) return null;
+    let profileId = target.profileId ?? null;
+    let characterId = target.characterId ?? null;
+    const profile = profileId ? this.database.org.getAgentProfile(profileId) : null;
+    if (profile && !characterId) characterId = profile.characterId ?? null;
+    if (!profileId && characterId) profileId = this.resolveProfileIdForCharacter(characterId);
+    const character = characterId ? this.database.getCharacter(characterId) : null;
+    const agentId =
+      profile?.providerAdapterId ?? (character as { agentId?: string } | null)?.agentId ?? null;
+    const live = agentId ? this.agentStates.get(agentId) : undefined;
+
+    // Conversation of this agent: a running turn first, then the newest active session.
+    let conversationSessionId: string | null = null;
+    let conversationRunning = false;
+    if (profileId ?? characterId) {
+      const activeTurn = profileId
+        ? this.findActiveTurnForProfile({ profileId, characterId, adapterId: agentId ?? '' })
+        : null;
+      if (activeTurn) {
+        conversationSessionId = activeTurn.sessionId;
+        conversationRunning = true;
+      } else {
+        const sessions = this.database
+          .listSessions(undefined, 50)
+          .filter(s => s.status === 'active');
+        const mine = sessions.find(s =>
+          s.agentProfileId && profileId
+            ? s.agentProfileId === profileId
+            : s.characterId === characterId
+        );
+        conversationSessionId = mine?.id ?? null;
+        if (mine) {
+          const turn = this.activeTurnsBySession.get(mine.id);
+          conversationRunning = Boolean(turn && !turn.settled);
+        }
+      }
+    }
+    let sessionCwd: string | null = null;
+    if (conversationSessionId) {
+      try {
+        const state = this.database.getSessionProviderState(conversationSessionId);
+        sessionCwd = state?.nativeCwd ?? state?.cwd ?? null;
+      } catch {
+        sessionCwd = null;
+      }
+    }
+    const providerKind = agentId
+      ? (this.registry.listPublicInfo().find(a => a.id === agentId)?.providerKind ?? agentId)
+      : null;
+    return this.activity.summary(
+      { profileId, characterId, agentId, providerKind },
+      {
+        connected: live?.connected ?? false,
+        operationalStatus: live?.operationalStatus ?? null,
+        activeTool: conversationRunning ? (live?.activeTool ?? null) : null,
+        conversationRunning,
+        conversationSessionId,
+        sessionCwd,
+      }
+    );
+  }
+
+  private resolveProfileIdForCharacter(characterId: string): string | null {
+    try {
+      const profiles = this.database.org.listAgentProfiles({ includeInactive: false });
+      return profiles.find(p => p.characterId === characterId)?.id ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  private resolveCharacterIdForProfile(profileId: string | null): string | null {
+    if (!profileId) return null;
+    try {
+      return this.database.org.getAgentProfile(profileId)?.characterId ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  private resolveActivityTask(target: {
+    profileId: string | null;
+    characterId: string | null;
+  }): AgentActivityTaskView | null {
+    if (!target.profileId && !target.characterId) return null;
+    const rank: Record<string, number> = {
+      running: 0,
+      waiting_approval: 1,
+      paused: 2,
+      assigned: 3,
+    };
+    let best: Task | null = null;
+    for (const task of this.database.listTasks()) {
+      if (!(task.status in rank)) continue;
+      const mine = target.profileId ? task.assigneeProfileId === target.profileId : false;
+      if (!mine) continue;
+      if (!best || rank[task.status]! < rank[best.status]!) best = task;
+    }
+    if (!best) return null;
+    const meta = best.metadata;
+    const expected =
+      typeof meta.expectedOutput === 'string'
+        ? meta.expectedOutput
+        : best.acceptanceCriteria.length > 0
+          ? best.acceptanceCriteria.join('; ')
+          : null;
+    const deliverables = Array.isArray(meta.deliverables)
+      ? (meta.deliverables as unknown[]).filter((d): d is string => typeof d === 'string')
+      : [];
+    const status =
+      best.reviewStatus === 'escalated'
+        ? 'escalated'
+        : best.status === 'paused'
+          ? 'blocked'
+          : best.status;
+    return {
+      taskId: best.id,
+      title: best.title,
+      status,
+      description: best.description.slice(0, 2000),
+      expectedOutput: expected,
+      assigneeProfileId: best.assigneeProfileId ?? null,
+      dependencies: best.dependencies,
+      deliverables,
+      createdAt: best.createdAt,
+      startedAt: best.startedAt ?? null,
+    };
+  }
+
+  private activityContextFor(input: {
+    agentId: string;
+    characterId: string | null;
+    sessionId: string | null;
+    runId: string | null;
+    turn?: ActiveTurnState;
+    execution?: ExecutionContextRecord;
+  }): ActivityContext {
+    const exec = input.execution;
+    let conversation: ConversationSession | null = null;
+    if (!exec && input.sessionId) {
+      try {
+        conversation = this.database.getSessionRecord(input.sessionId);
+      } catch {
+        conversation = null;
+      }
+    }
+    const profileId =
+      exec?.profileId ??
+      conversation?.agentProfileId ??
+      (input.characterId ? this.resolveProfileIdForCharacter(input.characterId) : null);
+    const providerKind =
+      this.registry.listPublicInfo().find(a => a.id === input.agentId)?.providerKind ??
+      input.agentId;
+    let cwd: string | null = exec?.cwd ?? null;
+    if (!cwd && conversation) {
+      try {
+        const state = this.database.getSessionProviderState(conversation.id);
+        cwd = state?.nativeCwd ?? state?.cwd ?? null;
+      } catch {
+        cwd = null;
+      }
+    }
+    return {
+      agentId: input.agentId,
+      profileId,
+      characterId: input.characterId,
+      providerKind,
+      sessionId: conversation !== null || input.turn !== undefined ? input.sessionId : null,
+      executionSessionId: input.sessionId,
+      runId: input.runId,
+      taskId: exec?.taskId ?? null,
+      executionId: exec?.executionId ?? null,
+      channelId:
+        exec?.channelId ??
+        (conversation as { channelId?: string | null } | null)?.channelId ??
+        null,
+      cwd,
+    };
+  }
+
+  private recordActivityFromEvent(
+    event: TypedAgentEvent,
+    input: {
+      agentId: string;
+      characterId: string | null;
+      sessionId: string | null;
+      runId: string | null;
+      turn?: ActiveTurnState;
+      execution?: ExecutionContextRecord;
+    }
+  ): void {
+    if (!this.activity) return;
+    if (event.type === 'message_delta' || event.type === 'status_change') return;
+    try {
+      const ctx = this.activityContextFor(input);
+      const draft = normalizeAgentEvent(event, ctx);
+      if (draft) this.activity.record(draft, ctx);
+    } catch (error) {
+      this.logger.warn({
+        action: 'activity_record_failed',
+        payload: {
+          type: event.type,
+          error: error instanceof Error ? error.message : String(error),
+        },
+      });
+    }
+  }
+
+  private recordActivityFromOrchestration(
+    event: OrchestrationEvent,
+    info: {
+      agentId: string;
+      characterId: string | null;
+      profileId: string | null;
+      taskTitle: string;
+      channelId: string | null;
+      conversationSessionId: string | null;
+    }
+  ): void {
+    if (!this.activity) return;
+    const kind =
+      event.type === 'execution_started'
+        ? 'task_received'
+        : event.type === 'execution_completed'
+          ? 'task_completed'
+          : event.type === 'execution_failed'
+            ? 'task_failed'
+            : null;
+    if (!kind) return;
+    try {
+      const exec = this.activity.findExecutionForTask(event.taskId);
+      if (exec && kind !== 'task_received') {
+        this.activity.finishExecution(
+          exec.executionSessionId,
+          kind === 'task_completed' ? 'completed' : 'failed'
+        );
+      }
+      const providerKind =
+        this.registry.listPublicInfo().find(a => a.id === info.agentId)?.providerKind ??
+        info.agentId;
+      this.activity.recordTask(
+        kind,
+        {
+          taskId: event.taskId,
+          title: info.taskTitle,
+          executionId: event.executionId ?? null,
+          detail: kind === 'task_failed' ? (event.message ?? null) : null,
+        },
+        {
+          agentId: info.agentId,
+          profileId: info.profileId,
+          characterId: info.characterId,
+          providerKind,
+          sessionId: info.conversationSessionId,
+          executionSessionId: exec?.executionSessionId ?? null,
+          runId: exec?.runId ?? null,
+          taskId: event.taskId,
+          executionId: event.executionId ?? null,
+          channelId: info.channelId,
+          cwd: exec?.cwd ?? null,
+        }
+      );
+    } catch (error) {
+      this.logger.warn({
+        action: 'activity_task_record_failed',
+        payload: { error: error instanceof Error ? error.message : String(error) },
+      });
+    }
+  }
+
+  private publishActivityAppended(event: AgentActivityEvent): void {
+    this.publishEnvelope({
+      eventType: 'activity.appended',
+      sourceEventType: event.kind,
+      agentId: event.agentId ?? 'system',
+      characterId: event.characterId,
+      sessionId: event.sessionId,
+      runId: event.runId,
+      taskId: event.taskId,
+      reliability: event.reliability === 'unknown' ? 'fallback' : event.reliability,
+      payload: { event },
+    });
+    for (const l of this.activityListeners) {
+      try {
+        l(event);
+      } catch {
+        // listener errors never block recording
+      }
+    }
+  }
+
+  private readonly activityListeners = new Set<(event: AgentActivityEvent) => void>();
+
+  /** Renderer IPC relay for appended activity. */
+  onActivityAppended(listener: (event: AgentActivityEvent) => void): () => void {
+    this.activityListeners.add(listener);
+    return () => this.activityListeners.delete(listener);
+  }
+
   private publishEnvelope(input: {
     eventType: BridgeEventType;
     sourceEventType?: string;
@@ -2715,6 +3172,7 @@ export class MansionRuntime {
     reliability: EventReliability;
     payload: Record<string, unknown>;
   }): BridgeEventEnvelope {
+    const execution = this.activity?.getExecution(input.sessionId ?? null);
     this.sequence += 1;
     const envelope: BridgeEventEnvelope = {
       event_id: generateUUID(),
@@ -2723,10 +3181,13 @@ export class MansionRuntime {
       event_type: input.eventType,
       source_event_type: input.sourceEventType,
       agent_id: input.agentId,
-      character_id: input.characterId ?? this.resolveCharacterIdForAgent(input.agentId),
+      character_id:
+        input.characterId ??
+        execution?.characterId ??
+        this.resolveCharacterIdForAgent(input.agentId),
       session_id: input.sessionId ?? null,
       run_id: input.runId ?? null,
-      task_id: input.taskId ?? null,
+      task_id: input.taskId ?? execution?.taskId ?? null,
       message_id: input.messageId ?? null,
       reliability: input.reliability,
       payload: input.payload,

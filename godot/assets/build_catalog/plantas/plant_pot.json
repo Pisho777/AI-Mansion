@@ -2,6 +2,7 @@
   "id": "plant_pot",
   "name": "Vaso Ornamental",
   "category": "plantas",
+  "subcategory": "vasos",
   "description": "Planta ornamental em vaso ceramico para interiores.",
   "model_path": "res://assets/models/plant_pot.glb",
   "dimensions": {

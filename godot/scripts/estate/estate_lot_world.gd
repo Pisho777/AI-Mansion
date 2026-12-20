@@ -6,7 +6,7 @@ extends Node3D
 ## - Unlocked lots: walkable grass ground with collision inside the estate
 ##   NavigationRegion3D, so the navigation mesh grows with the property.
 ## - Available lots: continuous wild ground with nature props, corner stakes and a
-##   sign on the border; [E] at the sign unlocks the lot without restarting the game.
+##   sign on the border; [F] at the sign unlocks the lot without restarting the game.
 ## - Locked lots: continuous wild ground with trees; not reachable.
 ## - Border of the usable area: hedges (towards locked lots / map edge) or a low
 ##   wooden fence (towards available lots), both with collision.
