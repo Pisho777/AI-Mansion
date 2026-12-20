@@ -1,6 +1,9 @@
 {
   "app.title": "AI MANSION",
   "hud.room_prefix": "Local",
+  "hud.menu_graphics": "Gráficos",
+  "hud.menu_shortcuts": "Todos os atalhos",
+  "hud.menu_tooltip": "Menu",
   "hud.hints_minimal": "{help} Ajuda",
   "hud.builder_toggle": "Construir [B]",
   "hud.builder_exit": "Sair do Builder [B]",

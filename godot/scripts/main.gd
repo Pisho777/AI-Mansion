@@ -28,6 +28,7 @@ const STATE_PATH := "user://godot_state.json"
 const PetManagerScript := preload("res://scripts/pets/pet_manager.gd")
 const PetCustomizerPanelScript := preload("res://scripts/ui/pet_customizer_panel.gd")
 const ControlsHelpCardScript := preload("res://scripts/ui/controls_help_card.gd")
+const HudMenuScript := preload("res://scripts/ui/hud_menu.gd")
 const InteractionPrompt := preload("res://scripts/ui/interaction_prompt.gd")
 ## First-start flags for the small "F1 Ajuda" hint (CTRL-01).
 const UI_HINTS_PATH := "user://ui_hints.json"
@@ -91,6 +92,7 @@ var nameplates: WorldNameplates
 var _prompt_keycap: Label
 ## Controls help card (F1 / H) and the first-start "F1 Ajuda" hint (CTRL-01).
 var controls_help_card: ControlsHelpCardScript
+var hud_menu: HudMenuScript
 var ui_hints_path: String = UI_HINTS_PATH
 var _help_hint_active: bool = false
 var _help_hint_tween: Tween
@@ -599,6 +601,12 @@ func _setup_controls_help() -> void:
 	controls_help_card.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	controls_help_card.position = Vector2(18, 64)
 	controls_help_card.setup(input_settings, localization)
+	# "⋮" menu in the top-right corner (HUD-MENU-01): Construir, Central, Pets, Gráficos,
+	# all shortcuts and Pausa in one popup, instead of a permanent button.
+	hud_menu = HudMenuScript.new()
+	hud.add_child(hud_menu)
+	hud_menu.setup(input_settings, localization)
+	hud_menu.action_chosen.connect(_on_hud_menu_action)
 	if input_settings != null and not input_settings.bindings_updated.is_connected(_on_bindings_updated):
 		input_settings.bindings_updated.connect(_on_bindings_updated)
 	_start_help_hint()
@@ -607,6 +615,25 @@ func _on_bindings_updated(_bindings: Dictionary) -> void:
 	_refresh_hud()
 	if floor_selector_hud != null and floor_selector_hud.has_method("refresh_key_hints"):
 		floor_selector_hud.refresh_key_hints()
+
+func _on_hud_menu_action(action_id: String) -> void:
+	match action_id:
+		"toggle_builder":
+			if builder_controller != null:
+				builder_controller.toggle_builder()
+		"master_central":
+			if command_center_overlay != null:
+				command_center_overlay.toggle_central()
+		"open_pets":
+			open_pet_customizer()
+		"graphics":
+			_on_toggle_graphics_pressed()
+		"controls_help":
+			toggle_controls_help()
+		"pause_menu":
+			if pause_menu != null:
+				pause_menu.open_menu("main")
+	_sync_master_input_state()
 
 ## F1 (remappable "controls_help"); H too, while no action is bound to H.
 func is_help_key(key: InputEventKey) -> bool:
@@ -1368,6 +1395,8 @@ func _on_lot_unlock_finished(_lot_id: String, ok: bool, message: String) -> void
 	print("[Lots] ", message)
 
 func _on_builder_mode_changed(active: bool) -> void:
+	if hud_menu != null:
+		hud_menu.set_builder_active(active)
 	_sync_master_input_state()
 	_refresh_hud()
 	if floor_manager != null:

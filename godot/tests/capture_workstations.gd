@@ -199,6 +199,12 @@ func _run() -> void:
 	cam_rig.focus_world_point(mon.global_position, 3.2)
 	await _wait(1.2)
 	await _capture("ws-02-near-last-screenshot-prompt")
+	var hud_menu = main.get("hud_menu")
+	if hud_menu != null:
+		hud_menu.open()
+		await _wait(0.2)
+		await _capture("ws-02b-hud-menu")
+		hud_menu.close()
 
 	# 3. Panel with the screenshot, labelled as such.
 	director.open_station(mon)

@@ -167,6 +167,8 @@ func set_store_inventory(store_snapshot: Dictionary) -> void:
 func set_builder_active(active: bool) -> void:
 	is_builder_active = active
 	_toggle_btn.text = "Sair do Builder [B]" if active else "Construir [B]"
+	# Outside the Builder the "⋮" HUD menu holds "Construir"; this corner button only exits.
+	_toggle_btn.visible = active
 	_toolbar.visible = active
 	_tool_strip.visible = active
 	_catalog_panel.visible = active and _catalog_open
@@ -367,6 +369,7 @@ func _build_ui() -> void:
 	_toggle_btn.offset_right = -16.0
 	_toggle_btn.offset_bottom = 42.0
 	_toggle_btn.pressed.connect(func() -> void: toggle_builder_requested.emit())
+	_toggle_btn.visible = false
 	MansionUIStyle.apply_gold_button(_toggle_btn)
 	add_child(_toggle_btn)
 
