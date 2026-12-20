@@ -3736,3 +3736,18 @@ Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 
 | Correção | `src/renderer/components/ui/Icons.tsx` removido do índice: colidia com `icons.tsx` (superconjunto, o que é importado) em disco sem distinção de maiúsculas. |
 | Verificação | `npm run build`, `typecheck` e `lint` sem erros; `npm test` **64 arquivos / 524 testes aprovados, 14 `.live` ignorados, 0 falhas** (com assets git-ignorados copiados de `exciting-hawking` e `godot --import`). |
 | Checkbox atualizada | Não se aplica |
+
+## 96. Estações de trabalho, monitores e integração com agentes (`WS-SYS-01`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-20 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| ID da tarefa | `WS-SYS-01` (`WS-MON-01`, `WS-WALL-01/02/03`, `WS-CAP-01/02/03`, `WS-CTRL-01`, `WS-UI-01`) |
+| Branch | `claude/project-thread-afph74` (a partir de `main` `5473b45`, v1.5.6); commits `64d6947`, `b6925af`, `45bee4a`, `be876e0`, `43b067c` + testes/docs; sem merge/release |
+| Estado anterior | Computadores `computer.glb` com tela fixa; screenshots e ações MCP dos agentes descartados pelo adaptador; nenhuma forma de ver ou controlar o que o agente faz no navegador. |
+| Alteração | Monitor Crell (cópia do `.blend` do Master, original intacto) em todas as mesas e no Builder com shader de tela dinâmica; papéis de parede padrão + pasta local + Wallpaper Engine opcional com consentimento; leitura dos screenshots/ações MCP do Claude Code fora do histórico de eventos; cache de quadros em memória com TTL e teto; captura ao vivo de uma única janela do próprio agente; observar / assumir / devolver / encerrar com retenção real das permissões de navegador do Claude Code; rotas `/v1/workstations` e eventos `workstation.*` transitórios; diretor e painel no Godot; seção Monitores nas Configurações. |
+| Evidência | `docs/Reports/workstation-system-report.md`; `godot/tests/test_workstation_monitors.gd` (34/34), `godot/tests/test_workstation_director.gd` (27/27), `src/main/workstations/__tests__/*` (29), backend real `--headless` 16/16 checagens HTTP+WS. |
+| Validação | `typecheck`, `lint`, suíte completa no pre-commit sem falhas. **Não conferido:** captura ao vivo de uma janela real de agente, assumir controle num turno real, desempenho durante a captura e aparência no jogo (precisa abrir janelas, aguarda o Master). |
+| Dependências/bloqueios | Merge e release aguardam o Pisho. A tecla F vem da branch `claude/project-thread-75uqqi`; aqui o prompt segue a ação "interact". |
+| Checkbox atualizada | Não se aplica (tarefa nova, fora dos blocos numerados) |
