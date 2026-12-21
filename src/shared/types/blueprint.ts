@@ -92,7 +92,24 @@ export interface BlueprintNode {
   placed: boolean;
   /** Small, display-only facts; full entity data is loaded by the properties panel */
   badges?: string[];
+  /** Card heading when it differs from the kind's label, e.g. CEO */
+  heading?: string;
+  /** Labelled lines shown on the card, e.g. Cargo / Modelo (UI-SIMPLE-01) */
+  fields?: Array<{ label: string; value: string }>;
+  /** Department the block sits in; being inside it is what makes the agent belong to it */
+  departmentId?: string;
 }
+
+/** One tab of the organization view: the overview or one department (UI-SIMPLE-01). */
+export interface BlueprintDepartmentTab {
+  /** Department id, or `BLUEPRINT_NO_DEPARTMENT` for agents not placed in a department */
+  id: string;
+  name: string;
+  members: number;
+  orchestratorName?: string;
+}
+
+export const BLUEPRINT_NO_DEPARTMENT = '__sem_departamento__';
 
 export interface BlueprintEdge {
   key: string;
@@ -125,6 +142,10 @@ export interface BlueprintGraph {
   scopeKind: BlueprintScopeKind;
   /** Workflow id when view = 'workflow' */
   workflowId?: string;
+  /** Organization view: the department shown, absent for the overview (UI-SIMPLE-01) */
+  departmentId?: string;
+  /** Organization view: the department tabs of this organization */
+  departmentTabs?: BlueprintDepartmentTab[];
   /** Current organization structure version */
   version: number;
   nodes: BlueprintNode[];

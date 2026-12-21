@@ -13,6 +13,7 @@ export const departmentSettingsSchema = z.object({
   allowedWorkspaceRoots: z.array(z.string().trim().min(1)).max(32).optional(),
   requireSupervisorApproval: z.boolean().optional(),
   notes: z.string().max(4000).optional(),
+  adminName: z.string().trim().max(80).optional(),
 });
 
 export const departmentInputSchema = z.object({

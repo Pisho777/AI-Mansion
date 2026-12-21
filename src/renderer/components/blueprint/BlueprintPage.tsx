@@ -37,6 +37,7 @@ import type {
   OrganizationalAgentProfile,
   WorkflowStep,
 } from '@shared/types';
+import { BLUEPRINT_NO_DEPARTMENT } from '@shared/types/blueprint';
 import { useMansionStore } from '../../store/useMansionStore';
 import { groupWorkflowRuns } from '@shared/utils/workflow-runs';
 import { Badge, Button, EmptyState, Modal } from '../ui';
@@ -185,6 +186,8 @@ const BlueprintEditor: React.FC<{ onNotification: Notify }> = ({ onNotification 
   const [scopes, setScopes] = useState<BlueprintScopeSummary[]>([]);
   const [scopeId, setScopeId] = useState<string>(MAIN_SCOPE);
   const [workflowId, setWorkflowId] = useState<string | null>(null);
+  /** Organization view tab: undefined = overview, else a department (UI-SIMPLE-01) */
+  const [deptTab, setDeptTab] = useState<string | undefined>(undefined);
   const [graph, setGraph] = useState<BlueprintGraph | null>(null);
   const [entities, setEntities] = useState<BlueprintEntities>(EMPTY_ENTITIES);
   const [policy, setPolicy] = useState<GovernancePolicy | null>(null);
@@ -228,13 +231,13 @@ const BlueprintEditor: React.FC<{ onNotification: Notify }> = ({ onNotification 
     try {
       const next = workflowId
         ? await api.blueprint.getWorkflowGraph(scopeId, workflowId)
-        : await api.blueprint.getGraph(scopeId);
+        : await api.blueprint.getGraph(scopeId, deptTab);
       setGraph(next);
       setLoadError(null);
     } catch (err) {
       setLoadError(errorText(err));
     }
-  }, [api, scopeId, workflowId]);
+  }, [api, scopeId, workflowId, deptTab]);
 
   const loadScopes = useCallback(async () => {
     try {
@@ -363,14 +366,14 @@ const BlueprintEditor: React.FC<{ onNotification: Notify }> = ({ onNotification 
         summary: label,
         intent,
       });
-      // Keep the current view: the result graph is always the organization projection.
-      if (workflowId) await loadGraph();
+      // Keep the current view: the result graph is always the organization overview.
+      if (workflowId ?? deptTab) await loadGraph();
       else setGraph(result.graph);
       void loadEntities().catch(() => undefined);
       void loadScopes();
       return result;
     },
-    [api, scopeId, workflowId, loadGraph, loadEntities, loadScopes]
+    [api, scopeId, workflowId, deptTab, loadGraph, loadEntities, loadScopes]
   );
 
   const apply = useCallback(
@@ -441,7 +444,11 @@ const BlueprintEditor: React.FC<{ onNotification: Notify }> = ({ onNotification 
     [api, scopeId, onNotification]
   );
 
-  const layoutView = workflowId ? `workflow:${workflowId}` : undefined;
+  const layoutView = workflowId
+    ? `workflow:${workflowId}`
+    : deptTab
+      ? `dept:${scopeId}:${deptTab}`
+      : undefined;
 
   const persistPositions = useCallback(
     async (positions: Array<{ nodeKey: string; x: number; y: number }>) => {
@@ -476,6 +483,7 @@ const BlueprintEditor: React.FC<{ onNotification: Notify }> = ({ onNotification 
     bumpHistory();
     setScopeId(next);
     setWorkflowId(null);
+    setDeptTab(undefined);
     setSelectedKey(null);
     setSelectedEdgeKey(null);
     setGraph(null);
@@ -572,8 +580,11 @@ const BlueprintEditor: React.FC<{ onNotification: Notify }> = ({ onNotification 
           scopeAgents.map(a => a.name)
         );
         // Never pretend: without an account the agent is created disabled and says why.
+        const inDept =
+          deptTab && deptTab !== BLUEPRINT_NO_DEPARTMENT ? { departmentId: deptTab } : {};
         const data: OrganizationalAgentInput = account
           ? {
+              ...inDept,
               name,
               channelId,
               providerAdapterId: account.adapterId,
@@ -581,6 +592,7 @@ const BlueprintEditor: React.FC<{ onNotification: Notify }> = ({ onNotification 
               availability: 'available',
             }
           : {
+              ...inDept,
               name,
               channelId,
               providerAdapterId: 'mock',
@@ -659,6 +671,7 @@ const BlueprintEditor: React.FC<{ onNotification: Notify }> = ({ onNotification 
       apply,
       channelId,
       currentWorkflow,
+      deptTab,
       entities,
       onNotification,
       persistPositions,
@@ -1126,6 +1139,39 @@ const BlueprintEditor: React.FC<{ onNotification: Notify }> = ({ onNotification 
         </div>
       </div>
 
+      {!workflowId && graph?.departmentTabs && (
+        <nav className="bp-tabs" aria-label="Departamentos">
+          <button
+            type="button"
+            className="bp-tab"
+            data-active={!deptTab}
+            onClick={() => {
+              setDeptTab(undefined);
+              setSelectedKey(null);
+            }}
+          >
+            Visão geral
+          </button>
+          {graph.departmentTabs.map(t => (
+            <button
+              key={t.id}
+              type="button"
+              className="bp-tab"
+              data-active={deptTab === t.id}
+              title={
+                t.orchestratorName ? `Orquestrador: ${t.orchestratorName}` : 'Sem orquestrador'
+              }
+              onClick={() => {
+                setDeptTab(t.id);
+                setSelectedKey(null);
+              }}
+            >
+              {t.name}
+              <span className="bp-tab__count">{t.members}</span>
+            </button>
+          ))}
+        </nav>
+      )}
       <div className="bp-body">
         <div className="bp-canvas" onClick={() => menu && setMenu(null)}>
           {loadError ? (
@@ -1147,6 +1193,7 @@ const BlueprintEditor: React.FC<{ onNotification: Notify }> = ({ onNotification 
               onNodeDoubleClick={(_, n) => {
                 const bp = graph?.nodes.find(x => x.key === n.id);
                 if (bp?.kind === 'workflow') openWorkflow(bp.entityId);
+                if (bp?.kind === 'department' && !deptTab) setDeptTab(bp.entityId);
               }}
               onEdgeClick={(_, e) => {
                 setSelectedEdgeKey(e.id);
@@ -1267,15 +1314,12 @@ const BlueprintEditor: React.FC<{ onNotification: Notify }> = ({ onNotification 
                   ) : (
                     <>
                       <MenuItem label="Agente" onClick={() => void addEntity('agent', menu.flow)} />
-                      <MenuItem
-                        label="Departamento"
-                        onClick={() => void addEntity('department', menu.flow)}
-                      />
-                      <MenuItem label="Cargo" onClick={() => void addEntity('role', menu.flow)} />
-                      <MenuItem
-                        label="Workflow"
-                        onClick={() => void addEntity('workflow', menu.flow)}
-                      />
+                      {!deptTab && (
+                        <MenuItem
+                          label="Departamento"
+                          onClick={() => void addEntity('department', menu.flow)}
+                        />
+                      )}
                     </>
                   )}
                 </>

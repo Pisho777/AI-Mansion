@@ -63,7 +63,7 @@ function BlueprintNodeBody({ data, selected }: NodeProps<BlueprintFlowNode>): Re
       data-kind={node.kind}
     >
       <div className="bp-node__header">
-        <span className="bp-node__kind">{kindLabel(node.kind)}</span>
+        <span className="bp-node__kind">{node.heading ?? kindLabel(node.kind)}</span>
         {issueCount > 0 && (
           <span className="bp-node__issues" title={`${issueCount} aviso(s) de validação`}>
             {issueCount}
@@ -73,10 +73,21 @@ function BlueprintNodeBody({ data, selected }: NodeProps<BlueprintFlowNode>): Re
       <div className="bp-node__label" title={node.label}>
         {node.label}
       </div>
-      {node.subtitle && (
-        <div className="bp-node__subtitle" title={node.subtitle}>
-          {node.subtitle}
-        </div>
+      {node.fields && node.fields.length > 0 ? (
+        <dl className="bp-node__fields">
+          {node.fields.map(f => (
+            <React.Fragment key={f.label}>
+              <dt>{f.label}</dt>
+              <dd title={f.value}>{f.value}</dd>
+            </React.Fragment>
+          ))}
+        </dl>
+      ) : (
+        node.subtitle && (
+          <div className="bp-node__subtitle" title={node.subtitle}>
+            {node.subtitle}
+          </div>
+        )
       )}
       {node.status && (
         <div className="bp-node__status" title={node.status.text}>
@@ -88,18 +99,20 @@ function BlueprintNodeBody({ data, selected }: NodeProps<BlueprintFlowNode>): Re
           <span>{node.status.text}</span>
         </div>
       )}
-      <div className="bp-node__ports">
-        <div className="bp-node__col">
-          {inputs.map(p => (
-            <PortRow key={p.id} port={p} side="left" />
-          ))}
+      {node.ports.length > 0 && (
+        <div className="bp-node__ports">
+          <div className="bp-node__col">
+            {inputs.map(p => (
+              <PortRow key={p.id} port={p} side="left" />
+            ))}
+          </div>
+          <div className="bp-node__col">
+            {outputs.map(p => (
+              <PortRow key={p.id} port={p} side="right" />
+            ))}
+          </div>
         </div>
-        <div className="bp-node__col">
-          {outputs.map(p => (
-            <PortRow key={p.id} port={p} side="right" />
-          ))}
-        </div>
-      </div>
+      )}
     </div>
   );
 }

@@ -1263,7 +1263,12 @@ function emitOrganizationUpdated(message = 'Estado organizacional atualizado'): 
 /** Blueprint Visual Organization: every write goes through BlueprintService.applyOperations. */
 function registerBlueprintIPCHandlers(): void {
   ipcMain.handle('blueprint:scopes', () => blueprintService.listScopes());
-  ipcMain.handle('blueprint:graph', (_e, scopeId: string) => blueprintService.getGraph(scopeId));
+  ipcMain.handle('blueprint:graph', (_e, scopeId: string, departmentId?: unknown) =>
+    blueprintService.getGraph(
+      scopeId,
+      typeof departmentId === 'string' && departmentId ? departmentId : undefined
+    )
+  );
   ipcMain.handle('blueprint:workflowGraph', (_e, p: { scopeId: string; workflowId: string }) =>
     blueprintService.getWorkflowGraph(p.scopeId, p.workflowId)
   );

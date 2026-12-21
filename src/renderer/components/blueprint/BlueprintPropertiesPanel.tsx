@@ -443,13 +443,19 @@ const AgentProps: React.FC<PanelProps & { node: BlueprintNode }> = ({
           </select>
         </FormField>
       </Section>
-      <Section title="Cargo, departamento e supervisor">
+      <Section title="Cargo e departamento">
         <FormField label="Cargo">{select('roleId', roles, 'Sem cargo')}</FormField>
-        <FormField label="Departamento">
+        <FormField
+          label="Departamento"
+          hint="Quem está no departamento responde ao orquestrador dele, automaticamente."
+        >
           {select('departmentId', depts, 'Sem departamento')}
         </FormField>
-        <FormField label="Supervisor">
-          {select('supervisorProfileId', scopeAgents, 'Sem supervisor')}
+        <FormField label="Responde a">
+          <span>
+            {scopeAgents.find(a => a.id === agent.supervisorProfileId)?.name ??
+              'ninguém (é o CEO ou ainda não há orquestrador)'}
+          </span>
         </FormField>
       </Section>
       <Section title="Provedor e modelo">
@@ -584,19 +590,35 @@ const DepartmentProps: React.FC<PanelProps & { node: BlueprintNode }> = ({
             onChange={e => d.set('description', e.target.value)}
           />
         </FormField>
-        <FormField label="Responsável">
+        <FormField
+          label="Orquestrador"
+          hint="Organiza o departamento, configura as IAs e distribui as tarefas. É o responsável automático."
+        >
           <select
             style={inputStyle}
             value={val(d.draft, dept, 'managerProfileId', '')}
             onChange={e => d.set('managerProfileId', e.target.value || null)}
           >
-            <option value="">Sem responsável</option>
+            <option value="">Sem orquestrador</option>
             {scopeAgents.map(a => (
               <option key={a.id} value={a.id}>
                 {a.name}
               </option>
             ))}
           </select>
+        </FormField>
+      </Section>
+      <Section title="ADM do orquestrador">
+        <FormField
+          label="ADM"
+          hint="A pessoa que administra este orquestrador. Login Google virá depois."
+        >
+          <input
+            style={inputStyle}
+            placeholder="Você"
+            value={settings.adminName ?? ''}
+            onChange={e => d.set('settings', { ...settings, adminName: e.target.value })}
+          />
         </FormField>
       </Section>
       <Section title="Configurações de trabalho" open={false}>
