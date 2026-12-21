@@ -509,6 +509,24 @@ static func tilt_shift_for(preset: String, effects_enabled: bool = true) -> floa
 			return 1.0 if effects_enabled else 0.0
 	return 0.0
 
+## Indoor depth of field (VIS-DOF-01): on from Medium up, off on Low; Custom follows
+## "visual effects".
+static func interior_dof_for(preset: String, effects_enabled: bool = true) -> float:
+	match preset:
+		QUALITY_LOW:
+			return 0.0
+		QUALITY_CUSTOM:
+			return 1.0 if effects_enabled else 0.0
+	return 1.0
+
+static func interior_dof_samples_for(preset: String) -> int:
+	match preset:
+		QUALITY_MEDIUM:
+			return 24
+		QUALITY_ULTRA:
+			return 48
+	return 32
+
 func get_runtime_summary(root_window: Window, sub_viewport: SubViewport) -> Dictionary:
 	return {
 		"render_style": render_style,

@@ -98,6 +98,7 @@ var _help_hint_active: bool = false
 var _help_hint_tween: Tween
 
 var _ambient_bed: AmbientBed
+var interior_dof: InteriorDof
 var _sfx_player: AudioStreamPlayer
 var backend_client: BackendClientScript
 var conversation_panel: ConversationPanelScript
@@ -265,6 +266,8 @@ func _process(delta: float) -> void:
 	_refresh_hermes_badge()
 	_update_room_indicator()
 	_update_smart_walls(false)
+	if interior_dof != null:
+		interior_dof.update(delta, builder_controller != null and builder_controller.is_active)
 	if interaction_ring != null:
 		var t := master.get_nearby_target() as Node3D
 		var builder_on := builder_controller != null and builder_controller.is_active
@@ -854,6 +857,15 @@ func apply_graphics_settings(apply_window_geometry: bool = true, persist: bool =
 	Character2DIn3D.readability_lights_enabled = graphics_settings.quality_preset != GraphicsSettingsScript.QUALITY_LOW
 	if cam_rig != null:
 		cam_rig.set_tilt_shift_strength(GraphicsSettingsScript.tilt_shift_for(graphics_settings.quality_preset, graphics_settings.visual_effects_enabled))
+		if interior_dof == null and cam_rig.camera != null:
+			interior_dof = InteriorDof.new()
+			interior_dof.name = "InteriorDof"
+			add_child(interior_dof)
+			interior_dof.setup(cam_rig, master)
+		if interior_dof != null:
+			interior_dof.set_quality(
+				GraphicsSettingsScript.interior_dof_for(graphics_settings.quality_preset, graphics_settings.visual_effects_enabled),
+				GraphicsSettingsScript.interior_dof_samples_for(graphics_settings.quality_preset))
 	_refresh_frame_limit_state()
 	if persist:
 		graphics_settings.save_to_disk()
@@ -1299,6 +1311,8 @@ func _setup_builder_system() -> void:
 	hermes.bind_environment_context(environment_context)
 
 	floor_manager.bind_systems(cam_rig, smart_walls, builder_world)
+	if interior_dof != null:
+		interior_dof.bind_builder_world(builder_world)
 	builder_controller.setup(builder_world, floor_manager, builder_ui, cam_rig, sub_vc, sub_viewport)
 	builder_controller.bind_input_settings(input_settings)
 	builder_controller.builder_mode_changed.connect(_on_builder_mode_changed)

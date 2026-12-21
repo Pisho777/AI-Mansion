@@ -3765,3 +3765,18 @@ Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 
 | Validação | `typecheck`, `lint`, suíte completa no pre-commit sem falhas. Teste ao vivo (2026-12-20, pedido do Pisho): uma janela real de Chromium aberta por outro processo foi achada pela árvore de processos e capturada a 7,8 quadros/s (meta 8), ~22 KB por quadro JPEG 1166x720, sem quadros depois de parar, parada sozinha ao fechar a janela, nenhuma janela oculta sobrando, janela trazida para frente ao assumir. Dois defeitos achados e corrigidos: o Electron recusava a captura (`getUserMedia` sem contexto seguro → `getDisplayMedia` respondido pelo processo principal só com a janela do agente) e a imagem aparecia espelhada no monitor 3D (UV do modelo). App real (Electron + cliente Godot) aberto com dados isolados: as 29 estações registradas no backend. Prints em `godot/tests/capture_workstations.gd`. **Não conferido:** um turno real do Claude Code com MCP de navegador (o download do servidor MCP foi bloqueado nesta sessão).
 | Dependências/bloqueios | Merge e release autorizados pelo Pisho ("se tudo der certo sobe pro github e faz a release"). A tecla F vem da branch `claude/project-thread-75uqqi`; aqui o prompt segue a ação "interact". |
 | Checkbox atualizada | Não se aplica (tarefa nova, fora dos blocos numerados) |
+
+## 102. Profundidade de campo dentro das construções (`VIS-DOF-01`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-21 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| Branch | `claude/project-thread-bq20ta` (a partir de `main` `b196552`, v1.5.8), sem merge/release. Seções 98 a 101 estão em outras branches. |
+| Pedido | Borrar a área externa quando a câmera e o personagem estão dentro de uma construção; se a câmera sair, a imagem fica nítida seguindo a câmera, não o personagem. |
+| Alteração | `world/interior_dof.gd` decide qual construção está em foco (a da câmera; exige câmera e Master em alguma construção, com histerese na porta e fade de 0,45 s). `world/interior_dof_effect.gd` + `interior_dof_shader.gd` são um `CompositorEffect` que devolve cada pixel à posição no mundo e borra pela distância até a construção (de 0,35 m a 2,4 m). O DOF nativo não serve: na câmera isométrica o jardim na frente da casa e o interior têm profundidades misturadas. Dentro de casa o tilt-shift é desligado para a casa toda ficar nítida. Vale para a mansão, a sede e cômodos fechados criados no Builder; com o Builder aberto o desfoque sai. |
+| Qualidade | Desligado no Baixo; ligado em Médio, Alto e Ultra (24, 32 e 48 amostras); Personalizado segue "efeitos visuais". |
+| Decisão técnica | O shader é texto em GDScript: o importador de `.glsl` do Godot não roda em modo headless, usado no import e no export do projeto, e o arquivo faltaria na build. |
+| Verificação | `tests/test_interior_dof.gd` 17/17; `test_graphics_rendering` e `test_builder_ui_layout` ok; `test_visual_polish` com 1 falha que não vem daqui (procura a malha `Roof_Hall`, que nenhum script cria mais). Capturas reais com `tests/capture_interior_dof.gd` (Médio e Ultra). GPU em 1080p no Médio: diferença entre ligado e desligado dentro do ruído da medição. |
+| Pendente | Ver no app instalado; merge e release com autorização do Pisho. |
+| Checkbox atualizada | Não se aplica |

@@ -42,6 +42,9 @@ var tilt_shift_strength: float = 0.0
 const TILT_SHIFT_START_ORTHO := 12.0
 const TILT_SHIFT_FULL_ORTHO := 20.0
 const CAMERA_DISTANCE := 32.0
+## Set by InteriorDof (VIS-DOF-01): indoors the outdoor blur replaces the tilt-shift, so
+## the whole house stays sharp.
+var interior_focus: float = 0.0
 var _tilt_attrs: CameraAttributesPractical = null
 var _tilt_applied := Vector2(-1.0, -1.0)
 
@@ -193,7 +196,7 @@ static func tilt_shift_amount(ortho: float, strength: float) -> float:
 func _update_tilt_shift() -> void:
 	if camera == null:
 		return
-	var amount := tilt_shift_amount(ortho_size, tilt_shift_strength)
+	var amount := tilt_shift_amount(ortho_size, tilt_shift_strength) * (1.0 - interior_focus)
 	var key := Vector2(snappedf(amount, 0.01), snappedf(ortho_size, 0.25))
 	if key == _tilt_applied:
 		return

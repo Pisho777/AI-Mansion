@@ -7,6 +7,13 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ---
 
+## [Não lançado]
+
+### Adicionado
+- **Profundidade de campo dentro das construções:** com a câmera e o personagem dentro da mansão, da sede ou de um cômodo construído, a área externa fica desfocada. O foco segue a câmera: se ela sair para o jardim, tudo fica nítido, mesmo com o personagem dentro. Ligado a partir da qualidade Média.
+
+---
+
 ## [1.5.8] - 2026-12-20 — Teclas novas, menu ⋮, atividade dos agentes e telas ligadas
 
 ### Adicionado

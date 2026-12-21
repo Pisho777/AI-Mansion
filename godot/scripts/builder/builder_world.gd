@@ -1103,6 +1103,14 @@ func get_custom_and_detected_rooms() -> Array[Dictionary]:
 		out.append((ar as Dictionary).duplicate(true))
 	return out
 
+## Ground area (XZ) of every room closed by walls the player built (VIS-DOF-01).
+func get_detected_room_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for ar in _auto_rooms.values():
+		var b: Dictionary = (ar as Dictionary).get("bounds", {})
+		out.append(Rect2(float(b.get("min_x", 0.0)), float(b.get("min_z", 0.0)), float(b.get("width_m", 0.0)), float(b.get("depth_m", 0.0))))
+	return out
+
 func register_room_zone(
 	room_id: String,
 	floor_idx: int,
