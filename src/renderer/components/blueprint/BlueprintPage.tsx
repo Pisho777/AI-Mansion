@@ -54,6 +54,9 @@ import {
 } from './blueprint-model';
 
 type Notify = (msg: string, type: 'info' | 'success' | 'warning' | 'error') => void;
+
+/** Alignment grid: cards snap to it when dropped, still free to move in 2D. */
+const BLUEPRINT_GRID = 22;
 type ApplyIntent = 'edit' | 'undo' | 'redo' | 'revert' | 'restore_version';
 
 const MAIN_SCOPE = 'global';
@@ -325,6 +328,9 @@ const BlueprintEditor: React.FC<{ onNotification: Notify }> = ({ onNotification 
           target: e.target,
           sourceHandle: e.sourcePort,
           targetHandle: e.targetPort,
+          // Right-angle lines, like a user diagram (UI-SIMPLE-01).
+          type: 'smoothstep',
+          pathOptions: { borderRadius: 8 },
           selected: e.key === selectedEdgeKey,
           deletable: false,
           animated: e.kind === 'execution',
@@ -1170,6 +1176,8 @@ const BlueprintEditor: React.FC<{ onNotification: Notify }> = ({ onNotification 
                   dragged.map(d => ({ nodeKey: d.id, x: d.position.x, y: d.position.y }))
                 )
               }
+              snapToGrid
+              snapGrid={[BLUEPRINT_GRID, BLUEPRINT_GRID]}
               deleteKeyCode={null}
               selectionKeyCode="Shift"
               multiSelectionKeyCode={['Meta', 'Control']}
@@ -1181,7 +1189,7 @@ const BlueprintEditor: React.FC<{ onNotification: Notify }> = ({ onNotification 
             >
               <Background
                 variant={BackgroundVariant.Dots}
-                gap={22}
+                gap={BLUEPRINT_GRID}
                 size={1}
                 color="var(--color-border-subtle)"
               />

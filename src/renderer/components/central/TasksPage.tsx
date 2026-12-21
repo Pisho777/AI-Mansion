@@ -4,6 +4,7 @@ import { useTranslation } from '../../i18n/useTranslation';
 import { useMansionStore } from '../../store/useMansionStore';
 import { Badge, Button, EmptyState, FormField, PanelCard, TabsBar } from '../ui';
 import { AgendaPanel } from './tasks/AgendaPanel';
+import { teleportToTaskAgent } from './tasks/teleport';
 import { RunFlow } from './tasks/RunFlow';
 import { RunHistory } from './tasks/RunHistory';
 import { TaskDetailPanel } from './tasks/TaskDetailPanel';
@@ -298,6 +299,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ onNotification }) => {
             <RunFlow
               key={shownRun.id}
               run={shownRun}
+              onNotification={onNotification}
               right={
                 <Button size="sm" variant="danger" onClick={() => void cancelRun(shownRun)}>
                   Cancelar produção
@@ -353,6 +355,12 @@ export const TasksPage: React.FC<TasksPageProps> = ({ onNotification }) => {
                       setSelectedTaskId(tk.id);
                       void refreshOrchestration(tk.id);
                     }}
+                    onDoubleClick={() =>
+                      void teleportToTaskAgent(tk).then(r =>
+                        onNotification(r.message, r.ok ? 'success' : 'warning')
+                      )
+                    }
+                    title="Duplo clique: teleportar até a IA"
                     style={{
                       textAlign: 'left',
                       padding: '9px 11px',
