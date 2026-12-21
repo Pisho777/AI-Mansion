@@ -1,12 +1,19 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { groupWorkflowRuns, type WorkflowRun } from '@shared/utils/workflow-runs';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useMansionStore } from '../../store/useMansionStore';
 import { Badge, Button, EmptyState, FormField, PanelCard, TabsBar } from '../ui';
 import { AgendaPanel } from './tasks/AgendaPanel';
+import { teleportToTaskAgent } from './tasks/teleport';
 import { RunFlow } from './tasks/RunFlow';
 import { RunHistory } from './tasks/RunHistory';
 import { TaskDetailPanel } from './tasks/TaskDetailPanel';
+import { LinearWorkflowEditor } from './LinearWorkflowEditor';
+import { MonitoringTab } from '../org/MonitoringTab';
+import { ProjectsTab } from '../org/ProjectsTab';
+import { ReviewsTab } from '../org/ReviewsTab';
+import type { OrganizationMonitoringSnapshot } from '@shared/types';
+import { EMPTY_ORG_SNAPSHOT } from './empty-org-snapshot';
 import {
   getBucketTone,
   resolveTaskBucket,
@@ -15,15 +22,37 @@ import {
   type CanonicalTaskBucket,
 } from './tasks/run-flow-model';
 
+export type TasksView =
+  'flow' | 'agenda' | 'history' | 'loose' | 'workflows' | 'projects' | 'reviews' | 'routines';
+
 interface TasksPageProps {
   onNotification: (msg: string, type: 'info' | 'success' | 'warning' | 'error') => void;
+  /** Which view opens first; the old "IAs & Workflows" and "Organização" entries land here */
+  initialView?: TasksView;
 }
 
-type TasksView = 'flow' | 'agenda' | 'history' | 'loose';
+/** Tasks of one department, or all; a production counts for a department if any step is there. */
+function inDepartment<T extends { departmentId?: string }>(items: T[], dept: string): T[] {
+  return dept === 'all' ? items : items.filter(i => i.departmentId === dept);
+}
 
-export const TasksPage: React.FC<TasksPageProps> = ({ onNotification }) => {
+export const TasksPage: React.FC<TasksPageProps> = ({ onNotification, initialView }) => {
   const { t } = useTranslation();
-  const tasks = useMansionStore(s => s.tasks);
+  const allTasks = useMansionStore(s => s.tasks);
+  const refreshOrganization = useMansionStore(s => s.refreshOrganization);
+  const refreshAll = useMansionStore(s => s.refreshAll);
+  const [dept, setDept] = useState<string>('all');
+  const tasks = useMemo(() => {
+    if (dept === 'all') return allTasks;
+    const runIds = new Set(
+      allTasks
+        .filter(tk => tk.departmentId === dept && tk.workflowRunId)
+        .map(tk => tk.workflowRunId)
+    );
+    return allTasks.filter(
+      tk => tk.departmentId === dept || (tk.workflowRunId && runIds.has(tk.workflowRunId))
+    );
+  }, [allTasks, dept]);
   const agents = useMansionStore(s => s.agents);
   const organization = useMansionStore(s => s.organization);
 
@@ -35,7 +64,10 @@ export const TasksPage: React.FC<TasksPageProps> = ({ onNotification }) => {
   const [statusFilter, setStatusFilter] = useState<'all' | CanonicalTaskBucket>('all');
   const [search, setSearch] = useState('');
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
-  const [view, setView] = useState<TasksView>('flow');
+  const [view, setView] = useState<TasksView>(initialView ?? 'flow');
+  useEffect(() => {
+    if (initialView) setView(initialView);
+  }, [initialView]);
   const [pickedRunId, setPickedRunId] = useState<string | null>(null);
 
   const [showNewForm, setShowNewForm] = useState(false);
@@ -99,6 +131,33 @@ export const TasksPage: React.FC<TasksPageProps> = ({ onNotification }) => {
     }
   };
 
+  const departments = useMemo(
+    () => (organization?.departments ?? []).filter(d => d.active),
+    [organization]
+  );
+  const deptSnapshot: OrganizationMonitoringSnapshot = useMemo(() => {
+    const snap = organization ?? EMPTY_ORG_SNAPSHOT;
+    if (dept === 'all') return snap;
+    const workflows = inDepartment(snap.workflows, dept);
+    const workflowIds = new Set(workflows.map(w => w.id));
+    return {
+      ...snap,
+      workflows,
+      projects: snap.projects.filter(
+        p =>
+          p.departmentId === dept || (p.workflowId !== undefined && workflowIds.has(p.workflowId))
+      ),
+      schedules: snap.schedules.filter(
+        sc =>
+          sc.departmentId === dept ||
+          (sc.workflowId !== undefined && workflowIds.has(sc.workflowId))
+      ),
+    };
+  }, [organization, dept]);
+  const refreshEverything = async () => {
+    await Promise.all([refreshOrganization(), refreshAll()]);
+  };
+
   const handleCreateSubmit = async (ev: React.FormEvent) => {
     ev.preventDefault();
     if (!title.trim()) return;
@@ -156,8 +215,30 @@ export const TasksPage: React.FC<TasksPageProps> = ({ onNotification }) => {
             { id: 'agenda', label: 'Agenda' },
             { id: 'history', label: 'Histórico', badge: finishedRuns.length },
             { id: 'loose', label: 'Tarefas avulsas', badge: looseTasks.length },
+            { id: 'workflows', label: 'Workflows', badge: deptSnapshot.workflows.length },
+            { id: 'projects', label: 'Projetos', badge: deptSnapshot.projects.length },
+            { id: 'reviews', label: 'Revisões', badge: deptSnapshot.metrics.pendingReviews },
+            { id: 'routines', label: 'Rotinas', badge: deptSnapshot.schedules.length },
           ]}
         />
+        {departments.length > 0 && (
+          <div
+            role="tablist"
+            aria-label="Departamentos"
+            style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}
+          >
+            {[{ id: 'all', name: 'Todos os departamentos' }, ...departments].map(d => (
+              <Button
+                key={d.id}
+                size="sm"
+                variant={dept === d.id ? 'primary' : 'ghost'}
+                onClick={() => setDept(d.id)}
+              >
+                {d.name}
+              </Button>
+            ))}
+          </div>
+        )}
         {view === 'loose' && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 12 }}>
             <input
@@ -298,6 +379,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ onNotification }) => {
             <RunFlow
               key={shownRun.id}
               run={shownRun}
+              onNotification={onNotification}
               right={
                 <Button size="sm" variant="danger" onClick={() => void cancelRun(shownRun)}>
                   Cancelar produção
@@ -322,6 +404,37 @@ export const TasksPage: React.FC<TasksPageProps> = ({ onNotification }) => {
 
       {view === 'agenda' && (
         <AgendaPanel onNotification={onNotification} onOpenFlow={() => setView('flow')} />
+      )}
+
+      {view === 'workflows' && (
+        <LinearWorkflowEditor
+          snapshot={deptSnapshot}
+          onRefresh={refreshOrganization}
+          onNotification={onNotification}
+        />
+      )}
+      {view === 'projects' && (
+        <ProjectsTab
+          snapshot={deptSnapshot}
+          tasks={tasks}
+          onRefresh={refreshEverything}
+          onNotification={onNotification}
+        />
+      )}
+      {view === 'reviews' && (
+        <ReviewsTab
+          snapshot={deptSnapshot}
+          tasks={tasks}
+          onRefresh={refreshEverything}
+          onNotification={onNotification}
+        />
+      )}
+      {view === 'routines' && (
+        <MonitoringTab
+          snapshot={deptSnapshot}
+          onRefresh={refreshEverything}
+          onNotification={onNotification}
+        />
       )}
 
       {view === 'history' && (
@@ -353,6 +466,12 @@ export const TasksPage: React.FC<TasksPageProps> = ({ onNotification }) => {
                       setSelectedTaskId(tk.id);
                       void refreshOrchestration(tk.id);
                     }}
+                    onDoubleClick={() =>
+                      void teleportToTaskAgent(tk).then(r =>
+                        onNotification(r.message, r.ok ? 'success' : 'warning')
+                      )
+                    }
+                    title="Duplo clique: teleportar até a IA"
                     style={{
                       textAlign: 'left',
                       padding: '9px 11px',

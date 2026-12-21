@@ -174,7 +174,11 @@ export class UsageTracker {
       }
       const profiles = this.database.org.listAgentProfiles();
       const matchedProfile = profiles.find(
-        p => p.providerAdapterId === adapterId && p.modelId && p.modelId.trim().length > 0
+        p =>
+          p.providerAdapterId === adapterId &&
+          p.modelId &&
+          p.modelId !== 'auto' &&
+          p.modelId.trim().length > 0
       );
       if (matchedProfile?.modelId) {
         return matchedProfile.modelId.trim();

@@ -43,7 +43,7 @@ export interface WorkerRequestMessage {
 }
 
 export type WorkerResponseMessage =
-  | { type: 'response'; requestId: string; result?: unknown; error?: string }
+  | { type: 'response'; requestId: string; result?: unknown; error?: string; code?: string }
   | { type: 'stream_event'; requestId: string; event: TypedAgentEvent }
   | { type: 'stream_end'; requestId: string }
   | { type: 'adapter_event'; event: TypedAgentEvent }
@@ -288,6 +288,10 @@ export function createWorkerMessageHandler(
         type: 'response',
         requestId,
         error: error instanceof Error ? error.message : 'Unknown worker error',
+        // Keep the adapter's error code (SESSION_NOT_FOUND...) so the host can react to it.
+        ...(error instanceof Error && typeof (error as { code?: unknown }).code === 'string'
+          ? { code: (error as Error & { code: string }).code }
+          : {}),
       });
     }
   };

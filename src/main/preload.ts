@@ -214,7 +214,8 @@ contextBridge.exposeInMainWorld('aiMansion', {
   // ========================================
   blueprint: {
     listScopes: () => ipc.invoke('blueprint:scopes'),
-    getGraph: (scopeId: string) => ipc.invoke('blueprint:graph', scopeId),
+    getGraph: (scopeId: string, departmentId?: string) =>
+      ipc.invoke('blueprint:graph', scopeId, departmentId),
     getWorkflowGraph: (scopeId: string, workflowId: string) =>
       ipc.invoke('blueprint:workflowGraph', { scopeId, workflowId }),
     apply: (request: unknown) => ipc.invoke('blueprint:apply', request),

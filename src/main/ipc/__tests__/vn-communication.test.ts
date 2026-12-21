@@ -25,6 +25,7 @@ import { PermissionManager } from '../../security/permission-manager';
 import { MansionDatabase } from '../../persistence/database';
 import { AgentIPCHandlers } from '../handlers';
 import { readVNAttachmentPreview } from '../attachment-preview';
+import { AdapterError } from '@shared/utils';
 
 function createStubAdapter(opts: {
   id: string;
@@ -417,5 +418,101 @@ describe('Bloco F — VN Communication, Cancellation, Persistence & Safe Attachm
     });
     expect(denied.safe).toBe(false);
     expect(denied.status).toBe('invalid');
+  });
+
+  it('reabre a sessão com a mesma configuração quando o adaptador esqueceu dela (Hermes reiniciado)', async () => {
+    const logger = new StructuredLogger(join(tmpRoot, 'logs'), 'error');
+    const registry = new AdapterRegistry({ logger });
+    const approvalManager = new ApprovalManager(logger);
+    const known = new Map<string, SessionConfig>();
+    const opened: SessionConfig[] = [];
+    const base = createStubAdapter({
+      id: 'hermes',
+      capabilities: {},
+      async *onSendMessage() {
+        /* replaced below */
+      },
+    });
+    const forgetful: IAgentAdapter = {
+      ...base,
+      async createSession(cfg: SessionConfig) {
+        known.set(cfg.sessionId, cfg);
+        opened.push(cfg);
+        return cfg.sessionId;
+      },
+      async sendMessage(sessionId: string) {
+        if (!known.has(sessionId)) {
+          throw new AdapterError(
+            `Session not found: ${sessionId}`,
+            'hermes',
+            'SESSION_NOT_FOUND',
+            true
+          );
+        }
+        return (async function* () {
+          yield {
+            type: 'turn_complete',
+            payload: { status: 'completed' },
+            source: 'hermes',
+            timestamp: Date.now(),
+          } as TypedAgentEvent;
+        })();
+      },
+    };
+    registry.registerAdapter(forgetful);
+    const handlers = new AgentIPCHandlers({
+      registry,
+      approvalManager,
+      logger,
+      getEventSender: () => null,
+    });
+
+    const sid = await handlers.createSession('hermes', {
+      characterId: 'dark',
+      instructions: 'Você é o CEO.',
+      model: 'nemotron',
+    });
+    known.clear(); // the adapter restarted and lost every session
+
+    const res = await handlers.sendMessage({ sessionId: sid, message: 'olá' });
+    expect(res.success).toBe(true);
+    expect(opened).toHaveLength(2);
+    expect(opened[1]).toMatchObject({
+      sessionId: sid,
+      characterId: 'dark',
+      instructions: 'Você é o CEO.',
+      model: 'nemotron',
+    });
+
+    // A stored conversation the adapter never saw in this run is opened with its agent's prompt
+    const stored = new AgentIPCHandlers({
+      registry,
+      approvalManager,
+      logger,
+      getEventSender: () => null,
+    });
+    stored.setSessionConfigResolver(id =>
+      id === 'conversa-salva' ? { characterId: 'dark', instructions: 'Prompt do Dark' } : null
+    );
+    const res3 = await stored.sendMessage({
+      sessionId: 'conversa-salva',
+      message: 'olá',
+      adapterId: 'hermes',
+    });
+    expect(res3.success).toBe(true);
+    expect(opened.at(-1)).toMatchObject({
+      sessionId: 'conversa-salva',
+      instructions: 'Prompt do Dark',
+    });
+
+    // Other failures are not retried
+    const other = new AgentIPCHandlers({
+      registry,
+      approvalManager,
+      logger,
+      getEventSender: () => null,
+    });
+    const res2 = await other.sendMessage({ sessionId: 'desconhecida', message: 'olá' });
+    expect(res2.success).toBe(false);
   });
 });

@@ -43,6 +43,7 @@ import {
 } from '@shared/utils';
 import type { StructuredLogger } from '../observability/structured-logger';
 import type { MansionRuntime } from '../runtime/mansion-runtime';
+import { bridgeSnapshot } from './bridge-snapshot';
 import type { DesktopSystemApi } from '../system/desktop-services';
 import type { WorkstationRouteContext } from '../workstations/workstation-routes';
 import {
@@ -97,6 +98,7 @@ export class LocalBridgeServer {
   private readonly getSystemInfo?: () => Record<string, unknown>;
   private readonly systemApi?: DesktopSystemApi;
   private workstationRoutes?: (ctx: WorkstationRouteContext) => Promise<boolean>;
+  private ceoRoutes?: (ctx: WorkstationRouteContext) => Promise<boolean>;
   private readonly heartbeatIntervalMs: number;
   private readonly maxBodyBytes: number;
 
@@ -401,7 +403,7 @@ export class LocalBridgeServer {
       }
 
       if (method === 'GET' && pathname === '/v1/snapshot') {
-        this.sendJson(res, 200, this.runtime.getSnapshot());
+        this.sendJson(res, 200, bridgeSnapshot(this.runtime.getSnapshot()));
         return;
       }
 
@@ -649,7 +651,7 @@ export class LocalBridgeServer {
       }
 
       if (method === 'GET' && pathname === '/v1/tasks') {
-        const snapshot = this.runtime.getSnapshot();
+        const snapshot = bridgeSnapshot(this.runtime.getSnapshot());
         this.sendJson(res, 200, {
           tasks: snapshot.tasks,
           orchestration: snapshot.orchestration,
@@ -905,6 +907,22 @@ export class LocalBridgeServer {
         return;
       }
 
+      if (
+        this.ceoRoutes &&
+        pathname.startsWith('/v1/ceo') &&
+        (await this.ceoRoutes({
+          method,
+          pathname,
+          url,
+          readJson: () => this.readJsonBody(req),
+          sendJson: (status, data) => this.sendJson(res, status, data),
+          sendBytes: (status, contentType, bytes, headers) =>
+            this.sendBytes(res, status, contentType, bytes, headers),
+        }))
+      ) {
+        return;
+      }
+
       this.sendError(res, 404, 'NOT_FOUND', `Unknown route: ${method} ${pathname}`);
     } catch (error) {
       this.handleRouteError(res, error);
@@ -1028,8 +1046,12 @@ export class LocalBridgeServer {
         clientId: client.id,
         protocolVersion: BRIDGE_PROTOCOL_VERSION,
         snapshot:
-          recovery.snapshotRequired || sinceSequence === 0 ? this.runtime.getSnapshot() : undefined,
-        missedEvents: recovery.events,
+          recovery.snapshotRequired || sinceSequence === 0
+            ? bridgeSnapshot(this.runtime.getSnapshot())
+            : undefined,
+        // A fresh client (sinceSequence 0) gets the whole snapshot, so the buffered events are redundant;
+        // sending both made the welcome pass the 3D client's 1 MB WebSocket buffer (BRIDGE-SNAPSHOT-01).
+        missedEvents: sinceSequence === 0 ? [] : recovery.events,
       },
     };
     this.writeWsText(client, JSON.stringify(welcomeEnvelope));
@@ -1180,7 +1202,7 @@ export class LocalBridgeServer {
       message_id: null,
       reliability: 'confirmed',
       payload: {
-        snapshot: this.runtime.getSnapshot(),
+        snapshot: bridgeSnapshot(this.runtime.getSnapshot()),
       },
     };
     this.writeWsText(client, JSON.stringify(snapEnvelope));
@@ -1215,6 +1237,11 @@ export class LocalBridgeServer {
       notified += 1;
     }
     return notified;
+  }
+
+  /** Installs the CEO routes (the CEO runs the channels from its terminal). */
+  setCeoRoutes(routes: (ctx: WorkstationRouteContext) => Promise<boolean>): void {
+    this.ceoRoutes = routes;
   }
 
   /** Installs the workstation routes once their services exist (after start-up). */

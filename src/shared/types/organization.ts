@@ -25,6 +25,8 @@ export interface DepartmentSettings {
   allowedWorkspaceRoots?: string[];
   requireSupervisorApproval?: boolean;
   notes?: string;
+  /** Human administrator of the department's orchestrator (UI-SIMPLE-01); default "Você". */
+  adminName?: string;
 }
 
 export interface Department {

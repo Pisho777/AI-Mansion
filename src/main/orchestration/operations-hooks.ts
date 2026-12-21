@@ -8,9 +8,13 @@ import type {
   ContractValidationResult,
   FailureClass,
   OrchestrationEvent,
+  OrganizationalAgentProfile,
   StructuredReviewEvaluation,
   Task,
 } from '@shared/types';
+import type { CeoFailoverDecision } from '../operations/provider-failover';
+
+export type { CeoFailoverDecision };
 
 export type PreflightDecision =
   { allowed: true } | { allowed: false; reason: string; failureClass: FailureClass };
@@ -23,9 +27,36 @@ export interface ReviewGuardResult {
   note?: string;
 }
 
+export interface ProviderOutageContext {
+  task: Task;
+  adapterId: string;
+  profileId?: string;
+  modelId?: string;
+  error: string;
+  output: string;
+  timedOut: boolean;
+  /** Last event received from the agent (epoch ms) */
+  lastActivityAt?: number;
+  startedAt: number;
+  stepTimeoutMs: number;
+}
+
+export interface ExecutionRoute {
+  adapterId: string;
+  /** null: the account's default model */
+  modelId: string | null;
+  reason: string;
+}
+
 export interface OrchestratorOperationsHooks {
   /** Before an execution starts: budget, time limits and contract creation */
   preflight?(task: Task): PreflightDecision;
+  /** The CEO picks the model (and provider) for a step before it runs; null keeps the agent's own */
+  routeExecution?(
+    task: Task,
+    profile: OrganizationalAgentProfile,
+    stepTimeoutMs: number
+  ): ExecutionRoute | null;
   /** Contract requirements shown to the executor in its prompt */
   contractBrief?(task: Task): string | null;
   /** Evidence read directly from upstream files, appended to review prompts */
@@ -40,6 +71,11 @@ export interface OrchestratorOperationsHooks {
     task: Task;
     evaluation: StructuredReviewEvaluation;
   }): ReviewGuardResult | null;
+  /**
+   * A run failed outside the content (timeout, provider down, quota, model error). The CEO
+   * decides what happens next; null or 'escalate' leaves the engine's own failure handling.
+   */
+  decideProviderOutage?(ctx: ProviderOutageContext): CeoFailoverDecision | null;
   /** Every orchestration event, after the engine persisted the state it describes */
   onEvent?(event: OrchestrationEvent): void;
 }

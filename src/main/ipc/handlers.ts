@@ -116,12 +116,26 @@ export interface AgentIPCHandlersDeps {
 export interface SessionMapping {
   sessionId: string;
   adapterId: string;
+  /** How the session was opened, so it can be reopened when the adapter forgets it */
+  config?: Omit<SessionConfig, 'sessionId'>;
+}
+
+/** The adapter no longer knows the session (it restarted, reconnected or dropped it). */
+function isSessionNotFound(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    (err as { code?: unknown }).code === 'SESSION_NOT_FOUND'
+  );
 }
 
 export class AgentIPCHandlers {
   private readonly registry: AdapterRegistry;
   private readonly approvalManager: ApprovalManager;
   private readonly logger: StructuredLogger;
+  /** Builds the config of a stored conversation (agent prompt, folder, history) for reopening. */
+  private sessionConfigResolver:
+    ((sessionId: string) => Omit<SessionConfig, 'sessionId'> | null) | null = null;
   private readonly getEventSender: () => EventSender | null;
   private readonly eventBus?: EventBus;
   private readonly usageTracker?: UsageTracker;
@@ -406,7 +420,13 @@ export class AgentIPCHandlers {
         sessionId,
       });
 
-      this.sessions.set(internalId, { sessionId: internalId, adapterId: parsedAdapterId });
+      const openConfig: Omit<SessionConfig, 'sessionId'> = { ...parsedConfig };
+      delete (openConfig as { sessionId?: string }).sessionId;
+      this.sessions.set(internalId, {
+        sessionId: internalId,
+        adapterId: parsedAdapterId,
+        config: openConfig,
+      });
       this.logger.info({
         action: 'session_created',
         agentId: parsedAdapterId,
@@ -432,6 +452,12 @@ export class AgentIPCHandlers {
     });
   }
 
+  setSessionConfigResolver(
+    resolver: ((sessionId: string) => Omit<SessionConfig, 'sessionId'> | null) | null
+  ): void {
+    this.sessionConfigResolver = resolver;
+  }
+
   getSessionMapping(sessionId: string): SessionMapping | null {
     return this.sessions.get(sessionId) ?? null;
   }
@@ -448,6 +474,14 @@ export class AgentIPCHandlers {
       return config.sessionId;
     }
     return this.createSession(adapterId, config);
+  }
+
+  private resolveStoredSessionConfig(sessionId: string): Omit<SessionConfig, 'sessionId'> | null {
+    try {
+      return this.sessionConfigResolver?.(sessionId) ?? null;
+    } catch {
+      return null;
+    }
   }
 
   closeSession(sessionId: string): boolean {
@@ -550,11 +584,32 @@ export class AgentIPCHandlers {
       let sequence = 0;
 
       try {
-        const stream = await adapter.sendMessage(
-          sessionId,
-          parsed.data.message,
-          parsed.data.options
-        );
+        let stream: AsyncIterable<TypedAgentEvent>;
+        try {
+          stream = await adapter.sendMessage(sessionId, parsed.data.message, parsed.data.options);
+        } catch (err) {
+          if (!isSessionNotFound(err)) throw err;
+          // The adapter lost the session (restart or reconnect). Reopen it under the same id,
+          // so providers that keep history by session id (Hermes) carry on, and send again once.
+          await adapter.createSession({
+            ...(mapping?.config ??
+              this.resolveStoredSessionConfig(sessionId) ?? { characterId: adapterId }),
+            sessionId,
+          });
+          if (!mapping) {
+            this.sessions.set(sessionId, {
+              sessionId,
+              adapterId,
+              config: this.resolveStoredSessionConfig(sessionId) ?? undefined,
+            });
+          }
+          this.logger.warn({
+            action: 'session_reopened',
+            agentId: adapterId,
+            sessionId,
+          });
+          stream = await adapter.sendMessage(sessionId, parsed.data.message, parsed.data.options);
+        }
 
         for await (const rawEvent of stream) {
           eventsCount++;

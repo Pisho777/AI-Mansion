@@ -35,6 +35,12 @@ export interface VNOverlayProps {
   onClose?: () => void;
   embedded?: boolean;
   style?: React.CSSProperties;
+  /** Name shown for the agent when the chat is about a work profile, not the host character. */
+  displayName?: string;
+  /** Hide the portrait column (agents without a character of their own). */
+  hidePortrait?: boolean;
+  /** Opens a fresh conversation when the parent owns the session (sessionId prop). */
+  onNewSession?: () => void | Promise<void>;
 }
 
 interface UIMessage extends ConversationEntry {
@@ -80,11 +86,23 @@ function getStatusBadgeInfo(status?: ConversationMessageStatus): {
 } | null {
   switch (status) {
     case 'streaming':
-      return { label: 'Gerando...', color: 'var(--color-status-info)', bg: 'rgba(96, 165, 250, 0.16)' };
+      return {
+        label: 'Gerando...',
+        color: 'var(--color-status-info)',
+        bg: 'rgba(96, 165, 250, 0.16)',
+      };
     case 'interrupted':
-      return { label: '[interrompido]', color: 'var(--color-status-warning)', bg: 'rgba(251, 191, 36, 0.16)' };
+      return {
+        label: '[interrompido]',
+        color: 'var(--color-status-warning)',
+        bg: 'rgba(251, 191, 36, 0.16)',
+      };
     case 'error':
-      return { label: '[erro]', color: 'var(--color-status-error)', bg: 'rgba(248, 113, 113, 0.16)' };
+      return {
+        label: '[erro]',
+        color: 'var(--color-status-error)',
+        bg: 'rgba(248, 113, 113, 0.16)',
+      };
     default:
       return null;
   }
@@ -93,9 +111,12 @@ function getStatusBadgeInfo(status?: ConversationMessageStatus): {
 export const VNOverlay: React.FC<VNOverlayProps> = ({
   characterId,
   sessionId,
+  displayName,
+  hidePortrait,
   onClose,
   embedded = false,
   style,
+  onNewSession,
 }) => {
   const {
     vnOpen,
@@ -121,6 +142,8 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
     () => characters.find(c => c.id === activeCharId) ?? null,
     [characters, activeCharId]
   );
+
+  const speakerName = displayName ?? character?.name ?? '';
 
   const agentInfo: AdapterPublicInfo | null = useMemo(
     () => (character ? (agents.find(a => a.id === character.agentId) ?? null) : null),
@@ -917,7 +940,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
               position: 'fixed',
               inset: 0,
               backgroundColor: 'rgba(10, 10, 22, 0.78)',
-              
+
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -966,13 +989,15 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                 width: 10,
                 height: 10,
                 borderRadius: '50%',
-                backgroundColor: isOnline ? 'var(--color-status-success)' : 'var(--color-status-error)',
+                backgroundColor: isOnline
+                  ? 'var(--color-status-success)'
+                  : 'var(--color-status-error)',
                 boxShadow: `0 0 8px ${isOnline ? 'var(--color-status-success)' : 'var(--color-status-error)'}`,
               }}
             />
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontWeight: 700, fontSize: 15 }}>{character.name}</span>
+                <span style={{ fontWeight: 700, fontSize: 15 }}>{speakerName}</span>
                 <span
                   style={{
                     fontSize: 11,
@@ -1011,14 +1036,20 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
               }}
             >
               {TYPING_SPEED_OPTIONS.map(opt => (
-                <option key={opt.ms} value={opt.ms} style={{ background: 'var(--color-surface-secondary)' }}>
+                <option
+                  key={opt.ms}
+                  value={opt.ms}
+                  style={{ background: 'var(--color-surface-secondary)' }}
+                >
                   Digitação: {opt.label}
                 </option>
               ))}
             </select>
 
             <button
-              onClick={() => void openVN(character.id, undefined, true)}
+              onClick={() =>
+                void (onNewSession ? onNewSession() : openVN(character.id, undefined, true))
+              }
               style={{
                 padding: '5px 9px',
                 borderRadius: 7,
@@ -1088,96 +1119,108 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
         {/* Main Body */}
         <div style={{ flex: 1, display: 'flex', minHeight: 0, overflow: 'hidden' }}>
           {/* Left Portrait Stage (Camada B — 6.5 Heads) */}
-          <div
-            style={{
-              width: 245,
-              flexShrink: 0,
-              borderRight: '1px solid rgba(255,255,255,0.08)',
-              background: `radial-gradient(circle at 50% 35%, ${identity.palette.primary}22 0%, #101020 80%)`,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: 12,
-            }}
-          >
+          {!hidePortrait && (
             <div
-              className="vn-portrait-stage"
-              style={{ display: 'flex', justifyContent: 'center' }}
+              style={{
+                width: 245,
+                flexShrink: 0,
+                borderRight: '1px solid rgba(255,255,255,0.08)',
+                background: `radial-gradient(circle at 50% 35%, ${identity.palette.primary}22 0%, #101020 80%)`,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: 12,
+              }}
             >
-              <CharacterPortrait
-                character={character}
-                expression={expression}
-                pose={pose}
-                size={218}
-              />
-            </div>
-
-            <div style={{ width: '100%', display: 'grid', gap: 6 }}>
               <div
-                style={{
-                  fontSize: 10.5,
-                  color: 'var(--color-text-secondary)',
-                  textAlign: 'center',
-                  background: 'rgba(255,255,255,0.04)',
-                  borderRadius: 6,
-                  padding: '4px 6px',
-                }}
+                className="vn-portrait-stage"
+                style={{ display: 'flex', justifyContent: 'center' }}
               >
-                {activeTool
-                  ? `Executando ferramenta: ${activeTool}`
-                  : isWaitingApproval
-                    ? 'Aguardando aprovação do usuário'
-                    : isSending
-                      ? 'Processando resposta real do agente'
-                      : `Estado: ${agentStatusLabel(agentInfo?.status ?? 'offline')}`}
+                <CharacterPortrait
+                  character={character}
+                  expression={expression}
+                  pose={pose}
+                  size={218}
+                />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
-                <select
-                  aria-label="Expressão visual"
-                  value={expression}
-                  onChange={e => setExpression(e.target.value as VNExpression)}
+              <div style={{ width: '100%', display: 'grid', gap: 6 }}>
+                <div
                   style={{
-                    background: 'rgba(0,0,0,0.35)',
-                    color: 'var(--color-text-primary)',
-                    border: '1px solid rgba(255,255,255,0.1)',
-                    borderRadius: 6,
-                    padding: '4px 5px',
                     fontSize: 10.5,
+                    color: 'var(--color-text-secondary)',
+                    textAlign: 'center',
+                    background: 'rgba(255,255,255,0.04)',
+                    borderRadius: 6,
+                    padding: '4px 6px',
                   }}
                 >
-                  {VN_EXPRESSION_OPTIONS.map(opt => (
-                    <option key={opt.id} value={opt.id} style={{ background: 'var(--color-surface-secondary)' }}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Pose do retrato"
-                  value={pose}
-                  onChange={e => setPose(e.target.value as VNPose)}
-                  style={{
-                    background: 'rgba(0,0,0,0.35)',
-                    color: 'var(--color-text-primary)',
-                    border: '1px solid rgba(255,255,255,0.1)',
-                    borderRadius: 6,
-                    padding: '4px 5px',
-                    fontSize: 10.5,
-                  }}
+                  {activeTool
+                    ? `Executando ferramenta: ${activeTool}`
+                    : isWaitingApproval
+                      ? 'Aguardando aprovação do usuário'
+                      : isSending
+                        ? 'Processando resposta real do agente'
+                        : `Estado: ${agentStatusLabel(agentInfo?.status ?? 'offline')}`}
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
+                  <select
+                    aria-label="Expressão visual"
+                    value={expression}
+                    onChange={e => setExpression(e.target.value as VNExpression)}
+                    style={{
+                      background: 'rgba(0,0,0,0.35)',
+                      color: 'var(--color-text-primary)',
+                      border: '1px solid rgba(255,255,255,0.1)',
+                      borderRadius: 6,
+                      padding: '4px 5px',
+                      fontSize: 10.5,
+                    }}
+                  >
+                    {VN_EXPRESSION_OPTIONS.map(opt => (
+                      <option
+                        key={opt.id}
+                        value={opt.id}
+                        style={{ background: 'var(--color-surface-secondary)' }}
+                      >
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Pose do retrato"
+                    value={pose}
+                    onChange={e => setPose(e.target.value as VNPose)}
+                    style={{
+                      background: 'rgba(0,0,0,0.35)',
+                      color: 'var(--color-text-primary)',
+                      border: '1px solid rgba(255,255,255,0.1)',
+                      borderRadius: 6,
+                      padding: '4px 5px',
+                      fontSize: 10.5,
+                    }}
+                  >
+                    {VN_POSE_OPTIONS.map(opt => (
+                      <option
+                        key={opt.id}
+                        value={opt.id}
+                        style={{ background: 'var(--color-surface-secondary)' }}
+                      >
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div
+                  style={{ fontSize: 9.5, color: 'var(--color-text-muted)', textAlign: 'center' }}
                 >
-                  {VN_POSE_OPTIONS.map(opt => (
-                    <option key={opt.id} value={opt.id} style={{ background: 'var(--color-surface-secondary)' }}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div style={{ fontSize: 9.5, color: 'var(--color-text-muted)', textAlign: 'center' }}>
-                Expressões refletem estado operacional (sem simular emoções).
+                  Expressões refletem estado operacional (sem simular emoções).
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
           {/* Center Chat & Search/Session Controls */}
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
@@ -1227,7 +1270,11 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                   Todas as sessões ({allMessages.length})
                 </option>
                 {sessionOptions.map(sid => (
-                  <option key={sid} value={sid} style={{ background: 'var(--color-surface-secondary)' }}>
+                  <option
+                    key={sid}
+                    value={sid}
+                    style={{ background: 'var(--color-surface-secondary)' }}
+                  >
                     {sid === activeSessionId
                       ? `Sessão atual (${sid.slice(0, 10)})`
                       : `Sessão ${sid.slice(0, 10)}`}
@@ -1338,9 +1385,16 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
               }}
             >
               {visibleMessages.length === 0 ? (
-                <div style={{ textAlign: 'center', color: 'var(--color-text-muted)', marginTop: 44, fontSize: 13 }}>
+                <div
+                  style={{
+                    textAlign: 'center',
+                    color: 'var(--color-text-muted)',
+                    marginTop: 44,
+                    fontSize: 13,
+                  }}
+                >
                   {allMessages.length === 0
-                    ? `Inicie uma conversa com ${character.name}. As mensagens usam a sessão ${activeSessionId?.slice(0, 12) ?? ''}.`
+                    ? `Inicie uma conversa com ${speakerName}. As mensagens usam a sessão ${activeSessionId?.slice(0, 12) ?? ''}.`
                     : 'Nenhuma mensagem encontrada para este filtro.'}
                 </div>
               ) : (
@@ -1375,7 +1429,10 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                             msg.role === 'assistant'
                               ? `1px solid ${msg.status === 'error' ? 'rgba(248,113,113,0.4)' : 'rgba(255,255,255,0.09)'}`
                               : 'none',
-                          color: msg.role === 'user' ? 'var(--color-surface-primary)' : 'var(--color-text-primary)',
+                          color:
+                            msg.role === 'user'
+                              ? 'var(--color-surface-primary)'
+                              : 'var(--color-text-primary)',
                           fontSize: 13.5,
                           lineHeight: 1.5,
                           whiteSpace: 'pre-wrap',
@@ -1394,7 +1451,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                           }}
                         >
                           <span style={{ fontWeight: 700 }}>
-                            {msg.role === 'user' ? 'Você' : character.name}
+                            {msg.role === 'user' ? 'Você' : speakerName}
                           </span>
                           <span>{new Date(msg.timestamp).toLocaleTimeString()}</span>
                           {badge && (
@@ -1420,7 +1477,9 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                             )}
                           </div>
                         ) : isActiveTarget ? (
-                          <div style={{ color: 'var(--color-text-secondary)', fontStyle: 'italic' }}>
+                          <div
+                            style={{ color: 'var(--color-text-secondary)', fontStyle: 'italic' }}
+                          >
                             Aguardando resposta...
                           </div>
                         ) : null}
@@ -1487,7 +1546,10 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                           style={{
                             background: 'none',
                             border: 'none',
-                            color: copiedId === msg.id ? 'var(--color-status-success)' : 'var(--color-text-muted)',
+                            color:
+                              copiedId === msg.id
+                                ? 'var(--color-status-success)'
+                                : 'var(--color-text-muted)',
                             fontSize: 11,
                             cursor: 'pointer',
                           }}
@@ -1500,7 +1562,9 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                           style={{
                             background: 'none',
                             border: 'none',
-                            color: msg.starred ? 'var(--color-status-warning)' : 'var(--color-text-muted)',
+                            color: msg.starred
+                              ? 'var(--color-status-warning)'
+                              : 'var(--color-text-muted)',
                             fontSize: 11,
                             cursor: 'pointer',
                           }}
@@ -1653,7 +1717,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                   type="text"
                   value={inputText}
                   onChange={e => setInputText(e.target.value)}
-                  placeholder={`Conversar com ${character.name}...`}
+                  placeholder={`Conversar com ${speakerName}...`}
                   disabled={isSending}
                   style={{
                     flex: 1,
@@ -1718,7 +1782,9 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                       border: 'none',
                       borderRadius: 10,
                       color:
-                        inputText.trim() || pendingAttachments.length > 0 ? 'var(--color-surface-primary)' : 'var(--color-text-muted)',
+                        inputText.trim() || pendingAttachments.length > 0
+                          ? 'var(--color-surface-primary)'
+                          : 'var(--color-text-muted)',
                       fontSize: 13,
                       fontWeight: 700,
                       cursor:
@@ -1750,11 +1816,23 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
               }}
             >
               <div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-text-primary)', marginBottom: 6 }}>
+                <div
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: 'var(--color-text-primary)',
+                    marginBottom: 6,
+                  }}
+                >
                   Configuração Rápida
                 </div>
                 <label
-                  style={{ fontSize: 11, color: 'var(--color-text-secondary)', display: 'block', marginBottom: 3 }}
+                  style={{
+                    fontSize: 11,
+                    color: 'var(--color-text-secondary)',
+                    display: 'block',
+                    marginBottom: 3,
+                  }}
                 >
                   Modelo preferencial
                 </label>
@@ -1776,7 +1854,12 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
                   }}
                 />
                 <label
-                  style={{ fontSize: 11, color: 'var(--color-text-secondary)', display: 'block', marginBottom: 3 }}
+                  style={{
+                    fontSize: 11,
+                    color: 'var(--color-text-secondary)',
+                    display: 'block',
+                    marginBottom: 3,
+                  }}
                 >
                   Personalidade / Diretriz
                 </label>
@@ -1823,7 +1906,14 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
               />
 
               <div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-text-primary)', marginBottom: 6 }}>
+                <div
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: 'var(--color-text-primary)',
+                    marginBottom: 6,
+                  }}
+                >
                   Tarefas & Entregáveis ({characterTasks.length})
                 </div>
                 {characterTasks.length === 0 ? (

@@ -10,6 +10,7 @@ import {
   composeTurnInstructions,
   resolveEffectiveBinding,
 } from './agent-binding';
+import { buildWorkContext, withWorkContext } from './work-context';
 import {
   type ContextUsage,
   BRIDGE_PROTOCOL_VERSION,
@@ -63,6 +64,7 @@ import {
   type WorldActionRequestInput,
   type WorldActionResultReport,
   type AppPreferences,
+  type SessionConfig,
 } from '@shared/types';
 import {
   AdapterError,
@@ -1475,6 +1477,48 @@ export class MansionRuntime {
     return this.database.getConversationHistory(session.characterId, limit, session.id);
   }
 
+  /**
+   * How a stored conversation is opened on its agent (same prompt, folder and recent history as a
+   * normal turn). Used when a chat panel sends straight to the adapter and the adapter no longer
+   * knows the conversation, for example after the app or Hermes restarted.
+   */
+  sessionConfigFor(sessionId: string): Omit<SessionConfig, 'sessionId'> | null {
+    const session = this.database.getSessionRecord(sessionId);
+    if (!session) return null;
+    const character = this.database.getCharacter(session.characterId);
+    if (!character) return null;
+    const binding = resolveEffectiveBinding(this.database, character, session);
+    const socialPersonality = this.personalityService
+      ? this.personalityService.getForAgent({
+          characterId: character.id,
+          agentProfileId: binding.agentProfileId ?? character.organizationalAgentId,
+        })
+      : null;
+    const socialSystemPrompt =
+      socialPersonality && this.personalityService
+        ? this.personalityService.composeSocialSystemPrompt(socialPersonality)
+        : undefined;
+    const priorHistory = this.database
+      .getConversationHistory(character.id, 40, session.id)
+      .filter(m => m.status === 'completed' && m.content.trim().length > 0)
+      .slice(-20)
+      .map(m => ({ role: m.role, content: m.content }));
+    return {
+      characterId: character.id,
+      model: binding.modelId,
+      instructions: composeTurnInstructions(
+        binding,
+        socialSystemPrompt,
+        this.sharedLibraryLayer?.()
+      ),
+      cwd: binding.workingDirectory,
+      metadata: {
+        ...(priorHistory.length > 0 ? { priorHistory } : {}),
+        ...(binding.agentProfileId ? { agentProfileId: binding.agentProfileId } : {}),
+      },
+    };
+  }
+
   async sendConversationMessage(
     sessionId: string,
     req: SendConversationMessageRequest
@@ -1745,7 +1789,11 @@ export class MansionRuntime {
       lastError: null,
     });
 
-    void this.executeManagedTurn(turnState, req.content, req.model);
+    void this.executeManagedTurn(
+      turnState,
+      withWorkContext(req.content, this.workContextFor(binding.agentProfileId)),
+      req.model
+    );
 
     return {
       ok: true,
@@ -1758,6 +1806,30 @@ export class MansionRuntime {
       orchestrated: false,
       acceptedAt: now,
     };
+  }
+
+  /** What the agent answering a chat is working on now (UI-SIMPLE-01); null when nothing. */
+  private workContextFor(agentProfileId: string | undefined): string | null {
+    if (!agentProfileId) return null;
+    try {
+      const managed = this.database.org
+        .listDepartments(false)
+        .filter(d => d.managerProfileId === agentProfileId)
+        .map(d => d.id);
+      return buildWorkContext({
+        agentProfileId,
+        tasks: this.database.listTasks(),
+        profileName: id => this.database.org.getAgentProfile(id)?.name,
+        managedDepartmentIds: managed,
+        now: Date.now(),
+      });
+    } catch (err) {
+      this.logger.warn({
+        action: 'work_context_failed',
+        payload: { agentProfileId, error: String(err) },
+      });
+      return null;
+    }
   }
 
   async cancelSessionTurn(sessionId: string): Promise<VNCancelResult> {
@@ -3656,7 +3728,9 @@ export class MansionRuntime {
         providerName: account?.name,
         accountLabel: account?.accountLabel,
         adapterId,
-        modelId: nonEmpty(profile.modelId) ?? nonEmpty(account?.defaultModel),
+        modelId:
+          (profile.modelId === 'auto' ? undefined : nonEmpty(profile.modelId)) ??
+          nonEmpty(account?.defaultModel),
         active: profile.active,
         connected,
         operationalStatus: live?.operationalStatus ?? (connected ? 'idle' : 'disconnected'),

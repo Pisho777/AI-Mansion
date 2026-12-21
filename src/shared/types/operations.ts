@@ -214,7 +214,9 @@ export type IncidentKind =
   | 'budget_exhausted'
   | 'permission_denied'
   | 'deliverable_overwritten'
-  | 'crash_recovery';
+  | 'crash_recovery'
+  /** A run failed in the provider (timeout, outage, quota, model): the CEO decided what next */
+  | 'provider_outage';
 
 export type IncidentStatus =
   | 'open'

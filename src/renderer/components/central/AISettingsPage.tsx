@@ -15,6 +15,8 @@ import { useTranslation } from '../../i18n/useTranslation';
 import { useMansionStore } from '../../store/useMansionStore';
 import { NativeAgentsPanel } from './NativeAgentsPanel';
 import { QuotasPlansPanel } from './QuotasPlansPanel';
+import { PromptsTab } from '../org/PromptsTab';
+import { EMPTY_ORG_SNAPSHOT } from './empty-org-snapshot';
 import {
   AlertBanner,
   Badge,
@@ -91,6 +93,9 @@ export const AISettingsPage: React.FC<AISettingsPageProps> = ({ onNotification }
   const agents = useMansionStore(s => s.agents);
   const characters = useMansionStore(s => s.characters);
   const organization = useMansionStore(s => s.organization);
+  const tasks = useMansionStore(s => s.tasks);
+  const refreshOrganization = useMansionStore(s => s.refreshOrganization);
+  const promptsSnapshot = organization ?? EMPTY_ORG_SNAPSHOT;
 
   const refreshProviderCatalog = useMansionStore(s => s.refreshProviderCatalog);
   const refreshAllProviders = useMansionStore(s => s.refreshAllProviders);
@@ -441,6 +446,7 @@ export const AISettingsPage: React.FC<AISettingsPageProps> = ({ onNotification }
               { id: 'models', label: 'Modelos', badge: filteredModels.length },
               { id: 'usage', label: 'Consumo & Limites' },
               { id: 'bindings', label: 'Agentes Vinculados', badge: characters.length },
+              { id: 'prompts', label: 'Prompts' },
             ]}
           />
         }
@@ -1637,6 +1643,15 @@ export const AISettingsPage: React.FC<AISettingsPageProps> = ({ onNotification }
       {/* ================================================================ */}
       {/* 6. AGENTES VINCULADOS                                            */}
       {/* ================================================================ */}
+      {aiSettingsSubtab === 'prompts' && (
+        <PromptsTab
+          snapshot={promptsSnapshot}
+          tasks={tasks}
+          onRefresh={refreshOrganization}
+          onNotification={onNotification}
+        />
+      )}
+
       {aiSettingsSubtab === 'bindings' && (
         <PanelCard
           title="Agentes & Personagens Vinculados"

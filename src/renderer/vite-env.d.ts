@@ -297,7 +297,7 @@ declare global {
       };
       blueprint: {
         listScopes: () => Promise<BlueprintScopeSummary[]>;
-        getGraph: (scopeId: string) => Promise<BlueprintGraph>;
+        getGraph: (scopeId: string, departmentId?: string) => Promise<BlueprintGraph>;
         getWorkflowGraph: (scopeId: string, workflowId: string) => Promise<BlueprintGraph>;
         apply: (request: BlueprintApplyRequest) => Promise<BlueprintApplyResult>;
         saveLayout: (update: BlueprintLayoutUpdate) => Promise<void>;

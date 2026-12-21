@@ -69,6 +69,20 @@ describe('AgendaService — temas em sequência por Blueprint', () => {
     expect(view()).toMatchObject({ enabled: false, ceoName: 'Dark', activeRunId: undefined });
   });
 
+  it('a produção fica com o orquestrador do departamento do workflow, não com o CEO', async () => {
+    const orchestrator = new FakeAgentAdapter('hermes2', 'Noir', () => reply());
+    const noirId = await h.addAgent(orchestrator, 'Noir');
+    const dept = h.db.org.getDepartment(h.deptId)!;
+    h.org.saveDepartment({ ...dept, managerProfileId: noirId });
+    agenda = build();
+    expect(view()).toMatchObject({ ceoProfileId: noirId, ceoName: 'Noir' });
+
+    agenda.addItems(workflowId, [{ topic: 'Tema do canal' }]);
+    agenda.setEnabled(workflowId, true);
+    const project = h.db.org.getProject(item('Tema do canal').projectId!)!;
+    expect(project.supervisorProfileId).toBe(noirId);
+  });
+
   it('o CEO inicia um tema por vez, na ordem, e só quando o Blueprint fica livre', async () => {
     agenda.addItems(workflowId, [
       { topic: 'Reino de Poyais', briefing: 'Fraude do século XIX' },

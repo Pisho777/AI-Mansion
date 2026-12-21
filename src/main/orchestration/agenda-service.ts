@@ -299,8 +299,17 @@ export class AgendaService {
     return map;
   }
 
-  /** The organization's orchestrator set in the Blueprint; else the workflow's supervisor. */
+  /**
+   * Who runs a production (UI-SIMPLE-01): the orchestrator of the workflow's department, so a
+   * demand for Canal B stays in Canal B; else the organization's CEO set in the Blueprint; else
+   * the workflow's supervisor.
+   */
   private ceoOf(wf: WorkflowDefinition): string | undefined {
+    const dept = wf.departmentId ? this.db.org.getDepartment(wf.departmentId) : null;
+    const deptOrchestrator = dept?.active ? dept.managerProfileId : undefined;
+    if (deptOrchestrator && this.db.org.getAgentProfile(deptOrchestrator)?.active) {
+      return deptOrchestrator;
+    }
     const scope = wf.channelId ?? MAIN_SCOPE;
     const orchestrator = this.db.blueprint.getPolicy(scope).orchestratorProfileId;
     if (orchestrator && this.db.org.getAgentProfile(orchestrator)?.active) return orchestrator;

@@ -50,6 +50,31 @@ export const TaskDetailPanel: React.FC<{ task: Task }> = ({ task }) => {
     return typeof raw === 'string' && raw.trim().length > 0 ? raw : undefined;
   }, [task]);
 
+  // The CEO's last decision after a provider failure (timeout, outage, quota): cause and choice.
+  const ceoFailover = useMemo(() => {
+    const raw = task.metadata.ceoFailover as
+      { summary?: unknown; reason?: unknown; considered?: unknown; at?: unknown } | undefined;
+    if (!raw || typeof raw.summary !== 'string') return undefined;
+    return {
+      summary: raw.summary,
+      reason: typeof raw.reason === 'string' ? raw.reason : '',
+      considered: Array.isArray(raw.considered)
+        ? raw.considered.filter((c): c is string => typeof c === 'string')
+        : [],
+      at: typeof raw.at === 'number' ? raw.at : undefined,
+    };
+  }, [task]);
+
+  // The model the CEO chose for this step (task demand + quotas).
+  const ceoRoute = useMemo(() => {
+    const raw = task.metadata.ceoRoute as { modelId?: unknown; reason?: unknown } | undefined;
+    if (!raw || typeof raw.reason !== 'string') return undefined;
+    return {
+      model: typeof raw.modelId === 'string' ? raw.modelId : 'padrão da conta',
+      reason: raw.reason,
+    };
+  }, [task]);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
@@ -77,6 +102,44 @@ export const TaskDetailPanel: React.FC<{ task: Task }> = ({ task }) => {
           }}
         >
           <strong>Aguardando agente elegível / disponível:</strong> {waitingReason}
+        </div>
+      )}
+
+      {ceoRoute && (
+        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+          <strong>Modelo escolhido pelo CEO:</strong> {ceoRoute.model}. {ceoRoute.reason}
+        </div>
+      )}
+
+      {ceoFailover && (
+        <div
+          style={{
+            padding: 10,
+            borderRadius: 8,
+            background: 'var(--color-status-info-bg, rgba(80, 140, 220, 0.12))',
+            border: '1px solid rgba(80, 140, 220, 0.35)',
+            fontSize: 12,
+            color: 'var(--text-primary)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 4,
+          }}
+        >
+          <strong>
+            Queda no provedor
+            {ceoFailover.at ? ` · ${new Date(ceoFailover.at).toLocaleTimeString()}` : ''}
+          </strong>
+          <span>{ceoFailover.summary}</span>
+          {ceoFailover.reason && (
+            <span>
+              <strong>Decisão do CEO:</strong> {ceoFailover.reason}
+            </span>
+          )}
+          {ceoFailover.considered.length > 0 && (
+            <span style={{ color: 'var(--text-secondary)' }}>
+              Descartado: {ceoFailover.considered.join('; ')}
+            </span>
+          )}
         </div>
       )}
 
