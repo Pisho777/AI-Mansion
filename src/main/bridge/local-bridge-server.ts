@@ -98,6 +98,7 @@ export class LocalBridgeServer {
   private readonly getSystemInfo?: () => Record<string, unknown>;
   private readonly systemApi?: DesktopSystemApi;
   private workstationRoutes?: (ctx: WorkstationRouteContext) => Promise<boolean>;
+  private ceoRoutes?: (ctx: WorkstationRouteContext) => Promise<boolean>;
   private readonly heartbeatIntervalMs: number;
   private readonly maxBodyBytes: number;
 
@@ -906,6 +907,22 @@ export class LocalBridgeServer {
         return;
       }
 
+      if (
+        this.ceoRoutes &&
+        pathname.startsWith('/v1/ceo') &&
+        (await this.ceoRoutes({
+          method,
+          pathname,
+          url,
+          readJson: () => this.readJsonBody(req),
+          sendJson: (status, data) => this.sendJson(res, status, data),
+          sendBytes: (status, contentType, bytes, headers) =>
+            this.sendBytes(res, status, contentType, bytes, headers),
+        }))
+      ) {
+        return;
+      }
+
       this.sendError(res, 404, 'NOT_FOUND', `Unknown route: ${method} ${pathname}`);
     } catch (error) {
       this.handleRouteError(res, error);
@@ -1220,6 +1237,11 @@ export class LocalBridgeServer {
       notified += 1;
     }
     return notified;
+  }
+
+  /** Installs the CEO routes (the CEO runs the channels from its terminal). */
+  setCeoRoutes(routes: (ctx: WorkstationRouteContext) => Promise<boolean>): void {
+    this.ceoRoutes = routes;
   }
 
   /** Installs the workstation routes once their services exist (after start-up). */

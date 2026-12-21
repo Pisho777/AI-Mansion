@@ -122,6 +122,7 @@ import { createFarmDeliverableProcessor } from './farm/deliverable-processor';
 import { FarmToolPathsStore, type FarmToolPaths } from './farm/tool-paths';
 import { PersonalityService } from './orchestration/personality-service';
 import { ScheduleManager } from './orchestration/schedule-manager';
+import { createCeoRoutes } from './blueprint/ceo-routes';
 import { AgendaService } from './orchestration/agenda-service';
 import { ApprovalManager } from './security/approval-manager';
 import { ceoVerdictToDecision, evaluateApprovalAsCeo } from './security/ceo-approval-gate';
@@ -2882,6 +2883,15 @@ function startBackgroundServices(): void {
             : undefined,
       });
       bridge.setWorkstationRoutes(workstationHost.routes);
+      bridge.setCeoRoutes(
+        createCeoRoutes({
+          database,
+          blueprint: blueprintService,
+          agenda: () => agendaService,
+          orchestrator: orchestratorEngine,
+          onChanged: message => emitOrganizationUpdated(message),
+        })
+      );
       runtime.subscribe(envelope => {
         if (envelope.event_type !== 'office.presence_updated') return;
         const next = envelope.payload.officeRoster;
