@@ -118,6 +118,10 @@ export interface FailoverOption {
   label: string;
   healthy: boolean;
   quota?: QuotaReading;
+  /** Billing account behind the adapter (e.g. "antigravity:default"): models of one account share its quota */
+  account?: string;
+  /** The adapter already runs agents of this task's team (preferred over providers the team does not use) */
+  sameTeam?: boolean;
 }
 
 export type FailoverAction =
@@ -152,6 +156,8 @@ export interface FailoverInput {
   /** Upper bound for a step that keeps working (policy wall clock) */
   maxStepTimeoutMs: number;
   currentQuota?: QuotaReading;
+  /** Billing account of the adapter that failed */
+  currentAccount?: string;
   options: FailoverOption[];
   now: number;
 }
@@ -176,6 +182,10 @@ export function decideFailover(input: FailoverInput): CeoFailoverDecision {
       considered.push(`${o.label}: provedor fora do ar`);
       return false;
     }
+    if (sameAccount(o)) {
+      considered.push(`${o.label}: mesma conta, com a cota esgotada`);
+      return false;
+    }
     const left = o.quota?.remainingPercent;
     if (left !== undefined && left < minQuota) {
       considered.push(`${o.label}: só ${Math.round(left)}% da cota (a tarefa pede ${minQuota}%)`);
@@ -183,9 +193,24 @@ export function decideFailover(input: FailoverInput): CeoFailoverDecision {
     }
     return true;
   };
-  // Known quota first (most left), unknown quota after.
+  // An exhausted quota usually belongs to the account, not the model: the other models and adapters
+  // of that account hit the same limit. One of them is an alternative only when its own reading shows
+  // more room than the one that ran out (a separate model group, like Claude inside Antigravity).
+  // OPS-FAILOVER-02.
+  const sameAccount = (o: FailoverOption): boolean => {
+    if (d.kind !== 'quota_exhausted' || input.currentAccount === undefined) return false;
+    if (o.account !== input.currentAccount) return false;
+    const mine = input.currentQuota?.remainingPercent;
+    const theirs = o.quota?.remainingPercent;
+    return !(mine !== undefined && theirs !== undefined && theirs > mine);
+  };
+  // The team's own providers first, then known quota (most left), unknown quota after.
   const rank = (list: FailoverOption[]) =>
-    [...list].sort((a, b) => (b.quota?.remainingPercent ?? -1) - (a.quota?.remainingPercent ?? -1));
+    [...list].sort(
+      (a, b) =>
+        Number(b.sameTeam === true) - Number(a.sameTeam === true) ||
+        (b.quota?.remainingPercent ?? -1) - (a.quota?.remainingPercent ?? -1)
+    );
   const pick = (...kinds: FailoverOption['kind'][]): FailoverOption | undefined => {
     for (const kind of kinds) {
       // Every candidate is checked, so the decision records why each one was left out.

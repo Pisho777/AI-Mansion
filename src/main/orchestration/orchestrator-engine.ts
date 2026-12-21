@@ -865,6 +865,20 @@ export class OrchestratorEngine {
       ? this.database.org.getAgentProfile(task.assigneeProfileId)
       : null;
 
+    // A production creates all its tasks up front, so an agent moved to another provider in the
+    // Blueprint meanwhile would still run on the old one. Until the CEO routes or switches the task,
+    // it follows the agent's current provider (OPS-FAILOVER-02).
+    if (
+      orgProfile &&
+      task.metadata.ceoRoute === undefined &&
+      task.metadata.modelOverride === undefined &&
+      task.metadata.ceoFailovers === undefined &&
+      orgProfile.providerAdapterId &&
+      task.assignee !== orgProfile.providerAdapterId
+    ) {
+      task = this.database.updateTask(task.id, { assignee: orgProfile.providerAdapterId }) ?? task;
+    }
+
     // The CEO picks the model for this step (task demand + the user's quotas), once per task;
     // a provider failover decided later takes precedence.
     if (

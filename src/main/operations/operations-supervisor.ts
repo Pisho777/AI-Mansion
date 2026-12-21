@@ -253,6 +253,12 @@ export class OperationsSupervisor {
 
     const stepType = task.metadata.stepType as string | undefined;
     const isReviewStage = stepType === 'review' || stepType === 'supervisor_approval';
+    const teamAdapters = this.teamAdapters(task);
+    const account = (adapterId: string) => {
+      const a = this.accountKeyOf(adapterId);
+      return a ? { account: a } : {};
+    };
+    const team = (adapterId: string) => ({ sameTeam: teamAdapters.has(adapterId) });
     const options: FailoverOption[] = [];
     for (const c of this.alternativesFor(task, isReviewStage)) {
       const p = this.db.org.getAgentProfile(c.profileId);
@@ -264,6 +270,8 @@ export class OperationsSupervisor {
         label: `${c.name} (${this.providerName(c.adapterId)})`,
         healthy: true,
         ...this.quotaField(c.adapterId, p?.modelId),
+        ...account(c.adapterId),
+        ...team(c.adapterId),
       });
     }
     const configs = this.db.central.listProviderConfigs();
@@ -283,6 +291,8 @@ export class OperationsSupervisor {
           label: `${currentConfig.name} · ${m.name}`,
           healthy: healthOf.get(ctx.adapterId) ?? true,
           ...this.quotaField(ctx.adapterId, m.id),
+          ...account(ctx.adapterId),
+          ...team(ctx.adapterId),
         });
       }
     }
@@ -296,6 +306,8 @@ export class OperationsSupervisor {
         label: cfg.name,
         healthy: healthOf.get(cfg.adapterId) ?? false,
         ...this.quotaField(cfg.adapterId, cfg.defaultModel || undefined),
+        ...account(cfg.adapterId),
+        ...team(cfg.adapterId),
       });
     }
 
@@ -312,6 +324,9 @@ export class OperationsSupervisor {
       stepTimeoutMs: ctx.stepTimeoutMs,
       maxStepTimeoutMs: policy.maxTaskWallClockMs,
       ...(currentQuota ? { currentQuota } : {}),
+      ...(this.accountKeyOf(ctx.adapterId)
+        ? { currentAccount: this.accountKeyOf(ctx.adapterId) }
+        : {}),
       options,
       now,
     });
@@ -505,7 +520,8 @@ export class OperationsSupervisor {
    * The user's quota for an adapter and model, from the provider's own last reading (Cotas e
    * Planos). Unknown (undefined) when the provider does not report it or the reading is old.
    */
-  private quotaOf(adapterId: string, modelId?: string): QuotaReading | undefined {
+  /** Billing account behind an adapter: the key its quota snapshots are stored under. */
+  private accountKeyOf(adapterId: string): string | undefined {
     const cfg = this.db.central
       .listProviderConfigs()
       .find(c => c.adapterId === adapterId || c.id === adapterId);
@@ -514,7 +530,31 @@ export class OperationsSupervisor {
       cfg.providerKind === 'codex' && typeof cfg.settings.codexHome === 'string'
         ? cfg.settings.codexHome.trim()
         : '';
-    const key = home ? codexHomeAccountKey(home) : `${cfg.providerKind}:default`;
+    return home ? codexHomeAccountKey(home) : `${cfg.providerKind}:default`;
+  }
+
+  /** Adapters that already run agents of the task's team (its department, else its channel). */
+  private teamAdapters(task: Task): Set<string> {
+    const self = task.assigneeProfileId
+      ? this.db.org.getAgentProfile(task.assigneeProfileId)
+      : undefined;
+    const dept = self?.departmentId;
+    const profiles = this.db.org
+      .listAgentProfiles()
+      .filter(p =>
+        dept ? p.departmentId === dept : task.channelId ? p.channelId === task.channelId : false
+      );
+    // Both ids: options carry the adapter id, which for an account-backed agent is its config id.
+    return new Set(
+      profiles
+        .flatMap(p => [p.providerAdapterId, p.providerConfigId])
+        .filter((x): x is string => typeof x === 'string' && x !== '')
+    );
+  }
+
+  private quotaOf(adapterId: string, modelId?: string): QuotaReading | undefined {
+    const key = this.accountKeyOf(adapterId);
+    if (!key) return undefined;
     const snap = this.db.quotas.listSnapshots().find(s => s.accountKey === key)?.snapshot;
     if (!snap || snap.status === 'error' || snap.status === 'unavailable') return undefined;
     const updated = snap.lastUpdatedAt ? Date.parse(snap.lastUpdatedAt) : NaN;

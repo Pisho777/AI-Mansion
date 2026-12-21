@@ -131,6 +131,44 @@ describe('diagnóstico da queda', () => {
 });
 
 describe('decisão do CEO', () => {
+  it('cota da conta esgotada: não tenta outro modelo da mesma conta, vai para o provedor do time', () => {
+    const d = decideFailover(
+      input({
+        diagnosis: { kind: 'quota_exhausted', summary: 'cota', resetAt: NOW + 150 * MIN },
+        currentAccount: 'antigravity:default',
+        currentQuota: { remainingPercent: 73 },
+        options: [
+          opt({
+            kind: 'switch_model',
+            label: 'Antigravity · Gemini Carbon',
+            account: 'antigravity:default',
+            quota: { remainingPercent: 73 },
+          }),
+          opt({
+            kind: 'switch_provider',
+            label: 'Antigravity (outra configuração)',
+            account: 'antigravity:default',
+          }),
+          opt({
+            kind: 'switch_provider',
+            label: 'Claude',
+            account: 'claude:default',
+            quota: { remainingPercent: 60 },
+          }),
+          opt({
+            kind: 'switch_provider',
+            label: 'Hermes',
+            account: 'hermes:default',
+            sameTeam: true,
+          }),
+        ],
+      })
+    );
+    expect(d.action).toBe('switch_provider');
+    expect(d.target?.label).toBe('Hermes');
+    expect(d.considered.join(' ')).toMatch(/Gemini Carbon: mesma conta/);
+  });
+
   it('agente ativo na 1ª vez: continua com o mesmo agente e o dobro do prazo', () => {
     const d = decideFailover(
       input({ diagnosis: { kind: 'timeout_active', summary: 'ainda trabalhando' } })
