@@ -116,6 +116,17 @@ export interface AgentIPCHandlersDeps {
 export interface SessionMapping {
   sessionId: string;
   adapterId: string;
+  /** How the session was opened, so it can be reopened when the adapter forgets it */
+  config?: Omit<SessionConfig, 'sessionId'>;
+}
+
+/** The adapter no longer knows the session (it restarted, reconnected or dropped it). */
+function isSessionNotFound(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    (err as { code?: unknown }).code === 'SESSION_NOT_FOUND'
+  );
 }
 
 export class AgentIPCHandlers {
@@ -406,7 +417,13 @@ export class AgentIPCHandlers {
         sessionId,
       });
 
-      this.sessions.set(internalId, { sessionId: internalId, adapterId: parsedAdapterId });
+      const openConfig: Omit<SessionConfig, 'sessionId'> = { ...parsedConfig };
+      delete (openConfig as { sessionId?: string }).sessionId;
+      this.sessions.set(internalId, {
+        sessionId: internalId,
+        adapterId: parsedAdapterId,
+        config: openConfig,
+      });
       this.logger.info({
         action: 'session_created',
         agentId: parsedAdapterId,
@@ -550,11 +567,25 @@ export class AgentIPCHandlers {
       let sequence = 0;
 
       try {
-        const stream = await adapter.sendMessage(
-          sessionId,
-          parsed.data.message,
-          parsed.data.options
-        );
+        let stream: AsyncIterable<TypedAgentEvent>;
+        try {
+          stream = await adapter.sendMessage(sessionId, parsed.data.message, parsed.data.options);
+        } catch (err) {
+          if (!isSessionNotFound(err)) throw err;
+          // The adapter lost the session (restart or reconnect). Reopen it under the same id,
+          // so providers that keep history by session id (Hermes) carry on, and send again once.
+          await adapter.createSession({
+            ...(mapping?.config ?? { characterId: adapterId }),
+            sessionId,
+          });
+          if (!mapping) this.sessions.set(sessionId, { sessionId, adapterId });
+          this.logger.warn({
+            action: 'session_reopened',
+            agentId: adapterId,
+            sessionId,
+          });
+          stream = await adapter.sendMessage(sessionId, parsed.data.message, parsed.data.options);
+        }
 
         for await (const rawEvent of stream) {
           eventsCount++;
