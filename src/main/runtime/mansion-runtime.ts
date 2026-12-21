@@ -64,6 +64,7 @@ import {
   type WorldActionRequestInput,
   type WorldActionResultReport,
   type AppPreferences,
+  type SessionConfig,
 } from '@shared/types';
 import {
   AdapterError,
@@ -1474,6 +1475,48 @@ export class MansionRuntime {
       throw new NotFoundError('Session', sessionId);
     }
     return this.database.getConversationHistory(session.characterId, limit, session.id);
+  }
+
+  /**
+   * How a stored conversation is opened on its agent (same prompt, folder and recent history as a
+   * normal turn). Used when a chat panel sends straight to the adapter and the adapter no longer
+   * knows the conversation, for example after the app or Hermes restarted.
+   */
+  sessionConfigFor(sessionId: string): Omit<SessionConfig, 'sessionId'> | null {
+    const session = this.database.getSessionRecord(sessionId);
+    if (!session) return null;
+    const character = this.database.getCharacter(session.characterId);
+    if (!character) return null;
+    const binding = resolveEffectiveBinding(this.database, character, session);
+    const socialPersonality = this.personalityService
+      ? this.personalityService.getForAgent({
+          characterId: character.id,
+          agentProfileId: binding.agentProfileId ?? character.organizationalAgentId,
+        })
+      : null;
+    const socialSystemPrompt =
+      socialPersonality && this.personalityService
+        ? this.personalityService.composeSocialSystemPrompt(socialPersonality)
+        : undefined;
+    const priorHistory = this.database
+      .getConversationHistory(character.id, 40, session.id)
+      .filter(m => m.status === 'completed' && m.content.trim().length > 0)
+      .slice(-20)
+      .map(m => ({ role: m.role, content: m.content }));
+    return {
+      characterId: character.id,
+      model: binding.modelId,
+      instructions: composeTurnInstructions(
+        binding,
+        socialSystemPrompt,
+        this.sharedLibraryLayer?.()
+      ),
+      cwd: binding.workingDirectory,
+      metadata: {
+        ...(priorHistory.length > 0 ? { priorHistory } : {}),
+        ...(binding.agentProfileId ? { agentProfileId: binding.agentProfileId } : {}),
+      },
+    };
   }
 
   async sendConversationMessage(

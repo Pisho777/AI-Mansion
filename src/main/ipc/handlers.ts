@@ -133,6 +133,9 @@ export class AgentIPCHandlers {
   private readonly registry: AdapterRegistry;
   private readonly approvalManager: ApprovalManager;
   private readonly logger: StructuredLogger;
+  /** Builds the config of a stored conversation (agent prompt, folder, history) for reopening. */
+  private sessionConfigResolver:
+    ((sessionId: string) => Omit<SessionConfig, 'sessionId'> | null) | null = null;
   private readonly getEventSender: () => EventSender | null;
   private readonly eventBus?: EventBus;
   private readonly usageTracker?: UsageTracker;
@@ -449,6 +452,12 @@ export class AgentIPCHandlers {
     });
   }
 
+  setSessionConfigResolver(
+    resolver: ((sessionId: string) => Omit<SessionConfig, 'sessionId'> | null) | null
+  ): void {
+    this.sessionConfigResolver = resolver;
+  }
+
   getSessionMapping(sessionId: string): SessionMapping | null {
     return this.sessions.get(sessionId) ?? null;
   }
@@ -465,6 +474,14 @@ export class AgentIPCHandlers {
       return config.sessionId;
     }
     return this.createSession(adapterId, config);
+  }
+
+  private resolveStoredSessionConfig(sessionId: string): Omit<SessionConfig, 'sessionId'> | null {
+    try {
+      return this.sessionConfigResolver?.(sessionId) ?? null;
+    } catch {
+      return null;
+    }
   }
 
   closeSession(sessionId: string): boolean {
@@ -575,10 +592,17 @@ export class AgentIPCHandlers {
           // The adapter lost the session (restart or reconnect). Reopen it under the same id,
           // so providers that keep history by session id (Hermes) carry on, and send again once.
           await adapter.createSession({
-            ...(mapping?.config ?? { characterId: adapterId }),
+            ...(mapping?.config ??
+              this.resolveStoredSessionConfig(sessionId) ?? { characterId: adapterId }),
             sessionId,
           });
-          if (!mapping) this.sessions.set(sessionId, { sessionId, adapterId });
+          if (!mapping) {
+            this.sessions.set(sessionId, {
+              sessionId,
+              adapterId,
+              config: this.resolveStoredSessionConfig(sessionId) ?? undefined,
+            });
+          }
           this.logger.warn({
             action: 'session_reopened',
             agentId: adapterId,

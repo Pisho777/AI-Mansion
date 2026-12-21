@@ -484,6 +484,27 @@ describe('Bloco F — VN Communication, Cancellation, Persistence & Safe Attachm
       model: 'nemotron',
     });
 
+    // A stored conversation the adapter never saw in this run is opened with its agent's prompt
+    const stored = new AgentIPCHandlers({
+      registry,
+      approvalManager,
+      logger,
+      getEventSender: () => null,
+    });
+    stored.setSessionConfigResolver(id =>
+      id === 'conversa-salva' ? { characterId: 'dark', instructions: 'Prompt do Dark' } : null
+    );
+    const res3 = await stored.sendMessage({
+      sessionId: 'conversa-salva',
+      message: 'olá',
+      adapterId: 'hermes',
+    });
+    expect(res3.success).toBe(true);
+    expect(opened.at(-1)).toMatchObject({
+      sessionId: 'conversa-salva',
+      instructions: 'Prompt do Dark',
+    });
+
     // Other failures are not retried
     const other = new AgentIPCHandlers({
       registry,

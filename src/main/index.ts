@@ -2027,6 +2027,25 @@ async function handleAgentReconnect(
       config.agents as Record<string, AppConfig['agents'][keyof AppConfig['agents']] | undefined>
     )[id];
     if (!agentCfg) {
+      // Agents set up as provider accounts (Hermes since the account screen) live in the
+      // database, not in the config file: test the account, or the running adapter.
+      if (account) {
+        const result = await providerManager.testProvider(account.id);
+        return {
+          success: result.ok,
+          healthy: result.ok,
+          error: result.ok ? undefined : result.details,
+        };
+      }
+      const running = adapterRegistry.getAdapter(id);
+      if (running) {
+        const health = await running.healthCheck();
+        return {
+          success: health.healthy,
+          healthy: health.healthy,
+          error: health.healthy ? undefined : health.details,
+        };
+      }
       return { success: false, error: `Configuração para "${id}" não encontrada` };
     }
     const hydratedCfg =
@@ -2746,6 +2765,8 @@ function startBackgroundServices(): void {
       logger: logger.child('runtime'),
     });
     mansionRuntime.start();
+    const runtimeForSessions = mansionRuntime;
+    agentIPCHandlers.setSessionConfigResolver(id => runtimeForSessions.sessionConfigFor(id));
     for (const ctx of pendingExecutionSessions.splice(0))
       mansionRuntime.registerExecutionSession(ctx);
     mansionRuntime.onActivityAppended(event => broadcastToRenderers('activity:appended', event));
