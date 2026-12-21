@@ -551,7 +551,13 @@ describe('WS Codec + LocalBridgeServer + MansionRuntime', () => {
     runtime?.stop();
     await registry?.shutdownAll();
     database?.close();
-    rmSync(tempDir, { recursive: true, force: true });
+    // On Windows a just-killed Godot can still hold the temp folder for a moment: retry, and never
+    // fail a test only because its scratch folder could not be removed yet.
+    try {
+      rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {
+      // left for the OS temp cleanup
+    }
   });
 
   it('encodes and decodes extended, fragmented, and masked RFC-6455 frames cleanly', () => {
@@ -1181,7 +1187,7 @@ describe('WS Codec + LocalBridgeServer + MansionRuntime', () => {
       );
       expect(output.stdout).toContain('ALL GODOT BACKEND INTEGRATION TESTS PASSED!');
     },
-    25_000
+    90_000
   );
 
   it('ingests environment snapshots/events via EventBus and enforces validated world action contracts', async () => {

@@ -426,10 +426,8 @@ export const AgentDetailPage: React.FC<AgentDetailPageProps> = ({ character, onN
     { id: 'activity', label: 'Atividade' },
     { id: 'profile', label: t.central.agents.subtabs.profile },
     { id: 'personality', label: t.central.agents.subtabs.personality },
-    { id: 'role', label: t.central.agents.subtabs.role },
-    { id: 'model', label: t.central.agents.subtabs.model },
-    { id: 'usage', label: t.central.agents.subtabs.usage },
-    { id: 'tasks', label: t.central.agents.subtabs.tasks },
+    // Cargo e modelo ficam no Blueprint, consumo em Configurações de IA e tarefas em Tarefas
+    // (UI-SIMPLE-01): a personagem só guarda aparência, personalidade e conversa.
     { id: 'history', label: t.central.agents.subtabs.history },
   ];
 

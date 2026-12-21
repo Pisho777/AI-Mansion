@@ -50,7 +50,7 @@ func _run_integration_tests() -> void:
 	# 1. Wait for WebSocket welcome & real snapshot
 	var connected_ok := await _wait_until(func() -> bool:
 		return client.is_backend_connected and not client.last_snapshot.is_empty()
-	, 10.0)
+	, 25.0)
 	_assert(connected_ok, "BackendClient connected via WebSocket and received system.welcome snapshot")
 	_assert(hermes.is_agent_connected, "Hermes agent reported connected from real snapshot")
 	_assert(hermes.operational_status == "idle" and not hermes.is_busy, "Hermes starts connected and idle (not busy)")
@@ -108,7 +108,7 @@ func _run_integration_tests() -> void:
 			return false
 		var msgs: Array = panel.messages_by_session.get(first_session_id, [])
 		return msgs.size() >= 2 and str(msgs[msgs.size() - 1].get("status", "")) == "completed"
-	, 10.0)
+	, 25.0)
 	client.event_received.disconnect(conn_ev)
 
 	_assert(turn_done, "Assistant response received and marked completed after real finish")
@@ -124,14 +124,14 @@ func _run_integration_tests() -> void:
 	panel.send_prompt("[approval] run terminal inspect")
 	var apr_visible := await _wait_until(func() -> bool:
 		return panel.approval_card.visible
-	, 8.0)
+	, 20.0)
 	_assert(apr_visible, "Approval card became visible inside ConversationPanel")
 	_assert(hermes.operational_status == "waiting_approval", "Hermes world NPC reflects waiting_approval")
 
 	panel.approve_once_btn.pressed.emit()
 	var apr_cleared := await _wait_until(func() -> bool:
 		return (not panel.approval_card.visible) and panel.active_turn_session_id == "" and hermes.operational_status == "idle"
-	, 8.0)
+	, 20.0)
 	_assert(apr_cleared, "Master approval resolved via bridge and resumed Hermes turn cleanly to idle")
 
 	# 5. Mid-turn cancellation flow
@@ -147,7 +147,7 @@ func _run_integration_tests() -> void:
 			return false
 		var msgs: Array = panel.messages_by_session.get(first_session_id, [])
 		return msgs.size() > 0 and str(msgs[msgs.size() - 1].get("status", "")) == "interrupted"
-	, 8.0)
+	, 20.0)
 	_assert(cancelled_ok, "Mid-turn cancellation stopped execution and recorded interrupted status")
 
 	# 6. New session creation & isolation

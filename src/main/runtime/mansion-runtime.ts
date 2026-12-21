@@ -10,6 +10,7 @@ import {
   composeTurnInstructions,
   resolveEffectiveBinding,
 } from './agent-binding';
+import { buildWorkContext, withWorkContext } from './work-context';
 import {
   type ContextUsage,
   BRIDGE_PROTOCOL_VERSION,
@@ -1745,7 +1746,11 @@ export class MansionRuntime {
       lastError: null,
     });
 
-    void this.executeManagedTurn(turnState, req.content, req.model);
+    void this.executeManagedTurn(
+      turnState,
+      withWorkContext(req.content, this.workContextFor(binding.agentProfileId)),
+      req.model
+    );
 
     return {
       ok: true,
@@ -1758,6 +1763,30 @@ export class MansionRuntime {
       orchestrated: false,
       acceptedAt: now,
     };
+  }
+
+  /** What the agent answering a chat is working on now (UI-SIMPLE-01); null when nothing. */
+  private workContextFor(agentProfileId: string | undefined): string | null {
+    if (!agentProfileId) return null;
+    try {
+      const managed = this.database.org
+        .listDepartments(false)
+        .filter(d => d.managerProfileId === agentProfileId)
+        .map(d => d.id);
+      return buildWorkContext({
+        agentProfileId,
+        tasks: this.database.listTasks(),
+        profileName: id => this.database.org.getAgentProfile(id)?.name,
+        managedDepartmentIds: managed,
+        now: Date.now(),
+      });
+    } catch (err) {
+      this.logger.warn({
+        action: 'work_context_failed',
+        payload: { agentProfileId, error: String(err) },
+      });
+      return null;
+    }
   }
 
   async cancelSessionTurn(sessionId: string): Promise<VNCancelResult> {

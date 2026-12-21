@@ -7,7 +7,6 @@ import {
   IconAgents,
   IconAISettings,
   IconBell,
-  IconChat,
   IconOrganization,
   IconOverview,
   IconPermissions,
@@ -23,8 +22,7 @@ import {
 } from '../ui';
 import { BlueprintPage, IconBlueprint } from '../blueprint/BlueprintPage';
 import { DependenciesPage, IconDependencies } from './DependenciesPage';
-import { AgentChatPage } from './AgentChatPage';
-import { AgentsPage } from './AgentsPage';
+import { AgentsHubPage } from './AgentsHubPage';
 import { AISettingsPage } from './AISettingsPage';
 import { OrganizationPage } from './OrganizationPage';
 import { OverviewPage } from './OverviewPage';
@@ -60,10 +58,9 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
   const { t } = useTranslation();
   const centralOpen = useMansionStore(s => s.centralOpen);
   const centralTab = useMansionStore(s => s.centralTab);
-  const centralAgentId = useMansionStore(s => s.centralAgentId);
-  const agentDetailSubtab = useMansionStore(s => s.agentDetailSubtab);
   const centralBackStack = useMansionStore(s => s.centralBackStack);
   const characters = useMansionStore(s => s.characters);
+  const organization = useMansionStore(s => s.organization);
   const pendingApprovals = useMansionStore(s => s.pendingApprovals);
   const usageSummary = useMansionStore(s => s.usageSummary);
   const tasks = useMansionStore(s => s.tasks);
@@ -99,9 +96,8 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
       id: 'agents',
       label: t.central.tabs.agents,
       icon: <IconAgents />,
-      badge: characters.length,
+      badge: organization?.agentProfiles.filter(a => a.profile.active).length ?? characters.length,
     },
-    { id: 'conversations', label: t.central.tabs.conversations, icon: <IconChat /> },
     { id: 'team', label: t.central.tabs.team, icon: <IconWorkflows /> },
     { id: 'blueprint', label: t.central.tabs.blueprint, icon: <IconBlueprint /> },
     { id: 'organization', label: t.central.tabs.organization, icon: <IconOrganization /> },
@@ -119,11 +115,8 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
   ];
 
   const activeNav = navItems.find(item => item.id === centralTab);
-  const selectedChar = characters.find(c => c.id === centralAgentId);
-  const pageSubtitle =
-    centralTab === 'agents' && selectedChar
-      ? `${selectedChar.name} — ${agentDetailSubtab === 'activity' ? 'Atividade' : t.central.agents.subtabs[agentDetailSubtab]}`
-      : undefined;
+  // The Agentes screen shows the selected agent in its own header (UI-SIMPLE-01).
+  const pageSubtitle = undefined;
 
   const totalAlerts = pendingApprovals.length + (usageSummary?.evaluations.length ?? 0);
   const connectedCount = agents.filter(a => a.healthy).length;
@@ -176,11 +169,11 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
                 label={`IAs conectadas: ${connectedCount}/${agents.length}`}
               />
             )}
-            {!sidebarCollapsed && centralTab !== 'conversations' && (
+            {!sidebarCollapsed && centralTab !== 'agents' && (
               <Button
                 size="sm"
                 variant="ghost"
-                onClick={() => setCentralTab('conversations')}
+                onClick={() => setCentralTab('agents')}
                 aria-label="Conversar com uma IA"
               >
                 Conversar
@@ -282,8 +275,9 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
           }
         >
           {centralTab === 'overview' && <OverviewPage onNotification={onNotification} />}
-          {centralTab === 'agents' && <AgentsPage onNotification={onNotification} />}
-          {centralTab === 'conversations' && <AgentChatPage onNotification={onNotification} />}
+          {(centralTab === 'agents' || centralTab === 'conversations') && (
+            <AgentsHubPage onNotification={onNotification} />
+          )}
           {centralTab === 'team' && <TeamWorkflowsPage onNotification={onNotification} />}
           {centralTab === 'blueprint' && <BlueprintPage onNotification={onNotification} />}
           {centralTab === 'organization' && <OrganizationPage onNotification={onNotification} />}
