@@ -7,13 +7,11 @@ import {
   IconAgents,
   IconAISettings,
   IconBell,
-  IconOrganization,
   IconOverview,
   IconPermissions,
   IconStore,
   IconSystem,
   IconTasks,
-  IconWorkflows,
   PageHeader,
   SidebarNav,
   StatusIndicator,
@@ -24,14 +22,12 @@ import { BlueprintPage, IconBlueprint } from '../blueprint/BlueprintPage';
 import { DependenciesPage, IconDependencies } from './DependenciesPage';
 import { AgentsHubPage } from './AgentsHubPage';
 import { AISettingsPage } from './AISettingsPage';
-import { OrganizationPage } from './OrganizationPage';
 import { OverviewPage } from './OverviewPage';
 import { PermissionsPage } from './PermissionsPage';
 import { StorePage } from './StorePage';
 import { SystemPage } from './SystemPage';
 import { TasksPage } from './TasksPage';
 import { groupWorkflowRuns } from '@shared/utils/workflow-runs';
-import { TeamWorkflowsPage } from './TeamWorkflowsPage';
 
 const SIDEBAR_STORAGE_KEY = 'ai-mansion.sidebar-collapsed';
 
@@ -98,9 +94,7 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
       icon: <IconAgents />,
       badge: organization?.agentProfiles.filter(a => a.profile.active).length ?? characters.length,
     },
-    { id: 'team', label: t.central.tabs.team, icon: <IconWorkflows /> },
     { id: 'blueprint', label: t.central.tabs.blueprint, icon: <IconBlueprint /> },
-    { id: 'organization', label: t.central.tabs.organization, icon: <IconOrganization /> },
     {
       id: 'tasks',
       label: t.central.tabs.tasks,
@@ -278,10 +272,21 @@ export const MasterCommandCenter: React.FC<MasterCommandCenterProps> = ({
           {(centralTab === 'agents' || centralTab === 'conversations') && (
             <AgentsHubPage onNotification={onNotification} />
           )}
-          {centralTab === 'team' && <TeamWorkflowsPage onNotification={onNotification} />}
           {centralTab === 'blueprint' && <BlueprintPage onNotification={onNotification} />}
-          {centralTab === 'organization' && <OrganizationPage onNotification={onNotification} />}
-          {centralTab === 'tasks' && <TasksPage onNotification={onNotification} />}
+          {/* "IAs & Workflows" and "Organização" were folded into Tarefas and the Blueprint
+              (UI-SIMPLE-01); old links to those tabs land on the matching Tarefas view. */}
+          {(centralTab === 'tasks' || centralTab === 'team' || centralTab === 'organization') && (
+            <TasksPage
+              onNotification={onNotification}
+              initialView={
+                centralTab === 'team'
+                  ? 'workflows'
+                  : centralTab === 'organization'
+                    ? 'reviews'
+                    : undefined
+              }
+            />
+          )}
           {centralTab === 'store' && <StorePage onNotification={onNotification} />}
           {centralTab === 'dependencies' && <DependenciesPage onNotification={onNotification} />}
           {centralTab === 'ai_settings' && <AISettingsPage onNotification={onNotification} />}

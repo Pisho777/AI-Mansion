@@ -39,6 +39,8 @@ import type {
 } from '@shared/types';
 import { BLUEPRINT_NO_DEPARTMENT } from '@shared/types/blueprint';
 import { useMansionStore } from '../../store/useMansionStore';
+import { OfficeSpaceTab } from '../org/OfficeSpaceTab';
+import { EMPTY_ORG_SNAPSHOT } from '../central/empty-org-snapshot';
 import { groupWorkflowRuns } from '@shared/utils/workflow-runs';
 import { Badge, Button, EmptyState, Modal } from '../ui';
 import { BlueprintNodeView, type BlueprintFlowNode } from './BlueprintNodeView';
@@ -201,6 +203,9 @@ const BlueprintEditor: React.FC<{ onNotification: Notify }> = ({ onNotification 
   const [search, setSearch] = useState('');
   const [showIssues, setShowIssues] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
+  const [officesOpen, setOfficesOpen] = useState(false);
+  const organization = useMansionStore(s => s.organization);
+  const refreshOrganization = useMansionStore(s => s.refreshOrganization);
   const [, setHistoryTick] = useState(0);
   const history = useRef(new BlueprintHistory()).current;
   const searchRef = useRef<HTMLInputElement>(null);
@@ -1136,6 +1141,14 @@ const BlueprintEditor: React.FC<{ onNotification: Notify }> = ({ onNotification 
           >
             Versões
           </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setOfficesOpen(true)}
+            title="Em que sala e andar da mansão cada departamento trabalha"
+          >
+            Escritórios
+          </Button>
         </div>
       </div>
 
@@ -1354,6 +1367,19 @@ const BlueprintEditor: React.FC<{ onNotification: Notify }> = ({ onNotification 
         onCancel={() => setPendingDelete(null)}
         onConfirm={m => void confirmDelete(m)}
       />
+
+      <Modal
+        open={officesOpen}
+        title="Escritórios e andares"
+        onClose={() => setOfficesOpen(false)}
+        width={900}
+      >
+        <OfficeSpaceTab
+          snapshot={organization ?? EMPTY_ORG_SNAPSHOT}
+          onRefresh={refreshOrganization}
+          onNotification={onNotification}
+        />
+      </Modal>
 
       <VersionsModal
         open={versionsOpen}
