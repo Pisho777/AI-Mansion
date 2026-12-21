@@ -52,6 +52,7 @@ func get_nameplate_info() -> Dictionary:
 func _start_next_waypoint() -> void:
 	if not visible or waypoints.is_empty():
 		return
+	stand_from_seat()
 	MaidAutonomousLifeScript.release_owner_spots(character_id)
 	_reserved_spot_id = ""
 	var chosen := _wp_index
@@ -125,6 +126,7 @@ func _take_seat(wp: Dictionary) -> void:
 	if not _is_spot_physically_occupied(pos) and global_position.distance_to(pos) <= SLIDE_MAX:
 		velocity = Vector3.ZERO
 		settle_at(pos)
+		sit_on(SeatFit.find_seat(get_tree(), pos), pos, MaidAutonomousLifeScript._dir_string_to_vector(str(wp.get("dir", "south"))))
 
 func _resolve_waypoint_spot_id(idx: int, pos: Vector3, anim: String) -> String:
 	if not anim.begins_with("sitting"):

@@ -3825,3 +3825,16 @@ Pedido: uma pasta onde todas as IAs guardam personagens, cenários, objetos e el
 - Fora do repositório:
   - o comando dos canais ganhou `biblioteca --buscar` e `biblioteca --guardar`, e o storyboard aceita `"imagem": "biblioteca:<categoria>/<item>/<arquivo>"`, que copia em vez de gerar;
   - foi criado o Canal B (anime, Wan 2.2, sem 3D) no Blueprint.
+
+## 102. Pose sentada em qualquer cadeira (`SEAT-POSE-01`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-21 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| Branch | `claude/project-thread-tfgcou` (a partir de `main` `b196552`, v1.5.8) |
+| Causa | O clipe `sit` dobrava as pernas, mas o corpo ficava preso a 0,16 m do piso da cadeira: quadril a ~0,35 m contra almofadas de 0,34 a 0,58 m. Nas mesas, `working`/`thinking`/`using_tools` são clipes em pé tocados em cima da cadeira. |
+| Alteração | `seat_fit.gd` mede a malha do assento (altura, borda da frente, encosto); `seated_pose_modifier.gd` (SkeletonModifier3D) posiciona quadril, pernas e mãos por cima de qualquer clipe; `Character2DIn3D.sit_on()` / `stand_from_seat()` usados pelo Master, IAs, bots de sessão e Clara. O corpo físico, a navegação e as reservas não mudaram. |
+| Contrato para móveis novos | Grupo `mansion_seats` com `seat_info` (`local_front` = para onde a pessoa olha), origem no piso. `seat_top` opcional em `seat_info` corrige um modelo fora do comum. |
+| Evidência | `godot/tests/test_seated_pose.gd` e `godot/tests/capture_seated_pose.gd` (estúdio, `--world`, `--glb=`). |
+| Checkbox atualizada | Não se aplica |

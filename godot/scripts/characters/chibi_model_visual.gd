@@ -63,6 +63,7 @@ func setup(key: String, prof: Dictionary, body: CharacterBody3D, tint_color: Col
 	anim_player = _find_anim_player(model_root)
 	_collect_meshes(model_root)
 	_configure_animations()
+	_setup_seated_pose()
 	_apply_look()
 	rotation.y = _target_yaw
 	if anim_player != null and not anim_player.animation_finished.is_connected(_on_anim_finished):
@@ -78,6 +79,31 @@ func _find_anim_player(n: Node) -> AnimationPlayer:
 		if r != null:
 			return r
 	return null
+
+
+## Seated pose (SEAT-POSE-01): legs and hips follow the measured chair, over any clip.
+var seated_pose: SeatedPoseModifier = null
+
+func _setup_seated_pose() -> void:
+	var found := model_root.find_children("*", "Skeleton3D", true, false)
+	if found.is_empty():
+		return
+	var mod := SeatedPoseModifier.new()
+	if not mod.bones_ok(found[0]):
+		mod.free()
+		return
+	mod.name = "SeatedPose"
+	mod.height_m = float(profile.get("height_m", 1.25))
+	mod.influence = 0.0
+	mod.active = false
+	found[0].add_child(mod)
+	seated_pose = mod
+
+
+func set_seated_weight(w: float) -> void:
+	if seated_pose != null:
+		seated_pose.active = w > 0.0
+		seated_pose.influence = w
 
 
 func _collect_meshes(n: Node) -> void:
@@ -139,6 +165,8 @@ func play(logical: String, force: bool = false) -> bool:
 		return true
 	current_logical = logical
 	current_clip = an
+	if seated_pose != null:
+		seated_pose.rest_hands = clip == "sit"
 	anim_player.speed_scale = 1.0
 	anim_player.play(an, _blend)
 	if force:

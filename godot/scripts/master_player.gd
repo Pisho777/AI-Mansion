@@ -28,6 +28,10 @@ const FACING_BONUS := 0.25
 var input_enabled: bool = true
 var is_using_anchor: bool = false
 var _anchor_restore_pos: Vector3 = Vector3.ZERO
+## Anchor animations done on a chair when there is one at the anchor (SEAT-POSE-01).
+const SEATED_ANIMS: Array[String] = ["sitting", "seated", "working", "reading", "drinking"]
+## Furniture anchors hold the body this far above the floor.
+const ANCHOR_LIFT := 0.16
 var motor := CharacterMotor.new()
 var _last_prompt: String = ""
 var _nearby_target: Node = null
@@ -62,17 +66,24 @@ func enter_furniture_anchor(world_pos: Vector3, dir: String, anim_name: String) 
 	if not is_using_anchor:
 		_anchor_restore_pos = global_position
 	is_using_anchor = true
+	# The anchor may be beside the chair: sit on the chair itself, facing where it faces.
+	var seat: Node3D = null
+	if SEATED_ANIMS.has(anim_name.get_slice("_", 0)):
+		seat = SeatFit.find_seat(get_tree(), world_pos, 0.8 if anim_name.begins_with("s") else 0.4)
 	settle_at(world_pos)
 	motor.reset()
 	if chibi_visual != null:
 		chibi_visual.steer_dir = Vector3.ZERO
 	facing = dir
 	play_state_animation(anim_name)
+	if seat != null or anim_name.begins_with("sit"):
+		sit_on(seat, world_pos - Vector3(0.0, ANCHOR_LIFT, 0.0), MaidAutonomousLife._dir_string_to_vector(dir))
 
 func exit_furniture_anchor() -> void:
 	if not is_using_anchor:
 		return
 	is_using_anchor = false
+	stand_from_seat()
 	settle_at(_anchor_restore_pos)
 	motor.reset()
 	play_directional_animation(false)
