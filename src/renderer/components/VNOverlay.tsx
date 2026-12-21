@@ -39,6 +39,8 @@ export interface VNOverlayProps {
   displayName?: string;
   /** Hide the portrait column (agents without a character of their own). */
   hidePortrait?: boolean;
+  /** Opens a fresh conversation when the parent owns the session (sessionId prop). */
+  onNewSession?: () => void | Promise<void>;
 }
 
 interface UIMessage extends ConversationEntry {
@@ -114,6 +116,7 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
   onClose,
   embedded = false,
   style,
+  onNewSession,
 }) => {
   const {
     vnOpen,
@@ -1044,7 +1047,9 @@ export const VNOverlay: React.FC<VNOverlayProps> = ({
             </select>
 
             <button
-              onClick={() => void openVN(character.id, undefined, true)}
+              onClick={() =>
+                void (onNewSession ? onNewSession() : openVN(character.id, undefined, true))
+              }
               style={{
                 padding: '5px 9px',
                 borderRadius: 7,

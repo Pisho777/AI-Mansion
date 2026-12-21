@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { OrganizationalAgentRuntimeState } from '@shared/types';
 import { useMansionStore } from '../../store/useMansionStore';
 import { VNOverlay } from '../VNOverlay';
@@ -210,6 +210,21 @@ const AgentWorkspace: React.FC<{
     };
   }, [hostId, profile.id, profile.name, onNotification]);
 
+  // "+ Nova Sessão": the old conversation stays in the history, a new one takes over.
+  const newSession = useCallback(async () => {
+    if (!hostId) return;
+    try {
+      const session = await window.aiMansion.agentChat.createSession({
+        characterId: hostId,
+        title: profile.name,
+        agentProfileId: profile.id,
+      });
+      setSessionId(session.id);
+    } catch (err) {
+      onNotification(err instanceof Error ? err.message : String(err), 'error');
+    }
+  }, [hostId, profile.id, profile.name, onNotification]);
+
   const teleport = async () => {
     const res = await window.aiMansion.agentChat.locateInWorld({
       agentId: profile.id,
@@ -271,6 +286,7 @@ const AgentWorkspace: React.FC<{
                 embedded
                 characterId={hostId}
                 sessionId={sessionId}
+                onNewSession={newSession}
                 displayName={profile.name}
                 hidePortrait={!ownCharacter}
               />
