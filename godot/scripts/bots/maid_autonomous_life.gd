@@ -513,6 +513,7 @@ func _on_arrived() -> void:
 		_sit_ignored_bodies = _find_seat_colliders(seat_node) if seat_node != null else ([] as Array[PhysicsBody3D])
 		_apply_seat_collision_exceptions(_sit_ignored_bodies)
 		owner_body.settle_at(seat_world)
+		owner_body.sit_on(seat_node, Vector3(seat_world.x, _sit_floor_y, seat_world.z), front_world)
 		owner_body.facing = _vector_to_8dir(Vector2(front_world.x, front_world.z))
 		owner_body.play_state_animation("sitting")
 		if owner_body.chibi_visual != null:
@@ -1714,6 +1715,7 @@ func _stand_up_from_seat() -> void:
 
 	if exit_pos.is_finite():
 		owner_body.settle_at(exit_pos)
+	owner_body.stand_from_seat()
 	owner_body.velocity = Vector3.ZERO
 	_is_seated = false
 

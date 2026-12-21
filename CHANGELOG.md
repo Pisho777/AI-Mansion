@@ -7,6 +7,14 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ---
 
+## [Não lançado]
+
+### Corrigido
+- **Pose sentada de verdade:** todos os personagens, inclusive o Master, sentam sobre o assento, com as pernas dobradas e as mãos no colo, em vez de atravessar a cadeira. O jogo mede o modelo de cada cadeira, sofá, banco ou banqueta, então móveis novos funcionam sem ajuste manual.
+- Quem trabalha, pensa, lê ou conversa em uma cadeira continua sentado (antes a animação voltava a ficar em pé).
+
+---
+
 ## [1.5.8] - 2026-12-20 — Teclas novas, menu ⋮, atividade dos agentes e telas ligadas
 
 ### Adicionado

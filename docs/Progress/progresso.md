@@ -3765,3 +3765,16 @@ Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 
 | Validação | `typecheck`, `lint`, suíte completa no pre-commit sem falhas. Teste ao vivo (2026-12-20, pedido do Pisho): uma janela real de Chromium aberta por outro processo foi achada pela árvore de processos e capturada a 7,8 quadros/s (meta 8), ~22 KB por quadro JPEG 1166x720, sem quadros depois de parar, parada sozinha ao fechar a janela, nenhuma janela oculta sobrando, janela trazida para frente ao assumir. Dois defeitos achados e corrigidos: o Electron recusava a captura (`getUserMedia` sem contexto seguro → `getDisplayMedia` respondido pelo processo principal só com a janela do agente) e a imagem aparecia espelhada no monitor 3D (UV do modelo). App real (Electron + cliente Godot) aberto com dados isolados: as 29 estações registradas no backend. Prints em `godot/tests/capture_workstations.gd`. **Não conferido:** um turno real do Claude Code com MCP de navegador (o download do servidor MCP foi bloqueado nesta sessão).
 | Dependências/bloqueios | Merge e release autorizados pelo Pisho ("se tudo der certo sobe pro github e faz a release"). A tecla F vem da branch `claude/project-thread-75uqqi`; aqui o prompt segue a ação "interact". |
 | Checkbox atualizada | Não se aplica (tarefa nova, fora dos blocos numerados) |
+
+## 98. Pose sentada em qualquer cadeira (`SEAT-POSE-01`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-21 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| Branch | `claude/project-thread-tfgcou` (a partir de `main` `b196552`, v1.5.8) |
+| Causa | O clipe `sit` dobrava as pernas, mas o corpo ficava preso a 0,16 m do piso da cadeira: quadril a ~0,35 m contra almofadas de 0,34 a 0,58 m. Nas mesas, `working`/`thinking`/`using_tools` são clipes em pé tocados em cima da cadeira. |
+| Alteração | `seat_fit.gd` mede a malha do assento (altura, borda da frente, encosto); `seated_pose_modifier.gd` (SkeletonModifier3D) posiciona quadril, pernas e mãos por cima de qualquer clipe; `Character2DIn3D.sit_on()` / `stand_from_seat()` usados pelo Master, IAs, bots de sessão e Clara. O corpo físico, a navegação e as reservas não mudaram. |
+| Contrato para móveis novos | Grupo `mansion_seats` com `seat_info` (`local_front` = para onde a pessoa olha), origem no piso. `seat_top` opcional em `seat_info` corrige um modelo fora do comum. |
+| Evidência | `godot/tests/test_seated_pose.gd` e `godot/tests/capture_seated_pose.gd` (estúdio, `--world`, `--glb=`). |
+| Checkbox atualizada | Não se aplica |

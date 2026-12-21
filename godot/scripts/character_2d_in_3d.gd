@@ -211,7 +211,7 @@ func get_nameplate_info() -> Dictionary:
 ## floating labels sit just above it. Sprites keep the historical 1.62 m.
 func visual_top_height() -> float:
 	if chibi_visual != null:
-		return float(chibi_visual.profile.get("height_m", 1.25))
+		return float(chibi_visual.profile.get("height_m", 1.25)) + _seat_offset().y
 	return 1.62
 
 
@@ -245,7 +245,58 @@ func settle_at(world_pos: Vector3) -> void:
 	_place_visual()
 
 
+# ------------------------------------------------------------------ sitting (SEAT-POSE-01)
+const SEAT_BLEND_SEC := 0.35
+## The body was carried away (portal, teleport) without standing up first.
+const SEAT_LOST_DIST := 1.4
+const ON_FEET_CLIPS: Array[String] = ["walk", "slow_walk", "run", "jump", "fall", "land", "swim", "swim_idle", "climb_out", "sleep"]
+var is_seated_pose: bool = false
+var _seat: Dictionary = {} # SeatFit.resolve() result while seated or standing up
+var _seat_model_pos: Vector3 = Vector3.ZERO # world position of the model on that seat
+var _seat_weight: float = 0.0
+
+
+## Draws the character sitting on `seat` (null: a chair of ordinary size at `at_world`).
+## The body stays where the caller put it; only the drawing fits the furniture.
+func sit_on(seat: Node3D, at_world: Vector3, facing_world: Vector3) -> void:
+	if chibi_visual == null or chibi_visual.seated_pose == null:
+		return
+	_seat = SeatFit.resolve(seat, at_world, facing_world)
+	var place := chibi_visual.seated_pose.fit(_seat)
+	var front: Vector3 = _seat["facing"]
+	_seat_model_pos = (_seat["origin"] as Vector3) + front * place.x + Vector3.UP * place.y
+	is_seated_pose = true
+	chibi_visual.steer_dir = Vector3.ZERO
+	chibi_visual.face_world_vector(front)
+
+
+func stand_from_seat() -> void:
+	is_seated_pose = false
+
+
+func _seat_blend() -> float:
+	return smoothstep(0.0, 1.0, _seat_weight)
+
+
+func _seat_offset() -> Vector3:
+	if _seat_weight <= 0.0:
+		return Vector3.ZERO
+	return (_seat_model_pos - global_position) * _seat_blend()
+
+
+func _update_seat(delta: float) -> void:
+	if not is_seated_pose and _seat_weight <= 0.0:
+		return
+	if is_seated_pose and global_position.distance_to(_seat["origin"]) > SEAT_LOST_DIST:
+		is_seated_pose = false
+		_seat_weight = 0.0
+	_seat_weight = move_toward(_seat_weight, 1.0 if is_seated_pose else 0.0, delta / SEAT_BLEND_SEC)
+	chibi_visual.set_seated_weight(_seat_blend())
+	_place_visual()
+
+
 func _update_visual_slide(delta: float) -> void:
+	_update_seat(delta)
 	if _visual_slide == Vector3.ZERO:
 		return
 	_visual_slide *= exp(-SLIDE_RATE * delta)
@@ -255,14 +306,16 @@ func _update_visual_slide(delta: float) -> void:
 
 
 func _place_visual() -> void:
-	var off := global_basis.inverse() * _visual_slide + Vector3(0.0, _visual_lift, 0.0)
+	var off := global_basis.inverse() * (_visual_slide * (1.0 - _seat_blend()) + _seat_offset()) + Vector3(0.0, _visual_lift, 0.0)
 	if chibi_visual != null:
 		chibi_visual.position = off
 	if anim_sprite != null:
 		anim_sprite.position = off
 	var sd := get_node_or_null("ShadowDisc") as Node3D
 	if sd != null:
-		sd.position = off + Vector3(0.0, 0.02, 0.0)
+		# Under a chair the shadow belongs on the floor, not at the height of the shoes.
+		var on_floor := ((_seat["origin"] as Vector3).y - global_position.y) if _seat_weight > 0.0 else 0.0
+		sd.position = Vector3(off.x, lerpf(off.y, on_floor, _seat_blend()) + 0.02, off.z)
 
 
 ## Level visibility (SmartWallSystem): hides only the visuals, never the body,
@@ -427,6 +480,8 @@ func _play_chibi(anim_id: String, force: bool) -> void:
 		_transition_target_state = "idle"
 	current_anim_id = anim_id
 	current_anim_type = atype
+	if is_seated_pose and ON_FEET_CLIPS.has(clip):
+		stand_from_seat()
 	chibi_visual.play(anim_id, force)
 
 

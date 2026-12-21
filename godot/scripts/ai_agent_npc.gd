@@ -453,6 +453,13 @@ func execute_world_action(action: Dictionary) -> Dictionary:
 	_report_action_progress(action_id)
 	return {"accepted": true, "status": "in_progress", "code": "", "reason": ""}
 
+## The body waits beside the chair; the character is drawn on it.
+func _sit_nearby() -> void:
+	var seat := SeatFit.find_seat(get_tree(), global_position, 1.2)
+	if seat != null:
+		sit_on(seat, seat.global_position, seat.global_basis.z)
+
+
 func _complete_navigation_action() -> void:
 	_is_navigating = false
 	_mover.cancel()
@@ -469,8 +476,10 @@ func _complete_navigation_action() -> void:
 		_env_context.call("refresh_and_publish", false)
 
 	if action_type == "sit_on_object":
+		_sit_nearby()
 		play_state_animation("seated")
 	elif action_type == "use_workstation" or action_type == "return_to_workstation":
+		_sit_nearby()
 		play_state_animation("working")
 	elif action_type == "interact_with_object":
 		play_state_animation("interacting_with_object")
