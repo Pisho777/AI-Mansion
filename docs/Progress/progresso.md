@@ -3765,3 +3765,18 @@ Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 
 | Validação | `typecheck`, `lint`, suíte completa no pre-commit sem falhas. Teste ao vivo (2026-12-20, pedido do Pisho): uma janela real de Chromium aberta por outro processo foi achada pela árvore de processos e capturada a 7,8 quadros/s (meta 8), ~22 KB por quadro JPEG 1166x720, sem quadros depois de parar, parada sozinha ao fechar a janela, nenhuma janela oculta sobrando, janela trazida para frente ao assumir. Dois defeitos achados e corrigidos: o Electron recusava a captura (`getUserMedia` sem contexto seguro → `getDisplayMedia` respondido pelo processo principal só com a janela do agente) e a imagem aparecia espelhada no monitor 3D (UV do modelo). App real (Electron + cliente Godot) aberto com dados isolados: as 29 estações registradas no backend. Prints em `godot/tests/capture_workstations.gd`. **Não conferido:** um turno real do Claude Code com MCP de navegador (o download do servidor MCP foi bloqueado nesta sessão).
 | Dependências/bloqueios | Merge e release autorizados pelo Pisho ("se tudo der certo sobe pro github e faz a release"). A tecla F vem da branch `claude/project-thread-75uqqi`; aqui o prompt segue a ação "interact". |
 | Checkbox atualizada | Não se aplica (tarefa nova, fora dos blocos numerados) |
+
+## 98. Modelos e texturas do BlenderKit (`BK-ASSETS`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-21 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| ID da tarefa | `BK-ASSETS` |
+| Branch | `claude/project-thread-rrr1uc` (a partir de `main` `b196552`, v1.5.8) |
+| Estado anterior | Móveis, plantas e quadros em blocos simples; sete quadros virados para a parede. |
+| Alteração | 28 modelos gratuitos do BlenderKit (duas cadeiras escolhidas pelo Pisho) no lugar dos antigos, na mansão, na sede e no Builder; pisos de nogueira e carvalho com textura fotográfica; quadros virados para a sala. Tabela de troca em `model_library.gd`, com volta automática ao modelo antigo quando o arquivo não existe. |
+| Evidência | `docs/arte/BLENDERKIT-ASSETS.md`; `godot/tests/test_model_library.gd` (165/165); `godot/tests/capture_furniture.gd` (19 salas). |
+| Validação | 39 suítes Godot: nenhuma falha a mais do que com os móveis antigos. Desempenho medido em duas rodadas alternadas com o jogo do Pisho aberto: sem diferença fora da variação entre rodadas; +58 MB de memória de vídeo. |
+| Dependências/bloqueios | Os arquivos dos modelos não vão para o repositório público (licença). O PCK sai sem criptografia: resolver antes de publicar uma versão com estes modelos. |
+| Checkbox atualizada | Não se aplica (tarefa nova, fora dos blocos numerados) |

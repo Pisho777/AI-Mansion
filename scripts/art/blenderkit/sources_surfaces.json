@@ -1,0 +1,18 @@
+{
+  "walnut_parquet": {
+    "asset_base_id": "32e10447-7754-4c95-9ec8-9ae3dacc640a",
+    "name": "Dark Herringbone Wood",
+    "author": "RADHUNANDAN ",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/32e10447-7754-4c95-9ec8-9ae3dacc640a/",
+    "download": "https://www.blendkit.com/api/v1/downloads/bf20eafe-0499-4e52-800a-cd461212efba/"
+  },
+  "oak_planks": {
+    "asset_base_id": "621afb15-7e7b-4e78-a476-744ef823e6ce",
+    "name": "Floor-natural-oak-Parquet",
+    "author": "Tomasz Bartkowiak-Ketzler",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/621afb15-7e7b-4e78-a476-744ef823e6ce/",
+    "download": "https://www.blendkit.com/api/v1/downloads/9c8fa2c8-727d-4c8f-8c69-1d0ad9c4df91/"
+  }
+}

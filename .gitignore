@@ -134,3 +134,7 @@ build-resources/godot/
 
 # Pet build outputs (reproducible with scripts/art/pets3d/build_pets.sh)
 art-production/pets-3d/*/*.glb
+
+# BlenderKit models: their licence forbids redistribution (docs/arte/BLENDERKIT-ASSETS.md)
+godot/assets/models/blenderkit/
+godot/assets/textures/blenderkit/

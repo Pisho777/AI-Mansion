@@ -9,6 +9,7 @@ extends RefCounted
 
 const TEX_DIR := "res://assets/textures/"
 const SURFACE_SHADER := preload("res://shaders/stylized_surface.gdshader")
+const PBR_SHADER := preload("res://shaders/pbr_surface.gdshader")
 
 ## Materials that light up at night (windows, lanterns). See apply_night_glow.
 static var night_glow_materials: Array[StandardMaterial3D] = []
@@ -57,6 +58,14 @@ const FINISHES := {
 ## Slightly deeper than the texture so the 3D tufts (VIS-B) read on top of it.
 const GRASS_TINT := Color(0.80, 0.86, 0.72)
 
+## BK-ASSETS: finishes with a photographic texture set (scripts/art/blenderkit/surfaces.py):
+## metres per repeat, tint, relief, roughness multiplier, specular. The maps are local
+## files; without them the painted finish of the same name is used.
+const TEXTURED := {
+	"walnut_parquet": [2.0, Color(1.0, 0.98, 1.02), 1.0, 1.15, 0.40],
+	"oak_planks": [2.0, Color(0.97, 0.90, 0.92), 0.8, 1.1, 0.35],
+}
+
 var _cache: Dictionary = {}
 
 func get_pixel_mat(tex_name: String, uv_scale: Vector2 = Vector2.ONE, tint: Color = Color.WHITE, roughness: float = 0.85, metallic: float = 0.0) -> StandardMaterial3D:
@@ -96,6 +105,10 @@ func finish(finish_id: String) -> ShaderMaterial:
 	var key := "finish_" + finish_id
 	if _cache.has(key):
 		return _cache[key]
+	var textured := _textured_finish(finish_id)
+	if textured != null:
+		_cache[key] = textured
+		return textured
 	var f: Array = FINISHES.get(finish_id, FINISHES["plaster_ivory"])
 	var mat := ShaderMaterial.new()
 	mat.shader = SURFACE_SHADER
@@ -111,6 +124,29 @@ func finish(finish_id: String) -> ShaderMaterial:
 	mat.set_shader_parameter("specular_amount", float(f[9]))
 	mat.resource_name = finish_id
 	_cache[key] = mat
+	return mat
+
+## The photographic version of a finish, or null when it has none or its maps are missing.
+func _textured_finish(finish_id: String) -> ShaderMaterial:
+	if not ModelLibrary.enabled or not TEXTURED.has(finish_id):
+		return null
+	var base := TEX_DIR + "blenderkit/" + finish_id
+	for map: String in ["_color.png", "_normal.png", "_rough.png"]:
+		if not ResourceLoader.exists(base + map):
+			return null
+	var t: Array = TEXTURED[finish_id]
+	var tint: Color = t[1]
+	var mat := ShaderMaterial.new()
+	mat.shader = PBR_SHADER
+	mat.set_shader_parameter("color_map", load(base + "_color.png"))
+	mat.set_shader_parameter("normal_map", load(base + "_normal.png"))
+	mat.set_shader_parameter("rough_map", load(base + "_rough.png"))
+	mat.set_shader_parameter("tile", float(t[0]))
+	mat.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
+	mat.set_shader_parameter("bump", float(t[2]))
+	mat.set_shader_parameter("roughness_scale", float(t[3]))
+	mat.set_shader_parameter("specular_amount", float(t[4]))
+	mat.resource_name = finish_id
 	return mat
 
 ## The `uv` arguments are kept for call compatibility; procedural finishes are sized

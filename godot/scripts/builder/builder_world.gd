@@ -757,7 +757,7 @@ func _rebuild_object_node(obj_id: String) -> void:
 	if catalog != null and catalog.has_method("get_item"):
 		meta = catalog.call("get_item", asset_id)
 
-	var mpath := str(meta.get("model_path", ""))
+	var mpath := ModelLibrary.catalog_path(str(meta.get("model_path", "")))
 	var loaded := false
 	if mpath != "" and ResourceLoader.exists(mpath):
 		var packed := load(mpath) as PackedScene

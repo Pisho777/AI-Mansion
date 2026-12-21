@@ -115,7 +115,7 @@ func populate_all(levels: Dictionary) -> void:
 func _load_glb(filename: String) -> PackedScene:
 	if _model_cache.has(filename):
 		return _model_cache[filename]
-	var path := MODEL_DIR + filename
+	var path := filename if filename.begins_with("res://") else MODEL_DIR + filename
 	if not ResourceLoader.exists(path):
 		push_warning("Missing model asset: " + path)
 		return null
@@ -134,7 +134,11 @@ func _spawn_glb(
 	scale_vec: Vector3 = Vector3.ONE,
 	col_size: Vector3 = Vector3.ZERO
 ) -> Node3D:
-	var scene := _load_glb(filename)
+	var detailed := ModelLibrary.pick(filename, node_name)
+	var model_file := str(detailed.get("path", filename))
+	if float(detailed.get("scale", 0.0)) > 0.0:
+		scale_vec = Vector3.ONE * float(detailed["scale"])
+	var scene := _load_glb(model_file)
 	var holder := Node3D.new()
 	holder.name = node_name
 	holder.position = pos
@@ -146,7 +150,7 @@ func _spawn_glb(
 		inst.scale = scale_vec
 		holder.add_child(inst)
 		if inst is Node3D:
-			MeshMerge.merge_instance(inst as Node3D, filename)
+			MeshMerge.merge_instance(inst as Node3D, model_file)
 
 	if col_size != Vector3.ZERO:
 		_add_box_collider(holder, col_size, Vector3(0.0, col_size.y * 0.5, 0.0))
@@ -517,9 +521,9 @@ func _populate_vault_gallery(parent: Node3D) -> void:
 	_spawn_pedestal_case(g, "VaultPedestal_SE", Vector3(-4.3, 0.0, -3.7), Color(0.95, 0.52, 0.75))
 
 	# Framed heirloom paintings
-	_spawn_glb(g, "VaultPainting_E1", "decor_painting_ornate.glb", Vector3(-2.22, 1.9, -6.2), 90.0)
-	_spawn_glb(g, "VaultPainting_E2", "decor_painting_ornate.glb", Vector3(-2.22, 1.9, -3.4), 90.0)
-	_spawn_glb(g, "VaultPainting_W1", "decor_painting_ornate.glb", Vector3(-11.28, 1.9, -5.8), -90.0)
+	_spawn_glb(g, "VaultPainting_E1", "decor_painting_ornate.glb", Vector3(-2.22, 1.9, -6.2), -90.0)
+	_spawn_glb(g, "VaultPainting_E2", "decor_painting_ornate.glb", Vector3(-2.22, 1.9, -3.4), -90.0)
+	_spawn_glb(g, "VaultPainting_W1", "decor_painting_ornate.glb", Vector3(-11.28, 1.9, -5.8), 90.0)
 
 	# Security console desk + chair (facing East, >= 3m clear behind)
 	var sec_desk := Vector3(-3.4, 0.0, -0.3)
@@ -777,8 +781,8 @@ func _populate_grand_hall(parent: Node3D) -> void:
 	_spawn_glb(g, "StairStatue_E", "decor_statue_pedestal.glb", Vector3(7.1, 0.0, -11.0), -135.0, Vector3.ONE, Vector3(0.85, 2.1, 0.85))
 	_spawn_glb(g, "HallPlant_W", "plant_pot.glb", Vector3(-2.5, 0.0, -11.2), 0.0, Vector3(1.2, 1.2, 1.2), Vector3(0.5, 0.8, 0.5))
 	_spawn_glb(g, "HallPlant_E", "plant_pot.glb", Vector3(2.5, 0.0, -11.2), 0.0, Vector3(1.2, 1.2, 1.2), Vector3(0.5, 0.8, 0.5))
-	_spawn_glb(g, "HallPainting_W", "decor_painting_ornate.glb", Vector3(-7.82, 2.0, -1.8), -90.0)
-	_spawn_glb(g, "HallPainting_E", "decor_painting_ornate.glb", Vector3(7.82, 2.0, -1.8), 90.0)
+	_spawn_glb(g, "HallPainting_W", "decor_painting_ornate.glb", Vector3(-7.82, 2.0, -1.8), 90.0)
+	_spawn_glb(g, "HallPainting_E", "decor_painting_ornate.glb", Vector3(7.82, 2.0, -1.8), -90.0)
 
 
 func _populate_library(parent: Node3D) -> void:
@@ -883,7 +887,7 @@ func _populate_living_room(parent: Node3D) -> void:
 		_spawn_seat(g, "BarStool_%d" % i, "chair.glb", Vector3(sx, 0.0, 6.55), Vector3(sx, 0.0, 5.45), "chair", Vector3(0.88, 1.12, 0.88), Vector3(0.45, 1.05, 0.45))
 
 	_spawn_glb(g, "LivingLamp", "lamp_floor.glb", Vector3(-19.1, 0.0, 3.0), 0.0, Vector3.ONE, Vector3(0.45, 1.8, 0.45))
-	_spawn_glb(g, "LivingPainting", "decor_painting_ornate.glb", Vector3(-19.8, 2.0, 10.2), -90.0)
+	_spawn_glb(g, "LivingPainting", "decor_painting_ornate.glb", Vector3(-19.8, 2.0, 10.2), 90.0)
 
 
 func _populate_kitchen(parent: Node3D) -> void:
@@ -979,7 +983,7 @@ func _populate_dining_room(parent: Node3D) -> void:
 	_box_prop(g, "DiningCredenza", Vector3(15.0, 0.45, 5.45), Vector3(3.2, 0.90, 0.52), _mats.walnut_wood(), true)
 	_spawn_glb(g, "DiningCurtain_W", "decor_curtain_drape.glb", Vector3(12.2, 0.6, 11.75), 0.0)
 	_spawn_glb(g, "DiningCurtain_E", "decor_curtain_drape.glb", Vector3(17.8, 0.6, 11.75), 0.0)
-	_spawn_glb(g, "DiningPainting", "decor_painting_ornate.glb", Vector3(10.22, 1.9, 8.5), -90.0)
+	_spawn_glb(g, "DiningPainting", "decor_painting_ornate.glb", Vector3(10.22, 1.9, 8.5), 90.0)
 
 
 func _populate_elevator_hall_f1(parent: Node3D) -> void:

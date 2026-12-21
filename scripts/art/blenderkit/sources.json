@@ -1,0 +1,226 @@
+{
+  "bar_stool": {
+    "asset_base_id": "ca0d1ee7-f4e3-4804-8792-c7d12a549559",
+    "name": "Bar Stool",
+    "author": "Abdelrahman Mohamed",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/ca0d1ee7-f4e3-4804-8792-c7d12a549559/",
+    "download": "https://www.blendkit.com/api/v1/downloads/c6677c52-427a-48a9-acfa-48606a0b5b59/"
+  },
+  "chair_wood": {
+    "asset_base_id": "4692dca4-857e-4091-9a47-e6b79daa06fc",
+    "name": "Zola Dining Chair",
+    "author": "Duy Ngo",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/4692dca4-857e-4091-9a47-e6b79daa06fc/",
+    "download": "https://www.blendkit.com/api/v1/downloads/30eb4b80-7898-4e02-a622-0371c7d22087/"
+  },
+  "chair_leather": {
+    "asset_base_id": "6a3e4d24-e0c4-4103-b9fc-82ef7dda3a4e",
+    "name": "Wooden Dining Chair – Vintage Design",
+    "author": "Guinter Ramos",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/6a3e4d24-e0c4-4103-b9fc-82ef7dda3a4e/",
+    "download": "https://www.blendkit.com/api/v1/downloads/c7f15375-f607-491b-aff4-53af20ca412e/"
+  },
+  "armchair_velvet": {
+    "asset_base_id": "7659b663-9c73-4010-83d7-98fd28a28bfe",
+    "name": "Modern Sofa - White",
+    "author": "Nghi Huu",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/7659b663-9c73-4010-83d7-98fd28a28bfe/",
+    "download": "https://www.blendkit.com/api/v1/downloads/3f274473-03de-4a80-b4cb-928ab23c352d/"
+  },
+  "cinema_seat": {
+    "asset_base_id": "37bfe7ae-876c-4ed6-9286-aa4bd01a4435",
+    "name": "Theatre Chair",
+    "author": "Nico ",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/37bfe7ae-876c-4ed6-9286-aa4bd01a4435/",
+    "download": "https://www.blendkit.com/api/v1/downloads/efb27048-e981-4990-8c16-78f7fee570e9/"
+  },
+  "sofa_green": {
+    "asset_base_id": "6626fab6-da12-430a-8090-f4982e528a4a",
+    "name": "Green Sofa",
+    "author": "Klo Works",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/6626fab6-da12-430a-8090-f4982e528a4a/",
+    "download": "https://www.blendkit.com/api/v1/downloads/f73d3dd7-d636-4d74-966e-fb5d00d975ea/"
+  },
+  "sofa_leather": {
+    "asset_base_id": "b20e2038-1449-42ee-a414-d84bfeff686c",
+    "name": "Classic Tufted Leather Sofa",
+    "author": "Behruzbek.N | 3D Artist Nuriddinov",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/b20e2038-1449-42ee-a414-d84bfeff686c/",
+    "download": "https://www.blendkit.com/api/v1/downloads/9668924a-5f23-4e05-babe-09c4611f6864/"
+  },
+  "plant_monstera": {
+    "asset_base_id": "3bcc2523-1ce8-457b-8fde-397d635bd519",
+    "name": "Indoor Monstera Plant on Green Pot",
+    "author": "Zulian Firmansyah",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/3bcc2523-1ce8-457b-8fde-397d635bd519/",
+    "download": "https://www.blendkit.com/api/v1/downloads/f9c52f56-8d59-46b4-ac05-ea707e9eaab8/"
+  },
+  "plant_snake": {
+    "asset_base_id": "e23b7f82-a88b-4abc-8537-83f6dfee971d",
+    "name": "Indoor Snake Plant",
+    "author": "Misk Pixel",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/e23b7f82-a88b-4abc-8537-83f6dfee971d/",
+    "download": "https://www.blendkit.com/api/v1/downloads/71bddd8d-5717-4838-8b65-ece606305c14/"
+  },
+  "plant_tall": {
+    "asset_base_id": "0ebc8610-4c43-491f-a003-5c0c211ef901",
+    "name": "Indoor Plant Kit.022",
+    "author": "Arsha Flora",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/0ebc8610-4c43-491f-a003-5c0c211ef901/",
+    "download": "https://www.blendkit.com/api/v1/downloads/d129a8bc-7cd2-438f-bc01-5a75d8cc1de5/"
+  },
+  "plant_tropical": {
+    "asset_base_id": "301c7a9b-b409-49eb-b7f5-534e093df514",
+    "name": "Tropical Indoor Plant with Pot",
+    "author": "Zulian Firmansyah",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/301c7a9b-b409-49eb-b7f5-534e093df514/",
+    "download": "https://www.blendkit.com/api/v1/downloads/235d6bbc-86f0-4e81-b69b-d31fcd181517/"
+  },
+  "table_pedestal": {
+    "asset_base_id": "e873b56c-1d4d-4c30-82ca-a7d90a821156",
+    "name": "Vintage Round Table",
+    "author": "Dal Roron",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/e873b56c-1d4d-4c30-82ca-a7d90a821156/",
+    "download": "https://www.blendkit.com/api/v1/downloads/c5d37ca3-33b5-43f1-89ad-fdbc252e673b/"
+  },
+  "table_coffee": {
+    "asset_base_id": "5c43fed4-e257-4535-bab0-4c4148d380c3",
+    "name": "Round Coffee Table",
+    "author": "Sero tonin",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/5c43fed4-e257-4535-bab0-4c4148d380c3/",
+    "download": "https://www.blendkit.com/api/v1/downloads/1f234c80-145b-4412-ba8a-fafdf17a8591/"
+  },
+  "lamp_floor": {
+    "asset_base_id": "c674300a-eeac-4065-b296-c020e0ef4d33",
+    "name": "Floor Lamp",
+    "author": "Arfat Ikhte Rohman",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/c674300a-eeac-4065-b296-c020e0ef4d33/",
+    "download": "https://www.blendkit.com/api/v1/downloads/b6d34382-92d0-4403-8141-02dff6e7356c/"
+  },
+  "desk_wood": {
+    "asset_base_id": "7843d782-5e0d-4a92-b2f8-5ccc4f6d9776",
+    "name": "Work Table - Safari Writing Desk",
+    "author": "Zainab Syed",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/7843d782-5e0d-4a92-b2f8-5ccc4f6d9776/",
+    "download": "https://www.blendkit.com/api/v1/downloads/8f3ab448-1267-4685-ae2f-4ef707a8f805/"
+  },
+  "table_meeting": {
+    "asset_base_id": "55ca3d52-90ab-40f1-afc6-5f6db4734808",
+    "name": "Antigua Dining Table",
+    "author": "Duy Ngo",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/55ca3d52-90ab-40f1-afc6-5f6db4734808/",
+    "download": "https://www.blendkit.com/api/v1/downloads/47b41695-3286-4ef4-8b3a-edbbc828faba/"
+  },
+  "bed_double": {
+    "asset_base_id": "15526a4c-aa9d-4cdb-b087-1acd1201eb87",
+    "name": "King Bed",
+    "author": "Rick Van Dyk",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/15526a4c-aa9d-4cdb-b087-1acd1201eb87/",
+    "download": "https://www.blendkit.com/api/v1/downloads/db1e2cb0-4c03-42e8-9270-e87c77ca8400/"
+  },
+  "coffee_machine": {
+    "asset_base_id": "dcc8344d-41f4-4a0f-b745-8cb1d6999f2e",
+    "name": "Coffee maker",
+    "author": "KGPeak Design Group",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/dcc8344d-41f4-4a0f-b745-8cb1d6999f2e/",
+    "download": "https://www.blendkit.com/api/v1/downloads/ceb3c1a0-e277-4a2a-a2f5-935a8ebdbe9f/"
+  },
+  "piano_upright": {
+    "asset_base_id": "d8733ca8-df69-42b6-a863-a33bde495615",
+    "name": "Upright Piano",
+    "author": "Jan Hecl",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/d8733ca8-df69-42b6-a863-a33bde495615/",
+    "download": "https://www.blendkit.com/api/v1/downloads/5974210d-9f0e-444e-ac53-21b033172fd4/"
+  },
+  "bench_garden": {
+    "asset_base_id": "e437c852-1c60-4947-b43d-d43cd0b45e94",
+    "name": "Garden Bench",
+    "author": "Cambur theGrey",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/e437c852-1c60-4947-b43d-d43cd0b45e94/",
+    "download": "https://www.blendkit.com/api/v1/downloads/6100671f-9813-47ee-b5ad-fe39aa9e4e3a/"
+  },
+  "bench_velvet": {
+    "asset_base_id": "ff510c98-fb2e-46d5-a25d-e55ad23e7f8b",
+    "name": "Velvet bench",
+    "author": "Joris LM",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/ff510c98-fb2e-46d5-a25d-e55ad23e7f8b/",
+    "download": "https://www.blendkit.com/api/v1/downloads/d08640d0-a532-4d15-87bc-887dc523a2bf/"
+  },
+  "painting_a": {
+    "asset_base_id": "0ac07fc8-e513-4e06-a4a3-dfee4d8b9590",
+    "name": "Painting with frame",
+    "author": "Eduardo Baroni",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/0ac07fc8-e513-4e06-a4a3-dfee4d8b9590/",
+    "download": "https://www.blendkit.com/api/v1/downloads/7001765d-dca6-4e91-a41d-727a07d08382/"
+  },
+  "painting_b": {
+    "asset_base_id": "6aab3372-e09e-4c71-9ba4-819b622f5c45",
+    "name": "Painting  landscape watercolor tracks",
+    "author": "jhon maycon",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/6aab3372-e09e-4c71-9ba4-819b622f5c45/",
+    "download": "https://www.blendkit.com/api/v1/downloads/fc8eda10-30d1-473f-a449-de60681a1f5c/"
+  },
+  "painting_c": {
+    "asset_base_id": "c37686c5-e6a0-4d40-9cdf-f9605c74fe5c",
+    "name": "Painting with frame",
+    "author": "Eduardo Baroni",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/c37686c5-e6a0-4d40-9cdf-f9605c74fe5c/",
+    "download": "https://www.blendkit.com/api/v1/downloads/96d1e229-1156-4dc1-81a3-e21ba50f6857/"
+  },
+  "painting_d": {
+    "asset_base_id": "82735cc0-7a8d-4295-a48d-755a4614f670",
+    "name": "Artistic painting Tina 01",
+    "author": "Dario Demi",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/82735cc0-7a8d-4295-a48d-755a4614f670/",
+    "download": "https://www.blendkit.com/api/v1/downloads/cb89e5cf-c9ca-4808-87b9-75f3e6d66235/"
+  },
+  "globe_antique": {
+    "asset_base_id": "4eafa2c0-a0e2-47d0-bc64-863bbeef9fbc",
+    "name": "Faux Antique Standing Globe",
+    "author": "Mad Lobster Workshop Dolzall",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/4eafa2c0-a0e2-47d0-bc64-863bbeef9fbc/",
+    "download": "https://www.blendkit.com/api/v1/downloads/a5c3d7bc-0948-45de-9039-7dc30e88f0a3/"
+  },
+  "office_exec": {
+    "asset_base_id": "96ef9688-57ca-47e6-88be-3bd5a2cafc99",
+    "name": "Harland Office Chair",
+    "author": "Mohammed Fouad",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/96ef9688-57ca-47e6-88be-3bd5a2cafc99/",
+    "download": "https://www.blendkit.com/api/v1/downloads/049ea710-eb01-4521-af14-52928f91b311/"
+  },
+  "office_task": {
+    "asset_base_id": "1e29cd60-661b-4943-ab3f-8f899c4a0787",
+    "name": "Office Chair",
+    "author": "Dope Render",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/1e29cd60-661b-4943-ab3f-8f899c4a0787/",
+    "download": "https://www.blendkit.com/api/v1/downloads/4286f0b1-bf29-405a-badd-e674718ea184/"
+  }
+}
