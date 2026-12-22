@@ -3778,3 +3778,18 @@ Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 
 | Contrato para móveis novos | Grupo `mansion_seats` com `seat_info` (`local_front` = para onde a pessoa olha), origem no piso. `seat_top` opcional em `seat_info` corrige um modelo fora do comum. |
 | Evidência | `godot/tests/test_seated_pose.gd` e `godot/tests/capture_seated_pose.gd` (estúdio, `--world`, `--glb=`). |
 | Checkbox atualizada | Não se aplica |
+
+## 104. Personagens modulares (`CHAR-MOD-01`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-22 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| Branch | `claude/project-thread-l7szwy` (sobre `eb20763`, pose sentada) |
+| Estado anterior | Cada personagem 3D era um modelo único; trocar cabelo ou roupa exigia refazer o personagem. |
+| Alteração | Corpo-base e esqueleto únicos (aprovados pelo Pisho), 66 módulos em 13 encaixes, 15 presets, 12 expressões combináveis, 11 animações compartilhadas com gestos por cima, montador com validação, visual e presets salvos em disco, cena de montagem `character_lab.tscn`. Os cinco personagens existentes não mudaram. |
+| Fora do escopo | Criação assistida por IA (tópico 8): rejeitada pelo Pisho. |
+| Documentos | ADR-017 e `docs/arte/AI-MANSION-MODULAR-CHARACTERS.md` |
+| Validação | `test_modular_characters.gd` 68/68, `test_chibi_characters.gd` 163/163, `test_seated_pose.gd` 36/36, `test_pet_appearance.gd` 221/221. `test_npc_navigation.gd` falha em térreo → subsolo e escritório → subsolo (13 de 14 chegam) também sem esta mudança. |
+| Dependências/bloqueios | Revisão visual do Pisho. Merge só com autorização dele. |
+| Checkbox atualizada | Não se aplica |

@@ -112,7 +112,8 @@ func _run() -> void:
 				names[ChibiModelVisual._bare(an)] = true
 			var missing: Array = []
 			for c in clips.keys():
-				if not names.has(c):
+				# a newer clip may be absent when the catalog says what plays instead
+				if not names.has(c) and not names.has(Catalog.clip_fallback(c)):
 					missing.append(c)
 			_assert(missing.is_empty(), "%s has every catalog clip (missing: %s)" % [id, missing])
 		var acc: Array = []

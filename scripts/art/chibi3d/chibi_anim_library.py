@@ -218,8 +218,12 @@ def leg_ik(c: Ctx, tag: str, ankle_f: float, ankle_z: float, foot_pitch: float, 
     k2 = math.degrees(math.acos(max(-1.0, min(1.0, (l2 * l2 + d * d - l1 * l1) / (2 * l2 * d)))))
     thigh = line + k1 - g["a_thigh"]
     shin = (line - k2) - g["a_shin"] - thigh
-    return {f"thigh.{tag}": (thigh, 0, 0), f"shin.{tag}": (shin, 0, 0),
-            f"foot.{tag}": (foot_pitch - thigh - shin, 0, 0)}
+    out = {f"thigh.{tag}": (thigh, 0, 0), f"shin.{tag}": (shin, 0, 0),
+           f"foot.{tag}": (foot_pitch - thigh - shin, 0, 0)}
+    if f"toes.{tag}" in c.rig.data.bones:
+        # modular skeleton (ai-mansion-chibi 1.1): the toes stay flat while the heel rises
+        out[f"toes.{tag}"] = (min(45.0, max(0.0, -foot_pitch)), 0, 0)
+    return out
 
 
 def foot_path(c: Ctx, tag: str, ph: float, stride: float, duty: float, lift: float,
@@ -575,6 +579,19 @@ def clip_work(c: Ctx):
     new_action(c, "work", 41, True, k)
 
 
+def clip_type(c: Ctx):
+    # fast typing: bursts of taps, a short pause to read the screen, then it goes on
+    base = {**sym("upper_arm", lambda s: (32, 0, ab(s, -8))), **sym("forearm", lambda s: (66, 0, 0)), "chest": (7, 0, 0)}
+    k = []
+    for i, (l, r) in enumerate(((9, -6), (-5, 8), (7, -8), (-8, 6), (8, 7), (-6, -7), (9, -5), (-7, 8))):
+        k.append((1 + i * 5, {**base, "hand.L": (-9 + l, 0, 0), "hand.R": (-9 + r, 0, 0), "forearm.L": (66 + l * 0.35, 0, l * 0.3),
+                              "forearm.R": (66 + r * 0.35, 0, r * 0.3), "head": (14 + (1 if i % 2 else 0), 0, 1.5 * (i % 3 - 1))}, (0, 0, 0)))
+    k.append((46, {**base, "hand.L": (-12, 0, 0), "hand.R": (-12, 0, 0), "head": (5, 0, 0), "chest": (4, 0, 0)}, (0, 0, 0)))
+    k.append((60, {**base, "hand.L": (-12, 0, 0), "hand.R": (-12, 0, 0), "head": (5, 0, 4), "chest": (4, 0, 0)}, (0, 0, 0)))
+    k.append((66, k[0][1], (0, 0, 0)))
+    new_action(c, "type", 66, True, k)
+
+
 def clip_use_tools(c: Ctx):
     base = {"upper_arm.L": (30, 0, ab(1, -4)), "forearm.L": (60, 0, 0), "head": (14, 0, -6), "chest": (8, 0, -4)}
     k = [
@@ -758,7 +775,7 @@ def clip_interact(c: Ctx):
 
 ALL = [
     clip_idle, clip_idle_alt, clip_walk, clip_slow_walk, clip_run, clip_think, clip_talk, clip_wave, clip_greet,
-    clip_apologize, clip_attention, clip_work, clip_use_tools, clip_read, clip_inspect,
+    clip_apologize, clip_attention, clip_work, clip_type, clip_use_tools, clip_read, clip_inspect,
     clip_request_approval, clip_failure, clip_celebrate, clip_surprised, clip_sleep,
     clip_sit, clip_stand_up, clip_drink, clip_carry, clip_stretch, clip_dance, clip_interact,
     clip_jump, clip_fall, clip_land, clip_swim, clip_swim_idle, clip_climb_out,

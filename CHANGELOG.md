@@ -9,6 +9,9 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ## [Não lançado]
 
+### Adicionado
+- **Personagens modulares:** um corpo e um esqueleto únicos vestem cabelos, roupas, íris e acessórios intercambiáveis (66 peças, 15 visuais prontos com maid, escritório, casual, piscina, frio e dormir). Expressões e gestos funcionam por cima de qualquer animação, e os visuais montados podem ser salvos. Por enquanto em uma cena de montagem separada do jogo.
+
 ### Corrigido
 - **Pose sentada de verdade:** todos os personagens, inclusive o Master, sentam sobre o assento, com as pernas dobradas e as mãos no colo, em vez de atravessar a cadeira. O jogo mede o modelo de cada cadeira, sofá, banco ou banqueta, então móveis novos funcionam sem ajuste manual.
 - Quem trabalha, pensa, lê ou conversa em uma cadeira continua sentado (antes a animação voltava a ficar em pé).

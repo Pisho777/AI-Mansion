@@ -52,10 +52,7 @@ func setup(key: String, prof: Dictionary, body: CharacterBody3D, tint_color: Col
 	tint = tint_color
 	name = "ChibiModel"
 	_blend = float(Catalog.setting("blend_time", 0.2))
-	var ps := Catalog.load_scene(str(prof.get("model", "")))
-	if ps == null:
-		return false
-	model_root = ps.instantiate() as Node3D
+	model_root = _instantiate_model(prof)
 	if model_root == null:
 		return false
 	model_root.name = "Model"
@@ -64,11 +61,49 @@ func setup(key: String, prof: Dictionary, body: CharacterBody3D, tint_color: Col
 	_collect_meshes(model_root)
 	_configure_animations()
 	_setup_seated_pose()
+	_setup_modular()
 	_apply_look()
 	rotation.y = _target_yaw
 	if anim_player != null and not anim_player.animation_finished.is_connected(_on_anim_finished):
 		anim_player.animation_finished.connect(_on_anim_finished)
 	return true
+
+
+## A profile with a "look" (CharacterLook) is assembled from modules; any other one is a GLB.
+func _instantiate_model(prof: Dictionary) -> Node3D:
+	if prof.get("look") is CharacterLook:
+		var res := CharacterAssembler.build(prof["look"])
+		for issue: Dictionary in res["issues"]:
+			push_warning("CharacterAssembler %s: %s %s" % [character_key, issue["id"], issue["text"]])
+		return res["root"]
+	var ps := Catalog.load_scene(str(prof.get("model", "")))
+	return ps.instantiate() as Node3D if ps != null else null
+
+
+## Face and head layers of a modular character (null on the older single-mesh models).
+var face: FaceController = null
+var head_layer: HeadLayer = null
+var gestures: GestureLayer = null
+
+func _setup_modular() -> void:
+	face = model_root.get_node_or_null("Face") as FaceController
+	if face == null:
+		return
+	for mod in model_root.find_children("*", "SkeletonModifier3D", true, false):
+		if mod is HeadLayer:
+			head_layer = mod
+		elif mod is GestureLayer:
+			gestures = mod
+	# skirts, then hair and tail, react to the final pose: after the clip, the seat and the head
+	for id in ["ClothLayer", "Springs"]:
+		for layer in model_root.find_children(id, "SkeletonModifier3D", true, false):
+			layer.get_parent().move_child(layer, -1)
+
+
+## Plays a clip only on the arms while the body goes on (walk and wave). False on the older
+## single-mesh models, which have no layers.
+func gesture(logical: String, seconds: float = 0.0) -> bool:
+	return gestures != null and gestures.play(Catalog.clip_for(logical), "", seconds)
 
 
 func _find_anim_player(n: Node) -> AnimationPlayer:
@@ -145,13 +180,17 @@ func _anim_name_for_clip(clip: String) -> String:
 
 
 func has_clip(logical: String) -> bool:
-	return _anim_name_for_clip(Catalog.clip_for(logical)) != ""
+	var clip := Catalog.clip_for(logical)
+	return _anim_name_for_clip(clip) != "" or (Catalog.clip_fallback(clip) != "" and _anim_name_for_clip(Catalog.clip_fallback(clip)) != "")
 
 
 ## Plays a logical animation id. Returns false when the model has no matching clip.
 func play(logical: String, force: bool = false) -> bool:
 	var clip := Catalog.clip_for(logical)
 	var an := _anim_name_for_clip(clip)
+	if an == "":
+		clip = Catalog.clip_fallback(clip) # models built before this clip existed
+		an = _anim_name_for_clip(clip) if clip != "" else ""
 	if an == "":
 		return false
 	_apply_direction_suffix(logical)
@@ -167,6 +206,8 @@ func play(logical: String, force: bool = false) -> bool:
 	current_clip = an
 	if seated_pose != null:
 		seated_pose.rest_hands = clip == "sit"
+	if face != null:
+		face.follow_clip(clip)
 	anim_player.speed_scale = 1.0
 	anim_player.play(an, _blend)
 	if force:
