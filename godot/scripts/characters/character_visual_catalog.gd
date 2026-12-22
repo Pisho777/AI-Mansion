@@ -7,7 +7,7 @@ extends RefCounted
 ##  - identity and state come from the backend (Character, ActiveSessionView);
 ##  - this catalog only answers "which model/scale/clips represent character X";
 ##  - the model never knows about agents, providers or runtimes.
-## Lookup order: exact character id -> alias -> agent kind (providerKind of a
+## Lookup order: saved modular look (LookStore) -> exact character id -> alias -> agent kind (providerKind of a
 ## session) -> fallback character (drawn with a tint so it never passes for the real one).
 
 const CATALOG_PATH := "res://assets/characters3d/catalog.json"
@@ -47,6 +47,9 @@ static func resolve(character_id: String, agent_kind: String = "", allow_fallbac
 		return {}
 	var cid := character_id.strip_edges().to_lower()
 	var kind := agent_kind.strip_edges().to_lower()
+	var look := LookStore.look_for(cid) if cid != "" else null
+	if look != null and ModuleLibrary.available(look.base_id):
+		return {"id": cid, "profile": {"look": look, "height_m": look.height_m}, "fallback": false}
 	if cid != "" and chars.has(cid) and _model_exists(chars[cid]):
 		return {"id": cid, "profile": chars[cid], "fallback": false}
 	for key in chars.keys():
@@ -95,6 +98,10 @@ static func clip_for(logical: String) -> String:
 static func clip_loops(clip: String) -> bool:
 	var clips: Dictionary = data().get("clips", {})
 	return bool((clips.get(clip, {}) as Dictionary).get("loop", true))
+
+
+static func clip_fallback(clip: String) -> String:
+	return str(((data().get("clips", {}) as Dictionary).get(clip, {}) as Dictionary).get("fallback", ""))
 
 
 static func setting(key: String, default_value: Variant) -> Variant:

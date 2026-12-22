@@ -1,0 +1,2558 @@
+{
+  "version": 2,
+  "description": "Official library of the AI MANSION modular characters. Data only: slots, modules, expressions and presets. Models are built by scripts/art/modular3d/build_modules.sh. A saved look refers to ids from this file; a module that disappears or changes its major version is reported by CharacterAssembler.check(), never silently replaced. Rules: docs/arquitetura/ADR/017-modular-character-system.md.",
+  "rig": "ai-mansion-chibi",
+  "rig_version": "1.1",
+  "animations": "res://assets/character_modules/anim/chibi_shared.glb",
+  "bases": {
+    "chibi_f": {
+      "label": "Chibi feminino",
+      "version": "2.0",
+      "model": "res://assets/character_modules/base/chibi_f.glb",
+      "height_m": 1.25,
+      "skin": "ffe2d6",
+      "underlayer": {
+        "color": "f3f1fb",
+        "regions": [
+          "torso",
+          "pelvis",
+          "thigh_top"
+        ]
+      }
+    }
+  },
+  "slots": {
+    "eyes": {
+      "label": "Olhos",
+      "order": 1,
+      "required": "eyes_round"
+    },
+    "hair": {
+      "label": "Cabelo",
+      "order": 2
+    },
+    "top": {
+      "label": "Roupa superior",
+      "order": 3
+    },
+    "bottom": {
+      "label": "Roupa inferior",
+      "order": 4
+    },
+    "outer": {
+      "label": "Casaco",
+      "order": 5
+    },
+    "legwear": {
+      "label": "Meias",
+      "order": 6
+    },
+    "shoes": {
+      "label": "Calçados",
+      "order": 7
+    },
+    "head": {
+      "label": "Cabeça",
+      "order": 8
+    },
+    "face": {
+      "label": "Rosto",
+      "order": 9
+    },
+    "earrings": {
+      "label": "Brincos",
+      "order": 10
+    },
+    "neck": {
+      "label": "Pescoço",
+      "order": 11
+    },
+    "ears": {
+      "label": "Orelhas",
+      "order": 12
+    },
+    "tail": {
+      "label": "Cauda",
+      "order": 13
+    }
+  },
+  "modules": {
+    "eyes_round": {
+      "label": "Íris clássica",
+      "slot": "eyes",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/eyes/eyes_round.glb",
+      "colors": {
+        "primary": "2fae9f",
+        "accent": "2b1b2e"
+      },
+      "optional_colors": [
+        "secondary"
+      ]
+    },
+    "eyes_star": {
+      "label": "Íris estrela",
+      "slot": "eyes",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/eyes/eyes_round.glb",
+      "colors": {
+        "primary": "4a7fe0",
+        "accent": "2b1b2e"
+      },
+      "optional_colors": [
+        "secondary"
+      ],
+      "textures": {
+        "Iris": "res://assets/character_modules/eyes/iris_star.webp"
+      }
+    },
+    "eyes_heart": {
+      "label": "Íris coração",
+      "slot": "eyes",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/eyes/eyes_round.glb",
+      "colors": {
+        "primary": "e05a8c",
+        "accent": "2b1b2e"
+      },
+      "optional_colors": [
+        "secondary"
+      ],
+      "textures": {
+        "Iris": "res://assets/character_modules/eyes/iris_heart.webp"
+      }
+    },
+    "eyes_flower": {
+      "label": "Íris sakura",
+      "slot": "eyes",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/eyes/eyes_round.glb",
+      "colors": {
+        "primary": "c46ad0",
+        "accent": "2b1b2e"
+      },
+      "optional_colors": [
+        "secondary"
+      ],
+      "textures": {
+        "Iris": "res://assets/character_modules/eyes/iris_flower.webp"
+      }
+    },
+    "eyes_cat": {
+      "label": "Íris felina",
+      "slot": "eyes",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/eyes/eyes_round.glb",
+      "colors": {
+        "primary": "d9a02f",
+        "accent": "2b1b2e"
+      },
+      "optional_colors": [
+        "secondary"
+      ],
+      "textures": {
+        "Iris": "res://assets/character_modules/eyes/iris_cat.webp"
+      }
+    },
+    "eyes_moon": {
+      "label": "Íris lua",
+      "slot": "eyes",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/eyes/eyes_round.glb",
+      "colors": {
+        "primary": "5a62d8",
+        "accent": "2b1b2e"
+      },
+      "optional_colors": [
+        "secondary"
+      ],
+      "textures": {
+        "Iris": "res://assets/character_modules/eyes/iris_moon.webp"
+      }
+    },
+    "eyes_gem": {
+      "label": "Íris cristal",
+      "slot": "eyes",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/eyes/eyes_round.glb",
+      "colors": {
+        "primary": "35a4d8",
+        "accent": "2b1b2e"
+      },
+      "optional_colors": [
+        "secondary"
+      ],
+      "textures": {
+        "Iris": "res://assets/character_modules/eyes/iris_gem.webp"
+      }
+    },
+    "eyes_galaxy": {
+      "label": "Íris galáxia",
+      "slot": "eyes",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/eyes/eyes_round.glb",
+      "colors": {
+        "primary": "7a4fd0",
+        "accent": "2b1b2e"
+      },
+      "optional_colors": [
+        "secondary"
+      ],
+      "textures": {
+        "Iris": "res://assets/character_modules/eyes/iris_galaxy.webp"
+      }
+    },
+    "hair_bob": {
+      "label": "Chanel com franja",
+      "slot": "hair",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/hair/hair_bob.glb",
+      "colors": {
+        "primary": "6b4a3a"
+      },
+      "optional_colors": [
+        "secondary"
+      ]
+    },
+    "hair_long": {
+      "label": "Longo hime",
+      "slot": "hair",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "physics",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/hair/hair_long.glb",
+      "colors": {
+        "primary": "2f2b3d"
+      },
+      "springs": [
+        {
+          "root": "hair_BL_1",
+          "end": "hair_BL_3",
+          "stiffness": 2.4,
+          "drag": 0.55,
+          "gravity": 0.5,
+          "radius": 0.03
+        },
+        {
+          "root": "hair_BC_1",
+          "end": "hair_BC_3",
+          "stiffness": 2.4,
+          "drag": 0.55,
+          "gravity": 0.5,
+          "radius": 0.03
+        },
+        {
+          "root": "hair_BR_1",
+          "end": "hair_BR_3",
+          "stiffness": 2.4,
+          "drag": 0.55,
+          "gravity": 0.5,
+          "radius": 0.03
+        }
+      ],
+      "optional_colors": [
+        "secondary"
+      ]
+    },
+    "hair_twintails": {
+      "label": "Marias-chiquinhas",
+      "slot": "hair",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "physics",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/hair/hair_twintails.glb",
+      "colors": {
+        "primary": "f0c9d8",
+        "accent": "e0566f"
+      },
+      "springs": [
+        {
+          "root": "hair_L_1",
+          "end": "hair_L_4",
+          "stiffness": 1.6,
+          "drag": 0.45,
+          "gravity": 0.6,
+          "radius": 0.03
+        },
+        {
+          "root": "hair_R_1",
+          "end": "hair_R_4",
+          "stiffness": 1.6,
+          "drag": 0.45,
+          "gravity": 0.6,
+          "radius": 0.03
+        }
+      ],
+      "optional_colors": [
+        "secondary"
+      ]
+    },
+    "hair_ponytail": {
+      "label": "Rabo de cavalo",
+      "slot": "hair",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "physics",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/hair/hair_ponytail.glb",
+      "colors": {
+        "primary": "c98a4a",
+        "accent": "3f4a78"
+      },
+      "springs": [
+        {
+          "root": "hair_T_1",
+          "end": "hair_T_4",
+          "stiffness": 1.8,
+          "drag": 0.45,
+          "gravity": 0.6,
+          "radius": 0.03
+        }
+      ],
+      "optional_colors": [
+        "secondary"
+      ]
+    },
+    "hair_buns": {
+      "label": "Coques duplos",
+      "slot": "hair",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/hair/hair_buns.glb",
+      "colors": {
+        "primary": "8a4a3a",
+        "accent": "e0566f"
+      },
+      "optional_colors": [
+        "secondary"
+      ]
+    },
+    "hair_pixie": {
+      "label": "Curto repicado",
+      "slot": "hair",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/hair/hair_pixie.glb",
+      "colors": {
+        "primary": "d9d4e6"
+      },
+      "optional_colors": [
+        "secondary"
+      ]
+    },
+    "hair_braids": {
+      "label": "Tranças",
+      "slot": "hair",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "physics",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/hair/hair_braids.glb",
+      "colors": {
+        "primary": "b5633a",
+        "accent": "5f9a7a"
+      },
+      "springs": [
+        {
+          "root": "hair_L_1",
+          "end": "hair_L_4",
+          "stiffness": 2.0,
+          "drag": 0.5,
+          "gravity": 0.8,
+          "radius": 0.025
+        },
+        {
+          "root": "hair_R_1",
+          "end": "hair_R_4",
+          "stiffness": 2.0,
+          "drag": 0.5,
+          "gravity": 0.8,
+          "radius": 0.025
+        }
+      ],
+      "optional_colors": [
+        "secondary"
+      ]
+    },
+    "hair_wavy": {
+      "label": "Ondulado com laço",
+      "slot": "hair",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "physics",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/hair/hair_wavy.glb",
+      "colors": {
+        "primary": "e6c98a",
+        "accent": "c8506a"
+      },
+      "springs": [
+        {
+          "root": "hair_BL_1",
+          "end": "hair_BL_3",
+          "stiffness": 2.4,
+          "drag": 0.55,
+          "gravity": 0.5,
+          "radius": 0.03
+        },
+        {
+          "root": "hair_BC_1",
+          "end": "hair_BC_3",
+          "stiffness": 2.4,
+          "drag": 0.55,
+          "gravity": 0.5,
+          "radius": 0.03
+        },
+        {
+          "root": "hair_BR_1",
+          "end": "hair_BR_3",
+          "stiffness": 2.4,
+          "drag": 0.55,
+          "gravity": 0.5,
+          "radius": 0.03
+        }
+      ],
+      "optional_colors": [
+        "secondary"
+      ]
+    },
+    "hair_lowbun": {
+      "label": "Coque baixo",
+      "slot": "hair",
+      "categories": [
+        "office",
+        "maid"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/hair/hair_lowbun.glb",
+      "colors": {
+        "primary": "4a3440",
+        "accent": "c8506a"
+      },
+      "optional_colors": [
+        "secondary"
+      ]
+    },
+    "maid_classic": {
+      "label": "Maid clássica",
+      "slot": "top",
+      "categories": [
+        "maid"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/maid_classic.glb",
+      "colors": {
+        "primary": "33365a",
+        "secondary": "faf7f4",
+        "accent": "d9566e"
+      },
+      "occupies": [
+        "bottom"
+      ],
+      "hides": [
+        "torso"
+      ],
+      "tags": [
+        "wide",
+        "wide_sleeve"
+      ],
+      "paint": {
+        "regions": [
+          "pelvis",
+          "thigh_top"
+        ],
+        "color": "secondary"
+      }
+    },
+    "maid_victorian": {
+      "label": "Maid vitoriana",
+      "slot": "top",
+      "categories": [
+        "maid"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/maid_victorian.glb",
+      "colors": {
+        "primary": "2b2a3a",
+        "secondary": "faf7f4",
+        "accent": "a83a4c"
+      },
+      "occupies": [
+        "bottom"
+      ],
+      "hides": [
+        "torso",
+        "upper_arm"
+      ],
+      "tags": [
+        "wide"
+      ],
+      "paint": {
+        "regions": [
+          "pelvis",
+          "thigh_top"
+        ],
+        "color": "primary"
+      }
+    },
+    "maid_wa": {
+      "label": "Maid taishō",
+      "slot": "top",
+      "categories": [
+        "maid"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/maid_wa.glb",
+      "colors": {
+        "primary": "e6a8b8",
+        "secondary": "faf7f4",
+        "accent": "7a3450"
+      },
+      "occupies": [
+        "bottom"
+      ],
+      "hides": [
+        "torso"
+      ],
+      "tags": [
+        "wide",
+        "wide_sleeve"
+      ],
+      "pattern": {
+        "kind": "dots",
+        "on": "primary"
+      },
+      "paint": {
+        "regions": [
+          "pelvis",
+          "thigh_top"
+        ],
+        "color": "primary"
+      }
+    },
+    "office_blazer": {
+      "label": "Blazer com gravata",
+      "slot": "top",
+      "categories": [
+        "office"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/office_blazer.glb",
+      "colors": {
+        "primary": "39435f",
+        "secondary": "f6f4f1",
+        "accent": "b8485a"
+      },
+      "hides": [
+        "torso",
+        "upper_arm"
+      ]
+    },
+    "office_vest": {
+      "label": "Camisa com colete",
+      "slot": "top",
+      "categories": [
+        "office"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/office_vest.glb",
+      "colors": {
+        "primary": "6b5a78",
+        "secondary": "f6f4f1",
+        "accent": "c2566a"
+      },
+      "hides": [
+        "torso",
+        "upper_arm"
+      ],
+      "pattern": {
+        "kind": "knit",
+        "on": "primary"
+      }
+    },
+    "office_blouse": {
+      "label": "Blusa com laço",
+      "slot": "top",
+      "categories": [
+        "office"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/office_blouse.glb",
+      "colors": {
+        "primary": "f0e6e2",
+        "secondary": "ffffff",
+        "accent": "5a6a9a"
+      },
+      "hides": [
+        "torso",
+        "upper_arm"
+      ],
+      "tags": [
+        "wide_sleeve"
+      ]
+    },
+    "pencil_skirt": {
+      "label": "Saia lápis",
+      "slot": "bottom",
+      "categories": [
+        "office"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/pencil_skirt.glb",
+      "colors": {
+        "primary": "39435f",
+        "accent": "5a6688"
+      },
+      "hides": [
+        "pelvis"
+      ],
+      "paint": {
+        "regions": [
+          "pelvis",
+          "thigh_top"
+        ],
+        "color": "primary"
+      }
+    },
+    "office_trousers": {
+      "label": "Calça social",
+      "slot": "bottom",
+      "categories": [
+        "office"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/office_trousers.glb",
+      "colors": {
+        "primary": "4a4a58"
+      },
+      "hides": [
+        "pelvis",
+        "thigh_top",
+        "thigh",
+        "shin"
+      ],
+      "pattern": {
+        "kind": "pinstripe",
+        "on": "primary"
+      }
+    },
+    "tee": {
+      "label": "Camiseta estrela",
+      "slot": "top",
+      "categories": [
+        "casual"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/tee.glb",
+      "colors": {
+        "primary": "f6f1e8",
+        "secondary": "e88b5a",
+        "accent": "f2b63c"
+      },
+      "hides": [
+        "torso"
+      ]
+    },
+    "hoodie": {
+      "label": "Moletom",
+      "slot": "top",
+      "categories": [
+        "casual",
+        "winter"
+      ],
+      "version": "2.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/hoodie.glb",
+      "colors": {
+        "primary": "8fb8a8",
+        "secondary": "f4efe6",
+        "accent": "7aa595"
+      },
+      "hides": [
+        "torso",
+        "upper_arm"
+      ],
+      "tags": [
+        "thick"
+      ]
+    },
+    "sundress": {
+      "label": "Vestido de verão",
+      "slot": "top",
+      "categories": [
+        "casual",
+        "pool"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/sundress.glb",
+      "colors": {
+        "primary": "f2c65a",
+        "secondary": "fffaf0",
+        "accent": "e8745a"
+      },
+      "occupies": [
+        "bottom"
+      ],
+      "tags": [
+        "wide"
+      ],
+      "paint": {
+        "regions": [
+          "pelvis",
+          "thigh_top"
+        ],
+        "color": "secondary"
+      }
+    },
+    "overalls": {
+      "label": "Jardineira",
+      "slot": "bottom",
+      "categories": [
+        "casual"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/overalls.glb",
+      "colors": {
+        "primary": "5a7aa8",
+        "secondary": "8aa6cc"
+      },
+      "hides": [
+        "pelvis",
+        "thigh_top"
+      ],
+      "tags": [
+        "thick"
+      ],
+      "pattern": {
+        "kind": "denim",
+        "on": "primary"
+      }
+    },
+    "shorts": {
+      "label": "Shorts",
+      "slot": "bottom",
+      "categories": [
+        "casual",
+        "pool"
+      ],
+      "version": "2.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/shorts.glb",
+      "colors": {
+        "primary": "4c5a78",
+        "secondary": "f4efe6"
+      },
+      "hides": [
+        "pelvis",
+        "thigh_top"
+      ]
+    },
+    "jeans": {
+      "label": "Jeans dobrado",
+      "slot": "bottom",
+      "categories": [
+        "casual",
+        "winter"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/jeans.glb",
+      "colors": {
+        "primary": "4a689a",
+        "secondary": "a8bede",
+        "accent": "e0a24e"
+      },
+      "hides": [
+        "pelvis",
+        "thigh_top",
+        "thigh",
+        "shin"
+      ],
+      "pattern": {
+        "kind": "denim",
+        "on": "primary"
+      }
+    },
+    "pleated_skirt": {
+      "label": "Saia de pregas",
+      "slot": "bottom",
+      "categories": [
+        "casual",
+        "office"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/pleated_skirt.glb",
+      "colors": {
+        "primary": "a8485a",
+        "secondary": "3a3040"
+      },
+      "tags": [
+        "wide"
+      ],
+      "pattern": {
+        "kind": "plaid",
+        "on": "primary"
+      },
+      "paint": {
+        "regions": [
+          "pelvis",
+          "thigh_top"
+        ],
+        "color": "primary"
+      }
+    },
+    "swim_set": {
+      "label": "Conjunto de natação",
+      "slot": "top",
+      "categories": [
+        "pool"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/swim_set.glb",
+      "colors": {
+        "primary": "2f5a8a",
+        "secondary": "f6f4f1",
+        "accent": "f08a6a"
+      },
+      "occupies": [
+        "bottom"
+      ],
+      "hides": [
+        "torso",
+        "pelvis",
+        "thigh_top",
+        "upper_arm"
+      ]
+    },
+    "bathrobe": {
+      "label": "Roupão",
+      "slot": "top",
+      "categories": [
+        "pool"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/bathrobe.glb",
+      "colors": {
+        "primary": "f3ece6",
+        "secondary": "ffffff",
+        "accent": "e6a8b0"
+      },
+      "occupies": [
+        "bottom"
+      ],
+      "hides": [
+        "torso",
+        "upper_arm"
+      ],
+      "tags": [
+        "wide",
+        "wide_sleeve"
+      ],
+      "paint": {
+        "regions": [
+          "pelvis",
+          "thigh_top"
+        ],
+        "color": "secondary"
+      }
+    },
+    "turtleneck": {
+      "label": "Suéter gola alta",
+      "slot": "top",
+      "categories": [
+        "winter"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/turtleneck.glb",
+      "colors": {
+        "primary": "e9dcc8",
+        "secondary": "f6efe2"
+      },
+      "hides": [
+        "torso",
+        "upper_arm"
+      ],
+      "pattern": {
+        "kind": "knit",
+        "on": "primary"
+      }
+    },
+    "pajamas": {
+      "label": "Pijama",
+      "slot": "top",
+      "categories": [
+        "sleep"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/pajamas.glb",
+      "colors": {
+        "primary": "a8b8e6",
+        "secondary": "f6f4ff",
+        "accent": "f2c65a"
+      },
+      "occupies": [
+        "bottom"
+      ],
+      "hides": [
+        "torso",
+        "pelvis",
+        "thigh_top",
+        "thigh",
+        "shin",
+        "upper_arm"
+      ],
+      "pattern": {
+        "kind": "stripes",
+        "on": "primary"
+      }
+    },
+    "cardigan": {
+      "label": "Cardigã",
+      "slot": "outer",
+      "categories": [
+        "casual",
+        "office",
+        "winter"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/cardigan.glb",
+      "colors": {
+        "primary": "c8a07a",
+        "secondary": "f0e2cc",
+        "accent": "7a5238"
+      },
+      "hides": [
+        "upper_arm"
+      ],
+      "rejects": [
+        "wide_sleeve"
+      ],
+      "pattern": {
+        "kind": "knit",
+        "on": "primary"
+      }
+    },
+    "duffle_coat": {
+      "label": "Casaco duffle",
+      "slot": "outer",
+      "categories": [
+        "winter"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/duffle_coat.glb",
+      "colors": {
+        "primary": "a8604a",
+        "secondary": "f6efe2",
+        "accent": "4a3440"
+      },
+      "hides": [
+        "upper_arm"
+      ],
+      "rejects": [
+        "wide_sleeve",
+        "wide"
+      ]
+    },
+    "stockings": {
+      "label": "Meia 7/8 com renda",
+      "slot": "legwear",
+      "categories": [
+        "maid"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/stockings.glb",
+      "colors": {
+        "primary": "faf7f4",
+        "secondary": "ffffff",
+        "accent": "d9566e"
+      },
+      "paint": {
+        "color": "primary",
+        "regions": [
+          "thigh",
+          "shin",
+          "foot",
+          "toes"
+        ]
+      },
+      "under": "thigh"
+    },
+    "tights": {
+      "label": "Meia-calça",
+      "slot": "legwear",
+      "categories": [
+        "office",
+        "winter"
+      ],
+      "version": "1.0",
+      "kind": "painted",
+      "rig_min": "1.1",
+      "status": "approved",
+      "colors": {
+        "primary": "3a3444"
+      },
+      "paint": {
+        "color": "primary",
+        "regions": [
+          "thigh_top",
+          "thigh",
+          "shin",
+          "foot",
+          "toes"
+        ]
+      }
+    },
+    "socks": {
+      "label": "Meia curta",
+      "slot": "legwear",
+      "categories": [
+        "casual"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/socks.glb",
+      "colors": {
+        "primary": "f6f4f1",
+        "secondary": "e88b5a"
+      },
+      "paint": {
+        "color": "primary",
+        "regions": [
+          "foot",
+          "toes"
+        ]
+      },
+      "under": "shin"
+    },
+    "leg_warmers": {
+      "label": "Polainas de tricô",
+      "slot": "legwear",
+      "categories": [
+        "winter",
+        "casual"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/leg_warmers.glb",
+      "colors": {
+        "primary": "d9c8e6",
+        "secondary": "f6efe2"
+      },
+      "hides": [
+        "shin"
+      ],
+      "pattern": {
+        "kind": "knit",
+        "on": "primary"
+      },
+      "under": "shin"
+    },
+    "mary_jane": {
+      "label": "Sapato boneca",
+      "slot": "shoes",
+      "categories": [
+        "maid",
+        "casual"
+      ],
+      "version": "2.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/shoes/mary_jane.glb",
+      "colors": {
+        "primary": "33283a"
+      },
+      "hides": [
+        "toes"
+      ]
+    },
+    "sneakers": {
+      "label": "Tênis",
+      "slot": "shoes",
+      "categories": [
+        "casual"
+      ],
+      "version": "2.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/shoes/sneakers.glb",
+      "colors": {
+        "primary": "f1ece4",
+        "secondary": "ffffff",
+        "accent": "e88b5a"
+      },
+      "hides": [
+        "toes"
+      ]
+    },
+    "loafers": {
+      "label": "Mocassim",
+      "slot": "shoes",
+      "categories": [
+        "office"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/shoes/loafers.glb",
+      "colors": {
+        "primary": "5a3a34"
+      },
+      "hides": [
+        "toes"
+      ]
+    },
+    "boots": {
+      "label": "Bota com pelo",
+      "slot": "shoes",
+      "categories": [
+        "winter"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/shoes/boots.glb",
+      "colors": {
+        "primary": "8a5a44",
+        "secondary": "f6efe2"
+      },
+      "hides": [
+        "toes",
+        "foot"
+      ],
+      "covers_shin": true
+    },
+    "bunny_slippers": {
+      "label": "Pantufa de coelho",
+      "slot": "shoes",
+      "categories": [
+        "sleep",
+        "pool"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/shoes/bunny_slippers.glb",
+      "colors": {
+        "primary": "faf0f2",
+        "secondary": "f0b8c4",
+        "accent": "e0708a"
+      },
+      "hides": [
+        "toes"
+      ]
+    },
+    "maid_headband": {
+      "label": "Tiara de maid",
+      "slot": "head",
+      "categories": [
+        "maid"
+      ],
+      "version": "1.0",
+      "kind": "attached",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/maid_headband.glb",
+      "colors": {
+        "primary": "33365a",
+        "secondary": "faf7f4",
+        "accent": "d9566e"
+      },
+      "socket": "head_top"
+    },
+    "beanie": {
+      "label": "Gorro com pompom",
+      "slot": "head",
+      "categories": [
+        "winter",
+        "casual"
+      ],
+      "version": "1.0",
+      "kind": "attached",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/beanie.glb",
+      "colors": {
+        "primary": "c8506a",
+        "secondary": "f6efe2",
+        "accent": "f6efe2"
+      },
+      "socket": "head_top",
+      "covers_hair": true,
+      "pattern": {
+        "kind": "knit",
+        "on": "primary"
+      }
+    },
+    "beret": {
+      "label": "Boina",
+      "slot": "head",
+      "categories": [
+        "office",
+        "casual",
+        "winter"
+      ],
+      "version": "1.0",
+      "kind": "attached",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/beret.glb",
+      "colors": {
+        "primary": "7a3450",
+        "secondary": "3a2430"
+      },
+      "socket": "head_top",
+      "covers_hair": true
+    },
+    "sun_hat": {
+      "label": "Chapéu de sol",
+      "slot": "head",
+      "categories": [
+        "pool",
+        "casual"
+      ],
+      "version": "1.0",
+      "kind": "attached",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/sun_hat.glb",
+      "colors": {
+        "primary": "ecd3a0",
+        "accent": "e8745a"
+      },
+      "socket": "head_top",
+      "covers_hair": true,
+      "pattern": {
+        "kind": "straw",
+        "on": "primary"
+      }
+    },
+    "towel_wrap": {
+      "label": "Toalha na cabeça",
+      "slot": "head",
+      "categories": [
+        "pool"
+      ],
+      "version": "1.0",
+      "kind": "attached",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/towel_wrap.glb",
+      "colors": {
+        "primary": "f3ece6",
+        "secondary": "e6a8b0"
+      },
+      "socket": "head_top",
+      "covers_hair": true
+    },
+    "headphones": {
+      "label": "Fones gatinho",
+      "slot": "head",
+      "categories": [
+        "casual"
+      ],
+      "version": "1.0",
+      "kind": "attached",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/headphones.glb",
+      "colors": {
+        "primary": "f4efe6",
+        "secondary": "3a3444",
+        "accent": "7fd0e0"
+      },
+      "socket": "head_top"
+    },
+    "head_bow": {
+      "label": "Laçarote",
+      "slot": "head",
+      "categories": [
+        "casual",
+        "maid"
+      ],
+      "version": "1.0",
+      "kind": "attached",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/head_bow.glb",
+      "colors": {
+        "primary": "d9566e"
+      },
+      "socket": "head_top"
+    },
+    "glasses": {
+      "label": "Óculos redondos",
+      "slot": "face",
+      "categories": [
+        "casual",
+        "office"
+      ],
+      "version": "2.0",
+      "kind": "attached",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/glasses.glb",
+      "colors": {
+        "primary": "4a3440"
+      },
+      "socket": "face"
+    },
+    "glasses_office": {
+      "label": "Óculos de escritório",
+      "slot": "face",
+      "categories": [
+        "office"
+      ],
+      "version": "1.0",
+      "kind": "attached",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/glasses_office.glb",
+      "colors": {
+        "primary": "2b2a3a"
+      },
+      "socket": "face"
+    },
+    "sunglasses": {
+      "label": "Óculos de coração",
+      "slot": "face",
+      "categories": [
+        "pool"
+      ],
+      "version": "1.0",
+      "kind": "attached",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/sunglasses.glb",
+      "colors": {
+        "primary": "e0566f"
+      },
+      "socket": "face"
+    },
+    "earrings_pearl": {
+      "label": "Brinco de pérola",
+      "slot": "earrings",
+      "categories": [
+        "office",
+        "maid"
+      ],
+      "version": "1.0",
+      "kind": "attached",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/earrings_pearl.glb",
+      "colors": {
+        "primary": "faf4ee"
+      },
+      "socket": "head_top"
+    },
+    "earrings_hoop": {
+      "label": "Argola",
+      "slot": "earrings",
+      "categories": [
+        "casual",
+        "pool"
+      ],
+      "version": "1.0",
+      "kind": "attached",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/earrings_hoop.glb",
+      "colors": {
+        "primary": "d8ac5a"
+      },
+      "socket": "head_top"
+    },
+    "earrings_star": {
+      "label": "Brinco de estrela",
+      "slot": "earrings",
+      "categories": [
+        "casual",
+        "winter"
+      ],
+      "version": "1.0",
+      "kind": "attached",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/earrings_star.glb",
+      "colors": {
+        "primary": "f2c65a"
+      },
+      "socket": "head_top"
+    },
+    "scarf": {
+      "label": "Cachecol",
+      "slot": "neck",
+      "categories": [
+        "winter"
+      ],
+      "version": "1.0",
+      "kind": "physics",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/scarf.glb",
+      "colors": {
+        "primary": "c8506a",
+        "secondary": "f6efe2"
+      },
+      "springs": [
+        {
+          "root": "cloth_scarf_1",
+          "end": "cloth_scarf_3",
+          "stiffness": 2.2,
+          "drag": 0.5,
+          "gravity": 0.6,
+          "radius": 0.015
+        }
+      ],
+      "pattern": {
+        "kind": "knit",
+        "on": "primary"
+      }
+    },
+    "choker": {
+      "label": "Gargantilha com guizo",
+      "slot": "neck",
+      "categories": [
+        "maid",
+        "casual"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/choker.glb",
+      "colors": {
+        "primary": "c8506a"
+      }
+    },
+    "badge": {
+      "label": "Crachá",
+      "slot": "neck",
+      "categories": [
+        "office"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/badge.glb",
+      "colors": {
+        "primary": "4a7fc0",
+        "accent": "f0b48a"
+      }
+    },
+    "cat_ears": {
+      "label": "Orelhas de gato",
+      "slot": "ears",
+      "categories": [
+        "any"
+      ],
+      "version": "2.0",
+      "kind": "attached",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/cat_ears.glb",
+      "colors": {
+        "primary": "f0c9d8",
+        "secondary": "ffffff"
+      },
+      "socket": "head_top"
+    },
+    "bunny_ears": {
+      "label": "Orelhas de coelho",
+      "slot": "ears",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "attached",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/bunny_ears.glb",
+      "colors": {
+        "primary": "faf4f2"
+      },
+      "socket": "head_top"
+    },
+    "cat_tail": {
+      "label": "Cauda de gato",
+      "slot": "tail",
+      "categories": [
+        "any"
+      ],
+      "version": "2.0",
+      "kind": "physics",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/cat_tail.glb",
+      "colors": {
+        "primary": "f0c9d8",
+        "secondary": "ffffff"
+      },
+      "springs": [
+        {
+          "root": "tail_1",
+          "end": "tail_5",
+          "stiffness": 2.2,
+          "drag": 0.35,
+          "gravity": 0.0,
+          "radius": 0.02
+        }
+      ]
+    }
+  },
+  "expressions": {
+    "neutral": {
+      "label": "Neutra"
+    },
+    "happy": {
+      "label": "Feliz",
+      "eyes": {
+        "smile": 1.0
+      },
+      "mouth": {
+        "open": 1.0
+      },
+      "brows": {
+        "up": 0.45
+      },
+      "blush": 0.55
+    },
+    "sad": {
+      "label": "Triste",
+      "eyes": {
+        "sad": 1.0,
+        "blink": 0.14
+      },
+      "mouth": {
+        "frown": 1.0
+      },
+      "brows": {
+        "sad": 1.0
+      },
+      "gaze": [
+        0.0,
+        -0.006
+      ]
+    },
+    "angry": {
+      "label": "Brava",
+      "eyes": {
+        "angry": 1.0
+      },
+      "mouth": {
+        "frown": 1.0
+      },
+      "brows": {
+        "angry": 1.0
+      }
+    },
+    "surprised": {
+      "label": "Surpresa",
+      "eyes": {
+        "wide": 1.0
+      },
+      "mouth": {
+        "round": 1.0
+      },
+      "brows": {
+        "up": 1.0
+      },
+      "pupil": 0.72
+    },
+    "sleepy": {
+      "label": "Sonolenta",
+      "eyes": {
+        "blink": 0.58,
+        "sad": 0.4
+      },
+      "mouth": {
+        "round": 0.35
+      },
+      "brows": {
+        "sad": 0.45,
+        "up": 0.3
+      },
+      "gaze": [
+        0.0,
+        -0.008
+      ]
+    },
+    "embarrassed": {
+      "label": "Envergonhada",
+      "eyes": {
+        "sad": 0.6,
+        "wide": 0.25
+      },
+      "mouth": {
+        "wavy": 1.0
+      },
+      "brows": {
+        "sad": 0.9
+      },
+      "blush": 1.0,
+      "gaze": [
+        0.01,
+        -0.007
+      ]
+    },
+    "confused": {
+      "label": "Confusa",
+      "eyes_l": {
+        "wide": 0.5
+      },
+      "eyes_r": {
+        "blink": 0.22,
+        "angry": 0.4
+      },
+      "mouth": {
+        "wavy": 0.8
+      },
+      "brows_l": {
+        "up": 1.0
+      },
+      "brows_r": {
+        "angry": 0.55
+      },
+      "gaze": [
+        0.006,
+        0.006
+      ]
+    },
+    "wink": {
+      "label": "Piscadela",
+      "eyes_l": {
+        "smile": 1.0
+      },
+      "mouth": {
+        "smile": 1.0
+      },
+      "brows_r": {
+        "up": 0.6
+      },
+      "brows_l": {
+        "angry": 0.1
+      },
+      "blush": 0.5
+    },
+    "focused": {
+      "label": "Concentrada",
+      "extra": true,
+      "eyes": {
+        "blink": 0.16,
+        "angry": 0.12
+      },
+      "brows": {
+        "angry": 0.18
+      },
+      "gaze": [
+        0.0,
+        -0.005
+      ]
+    },
+    "laughing": {
+      "label": "Rindo",
+      "extra": true,
+      "eyes": {
+        "smile": 1.0
+      },
+      "mouth": {
+        "open": 1.0,
+        "smile": 0.4
+      },
+      "brows": {
+        "up": 0.8
+      },
+      "blush": 0.7
+    },
+    "shy_smile": {
+      "label": "Sorriso tímido",
+      "extra": true,
+      "eyes": {
+        "sad": 0.3
+      },
+      "mouth": {
+        "smile": 0.8
+      },
+      "brows": {
+        "sad": 0.4
+      },
+      "blush": 0.9,
+      "gaze": [
+        0.007,
+        -0.004
+      ]
+    }
+  },
+  "clip_expressions": {
+    "sleep": "sleepy",
+    "celebrate": "happy",
+    "dance": "happy",
+    "wave": "happy",
+    "greet": "happy",
+    "failure": "sad",
+    "apologize": "embarrassed",
+    "surprised": "surprised",
+    "think": "confused",
+    "request_approval": "surprised",
+    "stretch": "sleepy",
+    "work": "focused",
+    "type": "focused",
+    "read": "focused"
+  },
+  "presets": {
+    "maid_classica": {
+      "label": "Maid clássica",
+      "category": "maid",
+      "base": "chibi_f",
+      "skin": "ffe2d6",
+      "modules": {
+        "eyes": {
+          "id": "eyes_round"
+        },
+        "hair": {
+          "id": "hair_bob"
+        },
+        "top": {
+          "id": "maid_classic"
+        },
+        "legwear": {
+          "id": "stockings"
+        },
+        "shoes": {
+          "id": "mary_jane"
+        },
+        "head": {
+          "id": "maid_headband"
+        }
+      }
+    },
+    "maid_governanta": {
+      "label": "Governanta vitoriana",
+      "category": "maid",
+      "base": "chibi_f",
+      "skin": "f7d8c6",
+      "modules": {
+        "eyes": {
+          "id": "eyes_gem",
+          "colors": {
+            "primary": "6a5ac8"
+          }
+        },
+        "hair": {
+          "id": "hair_lowbun",
+          "colors": {
+            "primary": "3a2a30",
+            "accent": "a83a4c"
+          }
+        },
+        "top": {
+          "id": "maid_victorian"
+        },
+        "legwear": {
+          "id": "stockings",
+          "colors": {
+            "primary": "2b2a3a",
+            "secondary": "3a3850",
+            "accent": "a83a4c"
+          }
+        },
+        "shoes": {
+          "id": "mary_jane"
+        },
+        "head": {
+          "id": "maid_headband",
+          "colors": {
+            "primary": "2b2a3a",
+            "secondary": "faf7f4",
+            "accent": "a83a4c"
+          }
+        },
+        "earrings": {
+          "id": "earrings_pearl"
+        }
+      }
+    },
+    "maid_taisho": {
+      "label": "Maid do café Taishō",
+      "category": "maid",
+      "base": "chibi_f",
+      "skin": "ffe6dc",
+      "modules": {
+        "eyes": {
+          "id": "eyes_flower"
+        },
+        "hair": {
+          "id": "hair_long",
+          "colors": {
+            "primary": "2a2436"
+          }
+        },
+        "top": {
+          "id": "maid_wa"
+        },
+        "legwear": {
+          "id": "stockings",
+          "colors": {
+            "primary": "faf7f4",
+            "secondary": "ffffff",
+            "accent": "7a3450"
+          }
+        },
+        "shoes": {
+          "id": "mary_jane",
+          "colors": {
+            "primary": "5a2f38"
+          }
+        },
+        "head": {
+          "id": "head_bow",
+          "colors": {
+            "primary": "7a3450"
+          }
+        }
+      }
+    },
+    "neko_maid": {
+      "label": "Maid gatinha",
+      "category": "maid",
+      "base": "chibi_f",
+      "skin": "ffe9df",
+      "modules": {
+        "eyes": {
+          "id": "eyes_cat",
+          "colors": {
+            "primary": "4fae8c"
+          }
+        },
+        "hair": {
+          "id": "hair_twintails"
+        },
+        "top": {
+          "id": "maid_classic",
+          "colors": {
+            "primary": "7d4a68",
+            "secondary": "faf7f4",
+            "accent": "e0566f"
+          }
+        },
+        "legwear": {
+          "id": "stockings"
+        },
+        "shoes": {
+          "id": "mary_jane"
+        },
+        "neck": {
+          "id": "choker"
+        },
+        "ears": {
+          "id": "cat_ears"
+        },
+        "tail": {
+          "id": "cat_tail"
+        }
+      }
+    },
+    "executiva": {
+      "label": "Executiva",
+      "category": "office",
+      "base": "chibi_f",
+      "skin": "ffe2d6",
+      "modules": {
+        "eyes": {
+          "id": "eyes_round",
+          "colors": {
+            "primary": "5a7ac8"
+          }
+        },
+        "hair": {
+          "id": "hair_ponytail",
+          "colors": {
+            "primary": "4a3440",
+            "accent": "39435f"
+          }
+        },
+        "top": {
+          "id": "office_blazer"
+        },
+        "bottom": {
+          "id": "pencil_skirt",
+          "colors": {
+            "primary": "232a40",
+            "accent": "5a6688"
+          }
+        },
+        "legwear": {
+          "id": "tights"
+        },
+        "shoes": {
+          "id": "loafers"
+        },
+        "face": {
+          "id": "glasses_office"
+        },
+        "earrings": {
+          "id": "earrings_pearl"
+        }
+      }
+    },
+    "analista": {
+      "label": "Analista",
+      "category": "office",
+      "base": "chibi_f",
+      "skin": "e8b896",
+      "modules": {
+        "eyes": {
+          "id": "eyes_galaxy",
+          "colors": {
+            "primary": "8a6a3a"
+          }
+        },
+        "hair": {
+          "id": "hair_pixie",
+          "colors": {
+            "primary": "4a2f2a"
+          }
+        },
+        "top": {
+          "id": "office_vest"
+        },
+        "bottom": {
+          "id": "office_trousers"
+        },
+        "shoes": {
+          "id": "loafers",
+          "colors": {
+            "primary": "3a2a2a"
+          }
+        },
+        "neck": {
+          "id": "badge"
+        }
+      }
+    },
+    "secretaria": {
+      "label": "Secretária",
+      "category": "office",
+      "base": "chibi_f",
+      "skin": "ffe6da",
+      "modules": {
+        "eyes": {
+          "id": "eyes_heart",
+          "colors": {
+            "primary": "c85a78"
+          }
+        },
+        "hair": {
+          "id": "hair_lowbun",
+          "colors": {
+            "primary": "a8623a",
+            "accent": "5a6a9a"
+          }
+        },
+        "top": {
+          "id": "office_blouse"
+        },
+        "bottom": {
+          "id": "pleated_skirt",
+          "colors": {
+            "primary": "5a6a9a",
+            "secondary": "39435f"
+          },
+          "pattern": "plaid"
+        },
+        "legwear": {
+          "id": "tights"
+        },
+        "shoes": {
+          "id": "mary_jane"
+        },
+        "face": {
+          "id": "glasses"
+        }
+      }
+    },
+    "casual_moletom": {
+      "label": "Casual de moletom",
+      "category": "casual",
+      "base": "chibi_f",
+      "skin": "f3c9ae",
+      "modules": {
+        "eyes": {
+          "id": "eyes_round",
+          "colors": {
+            "primary": "c2703d"
+          }
+        },
+        "hair": {
+          "id": "hair_bob",
+          "colors": {
+            "primary": "2f2b3d"
+          }
+        },
+        "top": {
+          "id": "hoodie",
+          "colors": {
+            "primary": "e0a24e",
+            "secondary": "f4efe6",
+            "accent": "c98a3a"
+          }
+        },
+        "bottom": {
+          "id": "shorts"
+        },
+        "legwear": {
+          "id": "socks"
+        },
+        "shoes": {
+          "id": "sneakers"
+        },
+        "face": {
+          "id": "glasses"
+        }
+      }
+    },
+    "streamer": {
+      "label": "Streamer",
+      "category": "casual",
+      "base": "chibi_f",
+      "skin": "ffe2d6",
+      "modules": {
+        "eyes": {
+          "id": "eyes_star"
+        },
+        "hair": {
+          "id": "hair_twintails",
+          "colors": {
+            "primary": "7fa6d9",
+            "secondary": "e6b8e6",
+            "accent": "f2c14e"
+          }
+        },
+        "top": {
+          "id": "tee",
+          "colors": {
+            "primary": "f6f1fb",
+            "secondary": "b9a3d9",
+            "accent": "f2b63c"
+          }
+        },
+        "bottom": {
+          "id": "overalls",
+          "colors": {
+            "primary": "6a5a92",
+            "secondary": "b9a3d9"
+          }
+        },
+        "legwear": {
+          "id": "socks",
+          "colors": {
+            "primary": "f6f4ff",
+            "secondary": "b9a3d9"
+          }
+        },
+        "shoes": {
+          "id": "sneakers",
+          "colors": {
+            "primary": "b9a3d9",
+            "secondary": "ffffff",
+            "accent": "6a5a92"
+          }
+        },
+        "head": {
+          "id": "headphones"
+        }
+      }
+    },
+    "passeio": {
+      "label": "Passeio no parque",
+      "category": "casual",
+      "base": "chibi_f",
+      "skin": "f7d3bf",
+      "modules": {
+        "eyes": {
+          "id": "eyes_round",
+          "colors": {
+            "primary": "6a9a4a"
+          }
+        },
+        "hair": {
+          "id": "hair_braids"
+        },
+        "top": {
+          "id": "tee",
+          "colors": {
+            "primary": "faf4e8",
+            "secondary": "5f9a7a",
+            "accent": "e8745a"
+          }
+        },
+        "bottom": {
+          "id": "jeans"
+        },
+        "outer": {
+          "id": "cardigan"
+        },
+        "shoes": {
+          "id": "sneakers",
+          "colors": {
+            "primary": "e8745a",
+            "secondary": "ffffff",
+            "accent": "f2b63c"
+          }
+        },
+        "head": {
+          "id": "beret",
+          "colors": {
+            "primary": "5f9a7a",
+            "secondary": "3f6a54"
+          }
+        }
+      }
+    },
+    "piscina": {
+      "label": "Dia de piscina",
+      "category": "pool",
+      "base": "chibi_f",
+      "skin": "f0c2a2",
+      "modules": {
+        "eyes": {
+          "id": "eyes_gem",
+          "colors": {
+            "primary": "35a4d8"
+          }
+        },
+        "hair": {
+          "id": "hair_ponytail",
+          "colors": {
+            "primary": "e0a85a",
+            "accent": "f08a6a"
+          }
+        },
+        "top": {
+          "id": "swim_set"
+        },
+        "face": {
+          "id": "sunglasses"
+        },
+        "earrings": {
+          "id": "earrings_hoop"
+        }
+      }
+    },
+    "verao": {
+      "label": "Verão",
+      "category": "pool",
+      "base": "chibi_f",
+      "skin": "ffe2d6",
+      "modules": {
+        "eyes": {
+          "id": "eyes_flower",
+          "colors": {
+            "primary": "e8745a"
+          }
+        },
+        "hair": {
+          "id": "hair_wavy",
+          "colors": {
+            "primary": "e6c98a",
+            "secondary": "f6dcb0",
+            "accent": "e8745a"
+          }
+        },
+        "top": {
+          "id": "sundress"
+        },
+        "shoes": {
+          "id": "mary_jane",
+          "colors": {
+            "primary": "e8745a"
+          }
+        },
+        "head": {
+          "id": "sun_hat"
+        }
+      }
+    },
+    "pos_banho": {
+      "label": "Pós-banho",
+      "category": "pool",
+      "base": "chibi_f",
+      "skin": "ffe6dc",
+      "modules": {
+        "eyes": {
+          "id": "eyes_round",
+          "colors": {
+            "primary": "c87aa8"
+          }
+        },
+        "hair": {
+          "id": "hair_long",
+          "colors": {
+            "primary": "8a5a4a"
+          }
+        },
+        "top": {
+          "id": "bathrobe"
+        },
+        "shoes": {
+          "id": "bunny_slippers"
+        },
+        "head": {
+          "id": "towel_wrap"
+        }
+      }
+    },
+    "inverno": {
+      "label": "Inverno",
+      "category": "winter",
+      "base": "chibi_f",
+      "skin": "ffe6dc",
+      "modules": {
+        "eyes": {
+          "id": "eyes_moon",
+          "colors": {
+            "primary": "6a86d8"
+          }
+        },
+        "hair": {
+          "id": "hair_wavy",
+          "colors": {
+            "primary": "d9d4e6",
+            "secondary": "b8b0d8",
+            "accent": "c8506a"
+          }
+        },
+        "top": {
+          "id": "turtleneck"
+        },
+        "bottom": {
+          "id": "jeans",
+          "colors": {
+            "primary": "3a3f5a",
+            "secondary": "6a7090",
+            "accent": "c8506a"
+          }
+        },
+        "outer": {
+          "id": "duffle_coat"
+        },
+        "shoes": {
+          "id": "boots"
+        },
+        "head": {
+          "id": "beanie"
+        },
+        "neck": {
+          "id": "scarf"
+        },
+        "earrings": {
+          "id": "earrings_star"
+        }
+      }
+    },
+    "pijama": {
+      "label": "Hora de dormir",
+      "category": "sleep",
+      "base": "chibi_f",
+      "skin": "ffe2d6",
+      "modules": {
+        "eyes": {
+          "id": "eyes_moon"
+        },
+        "hair": {
+          "id": "hair_buns",
+          "colors": {
+            "primary": "c88a9a",
+            "accent": "a8b8e6"
+          }
+        },
+        "top": {
+          "id": "pajamas"
+        },
+        "shoes": {
+          "id": "bunny_slippers"
+        }
+      }
+    }
+  },
+  "categories": {
+    "maid": "Maid",
+    "office": "Escritório",
+    "casual": "Casual",
+    "pool": "Piscina e banho",
+    "winter": "Frio",
+    "sleep": "Dormir",
+    "any": "Todas"
+  },
+  "patterns": {
+    "none": {
+      "label": "Liso"
+    },
+    "stripes": {
+      "label": "Listras"
+    },
+    "plaid": {
+      "label": "Xadrez"
+    },
+    "dots": {
+      "label": "Bolinhas"
+    },
+    "pinstripe": {
+      "label": "Risca de giz"
+    },
+    "knit": {
+      "label": "Tricô"
+    },
+    "denim": {
+      "label": "Jeans"
+    },
+    "straw": {
+      "label": "Palha"
+    }
+  },
+  "clips": {
+    "idle": {
+      "label": "Parada",
+      "state": "Idle"
+    },
+    "walk": {
+      "label": "Andando",
+      "state": "Walking"
+    },
+    "run": {
+      "label": "Correndo",
+      "state": "Running"
+    },
+    "sit": {
+      "label": "Sentada",
+      "state": "Sitting"
+    },
+    "work": {
+      "label": "Trabalhando",
+      "state": "Working",
+      "gesture": "arms"
+    },
+    "type": {
+      "label": "Digitando",
+      "state": "Typing",
+      "gesture": "arms"
+    },
+    "talk": {
+      "label": "Falando",
+      "state": "Talking",
+      "gesture": "arms"
+    },
+    "wave": {
+      "label": "Acenando",
+      "state": "Waving",
+      "gesture": "arm_R"
+    },
+    "think": {
+      "label": "Pensando",
+      "state": "Thinking",
+      "gesture": "arm_R"
+    },
+    "sleep": {
+      "label": "Dormindo",
+      "state": "Sleeping"
+    },
+    "celebrate": {
+      "label": "Comemorando",
+      "state": "Celebrating",
+      "gesture": "arms"
+    }
+  },
+  "gesture_masks": {
+    "arm_R": [
+      "shoulder.R",
+      "upper_arm.R",
+      "forearm.R",
+      "hand.R"
+    ],
+    "arm_L": [
+      "shoulder.L",
+      "upper_arm.L",
+      "forearm.L",
+      "hand.L"
+    ],
+    "arms": [
+      "shoulder.L",
+      "upper_arm.L",
+      "forearm.L",
+      "hand.L",
+      "shoulder.R",
+      "upper_arm.R",
+      "forearm.R",
+      "hand.R"
+    ],
+    "upper": [
+      "spine",
+      "chest",
+      "shoulder.L",
+      "upper_arm.L",
+      "forearm.L",
+      "hand.L",
+      "shoulder.R",
+      "upper_arm.R",
+      "forearm.R",
+      "hand.R"
+    ]
+  }
+}
