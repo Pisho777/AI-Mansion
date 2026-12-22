@@ -9,6 +9,10 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ## [Não lançado]
 
+---
+
+## [1.5.9] - 2026-12-22 — Pose sentada, profundidade de campo, personagens modulares e CEO nos canais
+
 ### Adicionado
 - **Profundidade de campo dentro das construções:** com a câmera e o personagem dentro da mansão, da sede ou de um cômodo construído, a área externa fica desfocada. O foco segue a câmera: se ela sair para o jardim, tudo fica nítido, mesmo com o personagem dentro. Ligado a partir da qualidade Média.
 - **Personagens modulares:** um corpo e um esqueleto únicos vestem cabelos, roupas, íris e acessórios intercambiáveis (66 peças, 15 visuais prontos com maid, escritório, casual, piscina, frio e dormir). Expressões e gestos funcionam por cima de qualquer animação, e os visuais montados podem ser salvos. Por enquanto em uma cena de montagem separada do jogo.
