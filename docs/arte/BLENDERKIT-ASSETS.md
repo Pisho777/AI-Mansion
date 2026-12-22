@@ -51,6 +51,10 @@ Além da troca, há três formas de um modelo entrar no jogo:
 - o que fica pendurado (`MansionRooms.WALL_MODELS` e os quadros) entra no grupo `wall_mounts` e some
   junto com a parede quando o `SmartWallSystem` a rebaixa.
 
+Nenhum móvel pode ficar na frente de uma porta: `godot/tests/test_doorways_clear.gd` mede 0,9 m
+livres dos dois lados de todas as portas da mansão e da sede. Rode-o depois de mover ou trocar
+móveis.
+
 Opções de `slots.json` para modelos que vêm fora do padrão: `stand`, `flip` e `yaw` (girar), `wall`
 (costas na origem), `hang` (pendurado no teto), `forward`, `planar` (simplificar faces planas),
 `paint` (cor por material), `gain`, `lift`, `metal` e `glow`.

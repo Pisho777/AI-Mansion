@@ -651,7 +651,7 @@ func _populate_private_spa(parent: Node3D) -> void:
 
 	# Rain shower column & towel shelves on SE
 	_spawn_shower_booth(g, "SpaRainShower", Vector3(18.4, 0.0, 0.4), Vector2(1.4, 1.4))
-	_spawn_glb(g, "SpaTowelShelf", "bookshelf.glb", Vector3(15.6, 0.0, 0.95), 180.0, Vector3(0.85, 0.85, 0.85), Vector3(1.4, 2.0, 0.45))
+	_spawn_glb(g, "SpaTowelShelf", "bookshelf.glb", Vector3(17.4, 0.0, 0.95), 180.0, Vector3(0.85, 0.85, 0.85), Vector3(1.4, 2.0, 0.45))
 	_spawn_light(g, "PrivateSpaAmbient", Vector3(13.5, 3.0, -4.5), Color(0.85, 0.96, 1.0), 1.3, 12.0)
 	_info(g, "Info_PrivateSpa", "Spa Privativo & Sauna", "Hidromassagem aquecida, sauna seca de cedro, espreguiçadeiras térmicas e ducha.", Vector3(12.5, 0.0, -3.9))
 
@@ -663,9 +663,9 @@ func _populate_basement_hall(parent: Node3D) -> void:
 	_swap_props(g, ["BasementConsole"], "console", Vector3(-1.5, 0.0, 2.0), 0.0, Vector3(1.15, 1.0, 1.0))
 	_spawn_detail(g, "BasementMirror", "mirror", Vector3(-1.5, 1.35, 1.65))
 	_spawn_glb(g, "BasementConsoleVase", "plant_pot.glb", Vector3(-1.5, 0.84, 2.0), 0.0, Vector3(0.55, 0.55, 0.55))
-	_spawn_seat(g, "BasementLobbyBench", "bench_garden.glb", Vector3(14.0, 0.0, 2.2), Vector3(14.0, 0.0, 4.2), "bench", Vector3(0.95, 0.9, 0.95), Vector3(1.4, 0.9, 0.8))
-	_spawn_glb(g, "BasementHallPainting_W", "decor_painting_ornate.glb", Vector3(-5.0, 1.9, 1.68), 0.0)
-	_spawn_glb(g, "BasementHallPainting_E", "decor_painting_ornate.glb", Vector3(16.5, 1.9, 1.68), 0.0)
+	_spawn_seat(g, "BasementLobbyBench", "bench_garden.glb", Vector3(12.8, 0.0, 2.2), Vector3(12.8, 0.0, 4.2), "bench", Vector3(0.95, 0.9, 0.95), Vector3(1.4, 0.9, 0.8))
+	_spawn_glb(g, "BasementHallPainting_W", "decor_painting_ornate.glb", Vector3(-6.8, 1.9, 1.68), 0.0)
+	_spawn_glb(g, "BasementHallPainting_E", "decor_painting_ornate.glb", Vector3(17.6, 1.9, 1.68), 0.0)
 	_spawn_light(g, "BasementHallLight_W", Vector3(-1.5, 2.9, 3.0), Color(1.0, 0.84, 0.58), 1.2, 8.0)
 	_spawn_light(g, "BasementHallLight_E", Vector3(13.5, 2.9, 3.0), Color(1.0, 0.84, 0.58), 1.2, 8.0)
 
@@ -743,7 +743,8 @@ func _populate_private_gym(parent: Node3D) -> void:
 	var mat_rubber := _mats.get_pbr_mat("gym_yoga", Color(0.12, 0.15, 0.22), 0.88)
 
 	# Mirrored North & East accent walls
-	_box_prop(g, "GymMirror_N", Vector3(13.8, 1.55, 4.66), Vector3(9.6, 2.4, 0.04), mirror, false)
+	_box_prop(g, "GymMirror_N", Vector3(10.85, 1.55, 4.66), Vector3(3.7, 2.4, 0.04), mirror, false)
+	_box_prop(g, "GymMirror_NE", Vector3(16.95, 1.55, 4.66), Vector3(3.3, 2.4, 0.04), mirror, false)
 	_box_prop(g, "GymMirror_E", Vector3(19.84, 1.55, 8.2), Vector3(0.04, 2.4, 5.4), mirror, false)
 
 	# 3 sleek treadmills along West side facing East
@@ -834,8 +835,8 @@ func _populate_grand_hall(parent: Node3D) -> void:
 	_spawn_seat(g, "GrandSideBench_E", "bench_garden.glb", Vector3(6.8, 0.0, -4.8), Vector3(0.0, 0.0, -4.8), "bench", Vector3(0.9, 0.9, 0.9), Vector3(1.4, 0.9, 0.8))
 	_spawn_statue(g, "StairStatue_W", Vector3(-7.1, 0.0, -11.0), 135.0, Vector3.ONE, Vector3(0.85, 2.1, 0.85), "bust_b")
 	_spawn_statue(g, "StairStatue_E", Vector3(7.1, 0.0, -11.0), -135.0, Vector3.ONE, Vector3(0.85, 2.1, 0.85), "bust_a")
-	_spawn_glb(g, "HallPlant_W", "plant_pot.glb", Vector3(-2.5, 0.0, -11.2), 0.0, Vector3(1.2, 1.2, 1.2), Vector3(0.5, 0.8, 0.5))
-	_spawn_glb(g, "HallPlant_E", "plant_pot.glb", Vector3(2.5, 0.0, -11.2), 0.0, Vector3(1.2, 1.2, 1.2), Vector3(0.5, 0.8, 0.5))
+	_spawn_glb(g, "HallPlant_W", "plant_pot.glb", Vector3(-3.4, 0.0, -11.2), 0.0, Vector3(1.2, 1.2, 1.2), Vector3(0.5, 0.8, 0.5))
+	_spawn_glb(g, "HallPlant_E", "plant_pot.glb", Vector3(3.4, 0.0, -11.2), 0.0, Vector3(1.2, 1.2, 1.2), Vector3(0.5, 0.8, 0.5))
 	_spawn_glb(g, "HallPainting_W", "decor_painting_ornate.glb", Vector3(-7.82, 2.0, -1.8), 90.0)
 	_spawn_glb(g, "HallPainting_E", "decor_painting_ornate.glb", Vector3(7.82, 2.0, -1.8), -90.0)
 
@@ -878,10 +879,10 @@ func _populate_library(parent: Node3D) -> void:
 func _populate_pool_changing(parent: Node3D) -> void:
 	## X: -12.0..-8.0, Z: -15.0..-12.0
 	var g := _room(parent, "Room_PoolChanging")
-	_spawn_seat(g, "PoolChangingBench", "bench_garden.glb", Vector3(-8.75, 0.0, -13.5), Vector3(-11.0, 0.0, -13.5), "bench", Vector3(0.75, 0.82, 0.82), Vector3(1.15, 0.8, 0.72))
+	_spawn_seat(g, "PoolChangingBench", "bench_garden.glb", Vector3(-9.7, 0.0, -12.45), Vector3(-9.7, 0.0, -15.0), "bench", Vector3(0.75, 0.82, 0.82), Vector3(1.15, 0.8, 0.72))
 	_spawn_glb(g, "PoolTowelCabinet", "bookshelf.glb", Vector3(-11.45, 0.0, -12.55), 90.0, Vector3(0.7, 0.85, 0.75), Vector3(1.25, 1.9, 0.42))
 	_spawn_shower_booth(g, "PoolChangingShower", Vector3(-11.2, 0.0, -14.2), Vector2(1.2, 1.2))
-	_spawn_glb(g, "PoolChangingVanity", "furniture_vanity.glb", Vector3(-9.3, 0.0, -14.55), 0.0, Vector3(0.82, 0.9, 0.82), Vector3(1.0, 1.4, 0.55))
+	_spawn_glb(g, "PoolChangingVanity", "furniture_vanity.glb", Vector3(-8.72, 0.0, -14.55), 0.0, Vector3(0.82, 0.9, 0.82), Vector3(1.0, 1.4, 0.55))
 	_spawn_light(g, "PoolChangingLight", Vector3(-10.0, 2.7, -13.5), Color(1.0, 0.92, 0.78), 1.0, 5.5)
 
 
@@ -906,7 +907,7 @@ func _populate_pet_lounge(parent: Node3D) -> void:
 	_cyl_prop(g, "PetBowl_R", Vector3(-14.58, 0.22, -1.35), 0.13, 0.07, _mats.brass(), false)
 
 	# Multi-tier cat climbing tower
-	var ct := Vector3(-18.8, 0.0, 1.15)
+	var ct := Vector3(-18.8, 0.0, 1.35)
 	_box_prop(g, "CatTowerBase", ct + Vector3(0.0, 0.06, 0.0), Vector3(0.75, 0.12, 0.75), cream, true)
 	_cyl_prop(g, "CatTowerPost_1", ct + Vector3(-0.18, 0.50, 0.0), 0.07, 0.82, sisal, false)
 	_box_prop(g, "CatTowerTier_1", ct + Vector3(0.0, 0.92, 0.0), Vector3(0.62, 0.08, 0.62), cream, false)
@@ -914,7 +915,7 @@ func _populate_pet_lounge(parent: Node3D) -> void:
 	_box_prop(g, "CatTowerTier_2", ct + Vector3(0.16, 1.72, 0.0), Vector3(0.48, 0.08, 0.48), rose, false)
 
 	# Toy basket & companion armchair
-	_cyl_prop(g, "PetToyBasket", Vector3(-15.8, 0.18, 1.25), 0.28, 0.36, sisal, true)
+	_cyl_prop(g, "PetToyBasket", Vector3(-14.4, 0.18, 1.5), 0.28, 0.36, sisal, true)
 	_spawn_seat(g, "PetLoungeArmchair", "furniture_armchair_velvet.glb", Vector3(-13.2, 0.0, 0.3), Vector3(-16.8, 0.0, 0.3), "armchair", Vector3.ONE, Vector3(0.9, 1.0, 0.9))
 	_spawn_light(g, "PetLoungeLight", Vector3(-15.8, 2.7, 0.0), Color(1.0, 0.88, 0.68), 1.1, 7.5)
 	_info(g, "Info_PetLounge", "Lounge dos Pets", "Camas acolchoadas, torre de escalada felina, comedouro de latão e cestos de brinquedos.", Vector3(-16.0, 0.0, 0.4))
@@ -975,9 +976,9 @@ func _populate_kitchen(parent: Node3D) -> void:
 	_swap_props(g, ["RangeHoodCanopy", "RangeHoodFlue"], "range_hood", Vector3(13.3, 1.95, -11.84))
 
 	# Double stainless refrigerator at (18.6, 0, -11.2)
-	_box_prop(g, "DoubleFridge", Vector3(18.6, 1.12, -11.2), Vector3(1.35, 2.24, 0.88), steel, true)
-	_box_prop(g, "FridgeSeam", Vector3(18.6, 1.12, -10.75), Vector3(0.03, 2.1, 0.03), dark_glass, false)
-	_swap_props(g, ["DoubleFridge", "FridgeSeam"], "fridge", Vector3(18.6, 0.0, -11.2), 0.0, Vector3(1.15, 1.05, 1.0))
+	_box_prop(g, "DoubleFridge", Vector3(8.65, 1.12, -9.9), Vector3(0.88, 2.24, 1.3), steel, true)
+	_box_prop(g, "FridgeSeam", Vector3(9.1, 1.12, -9.9), Vector3(0.03, 2.1, 0.03), dark_glass, false)
+	_swap_props(g, ["DoubleFridge", "FridgeSeam"], "fridge", Vector3(8.65, 0.0, -9.9), 90.0, Vector3(1.15, 1.05, 1.0))
 	_spawn_detail(g, "KitchenAC", "ac_wall", Vector3(12.2, 2.75, -1.65), 180.0)
 	_cyl_prop(g, "KitchenFaucet", Vector3(19.45, 1.14, -7.2), 0.03, 0.36, _mats.brass(), false)
 
@@ -1004,9 +1005,9 @@ func _populate_kitchen(parent: Node3D) -> void:
 func _populate_pantry(parent: Node3D) -> void:
 	## X: 11.0..20.0, Z: -1.5..5.0 (keep East door path & elevator clear)
 	var g := _room(parent, "Room_Pantry")
-	_spawn_glb(g, "PantryShelf_N1", "furniture_bookshelf_tall.glb", Vector3(14.5, 0.0, -1.05), 0.0, Vector3(0.9, 0.9, 0.9), Vector3(1.8, 2.5, 0.45))
-	_spawn_glb(g, "PantryShelf_N2", "furniture_bookshelf_tall.glb", Vector3(17.2, 0.0, -1.05), 0.0, Vector3(0.9, 0.9, 0.9), Vector3(1.8, 2.5, 0.45))
-	_spawn_glb(g, "PantryShelf_S", "bookshelf.glb", Vector3(16.0, 0.0, 4.55), 180.0, Vector3(1.0, 0.95, 0.95), Vector3(1.8, 2.2, 0.48))
+	_spawn_glb(g, "PantryShelf_N1", "furniture_bookshelf_tall.glb", Vector3(12.6, 0.0, -1.05), 0.0, Vector3(0.9, 0.9, 0.9), Vector3(1.8, 2.5, 0.45))
+	_spawn_glb(g, "PantryShelf_N2", "furniture_bookshelf_tall.glb", Vector3(17.7, 0.0, -1.05), 0.0, Vector3(0.9, 0.9, 0.9), Vector3(1.8, 2.5, 0.45))
+	_spawn_glb(g, "PantryShelf_S", "bookshelf.glb", Vector3(18.85, 0.0, 4.55), 180.0, Vector3(1.0, 0.95, 0.95), Vector3(1.8, 2.2, 0.48))
 	_spawn_glb(g, "PantryPrepTable", "furniture_kitchen_island.glb", Vector3(16.2, 0.0, 1.8), 0.0, Vector3(0.85, 0.95, 0.8), Vector3(1.8, 0.95, 0.82))
 	_spawn_light(g, "PantryLight", Vector3(16.0, 2.8, 1.8), Color(1.0, 0.92, 0.78), 1.0, 7.0)
 
@@ -1014,9 +1015,9 @@ func _populate_pantry(parent: Node3D) -> void:
 func _populate_powder_room(parent: Node3D) -> void:
 	## X: 6.0..10.0, Z: 7.5..12.0
 	var g := _room(parent, "Room_PowderRoom")
-	_spawn_glb(g, "PowderVanity", "furniture_vanity.glb", Vector3(8.2, 0.0, 8.15), 0.0, Vector3(0.95, 0.95, 0.95), Vector3(1.2, 1.5, 0.58))
+	_spawn_glb(g, "PowderVanity", "furniture_vanity.glb", Vector3(9.58, 0.0, 9.6), -90.0, Vector3(0.95, 0.95, 0.95), Vector3(1.2, 1.5, 0.58))
 	var mirror_glow := _mats.get_pbr_mat("powder_mirror", Color(0.86, 0.94, 0.98), 0.06, 0.85, Color(1.0, 0.86, 0.62), 0.55)
-	_box_prop(g, "PowderBacklitMirror", Vector3(8.2, 1.65, 7.72), Vector3(1.1, 1.15, 0.04), mirror_glow, false)
+	_box_prop(g, "PowderBacklitMirror", Vector3(9.83, 1.65, 9.6), Vector3(0.04, 1.15, 1.1), mirror_glow, false)
 	# Designer toilet cubicle
 	_box_prop(g, "PowderDivider", Vector3(7.55, 1.1, 10.65), Vector3(0.08, 2.2, 1.9), _mats.ivory_stone(), true)
 	_box_prop(g, "PowderWCBase", Vector3(6.8, 0.22, 11.2), Vector3(0.42, 0.44, 0.62), _mats.ivory_stone(), true)
@@ -1051,9 +1052,9 @@ func _populate_dining_room(parent: Node3D) -> void:
 	_spawn_anchor(g, "Anchor_Dining", "Sentar na Sala de Jantar", Vector3(15.0, 0.0, 9.75), Vector3(0.0, 0.16, 0.0), "north", "sitting")
 
 	# Illuminated sideboard/credenza along North wall + drapes/paintings
-	_box_prop(g, "DiningCredenza", Vector3(15.0, 0.45, 5.45), Vector3(3.2, 0.90, 0.52), _mats.walnut_wood(), true)
-	_swap_props(g, ["DiningCredenza"], "sideboard", Vector3(14.18, 0.0, 5.45))
-	_spawn_detail(g, "DiningCredenza_E", "sideboard", Vector3(15.82, 0.0, 5.45))
+	_box_prop(g, "DiningCredenza", Vector3(13.6, 0.45, 5.45), Vector3(3.2, 0.90, 0.52), _mats.walnut_wood(), true)
+	_swap_props(g, ["DiningCredenza"], "sideboard", Vector3(12.78, 0.0, 5.45))
+	_spawn_detail(g, "DiningCredenza_E", "sideboard", Vector3(14.42, 0.0, 5.45))
 	_spawn_detail(g, "DiningAC", "ac_wall", Vector3(10.15, 2.75, 10.6), 90.0)
 	_spawn_glb(g, "DiningCurtain_W", "decor_curtain_drape.glb", Vector3(12.2, 0.6, 11.75), 0.0)
 	_spawn_glb(g, "DiningCurtain_E", "decor_curtain_drape.glb", Vector3(17.8, 0.6, 11.75), 0.0)
@@ -1063,10 +1064,10 @@ func _populate_dining_room(parent: Node3D) -> void:
 func _populate_elevator_hall_f1(parent: Node3D) -> void:
 	## Keeps South entrance & Elevator threshold (9.5, 1.5) completely open.
 	var g := _room(parent, "Room_ElevatorHallF1")
-	_box_prop(g, "ElevHallConsole", Vector3(6.8, 0.42, 3.85), Vector3(1.1, 0.84, 0.45), _mats.walnut_wood(), true)
-	_swap_props(g, ["ElevHallConsole"], "console", Vector3(6.8, 0.0, 3.85), 180.0, Vector3(0.85, 1.0, 0.95))
-	_spawn_detail(g, "ElevHallFlowers", "flowers_vase", Vector3(6.8, 0.84, 3.85))
-	_spawn_detail(g, "ElevHallMirror", "mirror", Vector3(6.8, 1.45, 4.35), 180.0)
+	_box_prop(g, "ElevHallConsole", Vector3(6.45, 0.42, 3.85), Vector3(1.1, 0.84, 0.45), _mats.walnut_wood(), true)
+	_swap_props(g, ["ElevHallConsole"], "console", Vector3(6.45, 0.0, 3.85), 180.0, Vector3(0.85, 1.0, 0.95))
+	_spawn_detail(g, "ElevHallFlowers", "flowers_vase", Vector3(6.45, 0.84, 3.85))
+	_spawn_detail(g, "ElevHallMirror", "mirror", Vector3(6.45, 1.45, 4.35), 180.0)
 	_spawn_glb(g, "ElevHallPlant", "plant_pot.glb", Vector3(6.8, 0.0, -0.6), 0.0, Vector3(0.95, 0.95, 0.95), Vector3(0.45, 0.75, 0.45))
 
 
@@ -1079,8 +1080,8 @@ func _populate_gallery_and_upper_salon(parent: Node3D) -> void:
 	var g := _room(parent, "Room_GalleryUpperSalon")
 
 	# Mezzanine art pedestals & ornate paintings
-	_spawn_statue(g, "GalleryStatue_NW", Vector3(-6.8, 0.0, -10.8), 135.0, Vector3.ONE, Vector3(0.85, 2.1, 0.85), "bust_b")
-	_spawn_statue(g, "GalleryStatue_NE", Vector3(6.8, 0.0, -10.8), -135.0, Vector3.ONE, Vector3(0.85, 2.1, 0.85), "bust_a")
+	_spawn_statue(g, "GalleryStatue_NW", Vector3(-6.8, 0.0, -11.05), 135.0, Vector3.ONE, Vector3(0.85, 2.1, 0.85), "bust_b")
+	_spawn_statue(g, "GalleryStatue_NE", Vector3(6.8, 0.0, -11.05), -135.0, Vector3.ONE, Vector3(0.85, 2.1, 0.85), "bust_a")
 	_spawn_glb(g, "GalleryPainting_N_W", "decor_painting_ornate.glb", Vector3(-4.2, 2.0, -11.82), 0.0)
 	_spawn_glb(g, "GalleryPainting_N_E", "decor_painting_ornate.glb", Vector3(4.2, 2.0, -11.82), 0.0)
 	_spawn_glb(g, "GalleryPlant_W", "plant_pot.glb", Vector3(-5.3, 0.0, 4.1), 0.0, Vector3.ONE, Vector3(0.5, 0.8, 0.5))
@@ -1101,8 +1102,8 @@ func _populate_gallery_and_upper_salon(parent: Node3D) -> void:
 	_spawn_glb(g, "BelvedereLamp", "lamp_floor.glb", Vector3(-5.3, 0.0, 10.8), 0.0, Vector3.ONE, Vector3(0.45, 1.8, 0.45))
 
 	# North Mirante balcony & South balcony seats
-	_spawn_seat(g, "NorthBalconyChair_W", "bench_garden.glb", Vector3(-2.2, 0.0, -13.1), Vector3(-2.2, 0.0, -22.0), "bench", Vector3(0.85, 0.85, 0.85), Vector3(1.25, 0.85, 0.75))
-	_spawn_seat(g, "NorthBalconyChair_E", "bench_garden.glb", Vector3(2.2, 0.0, -13.1), Vector3(2.2, 0.0, -22.0), "bench", Vector3(0.85, 0.85, 0.85), Vector3(1.25, 0.85, 0.75))
+	_spawn_seat(g, "NorthBalconyChair_W", "bench_garden.glb", Vector3(-2.6, 0.0, -13.1), Vector3(-2.6, 0.0, -22.0), "bench", Vector3(0.85, 0.85, 0.85), Vector3(1.25, 0.85, 0.75))
+	_spawn_seat(g, "NorthBalconyChair_E", "bench_garden.glb", Vector3(2.6, 0.0, -13.1), Vector3(2.6, 0.0, -22.0), "bench", Vector3(0.85, 0.85, 0.85), Vector3(1.25, 0.85, 0.75))
 	_spawn_seat(g, "SouthBalconyChair_W", "furniture_armchair_velvet.glb", Vector3(-2.4, 0.0, 12.9), Vector3(-2.4, 0.0, 22.0), "armchair", Vector3(0.92, 0.92, 0.92), Vector3(0.85, 0.95, 0.85))
 	_spawn_seat(g, "SouthBalconyChair_E", "furniture_armchair_velvet.glb", Vector3(2.4, 0.0, 12.9), Vector3(2.4, 0.0, 22.0), "armchair", Vector3(0.92, 0.92, 0.92), Vector3(0.85, 0.95, 0.85))
 	_spawn_light(g, "UpperSalonLight", Vector3(0.0, 2.9, 8.4), Color(1.0, 0.86, 0.62), 1.4, 10.0)
@@ -1131,8 +1132,8 @@ func _populate_master_suite(parent: Node3D) -> void:
 	_spawn_glb(g, "MasterLamp", "lamp_floor.glb", Vector3(-19.2, 0.0, -3.0), 0.0, Vector3.ONE, Vector3(0.45, 1.8, 0.45))
 
 	# Varanda Master loungers outdoors (Balcony_MasterNorth X: -16.5..-11.5, Z: -14..-12)
-	_spawn_lounger(g, "MasterBalconyLounger_W", Vector3(-15.4, 0.0, -13.0), Vector3(-12.6, 0.0, -13.0), Color(0.96, 0.92, 0.85))
-	_spawn_lounger(g, "MasterBalconyLounger_E", Vector3(-12.6, 0.0, -13.0), Vector3(-15.4, 0.0, -13.0), Color(0.96, 0.92, 0.85))
+	_spawn_lounger(g, "MasterBalconyLounger_W", Vector3(-15.4, 0.0, -13.55), Vector3(-12.6, 0.0, -13.55), Color(0.96, 0.92, 0.85))
+	_spawn_lounger(g, "MasterBalconyLounger_E", Vector3(-12.6, 0.0, -13.55), Vector3(-15.4, 0.0, -13.55), Color(0.96, 0.92, 0.85))
 
 
 func _populate_master_closet(parent: Node3D) -> void:
@@ -1140,8 +1141,8 @@ func _populate_master_closet(parent: Node3D) -> void:
 	var g := _room(parent, "Room_MasterCloset")
 	_spawn_glb(g, "ClosetWardrobe_W1", "furniture_bookshelf_tall.glb", Vector3(-19.45, 0.0, -0.3), 90.0, Vector3.ONE, Vector3(2.0, 2.8, 0.5))
 	_spawn_glb(g, "ClosetWardrobe_W2", "furniture_bookshelf_tall.glb", Vector3(-19.45, 0.0, 2.2), 90.0, Vector3.ONE, Vector3(2.0, 2.8, 0.5))
-	_spawn_glb(g, "ClosetWardrobe_N", "furniture_bookshelf_tall.glb", Vector3(-15.5, 0.0, -1.55), 0.0, Vector3.ONE, Vector3(2.0, 2.8, 0.5))
-	_spawn_glb(g, "ClosetWardrobe_S", "furniture_bookshelf_tall.glb", Vector3(-15.5, 0.0, 3.55), 180.0, Vector3.ONE, Vector3(2.0, 2.8, 0.5))
+	_spawn_glb(g, "ClosetWardrobe_N", "furniture_bookshelf_tall.glb", Vector3(-13.3, 0.0, -1.55), 0.0, Vector3.ONE, Vector3(2.0, 2.8, 0.5))
+	_spawn_glb(g, "ClosetWardrobe_S", "furniture_bookshelf_tall.glb", Vector3(-13.3, 0.0, 3.55), 180.0, Vector3.ONE, Vector3(2.0, 2.8, 0.5))
 
 	# Central illuminated Glass Watch & Jewelry Island
 	var isl := Vector3(-15.8, 0.0, 1.0)
@@ -1181,9 +1182,9 @@ func _populate_master_bath(parent: Node3D) -> void:
 	_swap_props(g, ["MasterDoubleVanity", "VanityFaucet_W", "VanityFaucet_E", "VanityMirror_W", "VanityMirror_E"], "washbasin_double", Vector3(-12.25, 0.0, 4.55), 0.0, Vector3.ONE * 1.2)
 
 	# Makeup vanity station + stool
-	var mk_pos := Vector3(-10.65, 0.0, 8.2)
+	var mk_pos := Vector3(-10.65, 0.0, 10.0)
 	_spawn_glb(g, "MasterMakeupVanity", "furniture_vanity.glb", mk_pos, -90.0, Vector3.ONE, Vector3(1.25, 1.5, 0.6))
-	_spawn_seat(g, "MasterVanityStool", "chair.glb", Vector3(-11.8, 0.0, 8.2), mk_pos, "chair", Vector3(0.85, 0.85, 0.85), Vector3(0.45, 0.85, 0.45))
+	_spawn_seat(g, "MasterVanityStool", "chair.glb", Vector3(-11.8, 0.0, 10.0), mk_pos, "chair", Vector3(0.85, 0.85, 0.85), Vector3(0.45, 0.85, 0.45))
 
 	# Enclosed private WC booth (X: -19.5..-17.2, Z: 8.5..11.5)
 	_box_prop(g, "MasterWCDivider", Vector3(-17.25, 1.15, 10.0), Vector3(0.10, 2.3, 2.8), marble, true)
@@ -1202,7 +1203,7 @@ func _populate_master_office(parent: Node3D) -> void:
 	_spawn_seat(g, "MasterExecChair", "chair.glb", Vector3(-8.0, 0.0, 10.45), desk_pos, "chair", Vector3.ONE, Vector3(0.55, 1.0, 0.55))
 	_spawn_seat(g, "MasterVisitor_W", "furniture_armchair_velvet.glb", Vector3(-8.85, 0.0, 6.6), desk_pos, "armchair", Vector3(0.86, 0.95, 0.86), Vector3(0.80, 0.95, 0.80))
 	_spawn_seat(g, "MasterVisitor_E", "furniture_armchair_velvet.glb", Vector3(-7.15, 0.0, 6.6), desk_pos, "armchair", Vector3(0.86, 0.95, 0.86), Vector3(0.80, 0.95, 0.80))
-	_spawn_glb(g, "MasterOfficeShelf", "bookshelf.glb", Vector3(-9.5, 0.0, 5.2), 90.0, Vector3(0.9, 0.95, 0.9), Vector3(1.6, 2.2, 0.48))
+	_spawn_glb(g, "MasterOfficeShelf", "bookshelf.glb", Vector3(-9.5, 0.0, 10.95), 90.0, Vector3(0.9, 0.95, 0.9), Vector3(1.6, 2.2, 0.48))
 	_spawn_detail(g, "MasterOfficeAC", "ac_wall", Vector3(-9.85, 2.65, 10.6), 90.0)
 	_box_prop(g, "PersonalFloorSafe", Vector3(-6.6, 0.36, 11.35), Vector3(0.62, 0.72, 0.58), _mats.get_pbr_mat("safe_steel", Color(0.18, 0.20, 0.24), 0.35, 0.8), true)
 	_spawn_light(g, "MasterOfficeLight", Vector3(-8.0, 2.8, 8.2), Color(1.0, 0.88, 0.66), 1.2, 8.0)
@@ -1212,7 +1213,7 @@ func _populate_guest_suites(parent: Node3D) -> void:
 	## guest_suite_1 (X: 8..20, Z: -12..-5.5) & guest_suite_2 (X: 6..12, Z: 5..12)
 	var g1 := _room(parent, "Room_GuestSuite1")
 	_spawn_bed_nightstands(g1, "Guest1", "bed.glb", Vector3(18.2, 0.0, -8.8), -90.0, Vector3.ONE, 1.25)
-	_spawn_glb(g1, "Guest1Wardrobe", "bookshelf.glb", Vector3(15.0, 0.0, -11.55), 0.0, Vector3.ONE, Vector3(1.8, 2.2, 0.5))
+	_spawn_glb(g1, "Guest1Wardrobe", "bookshelf.glb", Vector3(16.1, 0.0, -11.55), 0.0, Vector3.ONE, Vector3(1.8, 2.2, 0.5))
 	var g1_desk := Vector3(12.2, 0.0, -11.2)
 	_spawn_glb(g1, "Guest1Desk", "desk.glb", g1_desk, 0.0, Vector3.ONE, Vector3(1.35, 0.78, 0.72))
 	_spawn_seat(g1, "Guest1Chair", "chair.glb", Vector3(12.2, 0.0, -10.0), g1_desk, "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
@@ -1226,12 +1227,12 @@ func _populate_guest_suites(parent: Node3D) -> void:
 	_spawn_light(g1, "GuestSuite1Light", Vector3(14.5, 2.8, -8.5), Color(1.0, 0.86, 0.64), 1.3, 9.5)
 
 	var g2 := _room(parent, "Room_GuestSuite2")
-	_spawn_bed_nightstands(g2, "Guest2", "bed.glb", Vector3(10.5, 0.0, 9.6), -90.0, Vector3.ONE, 1.22)
+	_spawn_bed_nightstands(g2, "Guest2", "bed.glb", Vector3(10.35, 0.0, 10.5), 180.0, Vector3.ONE, 1.22)
 	_spawn_glb(g2, "Guest2Wardrobe", "bookshelf.glb", Vector3(6.55, 0.0, 10.4), 90.0, Vector3(0.9, 0.95, 0.9), Vector3(1.6, 2.1, 0.48))
 	var g2_desk := Vector3(7.4, 0.0, 5.8)
 	_spawn_glb(g2, "Guest2Desk", "desk.glb", g2_desk, 0.0, Vector3.ONE, Vector3(1.35, 0.78, 0.72))
 	_spawn_seat(g2, "Guest2Chair", "chair.glb", Vector3(7.4, 0.0, 7.0), g2_desk, "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
-	_spawn_seat(g2, "Guest2Armchair", "furniture_armchair_velvet.glb", Vector3(8.5, 0.0, 10.4), Vector3(8.5, 0.0, 7.5), "armchair", Vector3.ONE, Vector3(0.9, 1.0, 0.9))
+	_spawn_seat(g2, "Guest2Armchair", "furniture_armchair_velvet.glb", Vector3(7.95, 0.0, 10.6), Vector3(7.95, 0.0, 7.5), "armchair", Vector3.ONE, Vector3(0.9, 1.0, 0.9))
 	_spawn_glb(g2, "Guest2Vanity", "furniture_vanity.glb", Vector3(11.35, 0.0, 6.2), -90.0, Vector3(0.82, 0.95, 0.82), Vector3(1.0, 1.4, 0.52))
 	_spawn_detail(g2, "Guest2VanityStool", "ottoman", Vector3(10.8, 0.0, 6.2))
 	_spawn_detail(g2, "Guest2AC", "ac_wall", Vector3(6.15, 2.65, 6.6), 90.0)
@@ -1246,8 +1247,8 @@ func _populate_maids_lounge(parent: Node3D) -> void:
 	_spawn_seat(g, "MaidsEmeraldSofa", "furniture_sofa_emerald.glb", Vector3(15.5, 0.0, -0.45), lounge_tbl, "sofa", Vector3.ONE, Vector3(2.2, 0.9, 0.95))
 	_spawn_seat(g, "MaidsArmchair", "furniture_armchair_velvet.glb", Vector3(13.25, 0.0, -2.5), lounge_tbl, "armchair", Vector3.ONE, Vector3(0.9, 1.0, 0.9))
 	_spawn_glb(g, "MaidsBookshelf", "furniture_bookshelf_tall.glb", Vector3(18.0, 0.0, -4.95), 0.0, Vector3.ONE, Vector3(2.0, 2.8, 0.5))
-	_spawn_glb(g, "MaidsTeaCounter", "furniture_kitchen_island.glb", Vector3(13.2, 0.0, -4.95), 0.0, Vector3(0.72, 0.95, 0.72), Vector3(1.55, 0.95, 0.78))
-	_spawn_glb(g, "MaidsTeaMachine", "coffee_machine.glb", Vector3(13.2, 0.92, -4.95), 0.0, Vector3(0.9, 0.9, 0.9))
+	_spawn_glb(g, "MaidsTeaCounter", "furniture_kitchen_island.glb", Vector3(12.35, 0.0, -4.95), 0.0, Vector3(0.72, 0.95, 0.72), Vector3(1.55, 0.95, 0.78))
+	_spawn_glb(g, "MaidsTeaMachine", "coffee_machine.glb", Vector3(12.35, 0.92, -4.95), 0.0, Vector3(0.9, 0.9, 0.9))
 	_spawn_glb(g, "MaidsLamp", "lamp_floor.glb", Vector3(19.1, 0.0, 0.6), 0.0, Vector3.ONE, Vector3(0.45, 1.8, 0.45))
 	_spawn_detail(g, "MaidsAC", "ac_wall", Vector3(16.0, 2.65, -5.35))
 
@@ -1262,18 +1263,18 @@ func _populate_maid_suites(parent: Node3D) -> void:
 	## maid_suite_1 (X: 12..20, Z: 1.5..6.0) & maid_suite_2 (X: 12..20, Z: 6.0..12.0)
 	var s1 := _room(parent, "Room_MaidSuite1")
 	_spawn_bed_nightstands(s1, "Maid1", "bed.glb", Vector3(18.4, 0.0, 3.8), -90.0, Vector3(0.92, 0.95, 0.92), 1.18)
-	_spawn_glb(s1, "Maid1Wardrobe", "bookshelf.glb", Vector3(14.8, 0.0, 2.0), 0.0, Vector3(0.9, 0.95, 0.9), Vector3(1.6, 2.1, 0.48))
+	_spawn_glb(s1, "Maid1Wardrobe", "bookshelf.glb", Vector3(14.4, 0.0, 2.0), 0.0, Vector3(0.9, 0.95, 0.9), Vector3(1.6, 2.1, 0.48))
 	var m1_desk := Vector3(13.2, 0.0, 5.25)
 	_spawn_glb(s1, "Maid1Desk", "desk.glb", m1_desk, 180.0, Vector3(0.92, 1.0, 0.92), Vector3(1.25, 0.78, 0.7))
 	_spawn_seat(s1, "Maid1Chair", "chair.glb", Vector3(13.2, 0.0, 4.05), m1_desk, "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
-	_spawn_glb(s1, "Maid1Vanity", "furniture_vanity.glb", Vector3(16.8, 0.0, 2.0), 0.0, Vector3(0.8, 0.92, 0.8), Vector3(1.0, 1.4, 0.52))
-	_spawn_detail(s1, "Maid1VanityStool", "ottoman", Vector3(16.8, 0.0, 2.55))
+	_spawn_glb(s1, "Maid1Vanity", "furniture_vanity.glb", Vector3(17.55, 0.0, 5.5), 180.0, Vector3(0.8, 0.92, 0.8), Vector3(1.0, 1.4, 0.52))
+	_spawn_detail(s1, "Maid1VanityStool", "ottoman", Vector3(17.55, 0.0, 4.95))
 	_spawn_detail(s1, "Maid1AC", "ac_wall", Vector3(12.15, 2.65, 5.2), 90.0)
 	_spawn_light(s1, "MaidSuite1Light", Vector3(16.0, 2.7, 3.8), Color(1.0, 0.86, 0.64), 1.1, 7.5)
 
 	var s2 := _room(parent, "Room_MaidSuite2")
 	_spawn_bed_nightstands(s2, "Maid2", "bed.glb", Vector3(18.4, 0.0, 9.5), -90.0, Vector3(0.95, 0.95, 0.95), 1.20)
-	_spawn_glb(s2, "Maid2Wardrobe", "bookshelf.glb", Vector3(15.2, 0.0, 6.5), 0.0, Vector3(0.9, 0.95, 0.9), Vector3(1.6, 2.1, 0.48))
+	_spawn_glb(s2, "Maid2Wardrobe", "bookshelf.glb", Vector3(14.5, 0.0, 6.5), 0.0, Vector3(0.9, 0.95, 0.9), Vector3(1.6, 2.1, 0.48))
 	var m2_desk := Vector3(13.2, 0.0, 11.2)
 	_spawn_glb(s2, "Maid2Desk", "desk.glb", m2_desk, 180.0, Vector3(0.95, 1.0, 0.95), Vector3(1.3, 0.78, 0.72))
 	_spawn_seat(s2, "Maid2Chair", "chair.glb", Vector3(13.2, 0.0, 10.0), m2_desk, "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
