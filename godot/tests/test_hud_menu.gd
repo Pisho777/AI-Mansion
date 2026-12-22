@@ -51,8 +51,8 @@ func _run() -> void:
 	for row in menu.item_data():
 		ids.append(row["id"])
 		keys[row["id"]] = row["key"]
-	_assert(ids == ["toggle_builder", "master_central", "open_pets", "graphics", "controls_help", "pause_menu"], "Popup lists the world actions in order (%s)" % str(ids))
-	_assert(keys["toggle_builder"] == "B" and keys["master_central"] == "Tab" and keys["open_pets"] == "P" and keys["graphics"] == "G" and keys["controls_help"] == "F1" and keys["pause_menu"] == "Esc", "Each action shows its key (%s)" % str(keys))
+	_assert(ids == ["toggle_builder", "master_central", "open_pets", "open_wardrobe", "graphics", "controls_help", "pause_menu"], "Popup lists the world actions in order (%s)" % str(ids))
+	_assert(keys["toggle_builder"] == "B" and keys["master_central"] == "Tab" and keys["open_pets"] == "P" and keys["open_wardrobe"] == "L" and keys["graphics"] == "G" and keys["controls_help"] == "F1" and keys["pause_menu"] == "Esc", "Each action shows its key (%s)" % str(keys))
 
 	var input_settings = main.get("input_settings")
 	input_settings.call("set_binding", "toggle_builder", KEY_K)

@@ -156,6 +156,28 @@ def fedora(f, sc):
     return join(parts, "Fedora"), "head_top"
 
 
+def goggles(f, sc):
+    """Aviator goggles pushed up over the fringe."""
+    line = brim_line(sc, 0.043, 0.100)
+    parts = [made(tube("strap", line, [(0.015, 0.0045)] * len(line), 10, normal=lambda i: normal(line[i]), cap=False), P)]
+    mids = []
+    for s in (1, -1):
+        c = sc.at(s * 21, 0.60, 0.058)
+        n = (normal(c) + V((0, -0.35, 0))).normalized()
+        x = V((0, 0, 1)).cross(n).normalized()
+        y = n.cross(x)
+
+        def ring(r, d, c=c, n=n, x=x, y=y):
+            return [c + n * d + (x * math.cos(math.tau * k / 32) * 1.08 + y * math.sin(math.tau * k / 32)) * r for k in range(32)]
+        parts.append(closed(made(loft("cup", [ring(r, d) for r, d in ((0.030, -0.030), (0.052, -0.026), (0.056, -0.004), (0.050, 0.006), (0.030, 0.006))], True, True), P)))
+        rim = ring(0.049, 0.007)
+        parts.append(made(tube("rim", rim + rim[:1], [0.0080] * 33, 10, normal=n, cap=False), METAL))
+        parts.append(closed(made(loft("lens", [ring(r, d) for r, d in ((0.045, 0.004), (0.043, 0.011), (0.030, 0.016), (0.012, 0.018))], True, True), A)))
+        mids.append(c + n * 0.002 - x * 0.046 * s)
+    parts.append(made(tube("bridge", catmull([mids[0], (mids[0] + mids[1]) / 2 + V((0, -0.006, 0.004)), mids[1]], 8), [0.0075] * 8, 10), METAL))
+    return join(parts, "Goggles"), "head_top"
+
+
 def towel_wrap(f, sc):
     """Bath towel twisted over the hair."""
     parts = [dome(shell_hat(sc, lambda k, a: 0.026 + 0.012 * math.sin(math.pi * k) + 0.006 * math.cos((a + k * 220) * DEG * 3) * ss(0, 0.3, k)), P)]
@@ -383,6 +405,30 @@ def choker(f):
     return finish(parts, "Choker"), {}
 
 
+def satchel(f):
+    """Leather bag worn across the body, over a coat."""
+    from wardrobe import front_y
+    front, back = [], []
+    for i in range(9):
+        t = i / 8
+        x, z = -0.066 + 0.196 * t, 0.768 - 0.262 * t
+        e = 0.030 + 0.006 * math.sin(math.pi * t)
+        front.append(V((x, front_y(f, x, z, e), z)))
+        back.append(V((x, -front_y(f, x, z, e), z)))
+    top = [V((-0.068, -0.020, 0.803)), V((-0.066, 0.030, 0.802))]
+    line = catmull(front[::-1] + top + back, 60)
+    parts = [f.weigh(strap("strap", line, 0.0085, 0.0028, P, lambda i: (out(line[i]) + V((0, 0, 1.4 * ss(0.75, 0.80, line[i].z)))).normalized(), 8), CHEST | {"hips"})]
+    c = (front[-1] + back[-1]) / 2 + V((0.052, -0.030, -0.030))
+
+    def box(w, h, d, off, m, r=0.012):
+        ring = [(sx * (h - r) + qx * r, sz * (w - r) + qz * r) for sx, sz, a0 in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)) for qx, qz in [(math.cos((a0 + a) * DEG), math.sin((a0 + a) * DEG)) for a in (0, 45, 90)]]
+        return closed(made(loft("bag", [[c + off + V((x, v * k, u * k)) for u, v in ring] for x, k in ((-d, 0.92), (-d * 0.8, 1), (d * 0.8, 1), (d, 0.92))], True, True), m))
+    parts.append(rigid(box(0.050, 0.040, 0.021, V((0, 0, 0)), P), "hips"))
+    parts.append(rigid(box(0.053, 0.023, 0.024, V((0.002, 0, 0.019)), S), "hips"))
+    parts.append(rigid(made(ellipsoid("buckle", c + V((0.027, 0, 0.002)), (0.004, 0.008, 0.009), None, 12, 8), METAL), "hips"))
+    return finish(parts, "Satchel"), {}
+
+
 def badge(f):
     """Office lanyard with an ID card."""
     from wardrobe import front_y
@@ -444,7 +490,7 @@ def cat_tail(f):
 
 
 HEAD = {"maid_headband": maid_headband, "beanie": beanie, "beret": beret, "sun_hat": sun_hat, "towel_wrap": towel_wrap, "headphones": headphones, "head_bow": head_bow, "cat_ears": cat_ears, "bunny_ears": bunny_ears,
-        "glasses": glasses_round, "glasses_office": glasses_office, "monocle": monocle, "cap": cap, "fedora": fedora, "sunglasses": sunglasses,
+        "glasses": glasses_round, "glasses_office": glasses_office, "monocle": monocle, "cap": cap, "goggles": goggles, "fedora": fedora, "sunglasses": sunglasses,
         "earrings_pearl": lambda f, sc: earrings(f, sc, "pearl"), "earrings_hoop": lambda f, sc: earrings(f, sc, "hoop"), "earrings_star": lambda f, sc: earrings(f, sc, "star")}
-CHAINED = {"scarf": scarf, "choker": choker, "badge": badge, "cat_tail": cat_tail}
+CHAINED = {"scarf": scarf, "choker": choker, "badge": badge, "satchel": satchel, "cat_tail": cat_tail}
 LEGS = {k: (lambda f, k=k: leg_bands(f, k)) for k in ("stockings", "socks", "leg_warmers")}

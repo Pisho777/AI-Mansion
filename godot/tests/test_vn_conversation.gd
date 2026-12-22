@@ -198,7 +198,7 @@ func _test_panel() -> void:
 	await process_frame
 	_assert(panel.visible and panel.current_session_id == "s1", "VN opens on the session")
 	_assert(panel.line_label.text == "Bom dia, Master." and not panel.is_typing(), "current line = latest reply, shown at once on open")
-	_assert(panel.portrait.mode == "2d", "Hermes uses its 2D portrait")
+	_assert(panel.portrait.mode == ("3d" if ModuleLibrary.available() else "2d"), "Hermes shows what it wears; the drawn portrait is for an installation without the modules")
 	var sq: Variant = client.last("fetch_activity_summary")
 	_assert(sq is Dictionary and str(sq.get("characterId", "")) == "hermes", "opening a character fetches its activity summary")
 	_assert(client.count("fetch_activity") >= 1, "opening fetches the activity timeline")

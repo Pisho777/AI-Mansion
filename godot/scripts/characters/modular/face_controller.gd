@@ -9,6 +9,7 @@ const Library := preload("res://scripts/characters/modular/module_library.gd")
 const EYE := ["blink", "smile", "wide", "angry", "sad"]
 const MOUTH := ["smile", "open", "frown", "round", "wavy"]
 const BROW := ["up", "angry", "sad"]
+const IRIS := ["look_x", "look_y", "small", "tuck"]
 const BASE_BLUSH := 0.30
 
 var expression: String = "neutral"
@@ -18,7 +19,9 @@ var blend_speed: float = 9.0
 ## Extra gaze in face metres (x to its left, y up), added to the one of the expression.
 var gaze: Vector2 = Vector2.ZERO
 
-var _parts: Array[MeshInstance3D] = []
+var _wires: Array = [] # [mesh, shape key, group of values, index in it, last value written]
+var _settled: bool = false # the face is still: nothing to write
+var _seen: Vector3 = Vector3.INF # gaze and darting of the last write
 var _mouth_mats: Array[ShaderMaterial] = []
 var _skin_mats: Array[ShaderMaterial] = []
 var _target: Dictionary = {}
@@ -35,7 +38,7 @@ var _dart_in: float = 1.5
 func setup(sk: Skeleton3D) -> void:
 	for mi: MeshInstance3D in sk.find_children("*", "MeshInstance3D", true, false):
 		if mi.mesh.get_blend_shape_count() > 0 and str(mi.get_meta("slot", "")) in ["base", "eyes", "lashes", "brows"]:
-			_parts.append(mi)
+			_wire(mi)
 		for i in range(mi.mesh.get_surface_count()):
 			var m := mi.get_active_material(i) as ShaderMaterial
 			if m == null:
@@ -96,6 +99,7 @@ func react(id: String, seconds: float = 1.6) -> bool:
 func apply(def: Dictionary, id: String = "custom", instant: bool = false) -> bool:
 	expression = id
 	_target = {"blush": float(def.get("blush", BASE_BLUSH)), "pupil": float(def.get("pupil", 1.0))}
+	_settled = false
 	var g: Array = def.get("gaze", [0.0, 0.0])
 	_target["gaze_x"] = float(g[0])
 	_target["gaze_y"] = float(g[1])
@@ -129,9 +133,17 @@ func follow_clip(clip: String) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	var k := clampf(blend_speed * delta, 0.0, 1.0)
-	for key in _target:
-		_now[key] = lerpf(float(_now.get(key, 0.0)), _target[key], k)
+	if not _settled:
+		var k := clampf(blend_speed * delta, 0.0, 1.0)
+		_settled = true
+		for key in _target:
+			var to: float = _target[key]
+			var v := lerpf(float(_now.get(key, 0.0)), to, k)
+			if absf(v - to) < 0.0005:
+				v = to
+			else:
+				_settled = false
+			_now[key] = v
 	if _react_left > 0.0:
 		_react_left -= delta
 		if _react_left <= 0.0:
@@ -144,8 +156,12 @@ func _process(delta: float) -> void:
 	if auto_blink and _blink_in <= 0.0:
 		_blink = 1.0
 		_blink_in = 0.28 if randf() < 0.15 else randf_range(2.2, 5.5)
+	var blinking := _blink > 0.0
 	_blink = maxf(0.0, _blink - delta / 0.16)
-	_write()
+	var eyes := Vector3(gaze.x + _dart.x, gaze.y + _dart.y, 1.0 if talking else 0.0)
+	if not _settled or blinking or talking or eyes != _seen:
+		_seen = eyes
+		_write()
 
 
 func _v(part: String, shape: String, side: String) -> float:
@@ -171,17 +187,29 @@ func _mouth_weights() -> Array:
 
 ## The iris is a disc inside the socket: it looks around, shrinks, and steps back behind
 ## the lids when they meet.
-func _iris_weight(shape: String, eye: Array, look: Vector2) -> float:
-	match shape:
-		"look_x":
-			return clampf(look.x / 0.01, -1.2, 1.2)
-		"look_y":
-			return clampf(look.y / 0.01, -1.2, 1.2)
-		"small":
-			return (1.0 - float(_now["pupil"])) * 1.6
-		"tuck":
-			return smoothstep(0.7, 1.0, maxf(eye[0], eye[1]))
-	return 0.0
+func _iris_weights(eye: Array, look: Vector2) -> Array:
+	return [clampf(look.x / 0.01, -1.2, 1.2), clampf(look.y / 0.01, -1.2, 1.2),
+		(1.0 - float(_now["pupil"])) * 1.6, smoothstep(0.7, 1.0, maxf(eye[0], eye[1]))]
+
+
+## Which value drives each shape key, found once: reading the names of the shapes on every
+## frame cost more than the rest of the character.
+func _wire(mi: MeshInstance3D) -> void:
+	for i in range(mi.mesh.get_blend_shape_count()):
+		var n := str(mi.mesh.get_blend_shape_name(i))
+		var side := n.right(1) if n.ends_with("_L") or n.ends_with("_R") else ""
+		var shape := n.left(-2) if side != "" else n
+		var group := "mouth"
+		var at := MOUTH.find(shape)
+		if mi.name.begins_with("Iris"):
+			group = "iris_L" if side == "L" else "iris_R"
+			at = IRIS.find(shape)
+		elif side != "":
+			var brow := mi.name.begins_with("Brows")
+			group = ("brow_" if brow else "eye_") + side
+			at = (BROW if brow else EYE).find(shape)
+		if at >= 0:
+			_wires.append([mi, i, group, at, 0.0])
 
 
 func _write() -> void:
@@ -189,21 +217,13 @@ func _write() -> void:
 	var right := _eye_weights("R")
 	var mouth := _mouth_weights()
 	var look := Vector2(_now["gaze_x"], _now["gaze_y"]) + gaze.limit_length(0.014) + _dart
-	for mi in _parts:
-		for i in range(mi.mesh.get_blend_shape_count()):
-			var n := str(mi.mesh.get_blend_shape_name(i))
-			var side := n.right(1) if n.ends_with("_L") or n.ends_with("_R") else ""
-			var shape := n.left(-2) if side != "" else n
-			var w := 0.0
-			if mi.name.begins_with("Iris"):
-				w = _iris_weight(shape, left if side == "L" else right, look)
-			elif side == "":
-				w = mouth[MOUTH.find(shape)]
-			elif mi.name.begins_with("Brows"):
-				w = _v("brow", shape, side)
-			else:
-				w = (left if side == "L" else right)[EYE.find(shape)]
-			mi.set_blend_shape_value(i, w)
+	var values := {"eye_L": left, "eye_R": right, "mouth": mouth, "iris_L": _iris_weights(left, look), "iris_R": _iris_weights(right, look),
+		"brow_L": BROW.map(func(n) -> float: return _v("brow", n, "L")), "brow_R": BROW.map(func(n) -> float: return _v("brow", n, "R"))}
+	for w: Array in _wires:
+		var v: float = values[w[2]][w[3]]
+		if absf(v - w[4]) > 0.0005:
+			w[4] = v
+			(w[0] as MeshInstance3D).set_blend_shape_value(w[1], v)
 	for m in _mouth_mats:
 		m.set_shader_parameter("shapes", Vector4(mouth[0], mouth[1], mouth[2], mouth[3]))
 		m.set_shader_parameter("shape_wavy", mouth[4])

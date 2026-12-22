@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://iy7ouui2rb1x"
-path="res://.godot/imported/master.glb-7158714d9d807cb2c6821ab52fa28bd3.scn"
+uid="uid://dko0stgvkyg0q"
+path="res://.godot/imported/goggles.glb-f43d42d8778fd34eaed82358698eca84.scn"
 
 [deps]
 
-source_file="res://assets/characters3d/master/master.glb"
-dest_files=["res://.godot/imported/master.glb-7158714d9d807cb2c6821ab52fa28bd3.scn"]
+source_file="res://assets/character_modules/accessory/goggles.glb"
+dest_files=["res://.godot/imported/goggles.glb-f43d42d8778fd34eaed82358698eca84.scn"]
 
 [params]
 

@@ -3,13 +3,15 @@ extends RefCounted
 
 ## Saved appearances (user://character_looks.json, next to the other game saves and in the
 ## same backup): the user's own presets and which look each character wears. Keyed by the
-## character id only; agents, providers and sessions never read or write it.
-## A character without an entry keeps the model of assets/characters3d/catalog.json.
+## character id only (an agent of the organisation: "agent:<profile id>"); agents, providers and sessions never read or write it.
+## A character without an entry keeps the look_preset of assets/characters3d/catalog.json.
 
 const DEFAULT_PATH := "user://character_looks.json"
 const VERSION := 1
 
 static var path: String = DEFAULT_PATH
+## Grows whenever a character may look different: whoever caches a drawing compares it.
+static var revision: int = 0
 static var _data: Dictionary = {}
 static var _loaded: bool = false
 
@@ -24,6 +26,7 @@ static func _all() -> Dictionary:
 ## which throws the static state away.
 static func refresh() -> void:
 	_loaded = true
+	revision += 1
 	_data = {"version": VERSION, "presets": {}, "characters": {}}
 	if not FileAccess.file_exists(path):
 		return
@@ -74,6 +77,7 @@ static func look_for(character_id: String) -> CharacterLook:
 
 ## null gives the character its catalog model back.
 static func assign(character_id: String, look: CharacterLook) -> bool:
+	revision += 1
 	return _put("characters", character_id, look)
 
 

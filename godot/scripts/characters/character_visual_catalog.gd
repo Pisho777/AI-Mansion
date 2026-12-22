@@ -5,10 +5,10 @@ extends RefCounted
 ##
 ## Separation kept by design (see docs/arte/AI-MANSION-3D-CHIBI-CHARACTERS.md):
 ##  - identity and state come from the backend (Character, ActiveSessionView);
-##  - this catalog only answers "which model/scale/clips represent character X";
+##  - this catalog only answers "which look/scale/clips represent character X";
 ##  - the model never knows about agents, providers or runtimes.
-## A profile with "look_preset" is drawn with that preset of the modular library; its "model"
-## stays as the fallback for an installation without the modules.
+## Every profile is drawn with its "look_preset" of the modular library. Without the modules
+## nothing resolves and the owner keeps its 2D sprite.
 ## Lookup order: saved modular look (LookStore) -> exact character id -> alias -> agent kind (providerKind of a
 ## session) -> fallback character (drawn with a tint so it never passes for the real one).
 
@@ -16,7 +16,6 @@ const CATALOG_PATH := "res://assets/characters3d/catalog.json"
 
 static var _data: Dictionary = {}
 static var _loaded: bool = false
-static var _scene_cache: Dictionary = {} # model path -> PackedScene (shared by every instance)
 
 
 static func data() -> Dictionary:
@@ -39,33 +38,36 @@ static func data() -> Dictionary:
 static func reload() -> void:
 	_loaded = false
 	_data = {}
-	_scene_cache.clear()
 
 
+## `look_id` is the key of the character's own saved look when it differs from the id of the
+## model it shares with others (agents of one provider).
 ## Returns {"id", "profile", "fallback": bool} or {} when nothing can be drawn in 3D.
-static func resolve(character_id: String, agent_kind: String = "", allow_fallback: bool = true) -> Dictionary:
+static func resolve(character_id: String, agent_kind: String = "", allow_fallback: bool = true, look_id: String = "") -> Dictionary:
 	var chars: Dictionary = data().get("characters", {})
 	if chars.is_empty():
 		return {}
 	var cid := character_id.strip_edges().to_lower()
 	var kind := agent_kind.strip_edges().to_lower()
-	var look := LookStore.look_for(cid) if cid != "" else null
+	var look := LookStore.look_for(look_id) if look_id != "" else null
+	if look == null and cid != "":
+		look = LookStore.look_for(cid)
 	if look != null and ModuleLibrary.available(look.base_id):
 		return {"id": cid, "profile": {"look": look, "height_m": look.height_m}, "fallback": false}
-	if cid != "" and chars.has(cid) and _model_exists(chars[cid]):
+	if cid != "" and chars.has(cid) and _can_dress(chars[cid]):
 		return {"id": cid, "profile": _dressed(chars[cid]), "fallback": false}
 	for key in chars.keys():
 		var prof: Dictionary = chars[key]
-		if cid != "" and (prof.get("aliases", []) as Array).has(cid) and _model_exists(prof):
+		if cid != "" and (prof.get("aliases", []) as Array).has(cid) and _can_dress(prof):
 			return {"id": key, "profile": _dressed(prof), "fallback": false}
 	if kind != "":
 		for key in chars.keys():
 			var prof2: Dictionary = chars[key]
-			if (prof2.get("agent_kinds", []) as Array).has(kind) and _model_exists(prof2):
+			if (prof2.get("agent_kinds", []) as Array).has(kind) and _can_dress(prof2):
 				return {"id": key, "profile": _dressed(prof2), "fallback": false}
 	if allow_fallback:
 		var fb := str(data().get("fallback_character", ""))
-		if fb != "" and chars.has(fb) and _model_exists(chars[fb]):
+		if fb != "" and chars.has(fb) and _can_dress(chars[fb]):
 			return {"id": fb, "profile": _dressed(chars[fb]), "fallback": true}
 	return {}
 
@@ -83,18 +85,8 @@ static func _dressed(profile: Dictionary) -> Dictionary:
 	return out
 
 
-static func _model_exists(profile: Dictionary) -> bool:
-	var p := str(profile.get("model", ""))
-	return (p != "" and ResourceLoader.exists(p)) or _dressed(profile).has("look")
-
-
-static func load_scene(model_path: String) -> PackedScene:
-	if _scene_cache.has(model_path):
-		return _scene_cache[model_path]
-	var ps := load(model_path) as PackedScene
-	if ps != null:
-		_scene_cache[model_path] = ps
-	return ps
+static func _can_dress(profile: Dictionary) -> bool:
+	return _dressed(profile).has("look")
 
 
 ## Logical animation id used by the game (e.g. "thinking", "walk_east", "sitting_south")

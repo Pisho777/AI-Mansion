@@ -13,9 +13,15 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 - **Móveis próprios:** 41 modelos feitos para o projeto no lugar dos antigos em blocos, na mansão, na sede e no catálogo do Builder: salas, cozinha, quartos, biblioteca, pianos, lareiras, lustres, quadros, bancos, postes e canteiros. Guarda-roupas, despensa e banquetas deixam de ser estantes de livros e cadeiras reaproveitadas.
 - **Lareiras viradas para a sala:** as duas estavam de frente para a parede.
 - **Peças masculinas:** cílios curtos, sobrancelhas grossas, 6 cabelos, 12 roupas e calçados, boné, fedora e monóculo, mais 8 visuais prontos e a categoria Mordomo. Nenhuma peça tem gênero: qualquer personagem veste qualquer uma.
+- **Guarda-roupa:** tecla L ou menu ⋮. Veste o Master e cada maid ou agente separadamente, com a mudança na hora e salva.
+- **Óculos de aviador e bolsa a tiracolo** na biblioteca de peças.
 
 ### Alterado
+- **Maids no corpo novo:** Hermes, Claude, Codex, Antigravity, Clara e todos os agentes usam o sistema modular, na mansão e no retrato do diálogo.
 - **Master modular:** o Master agora usa o mesmo corpo e o mesmo sistema de peças das maids, na mansão e no retrato do diálogo.
+
+### Removido
+- **Modelos antigos dos personagens:** os cinco modelos feitos com o Hunyuan3D saíram do jogo e do instalador, por causa da licença.
 
 ---
 

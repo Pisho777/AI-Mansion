@@ -114,23 +114,26 @@ func _build() -> void:
 
 ## character_id: backend character id (hermes, claude…); agent_kind: providerKind for the
 ## catalog fallback by agent kind; display_name for the badge letter.
-func set_character(character_id: String, agent_kind: String, display_name: String) -> void:
+## look_key: who is talking in LookStore, when it dresses apart from its character.
+func set_character(character_id: String, agent_kind: String, display_name: String, look_key: String = "") -> void:
 	_build()
-	var key := "%s|%s" % [character_id, agent_kind]
+	var key := "%s|%s|%s|%d" % [character_id, agent_kind, look_key, LookStore.revision]
 	badge_label.text = display_name.strip_edges().left(1).to_upper() if display_name.strip_edges() != "" else "?"
 	if key == _resolved_for:
 		return
 	_resolved_for = key
 	_clear_model()
+	var res: Dictionary = Catalog.resolve(character_id, agent_kind, false, look_key)
+	# The drawn portrait shows the older model: it gives way to what the character wears.
+	var dressed := (res.get("profile", {}) as Dictionary).has("look")
 	var portrait_path := "res://assets/characters/%s/%s_portrait.png" % [character_id, character_id]
-	if character_id != "" and ResourceLoader.exists(portrait_path):
+	if not dressed and character_id != "" and ResourceLoader.exists(portrait_path):
 		var tex := load(portrait_path) as Texture2D
 		if tex != null:
 			texture_rect.texture = tex
 			_set_mode("2d")
 			character_key = character_id
 			return
-	var res: Dictionary = Catalog.resolve(character_id, agent_kind, false)
 	if not res.is_empty() and _load_model(res):
 		character_key = str(res.get("id", ""))
 		_set_mode("3d")
@@ -158,19 +161,15 @@ func _clear_model() -> void:
 
 func _load_model(res: Dictionary) -> bool:
 	var prof: Dictionary = res.get("profile", {})
-	var inst: Node3D = null
-	if prof.get("look") is CharacterLook:
-		inst = CharacterAssembler.build(prof["look"])["root"]
-	else:
-		var ps := Catalog.load_scene(str(prof.get("model", "")))
-		if ps != null:
-			inst = ps.instantiate() as Node3D
+	if not prof.get("look") is CharacterLook:
+		return false
+	var inst: Node3D = CharacterAssembler.build(prof["look"])["root"]
 	if inst == null:
 		return false
 	_model = inst
 	_model_holder.add_child(inst)
-	# The flat colours of the modular characters burn out under the light the baked ones need.
-	(viewport.get_node("KeyLight") as DirectionalLight3D).light_energy = 0.5 if prof.has("look") else 1.25
+	# The flat colours of the modular characters burn out under a stronger light.
+	(viewport.get_node("KeyLight") as DirectionalLight3D).light_energy = 0.5
 	# Three-quarter view toward the camera (models face +Z).
 	_model_holder.rotation_degrees = Vector3(0.0, 18.0, 0.0)
 	_anim = _find_anim(inst)

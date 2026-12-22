@@ -10,6 +10,8 @@
 
 Evidências: `docs/Progress/evidence/chibi-3d/`. Registro no progresso: `docs/Progress/progresso.md` §60 (`CHIBI-3D-*`).
 
+> **Aposentado em 2026-12-22.** Os cinco modelos deste processo foram retirados do jogo por decisão do Pisho: a licença do Hunyuan3D 2.1 não permite uso na União Europeia, no Reino Unido e na Coreia do Sul. Os personagens agora são montados por peças ([AI-MANSION-MODULAR-CHARACTERS.md](AI-MANSION-MODULAR-CHARACTERS.md)). O texto abaixo fica como histórico; `chibi_anim_library.py` e o `catalog.json` continuam em uso.
+
 ---
 
 ## 1. Pipeline adotado

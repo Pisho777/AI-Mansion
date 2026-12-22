@@ -52,6 +52,8 @@ func _run() -> void:
 	await _test_skirts()
 	_test_store()
 	await _test_master()
+	await _test_maids()
+	await _test_wardrobe()
 	for n in _made:
 		if is_instance_valid(n):
 			n.free()
@@ -372,11 +374,10 @@ func _test_face() -> void:
 	for id in EXPRESSIONS:
 		v.face.set_expression(id, true)
 		var key := ""
-		for mi in v.face._parts:
-			for i in mi.mesh.get_blend_shape_count():
-				var w := mi.get_blend_shape_value(i)
-				if absf(w) > 0.05:
-					key += "%s.%s=%.1f " % [mi.name, mi.mesh.get_blend_shape_name(i), w]
+		for wire: Array in v.face._wires:
+			var w: float = wire[0].get_blend_shape_value(wire[1])
+			if absf(w) > 0.05:
+				key += "%s.%s=%.1f " % [wire[0].name, wire[0].mesh.get_blend_shape_name(wire[1]), w]
 		if seen.has(key):
 			bad.append("%s looks like %s" % [id, seen[key]])
 		seen[key] = id
@@ -472,10 +473,13 @@ func _test_store() -> void:
 	_assert(LookStore.user_preset("minha").equals(look) and LookStore.user_preset_ids() == ["minha"], "the preset is the same after a restart")
 	var got := CharacterVisualCatalog.resolve("claude")
 	_assert(got["profile"].get("look") is CharacterLook, "the character wears the saved look")
-	_assert(not CharacterVisualCatalog.resolve("hermes")["profile"].has("look"), "a character without a look keeps its own model")
+	_assert((CharacterVisualCatalog.resolve("hermes")["profile"]["look"] as CharacterLook).module_in("ears") == "", "nobody else changes")
 	LookStore.assign("claude", null)
 	LookStore.refresh()
-	_assert(not CharacterVisualCatalog.resolve("claude")["profile"].has("look"), "removing the look brings the old model back")
+	_assert((CharacterVisualCatalog.resolve("claude")["profile"]["look"] as CharacterLook).equals(_default_of("claude")), "removing the look brings the default one back")
+	_assert(LookStore.assign("agent:p1", look), "an agent has a look of its own")
+	_assert((CharacterVisualCatalog.resolve("claude", "claude", true, "agent:p1")["profile"]["look"] as CharacterLook).module_in("ears") == "cat_ears" and (CharacterVisualCatalog.resolve("claude", "claude", true, "agent:p2")["profile"]["look"] as CharacterLook).module_in("ears") == "", "two agents of one provider dress differently")
+	LookStore.assign("agent:p1", null)
 	_assert(not LookStore.save_preset("  ", look), "a preset needs a name")
 	LookStore.save_preset("minha", null)
 	_assert(LookStore.user_preset_ids().is_empty(), "a preset can be deleted")
@@ -542,3 +546,136 @@ func _test_master() -> void:
 	_assert(portrait.mode == "3d" and portrait._model.get_node_or_null("Face") != null, "the conversation portrait shows the modular Master")
 	portrait.queue_free()
 	await process_frame
+
+
+# ------------------------------------------------------------------ the maids and the wardrobe
+func _default_of(id: String) -> CharacterLook:
+	var prof: Dictionary = CharacterVisualCatalog.data()["characters"][id]
+	var l := CharacterLook.preset(str(prof["look_preset"]))
+	l.height_m = float(prof["height_m"])
+	return l
+
+
+func _test_maids() -> void:
+	print("\n-- maids")
+	var hair := {}
+	for id in ["hermes", "claude", "antigravity", "codex", "clara_sim"]:
+		var res := CharacterVisualCatalog.resolve(id)
+		var look := res["profile"].get("look") as CharacterLook
+		_assert(look != null and str(res["id"]) == id and not res["fallback"], "%s is drawn from modules" % id)
+		_none(CharacterAssembler.check(look), "%s wears only pieces that go together" % id)
+		hair[look.color_of("hair", "primary").to_html()] = true
+	_assert(hair.size() == 5, "each one keeps her own hair colour")
+	for kind in ["hermes", "claude-code", "codex", "antigravity", "somebody"]:
+		_assert(CharacterVisualCatalog.resolve("char_x", kind)["profile"].has("look"), "an agent of %s is modular too" % kind)
+
+
+func _person(id: String) -> Character2DIn3D:
+	var ch := Character2DIn3D.new()
+	ch.character_id = id
+	ch.metadata_path = "res://assets/characters/hermes/hermes.json"
+	root.add_child(ch)
+	return ch
+
+
+func _agent(profile: String) -> SessionBotNPC:
+	var bot := SessionBotNPC.new()
+	bot.setup({"profileId": profile, "characterId": "hermes", "providerKind": "hermes", "characterName": profile, "operationalStatus": "idle", "connected": true, "updatedAt": 1})
+	bot.autonomous_life_enabled = false
+	root.add_child(bot)
+	return bot
+
+
+func _test_wardrobe() -> void:
+	print("\n-- wardrobe in the game")
+	LookStore.path = "user://test_character_looks.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(LookStore.path))
+	LookStore.refresh()
+	var master := _person("master")
+	var one := _agent("p1")
+	var two := _agent("p2")
+	var panel := WardrobePanel.new()
+	root.add_child(panel)
+	var opened := [0, 0]
+	panel.panel_visibility_changed.connect(func(on: bool) -> void: opened[0 if on else 1] += 1)
+	var people: Array[Dictionary] = [{"node": master, "label": "Master"}, {"node": one, "label": "Um"}, {"node": two, "label": "Dois"}]
+	panel.open_panel(people, one)
+	await process_frame
+	_assert(panel.visible and panel.target == one and panel._who.selected == 1 and panel._who.item_count == 3, "it opens on the character asked for and lists everybody")
+	panel.apply_now()
+	_assert(LookStore.look_for("agent:p1") == null, "looking at somebody saves nothing")
+
+	one.play_named_animation("working", true)
+	one.chibi_visual.anim_player.advance(0.7)
+	one.set_xray(true)
+	one.set_level_visible(false)
+	var at := one.chibi_visual.anim_player.current_animation_position
+	var before := one.chibi_visual
+	panel.wear("ears", "cat_ears")
+	panel.apply_now()
+	_assert(one.chibi_visual != before and _slots_drawn(one.chibi_visual).has("ears"), "the change shows on the character in the world")
+	_assert(not _slots_drawn(two.chibi_visual).has("ears") and not _slots_drawn(master.chibi_visual).has("ears"), "and only on that one")
+	_assert(ChibiModelVisual._bare(one.chibi_visual.current_clip) == "work" and absf(one.chibi_visual.anim_player.current_animation_position - at) < 0.05, "in the middle of the same clip")
+	_assert(one.chibi_visual.meshes[0].material_overlay != null and not one.chibi_visual.visible, "still behind the wall and on the hidden floor")
+	LookStore.refresh()
+	_assert(LookStore.look_for("agent:p1").module_in("ears") == "cat_ears", "the look is on disk")
+
+	one.play_named_animation("waving", true)
+	panel.paint("hair", "primary", Color("66ccff"))
+	panel.apply_now()
+	_assert(LookStore.look_for("agent:p1").color_of("hair", "primary").is_equal_approx(Color("66ccff")), "a colour reaches the character too")
+	one.chibi_visual.anim_player.advance(6.0)
+	await process_frame
+	_assert(one.current_anim_id == "working", "a gesture that was playing still ends (%s)" % one.current_anim_id)
+
+	panel.dress(master)
+	panel.use_look(CharacterLook.preset("neko_maid"))
+	panel.apply_now()
+	_assert(is_equal_approx(master.look_height(), 1.33) and _slots_drawn(master.chibi_visual).has("tail"), "the Master wears a maid set and keeps his height")
+	panel.restore_default()
+	_assert(LookStore.look_for("master") == null and master.current_look().equals(_default_of("master")), "back to the default look")
+	panel.undo()
+	panel.apply_now()
+	_assert(master.current_look().module_in("tail") != "", "which can be undone")
+
+	var chair := StaticBody3D.new()
+	root.add_child(chair)
+	two.sit_on(null, two.global_position, Vector3.BACK)
+	for i in 30:
+		two._update_seat(0.05)
+	var seat_y := two.chibi_visual.position.y
+	panel.dress(two)
+	panel.wear("hair", "hair_bob")
+	panel.apply_now()
+	_assert(two.is_seated_pose and two.chibi_visual.seated_pose.influence > 0.99 and absf(two.chibi_visual.position.y - seat_y) < 0.01, "somebody sitting stays on the chair")
+	chair.free()
+
+	# the profile of an agent may arrive after its bot
+	var late := _agent("")
+	late.profile_id = "p1"
+	late.refresh_look_if_renamed()
+	_assert(_slots_drawn(late.chibi_visual).has("ears"), "a bot that learns who it is puts on its own look")
+
+	var portrait: Control = load("res://scripts/ui/vn_portrait.gd").new()
+	root.add_child(portrait)
+	portrait.set_character("hermes", "hermes", "Um", "agent:p1")
+	_assert(portrait.mode == "3d" and _slots_drawn(portrait._model).has("ears"), "the portrait of the conversation wears the same")
+	panel.dress(one)
+	panel.restore_default()
+	portrait.set_character("hermes", "hermes", "Um", "agent:p1")
+	_assert(not _slots_drawn(portrait._model).has("ears"), "and follows the next change")
+
+	two.free() # an agent leaves while the panel is open
+	panel._who.item_selected.emit(2)
+	_assert(panel.target == master, "somebody who left cannot be dressed")
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.pressed = true
+	panel._unhandled_input(esc)
+	_assert(not panel.visible and opened == [1, 1], "Esc closes it")
+	for n in [panel, portrait, master, one, late]:
+		n.queue_free()
+	await process_frame
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(LookStore.path))
+	LookStore.path = LookStore.DEFAULT_PATH
+	LookStore.refresh()

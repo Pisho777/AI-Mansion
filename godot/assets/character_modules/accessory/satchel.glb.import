@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bpcsmm75ry1b6"
-path="res://.godot/imported/antigravity.glb-d10698aa7e97ea2a06fc5891d8b05c01.scn"
+uid="uid://bpdt3ha05t3j8"
+path="res://.godot/imported/satchel.glb-0632cb20beb46225590b8f1c5837b36c.scn"
 
 [deps]
 
-source_file="res://assets/characters3d/antigravity/antigravity.glb"
-dest_files=["res://.godot/imported/antigravity.glb-d10698aa7e97ea2a06fc5891d8b05c01.scn"]
+source_file="res://assets/character_modules/accessory/satchel.glb"
+dest_files=["res://.godot/imported/satchel.glb-0632cb20beb46225590b8f1c5837b36c.scn"]
 
 [params]
 

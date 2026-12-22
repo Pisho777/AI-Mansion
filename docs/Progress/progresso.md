@@ -3937,3 +3937,29 @@ Pedido: uma pasta onde todas as IAs guardam personagens, cenários, objetos e el
 | O que não mudou | Os caminhos do jogo e a mansão do jogo continuam como estavam. |
 | Pendente | Validação visual do Pisho; depois, levar o sistema aos caminhos reais. Push, merge e release com autorização dele. |
 | Checkbox atualizada | Não se aplica |
+
+## 112. Maids modulares e guarda-roupa no jogo (`CHAR-MOD-03`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-22 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| Branch | `claude/project-thread-l7szwy` (sobre `3c92422`), sem merge e sem release |
+| Entregue | Hermes, Claude, Codex, Antigravity e Clara com `look_preset`; óculos de aviador e bolsa a tiracolo. `WardrobePanel` (tecla L, menu ⋮, ajuda de controles e preferências), visual por agente (`agent:<perfil>`), troca ao vivo e no retrato. Rosto levemente voltado para a câmera do jogo. |
+| Desempenho | 20 personagens na tela: cerca de 10 ms por quadro, contra 5 ms com os modelos antigos. Antes do ajuste em `FaceController`, eram cerca de 35 ms, medidos com a máquina ocupada. |
+| Verificação | `test_modular_characters` 113/113, `test_chibi_characters` 163/163, `test_vn_conversation` 97/97, `test_seated_pose` 36/36, `test_hud_menu` 17/17, `test_controls_interaction`, `test_session_bots`, `test_ui_experience_flows`, `test_office_hq`, `test_world_nameplates` e outros ok. Capturas na mansão. |
+| Falhas que não vêm daqui | Iguais com o código anterior: `test_camera_floors_grass` (6, paredes), `test_visual_polish` (`Roof_Hall`), `test_godot_mvp` (posição do Hermes), `test_perf_equivalence` (tempo de planejamento) e `test_pool_swimming` (não termina em 180 s). |
+| Pendente | Revisão visual do Pisho; nova versão de teste; merge e release com autorização dele. |
+| Checkbox atualizada | Não se aplica |
+
+## 113. Modelos do Hunyuan3D fora do jogo (`CHAR-LICENSE-01`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-22 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| Branch | `claude/project-thread-dejkjj`, sem merge na `main` e sem release |
+| Removido | Os cinco modelos antigos (Master, Hermes, Claude, Codex, Antigravity), as texturas deles, o campo `model` do catálogo e o código que só servia a eles (modelo de malha única e troca de textura para piscar). |
+| Se faltarem as peças modulares | O personagem aparece com o sprite 2D. |
+| Observação | As peças modulares somam 73 a 94 mil triângulos por personagem, contra o teto de 45 mil dos modelos antigos. O teste agora limita em 100 mil. |
+| Checkbox atualizada | Não se aplica |

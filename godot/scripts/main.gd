@@ -27,6 +27,7 @@ const WorkstationPanelScript := preload("res://scripts/workstations/workstation_
 const STATE_PATH := "user://godot_state.json"
 const PetManagerScript := preload("res://scripts/pets/pet_manager.gd")
 const PetCustomizerPanelScript := preload("res://scripts/ui/pet_customizer_panel.gd")
+const WardrobePanelScript := preload("res://scripts/ui/wardrobe_panel.gd")
 const ControlsHelpCardScript := preload("res://scripts/ui/controls_help_card.gd")
 const HudMenuScript := preload("res://scripts/ui/hud_menu.gd")
 const InteractionPrompt := preload("res://scripts/ui/interaction_prompt.gd")
@@ -45,6 +46,7 @@ const HELP_HINT_SECONDS := 6.0
 @onready var clara_sim: AmbientSimNPC = $SubViewportContainer/SubViewport/World3D/ClaraSimAgent
 var pet_manager: PetManager = null
 var pet_panel: PetCustomizerPanel = null
+var wardrobe_panel: WardrobePanel = null
 ## One world bot per active backend conversation (contrato-sessoes-workflows.md).
 ## Hermes keeps its fixed AIAgentNPC node and is adopted as the bot of its first session.
 var bot_manager: BotNPCManager = null
@@ -181,6 +183,7 @@ func _ready() -> void:
 	_setup_lot_map()
 	load_environment(active_env_id, master.position, false)
 	_setup_pets()
+	_setup_wardrobe()
 	if _persist_state_enabled and FileAccess.file_exists(BuilderPersistence.DEFAULT_SAVE_PATH):
 		builder_controller.load_construction(BuilderPersistence.DEFAULT_SAVE_PATH)
 	cam_rig.snap_to_target()
@@ -441,6 +444,43 @@ func open_pet_customizer() -> void:
 		conversation_panel.close_panel()
 	pet_panel.open_panel(pet_manager.nearest_pet(master.global_position))
 
+func _setup_wardrobe() -> void:
+	wardrobe_panel = WardrobePanelScript.new()
+	$HUD.add_child(wardrobe_panel)
+	wardrobe_panel.panel_visibility_changed.connect(func(_is_open: bool) -> void: _sync_master_input_state())
+
+
+## Opens the wardrobe ([L]) on the character in front of the Master, or on the Master.
+func open_wardrobe() -> void:
+	if wardrobe_panel == null:
+		return
+	inspector_panel.visible = false
+	if graphics_panel != null and graphics_panel.visible:
+		graphics_panel.close_panel()
+	if conversation_panel != null and conversation_panel.visible:
+		conversation_panel.close_panel()
+	var people := wardrobe_people()
+	var near := master.get_nearby_target()
+	var is_person := people.any(func(p: Dictionary) -> bool: return p["node"] == near)
+	wardrobe_panel.input_settings = input_settings
+	wardrobe_panel.open_panel(people, near as Character2DIn3D if is_person else master)
+
+
+## Everybody who can be dressed: the Master, the fixed NPCs, then the agents by name.
+func wardrobe_people() -> Array[Dictionary]:
+	var out: Array[Dictionary] = [{"node": master, "label": "Master"}]
+	for npc: Character2DIn3D in [hermes, clara_sim]:
+		if npc != null:
+			out.append({"node": npc, "label": str(npc.get_nameplate_info()["name"])})
+	var agents: Array[Dictionary] = []
+	if bot_manager != null:
+		for bot in bot_manager.bots.values():
+			if is_instance_valid(bot):
+				agents.append({"node": bot, "label": str(bot.get_nameplate_info()["name"])})
+	agents.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return str(a["label"]).naturalnocasecmp_to(str(b["label"])) < 0)
+	out.append_array(agents)
+	return out
+
 func _connect_world_interactables(node: Node) -> void:
 	for child in node.get_children():
 		if child is WorldInteractable:
@@ -589,6 +629,7 @@ func _refresh_prompt_visibility() -> void:
 		or (pause_menu != null and pause_menu.visible)
 		or (command_center_overlay != null and command_center_overlay.visible)
 		or (pet_panel != null and pet_panel.visible)
+		or (wardrobe_panel != null and wardrobe_panel.visible)
 		or (workstation_panel != null and workstation_panel.visible)
 	)
 	prompt_label.visible = (prompt_label.text != "") and (not builder_active) and (not modal_open)
@@ -629,6 +670,8 @@ func _on_hud_menu_action(action_id: String) -> void:
 				command_center_overlay.toggle_central()
 		"open_pets":
 			open_pet_customizer()
+		"open_wardrobe":
+			open_wardrobe()
 		"graphics":
 			_on_toggle_graphics_pressed()
 		"controls_help":
@@ -948,7 +991,7 @@ func _sync_master_input_state() -> void:
 	var builder_blocking := builder_controller != null and builder_controller.is_active
 	var graphics_blocking := graphics_panel != null and graphics_panel.visible
 	var pause_blocking := pause_menu != null and pause_menu.visible
-	var central_blocking := (command_center_overlay != null and command_center_overlay.visible) or (pet_panel != null and pet_panel.visible) or (workstation_panel != null and workstation_panel.visible)
+	var central_blocking := (command_center_overlay != null and command_center_overlay.visible) or (pet_panel != null and pet_panel.visible) or (wardrobe_panel != null and wardrobe_panel.visible) or (workstation_panel != null and workstation_panel.visible)
 	var inspector_blocking := inspector_panel != null and inspector_panel.visible
 	var free_world := (
 		not chat_blocking
@@ -1072,7 +1115,7 @@ func _sync_preferences_to_backend() -> void:
 		var label := OS.get_keycode_string(kc)
 		controls_patch[aid] = {
 			"action": aid,
-			"category": "interface" if aid in ["pause_menu", "master_central", "open_pets", "controls_help"] else ("builder" if aid in ["toggle_builder", "builder_rotate"] else ("camera" if aid in ["toggle_camera", "smart_walls", "camera_rotate_left", "camera_rotate_right"] else ("interaction" if aid == "interact" else "movement"))),
+			"category": "interface" if aid in ["pause_menu", "master_central", "open_pets", "open_wardrobe", "controls_help"] else ("builder" if aid in ["toggle_builder", "builder_rotate"] else ("camera" if aid in ["toggle_camera", "smart_walls", "camera_rotate_left", "camera_rotate_right"] else ("interaction" if aid == "interact" else "movement"))),
 			"labelKey": str(def["label_key"]),
 			"keyLabel": label,
 			"physicalCode": "Key%s" % label if label.length() == 1 else label,
@@ -1458,6 +1501,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					conversation_panel.close_panel()
 				if pet_panel != null and pet_panel.visible:
 					pet_panel.close_panel()
+				if wardrobe_panel != null and wardrobe_panel.visible:
+					wardrobe_panel.close_panel()
 				if command_center_overlay != null:
 					command_center_overlay.toggle_central()
 				get_viewport().set_input_as_handled()
@@ -1501,6 +1546,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif _matches_action_key("open_pets", key, KEY_P) and master.input_enabled and pet_panel != null:
 				open_pet_customizer()
+				get_viewport().set_input_as_handled()
+			elif _matches_action_key("open_wardrobe", key, KEY_L) and master.input_enabled:
+				open_wardrobe()
 				get_viewport().set_input_as_handled()
 			elif key.keycode == KEY_C and master.input_enabled and conversation_panel != null:
 				_on_open_chat_pressed()
@@ -2484,6 +2532,7 @@ func _sync_floor_selector_hud() -> void:
 		or (pause_menu != null and pause_menu.visible)
 		or (command_center_overlay != null and command_center_overlay.visible)
 		or (pet_panel != null and pet_panel.visible)
+		or (wardrobe_panel != null and wardrobe_panel.visible)
 	)
 	var auto_on := smart_walls.is_floor_auto_mode() if smart_walls != null else true
 	var storey := smart_walls.get_displayed_storey() if smart_walls != null else WorldLevels.GROUND_STOREY
