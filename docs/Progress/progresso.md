@@ -3905,3 +3905,17 @@ Pedido: uma pasta onde todas as IAs guardam personagens, cenários, objetos e el
 | Falhas que não vêm daqui | `test_audio_clock_teleport` (piso da sala de música), igual com o Master antigo. `test_npc_navigation` (térreo para porão, 13 de 14 chegam), já registrada antes. Nesta rodada ela não terminou dentro do limite de 280 s, com outros testes em paralelo. |
 | Pendente | Revisão visual do Pisho; merge e release com autorização dele. |
 | Checkbox atualizada | Não se aplica |
+
+## 110. Maids modulares e guarda-roupa no jogo (`CHAR-MOD-03`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-22 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| Branch | `claude/project-thread-l7szwy` (sobre `3c92422`), sem merge e sem release |
+| Entregue | Hermes, Claude, Codex, Antigravity e Clara com `look_preset`; óculos de aviador e bolsa a tiracolo. `WardrobePanel` (tecla L, menu ⋮, ajuda de controles e preferências), visual por agente (`agent:<perfil>`), troca ao vivo e no retrato. Rosto levemente voltado para a câmera do jogo. |
+| Desempenho | 20 personagens na tela: cerca de 10 ms por quadro, contra 5 ms com os modelos antigos. Antes do ajuste em `FaceController`, eram cerca de 35 ms, medidos com a máquina ocupada. |
+| Verificação | `test_modular_characters` 113/113, `test_chibi_characters` 163/163, `test_vn_conversation` 97/97, `test_seated_pose` 36/36, `test_hud_menu` 17/17, `test_controls_interaction`, `test_session_bots`, `test_ui_experience_flows`, `test_office_hq`, `test_world_nameplates` e outros ok. Capturas na mansão. |
+| Falhas que não vêm daqui | Iguais com o código anterior: `test_camera_floors_grass` (6, paredes), `test_visual_polish` (`Roof_Hall`), `test_godot_mvp` (posição do Hermes), `test_perf_equivalence` (tempo de planejamento) e `test_pool_swimming` (não termina em 180 s). |
+| Pendente | Revisão visual do Pisho; nova versão de teste; merge e release com autorização dele. |
+| Checkbox atualizada | Não se aplica |

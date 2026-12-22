@@ -195,12 +195,17 @@ func _run() -> void:
 
 		# unknown -> tinted fallback
 		var ch3 := CharacterScript.new() as Character2DIn3D
-		ch3.character_id = "clara_sim"
+		ch3.character_id = "somebody_new"
 		ch3.metadata_path = "res://assets/characters/hermes/hermes.json"
 		root3d.add_child(ch3)
 		_assert(ch3.visual_is_fallback, "unknown character uses the fallback model")
-		var m3 := ch3.chibi_visual.meshes[0].get_surface_override_material(0) as StandardMaterial3D
-		_assert(m3 != null and m3.albedo_color != Color.WHITE, "fallback model is tinted")
+		var tinted := ch3.chibi_visual.meshes.any(func(mi: MeshInstance3D) -> bool:
+			var m3 := mi.get_surface_override_material(0)
+			if m3 is StandardMaterial3D:
+				return m3.albedo_color != Color.WHITE
+			var top := CharacterLook.preset("hermes").color_of("hair", "primary")
+			return mi.get_meta("slot", "") == "hair" and m3.get_shader_parameter("base_color") != top)
+		_assert(tinted, "fallback model is tinted")
 		ch3.queue_free()
 
 	# session bots pick the model of their provider

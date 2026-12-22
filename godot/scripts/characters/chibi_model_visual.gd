@@ -17,6 +17,11 @@ const DIR_YAW := {
 }
 const CAMERA_YAW_DEG := 45.0 # IsometricCameraRig.ISO_YAW_DEG
 
+## In the world the camera looks down: with the head level the upper lids hide the iris and
+## everybody seems angry, so modular characters raise the face a little (radians).
+const CAMERA_PITCH := 0.24
+const EYES_AWAY: Array[String] = ["sleep", "swim", "swim_idle", "type", "read"]
+
 var character_key: String = ""
 var profile: Dictionary = {}
 var model_root: Node3D
@@ -208,6 +213,8 @@ func play(logical: String, force: bool = false) -> bool:
 		seated_pose.rest_hands = clip == "sit"
 	if face != null:
 		face.follow_clip(clip)
+	if head_layer != null and _body != null:
+		head_layer.look_angles.y = 0.0 if clip in EYES_AWAY else CAMERA_PITCH
 	anim_player.speed_scale = 1.0
 	anim_player.play(an, _blend)
 	if force:
@@ -337,7 +344,6 @@ func _on_anim_finished(anim_name: StringName) -> void:
 # ------------------------------------------------------------------ look / materials
 func _apply_look() -> void:
 	for mi in meshes:
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		# Also on the character layer: the night fill light only reaches characters.
 		mi.layers |= 1 << 1
 		var mats: Array = []
@@ -361,8 +367,23 @@ func _apply_look() -> void:
 					sm.albedo_color = sm.albedo_color * tint
 				m = sm
 				mi.set_surface_override_material(i, sm)
+			elif tint != Color.WHITE and src is ShaderMaterial and src.get_shader_parameter("base_color") is Color and mi.get_meta("slot", "") not in ["base", "eyes", "lashes", "brows"]:
+				# made for this character by the assembler: hair and clothes take the tint, the skin does not
+				src.set_shader_parameter("base_color", src.get_shader_parameter("base_color") * tint)
 			mats.append(m)
 		_base_materials[mi] = mats
+
+
+## Takes over from another drawing of the same body in the middle of what it was doing.
+func continue_from(old: ChibiModelVisual) -> void:
+	slow_gait = old.slow_gait
+	turn_speed = old.turn_speed
+	if old.current_logical != "" and play(old.current_logical, true) and _bare(current_clip) == _bare(old.current_clip):
+		anim_player.seek(minf(old.anim_player.current_animation_position if old.anim_player.is_playing() else INF, anim_player.current_animation_length), true)
+	steer_dir = old.steer_dir
+	_target_yaw = old._target_yaw
+	_last_yaw = old._last_yaw
+	rotation = old.rotation
 
 
 func set_level_visible(show: bool) -> void:

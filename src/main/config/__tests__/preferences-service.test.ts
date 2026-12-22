@@ -43,7 +43,7 @@ describe('preferences-service keymap (CTRL-01)', () => {
     return db;
   }
 
-  it('defaults: F interacts, Q / E rotate the camera, P pets, F1 help, no duplicate key', () => {
+  it('defaults: F interacts, Q / E rotate the camera, P pets, L wardrobe, F1 help, no duplicate key', () => {
     const controls = buildDefaultControls();
     expect(controls.interact?.keyLabel).toBe('F');
     expect(controls.interact?.godotKeycode).toBe(70);
@@ -51,6 +51,7 @@ describe('preferences-service keymap (CTRL-01)', () => {
     expect(controls.camera_rotate_right?.physicalCode).toBe('KeyE');
     expect(controls.camera_rotate_right?.category).toBe('camera');
     expect(controls.open_pets?.keyLabel).toBe('P');
+    expect(controls.open_wardrobe?.godotKeycode).toBe(76);
     expect(controls.controls_help?.godotKeycode).toBe(4194332);
     const codes = physicalCodes(controls);
     expect(new Set(codes).size).toBe(codes.length);

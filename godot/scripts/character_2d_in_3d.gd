@@ -178,22 +178,86 @@ func _update_readability_light() -> void:
 func _try_setup_chibi() -> bool:
 	if force_sprites:
 		return false
-	var key := visual_character_id if visual_character_id != "" else character_id
-	var res: Dictionary = CharacterVisualCatalogScript.resolve(key, visual_agent_kind)
-	if res.is_empty():
-		return false
-	var vis := ChibiModelVisualScript.new() as ChibiModelVisual
-	visual_is_fallback = bool(res.get("fallback", false))
-	var t := visual_fallback_tint if visual_is_fallback else Color.WHITE
-	if not vis.setup(str(res["id"]), res["profile"], self, t):
-		vis.free()
+	var vis := _make_chibi()
+	if vis == null:
 		return false
 	add_child(vis)
 	chibi_visual = vis
 	visual_mode = "chibi3d"
-	vis.clip_finished.connect(func(_logical: String) -> void: _on_animation_finished())
 	play_named_animation("idle_south", true)
 	return true
+
+
+func _resolve_visual() -> Dictionary:
+	var key := visual_character_id if visual_character_id != "" else character_id
+	return CharacterVisualCatalogScript.resolve(key, visual_agent_kind, true, look_key())
+
+
+func _make_chibi() -> ChibiModelVisual:
+	var res := _resolve_visual()
+	if res.is_empty():
+		return null
+	var vis := ChibiModelVisualScript.new() as ChibiModelVisual
+	var fallback := bool(res.get("fallback", false))
+	if not vis.setup(str(res["id"]), res["profile"], self, visual_fallback_tint if fallback else Color.WHITE):
+		vis.free()
+		return null
+	visual_is_fallback = fallback
+	_dressed_as = look_key()
+	vis.clip_finished.connect(func(_logical: String) -> void: _on_animation_finished())
+	return vis
+
+
+# ------------------------------------------------------------------ wardrobe
+var _dressed_as: String = ""
+
+
+## Key of this character's own look in LookStore. Subclasses that share a model override it.
+func look_key() -> String:
+	return character_id.strip_edges().to_lower()
+
+
+## What the character wears now, as an editable copy.
+func current_look() -> CharacterLook:
+	var l = (_resolve_visual().get("profile", {}) as Dictionary).get("look")
+	return CharacterLook.from_dict((l as CharacterLook).to_dict()) if l is CharacterLook else CharacterLook.preset("maid_classica")
+
+
+func look_height() -> float:
+	return float(chibi_visual.profile.get("height_m", 1.25)) if chibi_visual != null else 1.25
+
+
+## Draws the character again after its look changed, in the middle of whatever it is doing:
+## same clip and moment, direction, seat, level and x-ray.
+func refresh_look() -> void:
+	if chibi_visual == null:
+		return
+	var vis := _make_chibi()
+	if vis == null:
+		return
+	var old := chibi_visual
+	remove_child(old)
+	add_child(vis)
+	chibi_visual = vis
+	vis.continue_from(old)
+	old.queue_free()
+	if _seat_weight > 0.0 and vis.seated_pose != null:
+		var place := vis.seated_pose.fit(_seat)
+		_seat_model_pos = (_seat["origin"] as Vector3) + (_seat["facing"] as Vector3) * place.x + Vector3.UP * place.y
+		vis.set_seated_weight(_seat_blend())
+	_place_visual()
+	vis.set_level_visible(is_level_visible)
+	if is_xray:
+		vis.set_xray(true)
+
+
+## The identity of a session bot can arrive after the bot: dress it when its key changes.
+func refresh_look_if_renamed() -> void:
+	if chibi_visual != null and _dressed_as != look_key():
+		var own := LookStore.look_for(look_key()) != null or LookStore.look_for(_dressed_as) != null
+		_dressed_as = look_key()
+		if own:
+			refresh_look()
 
 
 ## HUD nameplate data (WorldNameplates, VIS-UI-02). Only nodes in the

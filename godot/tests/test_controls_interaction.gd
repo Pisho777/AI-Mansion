@@ -121,7 +121,7 @@ func _test_defaults_and_migration() -> void:
 	var inp := InputSettingsScript.new(path)
 	_assert(inp.get_keycode("interact") == KEY_F, "Default interact key is F")
 	_assert(inp.get_keycode("camera_rotate_left") == KEY_Q and inp.get_keycode("camera_rotate_right") == KEY_E, "Default camera rotation keys are Q / E")
-	_assert(inp.get_keycode("open_pets") == KEY_P and inp.get_keycode("controls_help") == KEY_F1, "P pets and F1 help are listed")
+	_assert(inp.get_keycode("open_pets") == KEY_P and inp.get_keycode("open_wardrobe") == KEY_L and inp.get_keycode("controls_help") == KEY_F1, "P pets, L wardrobe and F1 help are listed")
 	_assert(inp.get_keycode("master_central") == KEY_TAB and inp.get_keycode("pause_menu") == KEY_ESCAPE and inp.get_keycode("toggle_builder") == KEY_B, "TAB / ESC / B unchanged")
 	_assert(_no_duplicate_keys(inp), "Default map has no duplicated key")
 	_assert(inp.find_conflict("interact", KEY_E) == "camera_rotate_right", "E belongs to camera rotation")

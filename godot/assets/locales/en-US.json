@@ -48,6 +48,7 @@
   "controls.camera_rotate_left": "Rotate camera (counter-clockwise)",
   "controls.camera_rotate_right": "Rotate camera (clockwise)",
   "controls.open_pets": "Pets",
+  "controls.open_wardrobe": "Wardrobe",
   "controls.controls_help": "Controls help",
   "controls.unbound": "—",
   "help.title": "Controls",

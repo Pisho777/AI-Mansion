@@ -154,6 +154,14 @@ export function buildDefaultControls(): Record<string, ControlBinding> {
       physicalCode: 'KeyP',
       godotKeycode: 80,
     },
+    open_wardrobe: {
+      action: 'open_wardrobe',
+      category: 'interface',
+      labelKey: 'controls.open_wardrobe',
+      keyLabel: 'L',
+      physicalCode: 'KeyL',
+      godotKeycode: 76,
+    },
     controls_help: {
       action: 'controls_help',
       category: 'interface',

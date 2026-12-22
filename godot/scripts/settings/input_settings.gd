@@ -27,6 +27,7 @@ const ACTION_DEFINITIONS := [
 	{"id": "master_central", "label_key": "controls.master_central", "is_input_map": false, "default_keycode": KEY_TAB},
 	{"id": "toggle_builder", "label_key": "controls.toggle_builder", "is_input_map": false, "default_keycode": KEY_B},
 	{"id": "open_pets", "label_key": "controls.open_pets", "is_input_map": false, "default_keycode": KEY_P},
+	{"id": "open_wardrobe", "label_key": "controls.open_wardrobe", "is_input_map": false, "default_keycode": KEY_L},
 	{"id": "controls_help", "label_key": "controls.controls_help", "is_input_map": false, "default_keycode": KEY_F1},
 	{"id": "smart_walls", "label_key": "controls.smart_walls", "is_input_map": false, "default_keycode": KEY_V},
 	{"id": "builder_rotate", "label_key": "controls.builder_rotate", "is_input_map": false, "default_keycode": KEY_R},
