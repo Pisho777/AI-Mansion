@@ -115,7 +115,7 @@ func populate_all(levels: Dictionary) -> void:
 func _load_glb(filename: String) -> PackedScene:
 	if _model_cache.has(filename):
 		return _model_cache[filename]
-	var path := MODEL_DIR + filename
+	var path := filename if filename.begins_with("res://") else MODEL_DIR + filename
 	if not ResourceLoader.exists(path):
 		push_warning("Missing model asset: " + path)
 		return null
@@ -134,7 +134,8 @@ func _spawn_glb(
 	scale_vec: Vector3 = Vector3.ONE,
 	col_size: Vector3 = Vector3.ZERO
 ) -> Node3D:
-	var scene := _load_glb(filename)
+	var own_model := ModelLibrary.pick(filename, node_name)
+	var scene := _load_glb(filename if own_model == "" else own_model)
 	var holder := Node3D.new()
 	holder.name = node_name
 	holder.position = pos
@@ -148,7 +149,7 @@ func _spawn_glb(
 		inst.scale = scale_vec
 		holder.add_child(inst)
 		if inst is Node3D:
-			MeshMerge.merge_instance(inst as Node3D, filename)
+			MeshMerge.merge_instance(inst as Node3D, filename if own_model == "" else own_model)
 
 	if col_size != Vector3.ZERO:
 		_add_box_collider(holder, col_size, Vector3(0.0, col_size.y * 0.5, 0.0))

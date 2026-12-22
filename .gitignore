@@ -120,6 +120,9 @@ Desktop.ini
 godot/.godot/
 godot/build/
 godot/assets/**/*.glb
+!godot/assets/models/furniture/*.glb
+godot/assets/models/furniture_modly/
+art-production/furniture-3d/
 godot/assets/**/*.blend
 godot/assets/**/*.blend1
 godot/assets/**/*.kra

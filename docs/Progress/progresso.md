@@ -3866,3 +3866,17 @@ Pedido: uma pasta onde todas as IAs guardam personagens, cenários, objetos e el
 | Mantido | O que é nosso daquele trabalho: portas livres (`test_doorways_clear.gd`), sete quadros que estavam virados para a parede e os quadros que somem junto com a parede (`wall_mounts`). |
 | Abertura | Sem a logo do Godot (`boot_splash/show_image=false`). |
 | Checkbox atualizada | Não se aplica |
+
+## 107. Móveis próprios, piloto (`OWN-ASSETS-01`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-22 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| Branch | `claude/project-thread-5klvp7` (a partir de `main` `542ae98`), sem merge/release |
+| Pedido | Criar os próprios móveis com Modly (3D) e Comfy (2D), um programa de cada vez, e testar outro programa se o resultado do Modly for ruim. |
+| Alteração | Dez peças modeladas por código no Blender (`scripts/art/furniture3d/blender_build.py`), trocadas no jogo por `world/model_library.gd`. Se o arquivo faltar, fica o modelo antigo. Banquetas continuam com o modelo antigo. |
+| Comparação | Quatro peças geradas no Modly, com malha refeita no AutoRemesher; três entraram na comparação no jogo. Processo, imagens e licenças em `docs/arte/AI-MANSION-OWN-FURNITURE.md`. |
+| Verificação | `test_model_library` 109/109; `test_seated_pose`, `test_doorways_clear`, `test_office_hq`, `test_new_mansion_complete`, `test_office_presence_and_displays`, `test_workstation_monitors`, `test_workstation_director`, `test_seat_teleport_fallback`, `test_mansion_refinement_e2e` e `test_builder_system` ok. `test_npc_navigation` com 1 falha (13 de 14 NPCs chegam ao subsolo no tempo), igual com os móveis antigos. |
+| Pendente | Escolha do Pisho entre os dois caminhos; depois, os demais móveis. |
+| Checkbox atualizada | Não se aplica |

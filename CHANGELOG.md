@@ -9,6 +9,9 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ## [Não lançado]
 
+### Adicionado
+- **Móveis próprios (piloto):** dez peças feitas para o projeto (poltrona, cadeira de jantar, cadeira de escritório, mesa executiva, estante, planta, sofá, luminária de chão, cafeteira e mesa redonda) no lugar dos modelos antigos em blocos.
+
 ---
 
 ## [1.5.9] - 2026-12-22 — Pose sentada, profundidade de campo, personagens modulares e CEO nos canais

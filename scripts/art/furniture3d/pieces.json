@@ -1,0 +1,15 @@
+{
+  "style": "Single piece of furniture for a cozy stylized 3D game, Studio Ghibli inspired hand-painted look with chibi proportions: slightly chunky, thick rounded edges, simple big clean shapes, few small details, warm soft colors, matte materials with gentle painted shading. Three-quarter front view from slightly above, the whole object visible and centered with margin, isolated on a plain flat light grey background, soft even studio light, no harsh shadows, no floor, no room, no people, no text.",
+  "pieces": {
+    "dining_chair": {"replaces": "furniture_dining_chair.glb", "prompt": "An elegant dining chair with a rounded walnut wood frame, padded emerald green velvet seat and padded emerald back, small brass caps on four sturdy wooden legs."},
+    "armchair": {"replaces": "furniture_armchair_velvet.glb", "prompt": "A plump aristocratic armchair in burgundy velvet, thick rolled arms, one big seat cushion, softly curved high back with a carved walnut wood trim, short sturdy wooden feet with brass caps."},
+    "sofa": {"replaces": "furniture_sofa_emerald.glb", "prompt": "A wide three-seat sofa in emerald green velvet, exactly three plump seat cushions, thick rolled arms, gently curved back with walnut wood trim, short sturdy wooden feet, seen straight from a slightly raised three-quarter angle."},
+    "bookshelf": {"replaces": "furniture_bookshelf_tall.glb", "prompt": "A tall walnut wood bookcase with a solid back panel, five shelves filled with chunky colorful books, a little globe and a small potted plant on one shelf, simple cornice on top, two cabinet doors with brass knobs at the bottom."},
+    "exec_desk": {"replaces": "furniture_tech_desk.glb", "prompt": "A wide executive office desk in polished walnut wood with a completely empty flat desktop, thick rounded top, a drawer cabinet with brass handles on each side, open space for the legs in the middle."},
+    "office_chair": {"replaces": "chair.glb", "prompt": "A comfortable office swivel chair with a padded caramel leather seat and high padded back, two padded armrests, a single thick central column and a chunky five-star base with small wheels."},
+    "plant": {"replaces": "plant_pot.glb", "prompt": "A potted monstera houseplant with about ten big thick rounded leaves on sturdy stems, in a chunky cream ceramic pot with a simple gold band."},
+    "floor_lamp": {"replaces": "lamp_floor.glb", "prompt": "A floor lamp with a big cream fabric bell-shaped lampshade, a thick brass pole and a heavy round walnut wood base."},
+    "coffee_machine": {"replaces": "coffee_machine.glb", "prompt": "A chunky retro espresso coffee machine in cream enamel and copper, one portafilter with a wooden handle, a small white cup on the drip tray, two round knobs and one dial."},
+    "round_table": {"replaces": "table_round.glb", "prompt": "A small round side table with an empty thick walnut wood top with a brass rim and one thick turned central pedestal on a round base."}
+  }
+}
