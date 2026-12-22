@@ -9,12 +9,7 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ## [Não lançado]
 
----
-
-## [1.5.9] - 2026-12-22 — Móveis novos, pose sentada, profundidade de campo e personagens modulares
-
 ### Adicionado
-- **Móveis, plantas e acabamentos novos:** 86 modelos do BlenderKit na mansão e na sede (cadeiras, sofás, mesas, camas, eletrodomésticos, ar-condicionado, teclado e mouse, plantas, quadros) e 14 acabamentos de piso e parede.
 - **Profundidade de campo dentro das construções:** com a câmera e o personagem dentro da mansão, da sede ou de um cômodo construído, a área externa fica desfocada. O foco segue a câmera: se ela sair para o jardim, tudo fica nítido, mesmo com o personagem dentro. Ligado a partir da qualidade Média.
 - **Personagens modulares:** um corpo e um esqueleto únicos vestem cabelos, roupas, íris e acessórios intercambiáveis (66 peças, 15 visuais prontos com maid, escritório, casual, piscina, frio e dormir). Expressões e gestos funcionam por cima de qualquer animação, e os visuais montados podem ser salvos. Por enquanto em uma cena de montagem separada do jogo.
 - **CEO opera os canais:** o CEO conduz os canais de vídeo pelo próprio terminal, com permissões da política do app.
@@ -23,13 +18,13 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 - **Biblioteca compartilhada v2:** elencos fixos, nomes padrão de imagem e busca por estilo e tags.
 
 ### Alterado
-- **Pacote do jogo criptografado:** os recursos do jogo saem criptografados no instalador, com um Godot 4.7.2 compilado para o app.
 - **Abertura sem a logo do Godot.**
 
 ### Corrigido
 - **Pose sentada de verdade:** todos os personagens, inclusive o Master, sentam sobre o assento, com as pernas dobradas e as mãos no colo, em vez de atravessar a cadeira. O jogo mede o modelo de cada cadeira, sofá, banco ou banqueta, então móveis novos funcionam sem ajuste manual.
 - Quem trabalha, pensa, lê ou conversa em uma cadeira continua sentado (antes a animação voltava a ficar em pé).
-- **Portas livres:** 39 móveis que invadiam a passagem das portas mudaram de lugar.
+- **Portas livres:** os móveis que invadiam a passagem das portas mudaram de lugar.
+- Sete quadros que estavam virados para a parede agora aparecem, e os quadros somem junto com a parede quando ela abaixa.
 - Conversas salvas reabrem no agente certo, Reconectar funciona no Hermes e "+ Nova Sessão" abre mesmo uma conversa nova.
 - A Central voltou a abrir com muitas tarefas (o jogo recebe um resumo menor).
 

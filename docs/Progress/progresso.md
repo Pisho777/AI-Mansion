@@ -3766,21 +3766,6 @@ Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 
 | Dependências/bloqueios | Merge e release autorizados pelo Pisho ("se tudo der certo sobe pro github e faz a release"). A tecla F vem da branch `claude/project-thread-75uqqi`; aqui o prompt segue a ação "interact". |
 | Checkbox atualizada | Não se aplica (tarefa nova, fora dos blocos numerados) |
 
-## 98. Modelos e texturas do BlenderKit (`BK-ASSETS`)
-
-| Campo | Preenchimento |
-| --- | --- |
-| Data | 2026-12-21 |
-| Agente | Claude (thread de projeto, pedido do Pisho) |
-| ID da tarefa | `BK-ASSETS` |
-| Branch | `claude/project-thread-rrr1uc` (a partir de `main` `b196552`, v1.5.8) |
-| Estado anterior | Móveis, plantas e quadros em blocos simples; sete quadros virados para a parede. |
-| Alteração | 28 modelos gratuitos do BlenderKit (duas cadeiras escolhidas pelo Pisho) no lugar dos antigos, na mansão, na sede e no Builder; pisos de nogueira e carvalho com textura fotográfica; quadros virados para a sala. Tabela de troca em `model_library.gd`, com volta automática ao modelo antigo quando o arquivo não existe. |
-| Evidência | `docs/arte/BLENDERKIT-ASSETS.md`; `godot/tests/test_model_library.gd` (165/165); `godot/tests/capture_furniture.gd` (19 salas). |
-| Validação | 39 suítes Godot: nenhuma falha a mais do que com os móveis antigos. Desempenho medido em duas rodadas alternadas com o jogo do Pisho aberto: sem diferença fora da variação entre rodadas; +58 MB de memória de vídeo. |
-| Dependências/bloqueios | Os arquivos dos modelos não vão para o repositório público (licença). O PCK sai sem criptografia: resolver antes de publicar uma versão com estes modelos. |
-| Checkbox atualizada | Não se aplica (tarefa nova, fora dos blocos numerados) |
-
 ## 99. Queda de provedor: prazo que respeita o agente ativo e decisão do CEO (`OPS-FAILOVER-01`)
 
 | Campo | Preenchimento |
@@ -3839,21 +3824,6 @@ Pedido: uma pasta onde todas as IAs guardam personagens, cenários, objetos e el
 | Evidência | `godot/tests/test_seated_pose.gd` e `godot/tests/capture_seated_pose.gd` (estúdio, `--world`, `--glb=`). |
 | Checkbox atualizada | Não se aplica |
 
-## 103. BK-ASSETS, segunda leva — aparelhos, móveis, plantas, mesas e texturas (2026-12-21)
-
-| Campo | Preenchimento |
-| --- | --- |
-| Data | 2026-12-21 |
-| Agente | Claude (thread de projeto, pedido do Pisho) |
-| Branch | `claude/project-thread-rrr1uc` |
-| Pedido | Colocar os modelos na versão atual, listar os objetos antigos que faltam e adicionar mouse e teclado, ar-condicionado, mais móveis e plantas, variações de mesas e texturas melhores. |
-| Modelos | 58 novos modelos do BlenderKit (86 no total): teclado e mouse em todo monitor, ar-condicionado nas salas e unidades externas, geladeira, fogão, banheiras, vasos, lavadoras, cômodas, guarda-roupas, 5 mesas de trabalho, 4 de refeição, 7 plantas e outros. |
-| Texturas | 12 acabamentos novos de piso e parede (mármores, travertino, reboco, painel de madeira, pedra, terracota, carpete, borracha), com variação por placa no shader. O relevo do carvalho, que saía roxo no arquivo, foi corrigido. |
-| Código | `ModelLibrary.detail()`, `MansionRooms._swap_props`, `OfficeHQRooms.DETAILS`, grupo `wall_mounts` no `SmartWallSystem` (quadros, relógios e ar-condicionado somem com a parede). |
-| Sem os arquivos | Os modelos e texturas continuam fora do repositório; sem eles o jogo mostra os antigos. |
-| Evidência | `godot/tests/test_model_library.gd` e `godot/tests/capture_furniture.gd`. Tabela de autores em `docs/arte/BLENDERKIT-ASSETS.md`. |
-| Checkbox atualizada | Não se aplica |
-
 ## 104. Personagens modulares (`CHAR-MOD-01`)
 
 | Campo | Preenchimento |
@@ -3882,4 +3852,17 @@ Pedido: uma pasta onde todas as IAs guardam personagens, cenários, objetos e el
 | Decisão técnica | O shader é texto em GDScript: o importador de `.glsl` do Godot não roda em modo headless, usado no import e no export do projeto, e o arquivo faltaria na build. |
 | Verificação | `tests/test_interior_dof.gd` 17/17; `test_graphics_rendering` e `test_builder_ui_layout` ok; `test_visual_polish` com 1 falha que não vem daqui (procura a malha `Roof_Hall`, que nenhum script cria mais). Capturas reais com `tests/capture_interior_dof.gd` (Médio e Ultra). GPU em 1080p no Médio: diferença entre ligado e desligado dentro do ruído da medição. |
 | Pendente | Ver no app instalado; merge e release com autorização do Pisho. |
+| Checkbox atualizada | Não se aplica |
+
+## 106. Integração das branches e remoção do BlenderKit (`INTEGRA-1.5.9`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-22 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| Branch | `claude/project-thread-dejkjj` (a partir de `main` `a6dd1ab`), sem release |
+| Integrado | `claude/project-thread-rrr1uc` (com a pose sentada `tfgcou` e os canais do CEO/Hermes `j8ki7y`) e `claude/project-thread-l7szwy` (personagens modulares). |
+| Removido | Decisão do Pisho: a licença do BlenderKit não serve ao projeto. Saíram os 86 modelos, os 14 acabamentos, os objetos extras (ar-condicionado, teclado, impressora etc.), `ModelLibrary`, o shader `pbr_surface`, os scripts de conversão e a documentação. Voltaram os móveis e texturas próprios. As seções 98 e 103, que descreviam o BlenderKit, foram retiradas. |
+| Mantido | O que é nosso daquele trabalho: portas livres (`test_doorways_clear.gd`), sete quadros que estavam virados para a parede e os quadros que somem junto com a parede (`wall_mounts`). |
+| Abertura | Sem a logo do Godot (`boot_splash/show_image=false`). |
 | Checkbox atualizada | Não se aplica |

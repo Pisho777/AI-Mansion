@@ -22,7 +22,6 @@ const SCREEN_SHADER := preload("res://shaders/workstation_screen.gdshader")
 ## Physical screen face of Monitor Crell1 (metres, before node scale).
 const SCREEN_SIZE := Vector2(0.5998, 0.3374)
 const MODEL_SIZE := Vector3(0.618, 0.517, 0.201)
-const KEYBOARD_Z := 0.28
 const GROUP := "workstation_monitors"
 
 const STATUS_COLORS := {
@@ -311,7 +310,6 @@ func _build_model() -> void:
 			for c in get_children():
 				c.queue_free()
 		_build_fallback_model()
-	_add_keyboard()
 	_material = ShaderMaterial.new()
 	_material.shader = SCREEN_SHADER
 	_material.set_shader_parameter("screen_aspect", SCREEN_SIZE.x / SCREEN_SIZE.y)
@@ -325,17 +323,6 @@ func _build_model() -> void:
 	_screen_mesh.set_meta("workstation_id", workstation_id)
 	_screen_mesh.set_meta("workstation_monitor", true)
 	set_status_mode(status_mode)
-
-
-## Keyboard and mouse on the desk between the screen and the chair (local model).
-func _add_keyboard() -> void:
-	var path := ModelLibrary.detail("keyboard_mouse")
-	if path == "":
-		return
-	var set_node := (load(path) as PackedScene).instantiate() as Node3D
-	set_node.name = "KeyboardMouse"
-	set_node.position = Vector3(0.05, 0.0, KEYBOARD_Z)
-	add_child(set_node)
 
 
 static func _load_model() -> PackedScene:

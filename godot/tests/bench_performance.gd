@@ -82,8 +82,6 @@ func _init() -> void:
 			vsync_on = arg.trim_prefix("--bench-vsync=") == "on"
 		elif arg.begins_with("--bench-scenarios="):
 			only = arg.trim_prefix("--bench-scenarios=").split(",", false)
-		elif arg == "--old-models":
-			ModelLibrary.enabled = false
 		elif arg == "--bench-attrib":
 			do_attrib = true
 		elif arg == "--bench-callprofile":
