@@ -964,7 +964,7 @@ func _collect_poi_candidates() -> Array:
 			var target := n.global_position + (spec["offset"] as Vector3)
 			if _office_only_standby and not OfficeHQPlan.is_inside_office(target, 0.5):
 				continue
-			if not WorldLevels.is_inside_building(target) and not EstateLotMap.is_point_buildable(target.x, target.z):
+			if not WorldLevels.is_inside_building(target) and not EstateLotMap.is_point_reachable(target.x, target.z):
 				continue
 			if _is_position_occupied(target):
 				continue
@@ -997,7 +997,7 @@ func _collect_poi_candidates() -> Array:
 		var anim := str(meta.get("anim", "idle"))
 		if not (anim in ["reading", "drinking", "idle"]):
 			anim = "idle"
-		if not WorldLevels.is_inside_building(target) and not EstateLotMap.is_point_buildable(target.x, target.z):
+		if not WorldLevels.is_inside_building(target) and not EstateLotMap.is_point_reachable(target.x, target.z):
 			continue
 		if _is_position_occupied(target):
 			continue
@@ -1040,7 +1040,7 @@ func _collect_poi_candidates() -> Array:
 		var face := (wi.global_position - target)
 		face.y = 0.0
 		face = face.normalized() if face.length_squared() > 0.0001 else Vector3(0.0, 0.0, -1.0)
-		if not WorldLevels.is_inside_building(target) and not EstateLotMap.is_point_buildable(target.x, target.z):
+		if not WorldLevels.is_inside_building(target) and not EstateLotMap.is_point_reachable(target.x, target.z):
 			continue
 		if _is_position_occupied(target):
 			continue
@@ -1115,15 +1115,22 @@ func _collect_stroll_candidates(reg: SemanticZoneRegistryScript = null, registry
 			["fire_pit", Vector3(24.2, 0.0, -7.8)],
 			["garden_west_lawn", Vector3(-24.5, 0.0, 12.0)],
 			["garden_east_lawn", Vector3(24.5, 0.0, 12.0)],
-			["alameda_central", Vector3(37.0, 0.0, 2.5)],
-			["city_avenue_plaza", Vector3(61.0, 0.0, 26.0)],
+			["bridge", Vector3(57.0, 3.6, 12.0)],
+			["river_view", Vector3(45.8, 0.0, -39.6)],
+			["lookout", Vector3(-20.0, 13.3, -46.0)],
+			["kiosk", Vector3(84.0, 0.7, 31.5)],
+			["office_plaza", Vector3(103.0, 0.0, 13.0)],
 		]
 		for gs in garden_spots:
 			var g_id := "stroll:%s" % str(gs[0])
 			if g_id == _last_spot_id:
 				continue
 			var pt: Vector3 = gs[1]
-			if not EstateLotMap.is_point_buildable(pt.x, pt.z):
+			if WorldMap.active == null and not WorldMapLayout.in_yard(Vector2(pt.x, pt.z)):
+				continue
+			if pt.y == 0.0 and WorldMap.active != null:
+				pt.y = WorldMap.active.height(Vector2(pt.x, pt.z))
+			if not EstateLotMap.is_point_reachable(pt.x, pt.z):
 				continue
 			if _is_position_occupied(pt):
 				continue
@@ -1387,8 +1394,8 @@ func _route_ground_floor0(from_pos: Vector3, to_pos: Vector3, going_inside: bool
 func _route_ground_office0(from_pos: Vector3, to_pos: Vector3, going_inside: bool, nav_map: RID, nav_ready: bool) -> Array[Vector3]:
 	var f0_y := WorldLevels.storey_elevation(0)
 	var portals := [
-		{"in": Vector3(47.2, f0_y, 10.5), "out": Vector3(42.5, 0.0, 10.5)},
-		{"in": Vector3(61.0, f0_y, 16.8), "out": Vector3(61.0, 0.0, 20.8)},
+		{"in": Vector3(89.2, f0_y, -7.5), "out": Vector3(84.5, 0.0, -7.5)},
+		{"in": Vector3(103.0, f0_y, -1.2), "out": Vector3(103.0, 0.0, 2.8)},
 	]
 	portals.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var pa: Vector3 = a["out"] if going_inside else a["in"]
@@ -1410,7 +1417,7 @@ func _route_ground_office0(from_pos: Vector3, to_pos: Vector3, going_inside: boo
 
 
 func _nearest_office_outside(pos: Vector3) -> Vector3:
-	var candidates := [Vector3(42.5, 0.0, 10.5), Vector3(61.0, 0.0, 20.8)]
+	var candidates := [Vector3(84.5, 0.0, -7.5), Vector3(103.0, 0.0, 2.8)]
 	return candidates[0] if pos.distance_squared_to(candidates[0]) <= pos.distance_squared_to(candidates[1]) else candidates[1]
 
 
@@ -1560,8 +1567,8 @@ func _resolve_escape_hub(seat_world: Vector3, floor_y: float, front_xz: Vector3,
 			candidates.append(Vector3(rc.x, floor_y, rect.position.y + 1.1))
 			candidates.append(Vector3(rc.x, floor_y, rect.end.y - 1.1))
 		if OfficeHQPlan.is_inside_office(seat_world):
-			candidates.append(Vector3(60.0, floor_y, 6.0))
-			candidates.append(Vector3(61.0, floor_y, 15.0))
+			candidates.append(Vector3(102.0, floor_y, -12.0))
+			candidates.append(Vector3(103.0, floor_y, -3.0))
 		var storey := WorldLevels.storey_for_height(floor_y)
 		if storey == -1:
 			candidates.append(Vector3(-13.0, floor_y, -2.5))
@@ -1619,7 +1626,7 @@ func resolve_safe_seat_stand_point(
 		hub_nav = _resolve_escape_hub(seat_world, floor_y, front_xz, nav_map)
 
 	for cand in candidates:
-		if not WorldLevels.is_inside_building(cand) and not EstateLotMap.is_point_buildable(cand.x, cand.z):
+		if not WorldLevels.is_inside_building(cand) and not EstateLotMap.is_point_reachable(cand.x, cand.z):
 			continue
 		var test_pt := cand
 		var nav_pt := cand
@@ -1990,9 +1997,9 @@ func _try_start_socializing(nav_map: RID, nav_ready: bool) -> bool:
 				var pt_a: Vector3 = anc - dir * half_sep
 				var pt_b: Vector3 = anc + dir * half_sep
 				if has_estate:
-					if not (WorldLevels.is_inside_building(pt_a) or EstateLotMap.is_point_buildable(pt_a.x, pt_a.z)):
+					if not (WorldLevels.is_inside_building(pt_a) or EstateLotMap.is_point_reachable(pt_a.x, pt_a.z)):
 						continue
-					if not (WorldLevels.is_inside_building(pt_b) or EstateLotMap.is_point_buildable(pt_b.x, pt_b.z)):
+					if not (WorldLevels.is_inside_building(pt_b) or EstateLotMap.is_point_reachable(pt_b.x, pt_b.z)):
 						continue
 				if _office_only_standby or partner._office_only_standby:
 					if not OfficeHQPlan.is_inside_office(pt_a, 0.5) or not OfficeHQPlan.is_inside_office(pt_b, 0.5):

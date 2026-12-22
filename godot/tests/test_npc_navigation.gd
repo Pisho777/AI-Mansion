@@ -97,7 +97,7 @@ func _run() -> void:
 	main_node.set("_persist_state_enabled", false)
 	root.add_child(main_node)
 	await process_frame
-	main_node.call("load_environment", "continuous_estate", Vector3(60.0, 0.5, 6.0), false)
+	main_node.call("load_environment", "continuous_estate", Vector3(102.0, 0.5, -12.0), false)
 	await process_frame
 	await physics_frame
 	var estate := main_node.find_child("MansionEstate", true, false) as Node3D
@@ -131,7 +131,7 @@ func _run() -> void:
 		["upper -> ground", Vector3(0.0, y1, 3.5), Vector3(0.0, y0, 2.0)],
 		["basement -> upper", Vector3(14.0, yb, 3.0), Vector3(10.0, y1, 3.0)],
 		["upper -> basement", Vector3(10.0, y1, 3.0), Vector3(14.0, yb, 3.0)],
-		["office -> basement", Vector3(56.0, 0.5, 6.0), Vector3(-5.0, yb, 3.0)],
+		["office -> basement", Vector3(98.0, 0.5, -12.0), Vector3(-5.0, yb, 3.0)],
 	]
 	for n: int in [1, CROWD]:
 		for c in cases:

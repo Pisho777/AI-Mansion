@@ -11,6 +11,7 @@ extends RefCounted
 ## nature pack (trees about 7 m, planted at 0.5 to 0.65); plant() meshes are life size.
 
 const SHADER := preload("res://shaders/own_foliage.gdshader")
+const TREE_SHADER := preload("res://shaders/own_tree.gdshader")
 
 const OAK := [Color(0.13, 0.29, 0.13), Color(0.30, 0.52, 0.18), Color(0.60, 0.76, 0.28)]
 const LINDEN := [Color(0.12, 0.31, 0.18), Color(0.27, 0.53, 0.24), Color(0.52, 0.75, 0.33)]
@@ -180,7 +181,7 @@ static func material(kind: String, height: float, leafy: float = 1.0) -> ShaderM
 	if not _mats.has(key):
 		var p: Array = {"tree": [0.045, 0.05, 0.55, 0.72], "bush": [0.07, 0.025, 0.30, 1.05], "flower": [0.16, 0.012, 0.16, 1.50], "hedge": [0.0, 0.012, 0.40, 0.95]}[kind]
 		var m := ShaderMaterial.new()
-		m.shader = SHADER
+		m.shader = TREE_SHADER if kind == "tree" else SHADER
 		m.resource_name = "OwnFoliage_%s" % kind if leafy > 0.5 else "OwnBark"
 		m.set_shader_parameter("model_height", height)
 		m.set_shader_parameter("sway", p[0])
@@ -519,3 +520,47 @@ static func scatter(parent: Node3D, node_name: String, what: ArrayMesh, places: 
 	mmi.multimesh = mm
 	parent.add_child(mmi)
 	return mmi
+
+
+## The three firs of the wood, life size.
+static func fir(kind: int) -> ArrayMesh:
+	var key := "fir_%d" % kind
+	if not _meshes.has(key):
+		var size: Array = [[1, 7.6, 2.0], [2, 8.6, 1.9], [3, 6.6, 1.9]][kind]
+		_meshes[key] = _make_fir(size[0], size[1], size[2])
+	return _meshes[key]
+
+
+## A fir made like the garden trees: drooping sprays of leaves over dark cones.
+static func _make_fir(seed_value: int, tall: float, wide: float) -> ArrayMesh:
+	var b := Brush.new()
+	b.rng.seed = seed_value
+	var dark := Color(0.05, 0.17, 0.11)
+	var mid := Color(0.13, 0.34, 0.16)
+	var tip := Color(0.36, 0.56, 0.20)
+	var tiers := 9
+	for t in tiers:
+		var f := float(t) / (tiers - 1)
+		var y := lerpf(1.3, tall - 0.7, f)
+		var r := lerpf(wide, 0.35, pow(f, 0.92)) * b.rng.randf_range(0.92, 1.08)
+		b.core(Vector3(0, y + 0.15, 0), Vector3(r * 0.66, 0.62, r * 0.66), dark, 4, 8)
+		var n := int(lerpf(30.0, 9.0, f))
+		for ring in 2:
+			for i in n:
+				var a := TAU * (i + b.rng.randf() * 0.7) / n
+				var out := Vector3(cos(a), 0, sin(a))
+				var from := out * r * (0.34 if ring == 0 else 0.10) + Vector3(0, y + (0.05 if ring == 0 else 0.42), 0)
+				var axis := (out + Vector3(0, b.rng.randf_range(-0.62, -0.34), 0)).normalized()
+				var c := mid.lerp(tip, b.rng.randf() * 0.45 + f * 0.25)
+				b.leaf(from, axis, Vector3.UP, r * b.rng.randf_range(0.66, 0.84), lerpf(0.62, 0.34, f), dark.lerp(c, 0.65), c, (out * 0.8 + Vector3(0, 0.75, 0)).normalized(), lerpf(0.72, 1.05, f) * (0.92 if ring == 0 else 1.1))
+	for i in 7:
+		var a := TAU * i / 7.0
+		b.leaf(Vector3(0, tall - 0.9, 0), Vector3(cos(a) * 0.28, 1.0, sin(a) * 0.28).normalized(), Vector3(cos(a), 0, sin(a)), 1.0, 0.22, mid, tip, Vector3(cos(a), 1, sin(a)).normalized())
+	var trunk := Brush.new()
+	trunk.tube([[Vector3(0, -0.4, 0), 0.30], [Vector3(0, 1.0, 0), 0.22], [Vector3(0, tall * 0.6, 0), 0.10]], BARK[0], BARK[1])
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, trunk.arrays())
+	m.surface_set_material(0, material("tree", tall, 0.0))
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b.arrays())
+	m.surface_set_material(1, material("tree", tall, 1.0))
+	return m

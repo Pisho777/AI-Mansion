@@ -223,7 +223,7 @@ export const CANONICAL_OFFICE_ROOMS: readonly CanonicalRoomDef[] = [
   },
   {
     roomId: 'office_alameda_entry',
-    name: 'Acesso Alameda',
+    name: 'Acesso da Ponte',
     buildingId: 'office_hq',
     floor: 0,
     defaultZoneType: 'corridor',
@@ -299,13 +299,7 @@ export function buildRoomCatalog(presence: OfficePresenceSnapshot | null): Offic
 }
 
 export type WorkstationTier =
-  | 'chief'
-  | 'manager'
-  | 'reviewer'
-  | 'focus'
-  | 'open_space'
-  | 'reception'
-  | 'mansion';
+  'chief' | 'manager' | 'reviewer' | 'focus' | 'open_space' | 'reception' | 'mansion';
 
 export interface WorkstationOption {
   id: string;
@@ -332,12 +326,37 @@ interface CanonicalWorkstationDef {
 }
 
 const CANONICAL_WORKSTATIONS: readonly CanonicalWorkstationDef[] = [
-  { id: 'office_ceo_desk', label: 'Mesa Executiva (CEO)', roomId: 'office_ceo_suite', tier: 'chief' },
-  { id: 'office_mgr_01', label: 'Gestão 1 — Criativo', roomId: 'office_mgr_creative', tier: 'manager' },
+  {
+    id: 'office_ceo_desk',
+    label: 'Mesa Executiva (CEO)',
+    roomId: 'office_ceo_suite',
+    tier: 'chief',
+  },
+  {
+    id: 'office_mgr_01',
+    label: 'Gestão 1 — Criativo',
+    roomId: 'office_mgr_creative',
+    tier: 'manager',
+  },
   { id: 'office_mgr_02', label: 'Gestão 2 — Técnico', roomId: 'office_mgr_tech', tier: 'manager' },
-  { id: 'office_mgr_03', label: 'Gestão 3 — Projetos', roomId: 'office_mgr_projects', tier: 'manager' },
-  { id: 'office_qa_01', label: 'Estação QA / Revisão 01', roomId: 'office_qa_room', tier: 'reviewer' },
-  { id: 'office_qa_02', label: 'Estação QA / Revisão 02', roomId: 'office_qa_room', tier: 'reviewer' },
+  {
+    id: 'office_mgr_03',
+    label: 'Gestão 3 — Projetos',
+    roomId: 'office_mgr_projects',
+    tier: 'manager',
+  },
+  {
+    id: 'office_qa_01',
+    label: 'Estação QA / Revisão 01',
+    roomId: 'office_qa_room',
+    tier: 'reviewer',
+  },
+  {
+    id: 'office_qa_02',
+    label: 'Estação QA / Revisão 02',
+    roomId: 'office_qa_room',
+    tier: 'reviewer',
+  },
   { id: 'office_focus_01', label: 'Cabine de Foco 01', roomId: 'office_focus_1', tier: 'focus' },
   { id: 'office_focus_02', label: 'Cabine de Foco 02', roomId: 'office_focus_2', tier: 'focus' },
   { id: 'office_focus_03', label: 'Cabine de Foco 03', roomId: 'office_focus_3', tier: 'focus' },
@@ -403,7 +422,11 @@ export function buildWorkstationOptions(params: {
     }
   }
   for (const st of profiles) {
-    if (st.profile.active && st.profile.workstationId && !occupantByWs.has(st.profile.workstationId)) {
+    if (
+      st.profile.active &&
+      st.profile.workstationId &&
+      !occupantByWs.has(st.profile.workstationId)
+    ) {
       occupantByWs.set(st.profile.workstationId, {
         profileId: st.profile.id,
         name: st.profile.name,
@@ -454,7 +477,8 @@ export function buildWorkstationOptions(params: {
     const tier = canonical?.tier ?? inferTierFromWorkstationId(wsId);
     const tierLabel = TIER_LABELS[tier];
     const label = canonical?.label ?? wsId;
-    const roomId = canonical?.roomId ?? (meta.floor === 0 ? 'office_open_space' : `floor_${meta.floor}`);
+    const roomId =
+      canonical?.roomId ?? (meta.floor === 0 ? 'office_open_space' : `floor_${meta.floor}`);
     const roomName = room?.name ?? (meta.floor > 0 ? `Andar ${meta.floor + 1}` : 'Escritório');
     const occupant = occupantByWs.get(wsId) ?? null;
     const isOccupiedByOther = Boolean(
@@ -580,10 +604,7 @@ export function upsertRoomOverride(
   };
 }
 
-export function removeRoomOverride(
-  config: OfficeSpaceConfig,
-  roomId: string
-): OfficeSpaceConfig {
+export function removeRoomOverride(config: OfficeSpaceConfig, roomId: string): OfficeSpaceConfig {
   return {
     floorAssignments: [...config.floorAssignments],
     roomOverrides: config.roomOverrides.filter(r => r.roomId !== roomId),

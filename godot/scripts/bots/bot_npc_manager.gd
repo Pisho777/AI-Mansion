@@ -863,17 +863,17 @@ func _allocate_office_fallback_slot(bot_key: String, view: Dictionary, taken: Ar
 				candidates.append(Vector3(px, y_off, pz))
 
 	# Open-aisle Office HQ positions across Open Space, Lobby, War Room, Coffee Lounge, Exec Corridor.
-	for x in [51.2, 53.0, 60.0, 62.0, 68.8]:
-		for z in [0.8, 6.0, 11.2]:
+	for x in [93.2, 95.0, 102.0, 104.0, 110.8]:
+		for z in [-17.2, -12.0, -6.8]:
 			candidates.append(Vector3(x, y_off, z))
-	for x in [57.5, 59.5, 61.5, 63.5, 65.0]:
-		for z in [13.0, 15.0, 16.5]:
+	for x in [99.5, 101.5, 103.5, 105.5, 107.0]:
+		for z in [-5.0, -3.0, -1.5]:
 			candidates.append(Vector3(x, y_off, z))
-	for x in [48.0, 50.0, 52.0, 54.0]:
-		for z in [13.0, 16.8]:
+	for x in [90.0, 92.0, 94.0, 96.0]:
+		for z in [-5.0, -1.2]:
 			candidates.append(Vector3(x, y_off, z))
-	for x in [67.0, 69.0, 71.0]:
-		for z in [13.5, 16.5]:
+	for x in [109.0, 111.0, 113.0]:
+		for z in [-4.5, -1.5]:
 			candidates.append(Vector3(x, y_off, z))
 
 	for i in range(candidates.size()):
@@ -885,11 +885,11 @@ func _allocate_office_fallback_slot(bot_key: String, view: Dictionary, taken: Ar
 
 	# Dense deterministic grid inside Office HQ Open Space + Lobby if > 60 bots.
 	var n := _slots.size()
-	var pos_grid := Vector3(60.0, y_off, 6.0)
+	var pos_grid := Vector3(102.0, y_off, -12.0)
 	for _attempt in range(256):
-		pos_grid = Vector3(50.8 + float(n % 18) * 1.05, y_off, 0.8 + floorf(float(n) / 18.0) * 1.05)
-		if pos_grid.z > 17.0:
-			pos_grid.z = 1.0 + fmod(pos_grid.z, 15.5)
+		pos_grid = Vector3(92.8 + float(n % 18) * 1.05, y_off, -17.2 + floorf(float(n) / 18.0) * 1.05)
+		if pos_grid.z > -1.0:
+			pos_grid.z = -17.0 + fmod(pos_grid.z + 18.0, 15.5)
 		n += 1
 		if _is_free(pos_grid, taken):
 			break

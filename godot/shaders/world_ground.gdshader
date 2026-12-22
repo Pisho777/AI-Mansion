@@ -8,7 +8,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/terrain_paths.gdshaderinc"
 
 // Openings for pools and basements: xz from, xz to. Exact, whatever the mesh is.
-uniform vec4 holes[8];
+uniform vec4 holes[24];
 uniform int hole_count = 0;
 
 varying vec3 v_world;

@@ -1123,15 +1123,15 @@ func _build_perimeter_and_gates(g: Node3D) -> void:
 
 	# 3 Automated Sliding Gates (AnimatableBody3D leaves stay transparent to NavMesh)
 	var gate_s := AutoGate.new()
-	gate_s.setup("AutoGate_South", Vector3(0.0, 0.0, z_s), "x", 5.0, mats, "Portão Principal (Avenida)")
+	gate_s.setup("AutoGate_South", Vector3(0.0, 0.0, z_s), "x", 5.0, mats, "Portão Principal (Estrada)")
 	g.add_child(gate_s)
 
 	var gate_e := AutoGate.new()
-	gate_e.setup("AutoGate_East", Vector3(x_e, 0.0, 2.5), "z", 3.4, mats, "Portão Leste (Alameda HQ)")
+	gate_e.setup("AutoGate_East", Vector3(x_e, 0.0, 2.5), "z", 3.4, mats, "Portão Leste (Ponte e Escritório)")
 	g.add_child(gate_e)
 
 	var gate_w := AutoGate.new()
-	gate_w.setup("AutoGate_West", Vector3(x_w, 0.0, 0.0), "z", 3.2, mats, "Portão Oeste (Pomar)")
+	gate_w.setup("AutoGate_West", Vector3(x_w, 0.0, 0.0), "z", 3.2, mats, "Portão Oeste (Bosque)")
 	g.add_child(gate_w)
 
 

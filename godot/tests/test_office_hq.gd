@@ -2,10 +2,10 @@ extends SceneTree
 
 ## Headless E2E & unit verification for City Campus + AI MANSION Sede Corporativa (Escritório HQ — 1º Andar):
 ## 1. OfficeHQPlan 728 m² layout, 15 rooms, doors & expanded 15x11 EstateLotMap + legacy save preservation.
-## 2. Real main.tscn runtime build: room labels, all 26 workstations + War Room + Lounge + Alameda seats.
-## 3. Seat facing alignment, NavMesh + physics stand-up clearance for all Office HQ + Alameda seats.
-## 4. Walkable NavMesh routes: Mansion <-> Alameda <-> Office HQ <-> Avenida Principal.
-## 5. Grass exclusion across Office footprint, Alameda, and Avenida; SmartWalls floor_1 inside Office HQ.
+## 2. Real main.tscn runtime build: room labels, all 26 workstations + War Room + Lounge + map seats.
+## 3. Seat facing alignment, NavMesh + physics stand-up clearance for all Office HQ + map seats.
+## 4. Walkable NavMesh routes: Mansion <-> bridge <-> Office HQ.
+## 5. Grass exclusion across Office footprint and paths; SmartWalls floor_1 inside Office HQ.
 ## 6. Hierarchy-based workstation allocation & SessionBotNPC walk -> sit -> stand flow.
 ## Run: Godot_v4.7.2-stable_win64_console.exe --headless --path godot -s res://tests/test_office_hq.gd
 
@@ -59,7 +59,7 @@ func _run() -> void:
 	# ----------------------------------------------------------
 	# 1. Plan & Expanded EstateLotMap unit checks
 	# ----------------------------------------------------------
-	_assert(OfficeHQPlanScript.FOOTPRINT == Rect2(46.0, -8.0, 28.0, 26.0), "OfficeHQPlan footprint is 28x26 m at X[46..74], Z[-8..18]")
+	_assert(OfficeHQPlanScript.FOOTPRINT == Rect2(88.0, -26.0, 28.0, 26.0), "OfficeHQPlan footprint is 28x26 m at X[88..116], Z[-26..0]")
 	_assert(OfficeHQPlanScript.ROOMS.size() == 15, "OfficeHQPlan defines all 15 ground-floor rooms (%d)" % OfficeHQPlanScript.ROOMS.size())
 	var total_area := 0.0
 	for r_any in OfficeHQPlanScript.ROOMS:
@@ -67,14 +67,17 @@ func _run() -> void:
 		for rect: Rect2 in (r[4] as Array):
 			total_area += rect.size.x * rect.size.y
 	_assert(is_equal_approx(total_area, 728.0), "15 Office HQ rooms tile exact 728.0 m² floorplate (%.1f)" % total_area)
-	_assert(OfficeHQPlanScript.is_inside_office(Vector3(60.0, 0.5, 6.0)), "Center of Open Space is inside Office HQ")
-	_assert(OfficeHQPlanScript.room_at(69.0, -4.0) == "office_ceo_suite", "Room lookup resolves Sala do Chefe")
+	_assert(OfficeHQPlanScript.is_inside_office(Vector3(102.0, 0.5, -12.0)), "Center of Open Space is inside Office HQ")
+	_assert(OfficeHQPlanScript.room_at(111.0, -22.0) == "office_ceo_suite", "Room lookup resolves Sala do Chefe")
 	_assert(OfficeHQPlanScript.display_name("office_ceo_suite") == "Sala do Chefe", "Display name translates office_ceo_suite")
 
 	var lot_map := EstateLotMap.new()
 	lot_map.setup_default()
 	_assert(lot_map.lots.size() == 165 and lot_map.count_unlocked() == 54, "City-ready EstateLotMap initializes 165 lots with 54 core lots")
-	_assert(lot_map.is_point_unlocked(60.0, 6.0) and lot_map.is_point_unlocked(37.0, 5.0) and lot_map.is_point_unlocked(20.0, 35.0), "Office HQ, Alameda Central, and Avenida Principal start unlocked")
+	lot_map.build_area = WorldMapLayout.yards()
+	EstateLotMap.active = lot_map
+	_assert(EstateLotMap.is_point_buildable(102.0, -27.0) and not EstateLotMap.is_point_buildable(57.0, 12.0), "It is possible to build in the yard of the office, not on the bridge")
+	lot_map.build_area = []
 	# Legacy save migration must keep starter campus unlocked
 	var legacy_saved := {
 		"version": 1,
@@ -101,7 +104,7 @@ func _run() -> void:
 	main_node.set("_persist_state_enabled", false)
 	root.add_child(main_node)
 	await process_frame
-	main_node.call("load_environment", "continuous_estate", Vector3(38.0, 0.0, 5.0), false)
+	main_node.call("load_environment", "continuous_estate", Vector3(86.4, 0.0, -7.5), false)
 	await process_frame
 	await physics_frame
 	await physics_frame
@@ -124,10 +127,10 @@ func _run() -> void:
 			await physics_frame
 
 	# Room labels
-	_assert(MansionEnvironmentBuilder.get_room_label_for_position(Vector3(69.0, 0.5, -4.0)) == "Sede Corporativa — Sala do Chefe", "Room label identifies Sala do Chefe")
-	_assert(MansionEnvironmentBuilder.get_room_label_for_position(Vector3(60.0, 0.5, 6.0)) == "Sede Corporativa — Área de IAs Conjuntas (Open Space)", "Room label identifies Open Space")
-	_assert(MansionEnvironmentBuilder.get_room_label_for_position(Vector3(38.0, 0.0, 5.0)) == "Cidade — Alameda Central", "Room label identifies Alameda Central")
-	_assert(MansionEnvironmentBuilder.get_room_label_for_position(Vector3(35.0, 0.0, 35.0)) == "Cidade — Avenida Principal", "Room label identifies Avenida Principal")
+	_assert(MansionEnvironmentBuilder.get_room_label_for_position(Vector3(111.0, 0.5, -22.0)) == "Sede Corporativa — Sala do Chefe", "Room label identifies Sala do Chefe")
+	_assert(MansionEnvironmentBuilder.get_room_label_for_position(Vector3(102.0, 0.5, -12.0)) == "Sede Corporativa — Área de IAs Conjuntas (Open Space)", "Room label identifies Open Space")
+	_assert(MansionEnvironmentBuilder.get_room_label_for_position(Vector3(57.0, 3.6, 12.0)) == "Mapa — Ponte do Rio", "Room label identifies the bridge")
+	_assert(MansionEnvironmentBuilder.get_room_label_for_position(Vector3(103.0, 0.0, 9.5)) == "Mapa — Praça do Escritório", "Room label identifies the square of the office")
 
 	# Workstations
 	var ws_nodes := get_nodes_in_group("office_workstations")
@@ -174,7 +177,7 @@ func _run() -> void:
 	)
 
 	# ----------------------------------------------------------
-	# 3. Seat alignment & NavMesh/Physics stand-up safety for Office HQ + Alameda seats
+	# 3. Seat alignment & NavMesh/Physics stand-up safety for Office HQ + map seats
 	# ----------------------------------------------------------
 	var office_seats := 0
 	var seat_safety_ok := true
@@ -213,32 +216,32 @@ func _run() -> void:
 			seat_safety_ok = false
 			push_error("Office seat %s stand point blocked: %s" % [seat.name, str(res)])
 	probe_life.free()
-	_assert(office_seats >= 48, "Office HQ + Alameda contain >= 48 interactive seats (%d)" % office_seats)
-	_assert(seat_safety_ok, "Every Office HQ + Alameda seat resolves a physically clear stand-up point")
+	_assert(office_seats >= 48, "Office HQ + map contain >= 48 interactive seats (%d)" % office_seats)
+	_assert(seat_safety_ok, "Every Office HQ + map seat resolves a physically clear stand-up point")
 
 	# ----------------------------------------------------------
-	# 4. Walkable NavMesh routes across Mansion <-> Alameda <-> Office HQ <-> Avenida
+	# 4. Walkable NavMesh routes across Mansion <-> bridge <-> Office HQ
 	# ----------------------------------------------------------
 	var route_alameda := NavigationServer3D.map_get_path(
 		nav_map,
 		Vector3(24.5, 0.5, 4.0),
-		Vector3(67.5, 0.5, -4.0),
+		Vector3(109.5, 0.5, -22.0),
 		true
 	)
 	_assert(
-		route_alameda.size() > 2 and route_alameda[route_alameda.size() - 1].distance_to(Vector3(67.5, 0.5, -4.0)) < 1.2,
-		"NavMesh connects Mansion East -> Alameda Central -> Office West Ramp -> Sala do Chefe (%d pts)" % route_alameda.size()
+		route_alameda.size() > 2 and route_alameda[route_alameda.size() - 1].distance_to(Vector3(109.5, 0.5, -22.0)) < 1.2,
+		"NavMesh connects Mansion East -> Bridge -> Office West Ramp -> Sala do Chefe (%d pts)" % route_alameda.size()
 	)
 
 	var route_avenue := NavigationServer3D.map_get_path(
 		nav_map,
 		Vector3(0.0, 0.0, 29.0),
-		Vector3(52.5, 0.5, 13.0),
+		Vector3(94.5, 0.5, -5.0),
 		true
 	)
 	_assert(
-		route_avenue.size() > 2 and route_avenue[route_avenue.size() - 1].distance_to(Vector3(52.5, 0.5, 13.0)) < 1.2,
-		"NavMesh connects Mansion South Gate -> Avenida Principal -> Office South Ramp -> War Room (%d pts)" % route_avenue.size()
+		route_avenue.size() > 2 and route_avenue[route_avenue.size() - 1].distance_to(Vector3(94.5, 0.5, -5.0)) < 1.2,
+		"NavMesh connects Mansion South Gate -> Bridge -> Office South Ramp -> War Room (%d pts)" % route_avenue.size()
 	)
 
 	# ----------------------------------------------------------
@@ -251,18 +254,14 @@ func _run() -> void:
 			var p2 := Vector2(gp.x, gp.z)
 			if OfficeHQPlanScript.FOOTPRINT.grow(-0.1).has_point(p2):
 				bad_grass += 1
-			elif Rect2(35.0, -10.5, 4.0, 40.5).has_point(p2):
+			elif WorldMapLayout.YARD_PATHS.any(func(r: Rect2) -> bool: return r.grow(-0.4).has_point(p2)):
 				bad_grass += 1
-			elif Rect2(39.0, 9.0, 5.6, 3.0).has_point(p2):
-				bad_grass += 1
-			elif Rect2(-30.0, 30.0, 108.0, 10.0).has_point(p2):
-				bad_grass += 1
-	_assert(grass != null and bad_grass == 0, "No grass tufts intrude into Office HQ floorplate, Alameda Spine, or City Avenue (%d bad)" % bad_grass)
+	_assert(grass != null and bad_grass == 0, "No grass tufts intrude into Office HQ floorplate or the paths of the yards (%d bad)" % bad_grass)
 
 	var walls := main_node.get_node("SmartWallSystem") as SmartWallSystem
 	var rig := main_node.get("cam_rig") as IsometricCameraRig
 	rig.set_mode_by_name("follow", false)
-	master.global_position = Vector3(67.5, 0.5, -4.0)
+	master.global_position = Vector3(109.5, 0.5, -22.0)
 	master.velocity = Vector3.ZERO
 	await physics_frame
 	main_node.call("_update_smart_walls", true)

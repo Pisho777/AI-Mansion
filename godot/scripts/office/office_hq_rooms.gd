@@ -2,7 +2,7 @@ class_name OfficeHQRooms
 extends RefCounted
 
 ## Populates all 15 rooms of AI MANSION Sede Corporativa (Office HQ — 1º Andar)
-## plus Alameda Central & Avenida Principal exterior lighting/benches inside the
+## plus the benches and trees outside, at the places of the main map, inside the
 ## BuildingLevels built by MansionArchitecture + OfficeHQArchitecture.
 ##
 ## Every chair/sofa/bench registers in "mansion_seats" with verified seat_info;
@@ -32,9 +32,9 @@ func populate_into(levels: Dictionary) -> void:
 
 func _populate_managers(parent: Node3D) -> void:
 	var specs := [
-		["Room_OfficeMgrCreative", "office_mgr_creative", "office_mgr_01", 49.0, "Usar estação — Gestão Criativa", -1],
-		["Room_OfficeMgrTech", "office_mgr_tech", "office_mgr_02", 55.0, "Usar estação — Gestão Técnica", 1],
-		["Room_OfficeMgrProjects", "office_mgr_projects", "office_mgr_03", 61.0, "Usar estação — Gestão de Projetos", 1],
+		["Room_OfficeMgrCreative", "office_mgr_creative", "office_mgr_01", 91.0, "Usar estação — Gestão Criativa", -1],
+		["Room_OfficeMgrTech", "office_mgr_tech", "office_mgr_02", 97.0, "Usar estação — Gestão Técnica", 1],
+		["Room_OfficeMgrProjects", "office_mgr_projects", "office_mgr_03", 103.0, "Usar estação — Gestão de Projetos", 1],
 	]
 	for sp in specs:
 		var g := _group(parent, str(sp[0]))
@@ -43,40 +43,40 @@ func _populate_managers(parent: Node3D) -> void:
 		var cx := float(sp[3])
 		var side_sign := int(sp[5])
 
-		var desk_pos := Vector3(cx, 0.0, -5.15)
-		var chair_pos := Vector3(cx, 0.0, -6.25)
+		var desk_pos := Vector3(cx, 0.0, -23.15)
+		var chair_pos := Vector3(cx, 0.0, -24.25)
 		_spawn_workstation(g, ws_id, "manager", room_id, desk_pos, chair_pos, desk_pos, str(sp[4]), true)
 
 		# Two visitor chairs facing the manager across the desk
-		_spawn_seat(g, "%s_VisitorW" % ws_id, "chair.glb", Vector3(cx - 0.85, 0.0, -4.05), desk_pos, "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
-		_spawn_seat(g, "%s_VisitorE" % ws_id, "chair.glb", Vector3(cx + 0.85, 0.0, -4.05), desk_pos, "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
+		_spawn_seat(g, "%s_VisitorW" % ws_id, "chair.glb", Vector3(cx - 0.85, 0.0, -22.05), desk_pos, "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
+		_spawn_seat(g, "%s_VisitorE" % ws_id, "chair.glb", Vector3(cx + 0.85, 0.0, -22.05), desk_pos, "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
 
 		# Side bookshelf / Kanban board
 		var wall_x := cx + float(side_sign) * 2.55
 		var rot_deg := -90.0 if side_sign > 0 else 90.0
-		_spawn_glb(g, "%s_Shelf" % ws_id, "furniture_bookshelf_tall.glb", Vector3(wall_x, 0.0, -5.6), rot_deg, Vector3(0.85, 0.9, 0.85), Vector3(1.7, 2.5, 0.5))
+		_spawn_glb(g, "%s_Shelf" % ws_id, "furniture_bookshelf_tall.glb", Vector3(wall_x, 0.0, -23.6), rot_deg, Vector3(0.85, 0.9, 0.85), Vector3(1.7, 2.5, 0.5))
 		if room_id == "office_mgr_projects":
-			_spawn_kanban_board(g, Vector3(63.82, 1.85, -5.0))
+			_spawn_kanban_board(g, Vector3(105.82, 1.85, -23.0))
 
 
 func _populate_ceo_suite(parent: Node3D) -> void:
 	var g := _group(parent, "Room_OfficeCEOSuite")
-	var desk_pos := Vector3(67.2, 0.0, -5.0)
-	var chair_pos := Vector3(67.2, 0.0, -6.35)
+	var desk_pos := Vector3(109.2, 0.0, -23.0)
+	var chair_pos := Vector3(109.2, 0.0, -24.35)
 	_spawn_workstation(g, "office_ceo_desk", "chief", "office_ceo_suite", desk_pos, chair_pos, desk_pos, "Usar estação Executiva (Chefe)", true, "furniture_tech_desk.glb", Vector3(2.3, 1.0, 1.0))
 
 	# Bookshelves & decor along walls
-	_spawn_glb(g, "CEO_Shelf_N", "furniture_bookshelf_tall.glb", Vector3(71.2, 0.0, -7.55), 0.0, Vector3.ONE, Vector3(2.0, 2.8, 0.5))
-	_spawn_glb(g, "CEO_Globe", "decor_globe_stand.glb", Vector3(64.8, 0.0, -7.1), 0.0, Vector3.ONE, Vector3(0.6, 1.1, 0.6))
-	_spawn_glb(g, "CEO_Plant", "plant_pot.glb", Vector3(73.1, 0.0, -7.1), 0.0, Vector3(1.15, 1.15, 1.15), Vector3(0.5, 0.8, 0.5))
-	_spawn_glb(g, "CEO_Lamp", "lamp_floor.glb", Vector3(73.2, 0.0, -0.7), 0.0, Vector3.ONE, Vector3(0.45, 1.8, 0.45))
+	_spawn_glb(g, "CEO_Shelf_N", "furniture_bookshelf_tall.glb", Vector3(113.2, 0.0, -25.55), 0.0, Vector3.ONE, Vector3(2.0, 2.8, 0.5))
+	_spawn_glb(g, "CEO_Globe", "decor_globe_stand.glb", Vector3(106.8, 0.0, -25.1), 0.0, Vector3.ONE, Vector3(0.6, 1.1, 0.6))
+	_spawn_glb(g, "CEO_Plant", "plant_pot.glb", Vector3(115.1, 0.0, -25.1), 0.0, Vector3(1.15, 1.15, 1.15), Vector3(0.5, 0.8, 0.5))
+	_spawn_glb(g, "CEO_Lamp", "lamp_floor.glb", Vector3(115.2, 0.0, -18.7), 0.0, Vector3.ONE, Vector3(0.45, 1.8, 0.45))
 
 	# Executive meeting lounge on east side
-	var lounge_table := Vector3(70.8, 0.0, -3.5)
+	var lounge_table := Vector3(112.8, 0.0, -21.5)
 	_spawn_glb(g, "CEO_LoungeTable", "table_round.glb", lounge_table, 0.0, Vector3(0.95, 0.72, 0.95), Vector3(0.95, 0.65, 0.95))
-	_spawn_seat(g, "CEO_Sofa", "furniture_sofa_emerald.glb", Vector3(72.6, 0.0, -3.5), lounge_table, "sofa", Vector3(0.9, 1.0, 0.9), Vector3(2.0, 0.9, 0.9))
-	_spawn_seat(g, "CEO_Armchair_N", "furniture_armchair_velvet.glb", Vector3(70.8, 0.0, -5.3), lounge_table, "armchair", Vector3.ONE, Vector3(0.9, 1.0, 0.9))
-	_spawn_seat(g, "CEO_Armchair_S", "furniture_armchair_velvet.glb", Vector3(70.8, 0.0, -1.7), lounge_table, "armchair", Vector3.ONE, Vector3(0.9, 1.0, 0.9))
+	_spawn_seat(g, "CEO_Sofa", "furniture_sofa_emerald.glb", Vector3(114.6, 0.0, -21.5), lounge_table, "sofa", Vector3(0.9, 1.0, 0.9), Vector3(2.0, 0.9, 0.9))
+	_spawn_seat(g, "CEO_Armchair_N", "furniture_armchair_velvet.glb", Vector3(112.8, 0.0, -23.3), lounge_table, "armchair", Vector3.ONE, Vector3(0.9, 1.0, 0.9))
+	_spawn_seat(g, "CEO_Armchair_S", "furniture_armchair_velvet.glb", Vector3(112.8, 0.0, -19.7), lounge_table, "armchair", Vector3.ONE, Vector3(0.9, 1.0, 0.9))
 
 
 # ---------------------------------------------------------------- open space (4 islands x 4 = 16)
@@ -84,10 +84,10 @@ func _populate_ceo_suite(parent: Node3D) -> void:
 func _populate_open_space(parent: Node3D) -> void:
 	var g := _group(parent, "Room_OfficeOpenSpace")
 	var islands := [
-		["NW", 55.0, 3.1],
-		["NE", 65.0, 3.1],
-		["SW", 55.0, 8.9],
-		["SE", 65.0, 8.9],
+		["NW", 97.0, -14.9],
+		["NE", 107.0, -14.9],
+		["SW", 97.0, -9.1],
+		["SE", 107.0, -9.1],
 	]
 	var ws_idx := 1
 	for isl in islands:
@@ -117,17 +117,17 @@ func _populate_open_space(parent: Node3D) -> void:
 func _populate_focus_booths(parent: Node3D) -> void:
 	var g := _group(parent, "Room_OfficeFocusBooths")
 	var booths := [
-		["office_focus_01", "office_focus_1", 1.5, 1],
-		["office_focus_02", "office_focus_2", 4.5, 2],
-		["office_focus_03", "office_focus_3", 7.5, 3],
+		["office_focus_01", "office_focus_1", -16.5, 1],
+		["office_focus_02", "office_focus_2", -13.5, 2],
+		["office_focus_03", "office_focus_3", -10.5, 3],
 	]
 	for b in booths:
 		var ws_id := str(b[0])
 		var room_id := str(b[1])
 		var cz := float(b[2])
 		var num := int(b[3])
-		var desk_pos := Vector3(46.85, 0.0, cz)
-		var chair_pos := Vector3(47.95, 0.0, cz)
+		var desk_pos := Vector3(88.85, 0.0, cz)
+		var chair_pos := Vector3(89.95, 0.0, cz)
 		_spawn_workstation(g, ws_id, "focus", room_id, desk_pos, chair_pos, desk_pos, "Usar Cabine de Foco %d" % num, true)
 
 
@@ -136,98 +136,83 @@ func _populate_focus_booths(parent: Node3D) -> void:
 func _populate_qa_and_servers(parent: Node3D) -> void:
 	var g_qa := _group(parent, "Room_OfficeQARoom")
 	for idx in [1, 2]:
-		var cz := 1.5 if idx == 1 else 4.5
+		var cz := -16.5 if idx == 1 else -13.5
 		var ws_id := "office_qa_%02d" % idx
-		var desk_pos := Vector3(73.15, 0.0, cz)
-		var chair_pos := Vector3(72.05, 0.0, cz)
+		var desk_pos := Vector3(115.15, 0.0, cz)
+		var chair_pos := Vector3(114.05, 0.0, cz)
 		_spawn_workstation(g_qa, ws_id, "reviewer", "office_qa_room", desk_pos, chair_pos, desk_pos, "Usar Estação QA / Revisão %d" % idx, true)
 
 	var g_srv := _group(parent, "Room_OfficeServerRoom")
 	for i in range(3):
-		var sz := 7.4 + float(i) * 1.6
-		_spawn_server_rack(g_srv, "OfficeServerRack_%d" % i, Vector3(73.15, 0.0, sz))
-	_rooms._info(g_srv, "Info_OfficeServers", "Servidores / Infra", "Racks de computação local, logs da mansão e telemetria do Escritório HQ.", Vector3(71.8, 0.0, 9.0))
+		var sz := -10.6 + float(i) * 1.6
+		_spawn_server_rack(g_srv, "OfficeServerRack_%d" % i, Vector3(115.15, 0.0, sz))
+	_rooms._info(g_srv, "Info_OfficeServers", "Servidores / Infra", "Racks de computação local, logs da mansão e telemetria do Escritório HQ.", Vector3(113.8, 0.0, -9.0))
 
 
 # ---------------------------------------------------------------- war room, lobby & coffee lounge
 
 func _populate_war_room(parent: Node3D) -> void:
 	var g := _group(parent, "Room_OfficeWarRoom")
-	var table_pos := Vector3(51.2, 0.0, 15.0)
+	var table_pos := Vector3(93.2, 0.0, -3.0)
 	_spawn_glb(g, "WarRoom_Table", "furniture_dining_table.glb", table_pos, 0.0, Vector3(1.06, 1.0, 1.0), Vector3(3.6, 0.8, 1.3))
 	for i in range(4):
-		var cx := 49.55 + float(i) * 1.1
-		_spawn_seat(g, "WarRoom_Chair_N_%d" % i, "furniture_dining_chair.glb", Vector3(cx, 0.0, 13.85), Vector3(cx, 0.0, 15.0), "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
-		_spawn_seat(g, "WarRoom_Chair_S_%d" % i, "furniture_dining_chair.glb", Vector3(cx, 0.0, 16.15), Vector3(cx, 0.0, 15.0), "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
+		var cx := 91.55 + float(i) * 1.1
+		_spawn_seat(g, "WarRoom_Chair_N_%d" % i, "furniture_dining_chair.glb", Vector3(cx, 0.0, -4.15), Vector3(cx, 0.0, -3.0), "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
+		_spawn_seat(g, "WarRoom_Chair_S_%d" % i, "furniture_dining_chair.glb", Vector3(cx, 0.0, -1.85), Vector3(cx, 0.0, -3.0), "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
 	# Presentation screen on west wall + floor lamp
-	_spawn_wall_screen(g, Vector3(46.22, 1.9, 15.0))
-	_spawn_glb(g, "WarRoom_Lamp", "lamp_floor.glb", Vector3(46.8, 0.0, 17.2), 0.0, Vector3.ONE, Vector3(0.45, 1.8, 0.45))
+	_spawn_wall_screen(g, Vector3(88.22, 1.9, -3.0))
+	_spawn_glb(g, "WarRoom_Lamp", "lamp_floor.glb", Vector3(88.8, 0.0, -0.8), 0.0, Vector3.ONE, Vector3(0.45, 1.8, 0.45))
 
 
 func _populate_lobby(parent: Node3D) -> void:
 	var g := _group(parent, "Room_OfficeLobby")
-	var desk_pos := Vector3(61.0, 0.0, 14.7)
-	var chair_pos := Vector3(61.0, 0.0, 13.65)
+	var desk_pos := Vector3(103.0, 0.0, -3.3)
+	var chair_pos := Vector3(103.0, 0.0, -4.35)
 	_spawn_workstation(g, "office_reception_01", "reception", "office_lobby", desk_pos, chair_pos, desk_pos, "Usar Recepção", true)
 
 	# Waiting sofas & planters framing the main south entrance
-	_spawn_seat(g, "Lobby_Sofa_W", "sofa.glb", Vector3(57.5, 0.0, 16.8), Vector3(61.0, 0.0, 15.0), "sofa", Vector3(0.95, 1.0, 0.95), Vector3(1.85, 0.9, 0.9))
-	_spawn_seat(g, "Lobby_Sofa_E", "sofa.glb", Vector3(64.5, 0.0, 16.8), Vector3(61.0, 0.0, 15.0), "sofa", Vector3(0.95, 1.0, 0.95), Vector3(1.85, 0.9, 0.9))
-	_spawn_glb(g, "Lobby_Plant_W", "plant_pot.glb", Vector3(56.7, 0.0, 12.7), 0.0, Vector3(1.15, 1.15, 1.15), Vector3(0.5, 0.8, 0.5))
-	_spawn_glb(g, "Lobby_Plant_E", "plant_pot.glb", Vector3(65.3, 0.0, 12.7), 0.0, Vector3(1.15, 1.15, 1.15), Vector3(0.5, 0.8, 0.5))
+	_spawn_seat(g, "Lobby_Sofa_W", "sofa.glb", Vector3(99.5, 0.0, -1.2), Vector3(103.0, 0.0, -3.0), "sofa", Vector3(0.95, 1.0, 0.95), Vector3(1.85, 0.9, 0.9))
+	_spawn_seat(g, "Lobby_Sofa_E", "sofa.glb", Vector3(106.5, 0.0, -1.2), Vector3(103.0, 0.0, -3.0), "sofa", Vector3(0.95, 1.0, 0.95), Vector3(1.85, 0.9, 0.9))
+	_spawn_glb(g, "Lobby_Plant_W", "plant_pot.glb", Vector3(98.7, 0.0, -5.3), 0.0, Vector3(1.15, 1.15, 1.15), Vector3(0.5, 0.8, 0.5))
+	_spawn_glb(g, "Lobby_Plant_E", "plant_pot.glb", Vector3(107.3, 0.0, -5.3), 0.0, Vector3(1.15, 1.15, 1.15), Vector3(0.5, 0.8, 0.5))
 
 
 func _populate_coffee_lounge(parent: Node3D) -> void:
 	var g := _group(parent, "Room_OfficeCoffeeLounge")
-	_spawn_glb(g, "CoffeeLounge_Counter", "furniture_kitchen_island.glb", Vector3(72.7, 0.0, 15.0), 90.0, Vector3(0.9, 0.95, 0.85), Vector3(2.0, 0.95, 0.9))
-	_spawn_glb(g, "CoffeeLounge_Machine", "coffee_machine.glb", Vector3(72.7, 0.92, 15.0), -90.0, Vector3.ONE)
-	_rooms._spawn_anchor(g, "Anchor_OfficeCoffee", "Preparar café (Escritório)", Vector3(71.65, 0.0, 15.0), Vector3.ZERO, "east", "working")
+	_spawn_glb(g, "CoffeeLounge_Counter", "furniture_kitchen_island.glb", Vector3(114.7, 0.0, -3.0), 90.0, Vector3(0.9, 0.95, 0.85), Vector3(2.0, 0.95, 0.9))
+	_spawn_glb(g, "CoffeeLounge_Machine", "coffee_machine.glb", Vector3(114.7, 0.92, -3.0), -90.0, Vector3.ONE)
+	_rooms._spawn_anchor(g, "Anchor_OfficeCoffee", "Preparar café (Escritório)", Vector3(113.65, 0.0, -3.0), Vector3.ZERO, "east", "working")
 
-	var cafe_table := Vector3(68.6, 0.0, 16.0)
+	var cafe_table := Vector3(110.6, 0.0, -2.0)
 	_spawn_glb(g, "CoffeeLounge_Table", "table_round.glb", cafe_table, 0.0, Vector3(0.9, 0.78, 0.9), Vector3(0.9, 0.75, 0.9))
-	_spawn_seat(g, "CoffeeLounge_Chair_W", "furniture_dining_chair.glb", Vector3(67.5, 0.0, 16.0), cafe_table, "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
-	_spawn_seat(g, "CoffeeLounge_Chair_E", "furniture_dining_chair.glb", Vector3(69.7, 0.0, 16.0), cafe_table, "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
-	_spawn_seat(g, "CoffeeLounge_Sofa", "furniture_sofa_emerald.glb", Vector3(70.2, 0.0, 13.3), Vector3(70.2, 0.0, 16.0), "sofa", Vector3(0.9, 1.0, 0.9), Vector3(2.0, 0.9, 0.9))
-	_spawn_glb(g, "CoffeeLounge_Plant", "plant_pot.glb", Vector3(66.7, 0.0, 17.3), 0.0, Vector3.ONE, Vector3(0.5, 0.8, 0.5))
+	_spawn_seat(g, "CoffeeLounge_Chair_W", "furniture_dining_chair.glb", Vector3(109.5, 0.0, -2.0), cafe_table, "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
+	_spawn_seat(g, "CoffeeLounge_Chair_E", "furniture_dining_chair.glb", Vector3(111.7, 0.0, -2.0), cafe_table, "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
+	_spawn_seat(g, "CoffeeLounge_Sofa", "furniture_sofa_emerald.glb", Vector3(112.2, 0.0, -4.7), Vector3(112.2, 0.0, -2.0), "sofa", Vector3(0.9, 1.0, 0.9), Vector3(2.0, 0.9, 0.9))
+	_spawn_glb(g, "CoffeeLounge_Plant", "plant_pot.glb", Vector3(108.7, 0.0, -0.7), 0.0, Vector3.ONE, Vector3(0.5, 0.8, 0.5))
 
 
-# ---------------------------------------------------------------- exterior alameda & boulevard
+# ---------------------------------------------------------------- outside, on the main map
 
 func _populate_city_exterior(parent: Node3D) -> void:
 	var g := _group(parent, "Exterior_CityCampus")
-	var lamps := [
-		Vector3(34.6, 0.0, 0.5),
-		Vector3(34.6, 0.0, 13.5),
-		Vector3(39.4, 0.0, 7.5),
-		Vector3(39.4, 0.0, 24.0),
-		Vector3(57.8, 0.0, 22.0),
-		Vector3(64.2, 0.0, 22.0),
-		Vector3(18.0, 0.0, 30.2),
-		Vector3(38.0, 0.0, 30.2),
-		Vector3(58.0, 0.0, 30.2),
-		Vector3(74.0, 0.0, 30.2),
-	]
-	for p: Vector3 in lamps:
-		_spawn_glb(g, "CityLamp_%d_%d" % [int(p.x), int(p.z)], "streetlamp.glb", p, 0.0, Vector3.ONE, Vector3(0.4, 2.4, 0.4))
-		_rooms._spawn_light(g, "CityLampGlow_%d_%d" % [int(p.x), int(p.z)], p + Vector3(0.0, 2.2, 0.0), Color(1.0, 0.80, 0.46), 1.35, 7.5)
+	# Benches at the views of the map: place, and what they face.
+	for b: Array in [
+		["Belvedere", Vector2(45.2, -41.7), Vector2(55.0, -36.0)],
+		["Falls", Vector2(78.1, -58.4), Vector2(70.0, -64.0)],
+		["Plaza_W", Vector2(98.8, 9.5), Vector2(103.0, 9.5)],
+		["Plaza_E", Vector2(107.2, 9.5), Vector2(103.0, 9.5)],
+		["Bridge", Vector2(33.0, 17.4), Vector2(57.0, 12.0)],
+		["Pier", Vector2(76.6, 71.0), Vector2(72.0, 62.0)],
+	]:
+		var p: Vector2 = b[1]
+		var y := WorldLandData.get_data().height(p)
+		_spawn_seat(g, "MapBench_%s" % b[0], "bench_garden.glb", Vector3(p.x, y, p.y), Vector3(b[2].x, y, b[2].y), "bench", Vector3.ONE, Vector3(1.5, 0.9, 0.9))
 
-	# Rest benches along the Alameda Central promenade
-	_spawn_seat(g, "AlamedaBench_N", "bench_garden.glb", Vector3(34.1, 0.0, 6.0), Vector3(37.0, 0.0, 6.0), "bench", Vector3.ONE, Vector3(1.5, 0.9, 0.9))
-	_spawn_seat(g, "AlamedaBench_S", "bench_garden.glb", Vector3(39.9, 0.0, 20.0), Vector3(37.0, 0.0, 20.0), "bench", Vector3.ONE, Vector3(1.5, 0.9, 0.9))
-
-	# Trees & bushes framing the Office HQ perimeter
+	# Trees at the corners of the yard.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9182
-	var trees := [
-		[Vector3(44.2, 0.0, -14.0), "OfficeTree_NW"],
-		[Vector3(58.0, 0.0, -14.5), "OfficeTree_N"],
-		[Vector3(75.5, 0.0, -13.5), "OfficeTree_NE"],
-		[Vector3(76.5, 0.0, 6.0), "OfficeTree_E"],
-		[Vector3(75.5, 0.0, 25.0), "OfficeTree_SE"],
-		[Vector3(44.5, 0.0, 25.5), "OfficeTree_SW"],
-	]
-	for t in trees:
-		NatureProps.tree(g, t[0] as Vector3, rng, false, str(t[1]))
+	for t: Array in [[Vector3(86.6, 0.0, 1.4), "OfficeTree_SW"], [Vector3(118.0, 0.0, 1.6), "OfficeTree_SE"], [Vector3(118.2, 0.0, -27.6), "OfficeTree_NE"], [Vector3(86.4, 0.0, -27.8), "OfficeTree_NW"]]:
+		NatureProps.tree(g, t[0], rng, false, str(t[1]))
 
 
 # ---------------------------------------------------------------- workstation builder helpers

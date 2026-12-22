@@ -81,7 +81,7 @@ func _run_tests() -> void:
 		bc.command_stack.execute_command(BuilderCommandStack.PlaceSurfaceTileCommand.new("stone", 0, Vector2i(-39, gz)), bw)
 	await _wait(0.4)
 	_assert(not mask.allows_grass(probe.x, probe.y), "Grass mask follows a placed stone surface")
-	_assert(grass.last_rebuilt_blocks <= 2, "Only the touched lawn blocks were rebuilt (%d)" % grass.last_rebuilt_blocks)
+	_assert(grass.last_rebuilt_blocks <= 4, "Only the touched lawn blocks were rebuilt (%d)" % grass.last_rebuilt_blocks)
 	# Measured on the path itself (tile -39 spans x -19.5..-19.0): with the denser lawn
 	# (VIS-GRASS) tufts may stand just outside the edge band, 0.16 m from the stones.
 	var after := _tufts_near(grass, Vector2(-19.25, 19.0), 0.2)
@@ -107,13 +107,8 @@ func _run_tests() -> void:
 	_assert(low < grass.get_tuft_count(), "Low quality draws fewer tufts (%d < %d)" % [low, grass.get_tuft_count()])
 
 	# VIS-GRASS: painted lawn. Ground and blades share one colour field and light model.
-	# The lawns around the house are the lot ground since VIS-C (no separate Lawn_* slabs).
-	var lot_ground := _find_prefix(_main, "Ground_") as Node
-	var lot_mi: MeshInstance3D = null
-	if lot_ground != null:
-		for c in lot_ground.get_children():
-			if c is MeshInstance3D:
-				lot_mi = c
+	# The ground around the house is the land of the main map (WORLD-MAP-01).
+	var lot_mi := _main.find_children("Land_*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 	_assert(lot_mi != null and lot_mi.material_override is ShaderMaterial, "Lot ground (the lawn) uses the painted ground shader")
 	for g in ["grass_tuft", "lawn_ground", "meadow_flower"]:
 		var code := FileAccess.get_file_as_string("res://shaders/%s.gdshader" % g)

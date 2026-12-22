@@ -48,6 +48,11 @@ var interior_focus: float = 0.0
 var _tilt_attrs: CameraAttributesPractical = null
 var _tilt_applied := Vector2(-1.0, -1.0)
 
+## Vector2 -> Vector2: nearest point the camera may look at (a map that is not a rectangle).
+var clamp_point: Callable = Callable()
+## Vector3 -> float: height of the ground under the free camera, NAN = keep the height.
+var ground_height: Callable = Callable()
+
 func _ready() -> void:
 	rotation_degrees = Vector3(ISO_PITCH_DEG, _current_yaw_deg, 0.0)
 	if not has_node("Camera3D"):
@@ -266,7 +271,15 @@ func _process(delta: float) -> void:
 			cam_back = cam_back.normalized()
 			global_position += (cam_right * pan.x + cam_back * pan.y) * free_pan_speed * delta
 			_clamp_position()
+		if ground_height.is_valid():
+			var y: float = ground_height.call(global_position)
+			if not is_nan(y):
+				global_position.y = lerpf(global_position.y, y + 0.7, clampf(4.0 * delta, 0.0, 1.0))
 
 func _clamp_position() -> void:
 	global_position.x = clampf(global_position.x, bounds_min.x, bounds_max.x)
 	global_position.z = clampf(global_position.z, bounds_min.y, bounds_max.y)
+	if clamp_point.is_valid():
+		var p: Vector2 = clamp_point.call(Vector2(global_position.x, global_position.z))
+		global_position.x = p.x
+		global_position.z = p.y

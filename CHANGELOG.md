@@ -10,6 +10,9 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 ## [Não lançado]
 
 ### Adicionado
+- **Mapa do rio:** o jogo agora tem um mundo em volta da mansão, com rio, cachoeira, ponte, mirante no alto do morro, quiosque, píer no lago e mata fechada. O escritório fica na outra margem.
+- **Caminhos no chão:** estradas, trilhas e praças fazem parte do terreno, com pedras que somem na grama e junções sem emenda.
+- **Árvores que abrem:** a copa entre a câmera e o Master fica vazada, e o telhado do quiosque some quando ele entra.
 - **Móveis próprios:** 41 modelos feitos para o projeto no lugar dos antigos em blocos, na mansão, na sede e no catálogo do Builder: salas, cozinha, quartos, biblioteca, pianos, lareiras, lustres, quadros, bancos, postes e canteiros. Guarda-roupas, despensa e banquetas deixam de ser estantes de livros e cadeiras reaproveitadas.
 - **Lareiras viradas para a sala:** as duas estavam de frente para a parede.
 - **Peças masculinas:** cílios curtos, sobrancelhas grossas, 6 cabelos, 12 roupas e calçados, boné, fedora e monóculo, mais 8 visuais prontos e a categoria Mordomo. Nenhuma peça tem gênero: qualquer personagem veste qualquer uma.
@@ -17,6 +20,8 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 - **Óculos de aviador e bolsa a tiracolo** na biblioteca de peças.
 
 ### Alterado
+- **Construção:** é possível construir nos terrenos da mansão e do escritório. O mapa novo não tem lotes à venda.
+- **Desempenho com muita gente:** personagens pequenos ou fora da tela gastam menos.
 - **Maids no corpo novo:** Hermes, Claude, Codex, Antigravity, Clara e todos os agentes usam o sistema modular, na mansão e no retrato do diálogo.
 - **Master modular:** o Master agora usa o mesmo corpo e o mesmo sistema de peças das maids, na mansão e no retrato do diálogo.
 

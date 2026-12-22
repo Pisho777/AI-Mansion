@@ -43,7 +43,7 @@ func _run_tests() -> void:
 	var core := m.get_unlocked_bounds()
 	_assert(core == Rect2(-30.0, -30.0, 108.0, 72.0), "Core covers X[-30,78] Z[-30,42]")
 	_assert(core.encloses(MansionPlan.ESTATE_BOUNDS), "Core contains the whole 60x54m mansion estate and its resort grounds")
-	_assert(core.encloses(OfficeHQPlan.LOT_BOUNDS), "Core contains the whole Office HQ campus")
+	_assert(WorldMapLayout.OFFICE_YARD.grow(0.01).encloses(OfficeHQPlan.FOOTPRINT), "The yard of the main map holds the whole Office HQ")
 	var all_on_grid := true
 	for lot_v in m.lots.values():
 		var r := (lot_v as EstateLot).world_bounds

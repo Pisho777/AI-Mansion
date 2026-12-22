@@ -38,6 +38,10 @@ var lots: Dictionary = {}  # id -> EstateLot
 var _by_coords: Dictionary = {}  # Vector2i -> EstateLot
 var _obstacles: Dictionary = {}  # id -> {"rect": Rect2, "reason": String}
 var custom_blocker_check: Callable = Callable()
+## On the main map only these places can be built on (WORLD-MAP-01); empty = unlocked lots.
+var build_area: Array[Rect2] = []
+## Vector2 -> bool: ground outside build_area where people may still go.
+var reachable_check: Callable = Callable()
 
 
 func setup_default() -> void:
@@ -445,13 +449,22 @@ func get_boundary_edges() -> Array[Dictionary]:
 static func is_rect_buildable(rect: Rect2) -> bool:
 	if active == null:
 		return true
+	if not active.build_area.is_empty():
+		return active.build_area.any(func(r: Rect2) -> bool: return r.encloses(rect))
 	return active.is_rect_unlocked(rect)
 
 
 static func is_point_buildable(x: float, z: float) -> bool:
 	if active == null:
 		return true
+	if not active.build_area.is_empty():
+		return active.build_area.any(func(r: Rect2) -> bool: return r.has_point(Vector2(x, z)))
 	return active.is_point_unlocked(x, z)
+
+
+## Somebody may stand here: where it is possible to build, and the paths of the map.
+static func is_point_reachable(x: float, z: float) -> bool:
+	return is_point_buildable(x, z) or (active.reachable_check.is_valid() and active.reachable_check.call(Vector2(x, z)))
 
 
 # ------------------------------------------------------------------------------

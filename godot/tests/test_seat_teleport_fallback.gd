@@ -71,7 +71,7 @@ func _run() -> void:
 	main_node.set("_persist_state_enabled", false)
 	root.add_child(main_node)
 	await process_frame
-	main_node.call("load_environment", "continuous_estate", Vector3(60.0, 0.5, 6.0), false)
+	main_node.call("load_environment", "continuous_estate", Vector3(102.0, 0.5, -12.0), false)
 	await process_frame
 	await physics_frame
 	var estate := main_node.find_child("MansionEstate", true, false) as Node3D
@@ -99,7 +99,7 @@ func _run() -> void:
 		return
 
 	# 1. Physically blocked
-	var start := Vector3(60.0, 0.5, 15.0)
+	var start := Vector3(102.0, 0.5, -3.0)
 	bot.global_position = start
 	var cage := _cage(start)
 	await physics_frame

@@ -95,3 +95,26 @@ static func triangles(m: Mesh) -> int:
 	for s in (m as ArrayMesh).get_surface_count():
 		t += (m as ArrayMesh).surface_get_array_index_len(s) / 3
 	return t
+
+
+## A closed shape (rock) with about `share` of its triangles.
+static func simplified(m: Mesh, share: float) -> Mesh:
+	var arr := m.surface_get_arrays(0)
+	if arr[Mesh.ARRAY_INDEX] == null:
+		var st := SurfaceTool.new()
+		st.create_from(m, 0)
+		st.index()
+		arr = st.commit_to_arrays()
+	var im := ImporterMesh.new()
+	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, arr)
+	im.generate_lods(60.0, -1.0, [])
+	var full: int = (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size()
+	var best: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	for l in im.get_surface_lod_count(0):
+		var li := im.get_surface_lod_indices(0, l)
+		if li.size() >= full * share * 0.6:
+			best = li
+	arr[Mesh.ARRAY_INDEX] = best
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return out

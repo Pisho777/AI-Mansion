@@ -27,7 +27,7 @@ func _wind_surfaces(root: Node) -> Array:
 		for i in mi.mesh.get_surface_count():
 			# Pack models carry the wind as an override; our own (OwnFoliage) in the mesh itself.
 			var m := mi.get_active_material(i) as ShaderMaterial
-			if m != null and m.shader != null and (m.shader.resource_path.ends_with("foliage_wind.gdshader") or m.shader.resource_path.ends_with("own_foliage.gdshader")):
+			if m != null and m.shader != null and (m.shader.resource_path.ends_with("foliage_wind.gdshader") or m.shader.resource_path.ends_with("own_foliage.gdshader") or m.shader.resource_path.ends_with("own_tree.gdshader")):
 				if float(m.get_shader_parameter("leafy")) > 0.5:
 					leafy += 1
 				else:
@@ -70,7 +70,7 @@ func _run() -> void:
 	_assert(trees > 5 and trees_wind == trees, "Every garden tree sways with the wind (%d of %d)" % [trees_wind, trees])
 	_assert(bark_still, "Tree bark keeps a separate, stiffer material (no leaf flutter)")
 	_assert(bushes_wind > 0 and flowers_wind > 0, "Bushes and flowers sway too (%d bushes, %d flowers)" % [bushes_wind, flowers_wind])
-	var probe := FoliageWind._cache.values()
+	var probe := OwnFoliage._mats.values() # no pack models in the garden any more
 	var shared := probe.size() > 0 and probe.size() < 20
 	_assert(shared, "Wind materials are shared per model (%d materials for the whole garden)" % probe.size())
 	var leaf_mat: ShaderMaterial = null
@@ -78,7 +78,7 @@ func _run() -> void:
 		if float((m as ShaderMaterial).get_shader_parameter("leafy")) > 0.5:
 			leaf_mat = m
 			break
-	_assert(leaf_mat != null and leaf_mat.get_shader_parameter("albedo_texture") != null, "The original leaf texture is kept (art unchanged)")
+	_assert(leaf_mat != null, "Leaves have a material of their own")
 	var wind_src := FileAccess.get_file_as_string("res://shaders/foliage_wind.gdshader")
 	_assert(ProjectSettings.has_setting("shader_globals/wind_strength") and (wind_src.contains("global uniform float wind_strength") or (wind_src.contains("res://shaders/wind_field.gdshaderinc") and FileAccess.get_file_as_string("res://shaders/wind_field.gdshaderinc").contains("global uniform float wind_strength"))), "Foliage reads the same global wind as the grass")
 

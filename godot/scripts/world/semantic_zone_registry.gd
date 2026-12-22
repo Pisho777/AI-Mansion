@@ -55,7 +55,6 @@ const ZONE_CATALOG: Array[Dictionary] = [
 ]
 
 const POOL_DECK_RECT := Rect2(-18.0, -23.5, 36.0, 11.5)
-const ALAMEDA_AREA := Rect2(30.0, -18.0, 16.0, 48.0)
 
 var _zones: Array[Dictionary] = []
 var _zones_by_id: Dictionary = {}
@@ -228,7 +227,7 @@ static func detect_building_id(rect_xz: Rect2, source: String, floor_idx: int = 
 	var center := rect_xz.get_center()
 	if MansionPlan.ESTATE_BOUNDS.has_point(center):
 		return "mansion"
-	if OfficeHQPlan.FOOTPRINT.has_point(center) or OfficeHQPlan.LOT_BOUNDS.has_point(center) or ALAMEDA_AREA.has_point(center):
+	if OfficeHQPlan.FOOTPRINT.has_point(center) or OfficeHQPlan.LOT_BOUNDS.has_point(center):
 		return "office_hq"
 	if source == "estate":
 		return "mansion"

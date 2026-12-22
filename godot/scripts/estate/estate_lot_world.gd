@@ -16,6 +16,7 @@ extends Node3D
 
 signal unlocked_area_changed(bounds: Rect2)
 signal lot_unlock_finished(lot_id: String, ok: bool, message: String)
+signal ground_rebuilt(cutouts: Array[Rect2])
 
 const BORDER_HEIGHT := 1.6
 const BORDER_THICKNESS := 0.35
@@ -33,6 +34,9 @@ var _border_root: Node3D  # border colliders, child of nav_region
 var _preview_root: Node3D  # non-walkable visuals, child of this node
 var _mat_cache: Dictionary = {}
 var _bake_queued: bool = false
+## Level ground of the houses on the main map (WORLD-MAP-01). When set, there are no lots to
+## buy, no borders and no wild squares: WorldLand is everything around it.
+var yards: Array[Rect2] = []
 
 
 func setup(p_map: EstateLotMap, estate_root: Node3D, p_nav_region: NavigationRegion3D) -> void:
@@ -165,6 +169,10 @@ func rebuild() -> void:
 			(root as Node3D).remove_child(c)
 			c.queue_free()
 
+	if not yards.is_empty():
+		_build_yards()
+		return
+
 	var ids := lot_map.lots.keys()
 	ids.sort()
 	for id in ids:
@@ -187,6 +195,33 @@ func rebuild() -> void:
 
 	_sync_south_gate()
 	unlocked_area_changed.emit(lot_map.get_unlocked_bounds())
+
+
+func _build_yards() -> void:
+	var cutouts := _ground_cutouts()
+	var whole := yards[0]
+	var k := 0
+	for yard in yards:
+		whole = whole.merge(yard)
+		for r in _subtract_footprints(yard, cutouts):
+			var body := _ground_body(r, WorldLandMaker.YARD_Y, "Yard_%d" % k)
+			# WorldLand paints this ground; the box carries feet, lawn and routes.
+			(body.get_child(0) as MeshInstance3D).visible = false
+			k += 1
+	# Paths of the map that run into the yards: no blades on them.
+	for r: Rect2 in WorldMapLayout.YARD_PATHS:
+		var mark := MeshInstance3D.new()
+		mark.name = "YardPath"
+		var bm := BoxMesh.new()
+		bm.size = Vector3(r.size.x, 0.02, r.size.y)
+		mark.mesh = bm
+		mark.position = Vector3(r.get_center().x, WorldLandMaker.YARD_Y - 0.02, r.get_center().y)
+		mark.visible = false
+		mark.set_meta(GroundCoverMask.TAG, "paved")
+		_ground_root.add_child(mark)
+	_remove_gate_obstructions(_estate_root)
+	ground_rebuilt.emit(cutouts)
+	unlocked_area_changed.emit(whole)
 
 
 ## Removes iron gate bars/rails when the south lot across the gate (lot_1_4) is unlocked,
@@ -345,10 +380,13 @@ static func _subtract_footprints(r: Rect2, extra: Array[Rect2] = []) -> Array[Re
 
 
 func _build_ground_piece(lot: EstateLot, r: Rect2, node_name: String) -> void:
+	_ground_body(r, lot.ground_height, node_name).set_meta("lot_id", lot.id)
+
+
+func _ground_body(r: Rect2, top: float, node_name: String) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = node_name
-	body.position = Vector3(r.get_center().x, lot.ground_height - 0.15, r.get_center().y)
-	body.set_meta("lot_id", lot.id)
+	body.position = Vector3(r.get_center().x, top - 0.15, r.get_center().y)
 	_ground_root.add_child(body)
 
 	var mi := MeshInstance3D.new()
@@ -364,6 +402,7 @@ func _build_ground_piece(lot: EstateLot, r: Rect2, node_name: String) -> void:
 	shape.size = bm.size
 	cs.shape = shape
 	body.add_child(cs)
+	return body
 
 
 func _build_wild_lot(lot: EstateLot, available: bool) -> void:

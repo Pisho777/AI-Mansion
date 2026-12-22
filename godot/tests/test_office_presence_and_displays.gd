@@ -115,7 +115,7 @@ func _run() -> void:
 	main_node.set("_persist_state_enabled", false)
 	root.add_child(main_node)
 	await process_frame
-	main_node.call("load_environment", "continuous_estate", Vector3(60.0, 0.5, 6.0), false)
+	main_node.call("load_environment", "continuous_estate", Vector3(102.0, 0.5, -12.0), false)
 	await process_frame
 	await physics_frame
 	await physics_frame

@@ -134,10 +134,8 @@ static func get_room_label_for_position(pos: Vector3) -> String:
 	if room.begins_with("office_"):
 		return "Sede Corporativa — %s" % OfficeHQPlan.display_name(room)
 	if room == "garden":
-		if pos.z >= 30.0:
-			return "Cidade — Avenida Principal"
-		if pos.x >= 30.0 and pos.x <= 42.0:
-			return "Cidade — Alameda Central"
+		if not MansionPlan.ESTATE_BOUNDS.has_point(Vector2(pos.x, pos.z)):
+			return "Mapa — %s" % WorldMapLayout.place_name(Vector2(pos.x, pos.z))
 		if absf(pos.x) < 5.5 and pos.z > 17.5 and pos.z < 26.0:
 			return "Solo — Jardim, Praça da Fonte"
 		if pos.z < -12.0 and absf(pos.x) < 18.0:

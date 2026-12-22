@@ -58,7 +58,7 @@ func _test_audio() -> void:
 		_assert(r < 2.5, "No tick or click in the '%s' loop, seam included (peak ratio %.2f)" % [id, r])
 	_assert(not FileAccess.file_exists("res://assets/audio/ambient/interior.wav"), "The old loop with the baked clock is gone")
 	# Where each one plays
-	for c in [[Vector3(0, 0.5, -2), "interior", "grand hall"], [Vector3(60, 0.5, 6), "interior", "office"],
+	for c in [[Vector3(0, 0.5, -2), "interior", "grand hall"], [Vector3(102, 0.5, -12), "interior", "office"],
 			[Vector3(0, 0, 19), "garden", "front garden"], [Vector3(0, 0.5, -20), "garden", "north side, by the pool"],
 			[Vector3(-24, 0, -4), "garden", "west side of the house"]]:
 		_assert(AmbientBed.place_for(c[0], "") == c[1], "%s hears the %s" % [c[2], c[1]])

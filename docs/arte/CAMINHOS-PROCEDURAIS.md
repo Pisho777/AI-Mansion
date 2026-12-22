@@ -1,6 +1,6 @@
 # Caminhos procedurais (`PATH-PROC-01`)
 
-Estado: prova de conceito pronta e usada na maquete do mapa. Os caminhos do jogo ainda são os antigos.
+Estado: em uso no jogo desde o mapa do rio (`WORLD-MAP-01`, ver `docs/Progress/progresso.md` §114). A maquete e o laboratório continuam funcionando.
 
 ## O que existia
 
@@ -67,10 +67,10 @@ Repetir: `mockup_world_v2.gd -- --view --bench [--maids=40]`.
 
 ## Limites conhecidos
 
-- Só os caminhos da maquete usam o sistema. O jogo não mudou.
+- Dentro dos terrenos da mansão e do escritório, as calçadas ainda são placas da arquitetura de cada casa.
 - Ainda não há edição com o mouse; o laboratório muda valores, não pontos.
 - Onde dois estilos de pedra se encontram, algumas pedras são cortadas.
 - O mapa não guarda altura: um caminho não passa por cima de outro (a ponte é uma construção).
-- As maids da maquete só andam nos caminhos para medir desempenho; não têm IA, colisão nem navegação.
+- As maids da maquete só andam nos caminhos para medir desempenho. No jogo elas usam navegação e colisão de verdade.
 - `StaticBatcher` serve para o que nunca se move. No jogo é preciso separar por andar e deixar portas e paredes inteligentes de fora.
 - A troca de versão das árvores pode ser notada em um zoom rápido.

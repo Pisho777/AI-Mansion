@@ -59,7 +59,7 @@ var actor_uniforms: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, 
 var wake_uniforms: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO]
 
 const FAR_LOD_ORIGIN := Vector2(0.0, 12.0)
-const FAR_LOD_ORIGIN_OFFICE := Vector2(60.0, 6.0)
+const FAR_LOD_ORIGIN_OFFICE := Vector2(102.0, -12.0)
 const LOD_BLEND_START := 40.0
 const LOD_BLEND_END := 50.0
 const BLOCK_VISIBILITY_END := 72.0

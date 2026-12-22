@@ -2,7 +2,7 @@ class_name OfficeHQArchitecture
 extends RefCounted
 
 ## Builds AI MANSION Sede Corporativa (Escritório HQ — 1º Andar) and the urban
-## connections (Alameda Central + Avenida Principal da Cidade) into the existing
+## connections (paths of the main map) into the existing
 ## BuildingLevel stack produced by MansionArchitecture.
 ##
 ## Uses the exact same WorldLevels elevations, structural grid (0.5 m), procedural
@@ -38,7 +38,7 @@ func build_into() -> void:
 			lv_floor1.add_footprint(rr)
 	lv_roof.add_footprint(OfficeHQPlan.FOOTPRINT)
 
-	_build_city_paths_and_avenue(lv_ground)
+	_build_front_hedges(lv_ground)
 	_build_foundation(lv_found)
 	_build_floor_1(lv_floor1)
 	_build_roof(lv_roof)
@@ -71,13 +71,13 @@ func _build_foundation(lv: BuildingLevel) -> void:
 		k += 1
 
 	# Entrances: South Main Boulevard portal + West Alameda portal
-	arch._porch(s, "OfficeMainSouth", Rect2(58.5, 18.0, 5.0, 1.5), "south", 3)
-	arch._porch(s, "OfficeAlamedaWest", Rect2(44.5, 9.0, 1.5, 3.0), "west", 3)
+	arch._porch(s, "OfficeMainSouth", Rect2(100.5, 0.0, 5.0, 1.5), "south", 3)
+	arch._porch(s, "OfficeAlamedaWest", Rect2(86.5, -9.0, 1.5, 3.0), "west", 3)
 
 	# Corporate entrance canopy pillars flanking the south portal
-	for cx in [58.9, 63.1]:
-		arch._box(s, "OfficePorticoPillar_%d" % int(cx), Vector3(cx, top + 1.85, 19.15), Vector3(0.42, 3.7, 0.42), mats.ivory_stone(), true)
-	arch._box(s, "OfficePorticoHeader", Vector3(61.0, top + 3.55, 18.75), Vector3(4.8, 0.38, 1.5), mats.ivory_stone(), false)
+	for cx in [100.9, 105.1]:
+		arch._box(s, "OfficePorticoPillar_%d" % int(cx), Vector3(cx, top + 1.85, 1.15), Vector3(0.42, 3.7, 0.42), mats.ivory_stone(), true)
+	arch._box(s, "OfficePorticoHeader", Vector3(103.0, top + 3.55, 0.75), Vector3(4.8, 0.38, 1.5), mats.ivory_stone(), false)
 
 
 # ---------------------------------------------------------------- floor 1
@@ -101,9 +101,9 @@ func _build_floor_1(lv: BuildingLevel) -> void:
 			i += 1
 
 	# Statement corporate rugs / inlays
-	arch._rug(fin, "Rug_OfficeCEO", 68.5, 72.8, -5.6, -1.4, 0.02, 0.035, mats.rug_emerald())
-	arch._rug(fin, "Rug_OfficeLobby", 58.6, 63.4, 14.0, 17.2, 0.02, 0.035, mats.marble_medallion())
-	arch._rug(fin, "Rug_OfficeWarRoom", 48.2, 54.2, 13.3, 16.7, 0.02, 0.035, mats.rug_burgundy())
+	arch._rug(fin, "Rug_OfficeCEO", 110.5, 114.8, -23.6, -19.4, 0.02, 0.035, mats.rug_emerald())
+	arch._rug(fin, "Rug_OfficeLobby", 100.6, 105.4, -4.0, -0.8, 0.02, 0.035, mats.marble_medallion())
+	arch._rug(fin, "Rug_OfficeWarRoom", 90.2, 96.2, -4.7, -1.3, 0.02, 0.035, mats.rug_burgundy())
 
 	var facade := mats.exterior_stone()
 	var height := WorldLevels.CLEAR_HEIGHT
@@ -173,61 +173,24 @@ func _build_floor_1(lv: BuildingLevel) -> void:
 func _build_roof(lv: BuildingLevel) -> void:
 	var s := lv.structure
 	var c1 := WorldLevels.storey_ceiling(0)
-	arch._hip_roof(s, "Roof_OfficeNorthWing", 46.0, 74.0, -8.0, 0.0, c1, 2.0, arch._roof_mat)
-	arch._hip_roof(s, "Roof_OfficeWestCore", 46.0, 54.0, 0.0, 12.0, c1, 1.8, arch._roof_mat)
-	arch._hip_roof(s, "Roof_OfficeEastCore", 66.0, 74.0, 0.0, 12.0, c1, 1.8, arch._roof_mat)
-	arch._hip_roof(s, "Roof_OfficeSouthWing", 46.0, 74.0, 12.0, 18.0, c1, 1.8, arch._roof_mat)
+	arch._hip_roof(s, "Roof_OfficeNorthWing", 88.0, 116.0, -26.0, -18.0, c1, 2.0, arch._roof_mat)
+	arch._hip_roof(s, "Roof_OfficeWestCore", 88.0, 96.0, -18.0, -6.0, c1, 1.8, arch._roof_mat)
+	arch._hip_roof(s, "Roof_OfficeEastCore", 108.0, 116.0, -18.0, -6.0, c1, 1.8, arch._roof_mat)
+	arch._hip_roof(s, "Roof_OfficeSouthWing", 88.0, 116.0, -6.0, 0.0, c1, 1.8, arch._roof_mat)
 	# Skylight atrium spanning the centre of the Open Space
-	arch._hip_roof(s, "Roof_OfficeSkylightN", 54.0, 66.0, 0.0, 2.0, c1, 1.2, arch._roof_mat, 0.25)
-	arch._hip_roof(s, "Roof_OfficeSkylightS", 54.0, 66.0, 10.0, 12.0, c1, 1.2, arch._roof_mat, 0.25)
-	var sky := arch._box(s, "Roof_OfficeSkylightGlass", Vector3(60.0, c1 + 0.35, 6.0), Vector3(12.2, 0.16, 8.2), arch._cons_glass_mat, false)
+	arch._hip_roof(s, "Roof_OfficeSkylightN", 96.0, 108.0, -18.0, -16.0, c1, 1.2, arch._roof_mat, 0.25)
+	arch._hip_roof(s, "Roof_OfficeSkylightS", 96.0, 108.0, -8.0, -6.0, c1, 1.2, arch._roof_mat, 0.25)
+	var sky := arch._box(s, "Roof_OfficeSkylightGlass", Vector3(102.0, c1 + 0.35, -12.0), Vector3(12.2, 0.16, 8.2), arch._cons_glass_mat, false)
 	if wall_system != null:
-		wall_system.register_occluder(sky, lv, AABB(Vector3(53.9, c1, 1.9), Vector3(12.2, 0.8, 8.2)))
+		wall_system.register_occluder(sky, lv, AABB(Vector3(95.9, c1, -16.1), Vector3(12.2, 0.8, 8.2)))
 
 
-# ---------------------------------------------------------------- city roads & alameda
+# ---------------------------------------------------------------- outside
 
-func _build_city_paths_and_avenue(lv: BuildingLevel) -> void:
-	var g := lv.structure
-	var cobble := mats.cobble()
-	# VIS-EXT-01: the avenue is a stone road like the paths of the mansion, with a row
-	# of cut stones between the road and the footpaths.
-	var road_mat := mats.finish("road_stone")
-	var kerb_mat := mats.finish("kerb_stone")
-	var sidewalk_mat := cobble
-
-	var paths: Array = [
-		# Alameda Central north-south promenade + cross links between Mansion and Office HQ
-		["Alameda_Spine", Rect2(35.0, -10.5, 4.0, 40.5), cobble, 0.014],
-		["Alameda_MansionEastLink", Rect2(29.4, 1.5, 5.8, 2.0), cobble, 0.015],
-		["Alameda_MansionServiceLink", Rect2(30.2, 11.6, 4.9, 1.8), cobble, 0.015],
-		["Alameda_OfficeWestLink", Rect2(39.0, 9.0, 5.6, 3.0), cobble, 0.016],
-		# Office perimeter walkways & plazas
-		["Office_Walk_North", Rect2(44.0, -10.5, 32.5, 2.0), cobble, 0.014],
-		["Office_Walk_West", Rect2(44.0, -8.5, 2.0, 17.5), cobble, 0.014],
-		["Office_Walk_East", Rect2(74.5, -10.5, 2.0, 30.5), cobble, 0.014],
-		["Office_Plaza_South", Rect2(54.0, 19.5, 14.0, 5.5), cobble, 0.016],
-		["Office_Walk_SouthMain", Rect2(59.0, 25.0, 4.0, 5.2), cobble, 0.015],
-		# Avenida Principal da Cidade along Z = 30..40 (Mansion X=-30..30 + Alameda + Office HQ)
-		["CityAve_Sidewalk_N", Rect2(-30.0, 30.0, 108.0, 1.6), sidewalk_mat, 0.022],
-		["CityAve_Roadway", Rect2(-30.0, 31.5, 108.0, 7.0), road_mat, 0.012],
-		["CityAve_Sidewalk_S", Rect2(-30.0, 38.4, 108.0, 1.6), sidewalk_mat, 0.022],
-		["CityAve_Kerb_N", Rect2(-30.0, 31.0, 108.0, 0.5), kerb_mat, 0.040],
-		["CityAve_Kerb_S", Rect2(-30.0, 38.5, 108.0, 0.5), kerb_mat, 0.040],
-		# Connect Mansion front gate & Alameda to Boulevard North sidewalk
-		["CityAve_MansionGateLink", Rect2(-2.6, 29.0, 5.2, 1.2), cobble, 0.017],
-	]
-	for p in paths:
-		var r: Rect2 = p[1]
-		var m: Material = p[2]
-		var y_top := float(p[3])
-		var node := arch._rect_slab(g, str(p[0]), r, -0.06, y_top, m, false)
-		node.set_meta(GroundCoverMask.TAG, "path")
-
-	# Low manicured hedges framing the Office South entrance plaza & Alameda edge
-	arch._hedge(g, "OfficeHedge_SW", Rect2(47.0, 20.0, 6.2, 0.5), 0.55)
-	arch._hedge(g, "OfficeHedge_SE", Rect2(68.8, 20.0, 5.2, 0.5), 0.55)
-	arch._hedge(g, "AlamedaHedge_N", Rect2(31.2, -9.8, 3.0, 0.45), 0.5)
+## The ground outside belongs to the map (WorldLand); only the hedges of the south front.
+func _build_front_hedges(lv: BuildingLevel) -> void:
+	arch._hedge(lv.structure, "OfficeHedge_SW", Rect2(89.0, 2.0, 6.2, 0.5), 0.55)
+	arch._hedge(lv.structure, "OfficeHedge_SE", Rect2(110.8, 2.0, 5.2, 0.5), 0.55)
 
 
 # ---------------------------------------------------------------- helpers

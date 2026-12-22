@@ -9,6 +9,8 @@ extends Node3D
 
 signal clip_finished(logical_id: String)
 
+const GROUP := &"chibi_visuals" # CrowdLod finds the characters here
+
 const Catalog := preload("res://scripts/characters/character_visual_catalog.gd")
 ## Screen-relative sprite directions -> yaw offset from "toward the camera" (degrees).
 const DIR_YAW := {
@@ -62,6 +64,7 @@ func setup(key: String, prof: Dictionary, body: CharacterBody3D, tint_color: Col
 		return false
 	model_root.name = "Model"
 	add_child(model_root)
+	add_to_group(GROUP)
 	anim_player = _find_anim_player(model_root)
 	_collect_meshes(model_root)
 	_configure_animations()

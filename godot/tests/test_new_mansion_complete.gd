@@ -132,10 +132,10 @@ func _run() -> void:
 	_assert(p_cs.y > 0.30, "MasterPlayer climbs CellarStair from Subsolo to Floor 1 cleanly (y=%.2f)" % p_cs.y)
 
 	# Office HQ & Mansion entrance porch stair climbs (smooth from lot ground -0.06 m)
-	var p_off_s := await _walk_body(master, Vector3(61.0, 0.0, 22.5), Vector3(0.0, -4.0, -4.0), 90)
-	_assert(p_off_s.y > 0.40 and p_off_s.z < 17.5, "MasterPlayer climbs OfficeMainSouth entrance stairs into Lobby (pos=%s)" % p_off_s)
-	var p_off_w := await _walk_body(master, Vector3(41.5, 0.0, 10.5), Vector3(4.0, -4.0, 0.0), 100)
-	_assert(p_off_w.y > 0.40 and p_off_w.x > 46.5, "MasterPlayer climbs OfficeAlamedaWest entrance stairs into Alameda Entry (pos=%s)" % p_off_w)
+	var p_off_s := await _walk_body(master, Vector3(103.0, 0.0, 4.5), Vector3(0.0, -4.0, -4.0), 90)
+	_assert(p_off_s.y > 0.40 and p_off_s.z < -0.5, "MasterPlayer climbs OfficeMainSouth entrance stairs into Lobby (pos=%s)" % p_off_s)
+	var p_off_w := await _walk_body(master, Vector3(83.5, 0.0, -7.5), Vector3(4.0, -4.0, 0.0), 100)
+	_assert(p_off_w.y > 0.40 and p_off_w.x > 88.5, "MasterPlayer climbs OfficeAlamedaWest entrance stairs into Alameda Entry (pos=%s)" % p_off_w)
 	var p_plaza := await _walk_to_xz(master, Vector3(-12.0, 0.0, 16.5), Vector2(0.0, 16.5), 4.0, 220)
 	_assert(p_plaza.x > -1.0, "MasterPlayer crosses South Lawn onto FrontPlaza without curb block (pos=%s)" % p_plaza)
 	var p_mansion_in := await _walk_body(master, p_plaza, Vector3(0.0, -4.0, -4.0), 120)
@@ -238,15 +238,15 @@ func _run() -> void:
 	_assert(g_west != null and g_west.is_gate_open(), "AutoGate_West opens automatically on proximity")
 
 	# NavMesh passes straight through South Gate, East Gate -> Office HQ, and West Gate
-	var path_east_hq := NavigationServer3D.map_get_path(nav_map, Vector3(0.0, 0.5, 2.0), Vector3(61.0, 0.5, 6.0), true)
+	var path_east_hq := NavigationServer3D.map_get_path(nav_map, Vector3(0.0, 0.5, 2.0), Vector3(103.0, 0.5, -12.0), true)
 	_assert(
-		path_east_hq.size() > 2 and path_east_hq[path_east_hq.size() - 1].distance_to(Vector3(61.0, 0.5, 6.0)) < 1.5,
-		"NavMesh connects New Mansion Grand Hall -> AutoGate_East -> Alameda -> Office HQ (%d pts)" % path_east_hq.size()
+		path_east_hq.size() > 2 and path_east_hq[path_east_hq.size() - 1].distance_to(Vector3(103.0, 0.5, -12.0)) < 1.5,
+		"NavMesh connects New Mansion Grand Hall -> AutoGate_East -> Bridge -> Office HQ (%d pts)" % path_east_hq.size()
 	)
 	var path_south_ave := NavigationServer3D.map_get_path(nav_map, Vector3(0.0, 0.5, 8.0), Vector3(0.0, 0.0, 35.0), true)
 	_assert(
 		path_south_ave.size() > 2 and path_south_ave[path_south_ave.size() - 1].distance_to(Vector3(0.0, 0.0, 35.0)) < 1.5,
-		"NavMesh connects Entrance Hall -> AutoGate_South -> Avenida Principal (%d pts)" % path_south_ave.size()
+		"NavMesh connects Entrance Hall -> AutoGate_South -> Road (%d pts)" % path_south_ave.size()
 	)
 	var path_west_garden := NavigationServer3D.map_get_path(nav_map, Vector3(-15.0, 0.5, 0.0), Vector3(-27.0, 0.0, -5.0), true)
 	_assert(

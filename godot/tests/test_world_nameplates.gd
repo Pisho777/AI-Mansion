@@ -170,6 +170,10 @@ func _run() -> void:
 	_assert(not hp.visible, "Very far: agent plates hidden")
 
 	# Lot signs: HUD plate instead of the tiny Label3D.
+	# The main map has no lots for sale (WORLD-MAP-01): put a sign up for this.
+	var lots := main.get("lot_world") as EstateLotWorld
+	lots.set("_preview_root", main.world_map)
+	lots.call("_build_sign", main.lot_map.get_lot("lot_8_2"), {"a": Vector2(18, 20), "b": Vector2(24, 20), "outward": Vector2(0, 1)})
 	var sign: EstateLotSign = null
 	for n in get_nodes_in_group("interactables"):
 		if n is EstateLotSign and (n as Node3D).is_visible_in_tree():

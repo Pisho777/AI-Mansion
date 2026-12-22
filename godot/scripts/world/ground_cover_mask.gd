@@ -182,7 +182,7 @@ func _index(x: float, z: float) -> int:
 
 
 func _collect_tagged(node: Node, sources: Array[Dictionary], blockers: Array[Rect2]) -> void:
-	if node.is_queued_for_deletion():
+	if node.is_queued_for_deletion() or node.has_meta(WorldMap.NO_GRASS):
 		return
 	if node is MeshInstance3D and node.has_meta(TAG) and (node as Node3D).is_inside_tree():
 		var mi := node as MeshInstance3D
@@ -251,7 +251,7 @@ func _block(r: Rect2) -> void:
 ## Collision shapes that stand on the soil (bottom near the ground, top above it)
 ## block the grass under their footprint. Flat ground bodies are ignored.
 func _block_collision_footprints(node: Node) -> void:
-	if node.is_queued_for_deletion():
+	if node.is_queued_for_deletion() or node.has_meta(WorldMap.NO_GRASS):
 		return
 	if node is CollisionShape3D:
 		var cs := node as CollisionShape3D
@@ -277,7 +277,7 @@ func _block_collision_footprints(node: Node) -> void:
 ## (meta "nature_prop") are skipped, so grass grows around bushes and under trees,
 ## and the GrassField itself is skipped.
 func _block_standing_meshes(node: Node) -> void:
-	if node.is_queued_for_deletion() or node is GrassField or node.has_meta("nature_prop"):
+	if node.is_queued_for_deletion() or node is GrassField or node.has_meta("nature_prop") or node.has_meta(WorldMap.NO_GRASS):
 		return
 	if node is Node3D and not (node as Node3D).visible:
 		return

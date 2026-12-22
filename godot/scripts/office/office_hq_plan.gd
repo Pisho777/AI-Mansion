@@ -2,63 +2,63 @@ class_name OfficeHQPlan
 extends RefCounted
 
 ## Architectural plan for AI MANSION Sede Corporativa (Escritório HQ — 1º Andar)
-## as data (parallel to MansionPlan), located east of the Mansion across Alameda Central:
+## as data (parallel to MansionPlan), located east of the Mansion, on the other bank of the river (WorldMapLayout):
 ##
 ##   1 unit = 1 m, +X east, +Z south, 0.5 m structural grid.
-##   Footprint: X [46..74] (28.0 m) × Z [-8..18] (26.0 m) = 728.0 m².
+##   Footprint: X [88..116] (28.0 m) × Z [-26..0] (26.0 m) = 728.0 m².
 ##   15 room entries (14 functional corporate zones) tiling the footprint seamlessly.
 ##   26 dedicated computer workstations + 8-seat War Room + Coffee Lounge.
 
-const FOOTPRINT := Rect2(46.0, -8.0, 28.0, 26.0)
-const LOT_BOUNDS := Rect2(42.0, -18.0, 36.0, 48.0)
-## Combined initial city campus (Mansion + Alameda Central + Office HQ + South Avenue):
-const CAMPUS_BOUNDS := Rect2(-30.0, -30.0, 108.0, 72.0)
+const FOOTPRINT := Rect2(88.0, -26.0, 28.0, 26.0)
+const LOT_BOUNDS := Rect2(84.0, -36.0, 36.0, 48.0)
+## Mansion and Office HQ together:
+const CAMPUS_BOUNDS := Rect2(-30.0, -30.0, 150.0, 72.0)
 
 ## id, display name, storey, category, rects, floor finish, wall finish
 const ROOMS: Array = [
-	# ---------------------------------------------------------------- North strip (Z -8..0)
-	["office_mgr_creative", "Gestão 1 — Criativo", 0, "office", [Rect2(46.0, -8.0, 6.0, 6.0)], "walnut_parquet", "plaster_ivory"],
-	["office_mgr_tech", "Gestão 2 — Técnico", 0, "office", [Rect2(52.0, -8.0, 6.0, 6.0)], "walnut_parquet", "plaster_sky"],
-	["office_mgr_projects", "Gestão 3 — Projetos", 0, "office", [Rect2(58.0, -8.0, 6.0, 6.0)], "walnut_parquet", "plaster_sage"],
-	["office_exec_corridor", "Corredor Executivo", 0, "corridor", [Rect2(46.0, -2.0, 18.0, 2.0)], "marble_cream", "plaster_ivory"],
-	["office_ceo_suite", "Sala do Chefe", 0, "executive", [Rect2(64.0, -8.0, 10.0, 8.0)], "walnut_parquet", "wood_panel"],
-	# ---------------------------------------------------------------- Centre strip (Z 0..12)
-	["office_focus_1", "Cabine de Foco 1", 0, "study", [Rect2(46.0, 0.0, 4.0, 3.0)], "oak_planks", "plaster_ivory"],
-	["office_focus_2", "Cabine de Foco 2", 0, "study", [Rect2(46.0, 3.0, 4.0, 3.0)], "oak_planks", "plaster_ivory"],
-	["office_focus_3", "Cabine de Foco 3", 0, "study", [Rect2(46.0, 6.0, 4.0, 3.0)], "oak_planks", "plaster_ivory"],
-	["office_alameda_entry", "Acesso Alameda", 0, "corridor", [Rect2(46.0, 9.0, 4.0, 3.0)], "marble_cream", "plaster_ivory"],
-	["office_open_space", "Área de IAs Conjuntas (Open Space)", 0, "office", [Rect2(50.0, 0.0, 20.0, 12.0)], "marble_cream", "plaster_ivory"],
-	["office_qa_room", "Sala de Revisão / QA", 0, "office", [Rect2(70.0, 0.0, 4.0, 6.0)], "oak_planks", "plaster_sage"],
-	["office_server_room", "Servidores / Infra", 0, "service", [Rect2(70.0, 6.0, 4.0, 6.0)], "flagstone", "ashlar"],
-	# ---------------------------------------------------------------- South strip (Z 12..18)
-	["office_war_room", "Sala de Reuniões / War Room", 0, "meeting", [Rect2(46.0, 12.0, 10.0, 6.0)], "walnut_parquet", "wood_panel"],
-	["office_lobby", "Recepção & Lobby", 0, "hall", [Rect2(56.0, 12.0, 10.0, 6.0)], "marble_checker", "plaster_ivory"],
-	["office_coffee_lounge", "Coffee Lounge & Copa", 0, "lounge", [Rect2(66.0, 12.0, 8.0, 6.0)], "terracotta", "plaster_rose"],
+	# ---------------------------------------------------------------- North strip (Z -26..-18)
+	["office_mgr_creative", "Gestão 1 — Criativo", 0, "office", [Rect2(88.0, -26.0, 6.0, 6.0)], "walnut_parquet", "plaster_ivory"],
+	["office_mgr_tech", "Gestão 2 — Técnico", 0, "office", [Rect2(94.0, -26.0, 6.0, 6.0)], "walnut_parquet", "plaster_sky"],
+	["office_mgr_projects", "Gestão 3 — Projetos", 0, "office", [Rect2(100.0, -26.0, 6.0, 6.0)], "walnut_parquet", "plaster_sage"],
+	["office_exec_corridor", "Corredor Executivo", 0, "corridor", [Rect2(88.0, -20.0, 18.0, 2.0)], "marble_cream", "plaster_ivory"],
+	["office_ceo_suite", "Sala do Chefe", 0, "executive", [Rect2(106.0, -26.0, 10.0, 8.0)], "walnut_parquet", "wood_panel"],
+	# ---------------------------------------------------------------- Centre strip (Z -18..-6)
+	["office_focus_1", "Cabine de Foco 1", 0, "study", [Rect2(88.0, -18.0, 4.0, 3.0)], "oak_planks", "plaster_ivory"],
+	["office_focus_2", "Cabine de Foco 2", 0, "study", [Rect2(88.0, -15.0, 4.0, 3.0)], "oak_planks", "plaster_ivory"],
+	["office_focus_3", "Cabine de Foco 3", 0, "study", [Rect2(88.0, -12.0, 4.0, 3.0)], "oak_planks", "plaster_ivory"],
+	["office_alameda_entry", "Acesso da Ponte", 0, "corridor", [Rect2(88.0, -9.0, 4.0, 3.0)], "marble_cream", "plaster_ivory"],
+	["office_open_space", "Área de IAs Conjuntas (Open Space)", 0, "office", [Rect2(92.0, -18.0, 20.0, 12.0)], "marble_cream", "plaster_ivory"],
+	["office_qa_room", "Sala de Revisão / QA", 0, "office", [Rect2(112.0, -18.0, 4.0, 6.0)], "oak_planks", "plaster_sage"],
+	["office_server_room", "Servidores / Infra", 0, "service", [Rect2(112.0, -12.0, 4.0, 6.0)], "flagstone", "ashlar"],
+	# ---------------------------------------------------------------- South strip (Z -6..0)
+	["office_war_room", "Sala de Reuniões / War Room", 0, "meeting", [Rect2(88.0, -6.0, 10.0, 6.0)], "walnut_parquet", "wood_panel"],
+	["office_lobby", "Recepção & Lobby", 0, "hall", [Rect2(98.0, -6.0, 10.0, 6.0)], "marble_checker", "plaster_ivory"],
+	["office_coffee_lounge", "Coffee Lounge & Copa", 0, "lounge", [Rect2(108.0, -6.0, 8.0, 6.0)], "terracotta", "plaster_rose"],
 ]
 
 ## Doors: storey, rooms (second "" = outside), centre point on wall line, width, kind, head height.
 const DOORS: Array = [
 	# Exterior entrances
-	[0, ["office_lobby", ""], Vector2(61.0, 18.0), 3.2, "portal", 3.1],
-	[0, ["office_alameda_entry", ""], Vector2(46.0, 10.5), 2.2, "portal", 2.9],
+	[0, ["office_lobby", ""], Vector2(103.0, 0.0), 3.2, "portal", 3.1],
+	[0, ["office_alameda_entry", ""], Vector2(88.0, -7.5), 2.2, "portal", 2.9],
 	# Interior circulation
-	[0, ["office_lobby", "office_open_space"], Vector2(61.0, 12.0), 3.6, "arch", 3.1],
-	[0, ["office_lobby", "office_war_room"], Vector2(56.0, 15.0), 1.6, "door", 2.7],
-	[0, ["office_lobby", "office_coffee_lounge"], Vector2(66.0, 15.0), 1.6, "door", 2.7],
-	[0, ["office_coffee_lounge", "office_open_space"], Vector2(68.0, 12.0), 1.6, "door", 2.7],
-	[0, ["office_war_room", "office_open_space"], Vector2(52.5, 12.0), 1.6, "door", 2.7],
-	[0, ["office_alameda_entry", "office_open_space"], Vector2(50.0, 10.5), 2.2, "arch", 2.9],
-	[0, ["office_focus_1", "office_open_space"], Vector2(50.0, 1.5), 1.2, "door", 2.6],
-	[0, ["office_focus_2", "office_open_space"], Vector2(50.0, 4.5), 1.2, "door", 2.6],
-	[0, ["office_focus_3", "office_open_space"], Vector2(50.0, 7.5), 1.2, "door", 2.6],
-	[0, ["office_qa_room", "office_open_space"], Vector2(70.0, 3.0), 1.4, "door", 2.7],
-	[0, ["office_server_room", "office_open_space"], Vector2(70.0, 9.0), 1.4, "door", 2.7],
-	[0, ["office_exec_corridor", "office_open_space"], Vector2(55.0, 0.0), 3.2, "arch", 3.0],
-	[0, ["office_exec_corridor", "office_open_space"], Vector2(62.0, 0.0), 1.8, "arch", 3.0],
-	[0, ["office_exec_corridor", "office_mgr_creative"], Vector2(49.0, -2.0), 1.4, "door", 2.7],
-	[0, ["office_exec_corridor", "office_mgr_tech"], Vector2(55.0, -2.0), 1.4, "door", 2.7],
-	[0, ["office_exec_corridor", "office_mgr_projects"], Vector2(61.0, -2.0), 1.4, "door", 2.7],
-	[0, ["office_exec_corridor", "office_ceo_suite"], Vector2(64.0, -1.0), 1.6, "door", 2.8],
+	[0, ["office_lobby", "office_open_space"], Vector2(103.0, -6.0), 3.6, "arch", 3.1],
+	[0, ["office_lobby", "office_war_room"], Vector2(98.0, -3.0), 1.6, "door", 2.7],
+	[0, ["office_lobby", "office_coffee_lounge"], Vector2(108.0, -3.0), 1.6, "door", 2.7],
+	[0, ["office_coffee_lounge", "office_open_space"], Vector2(110.0, -6.0), 1.6, "door", 2.7],
+	[0, ["office_war_room", "office_open_space"], Vector2(94.5, -6.0), 1.6, "door", 2.7],
+	[0, ["office_alameda_entry", "office_open_space"], Vector2(92.0, -7.5), 2.2, "arch", 2.9],
+	[0, ["office_focus_1", "office_open_space"], Vector2(92.0, -16.5), 1.2, "door", 2.6],
+	[0, ["office_focus_2", "office_open_space"], Vector2(92.0, -13.5), 1.2, "door", 2.6],
+	[0, ["office_focus_3", "office_open_space"], Vector2(92.0, -10.5), 1.2, "door", 2.6],
+	[0, ["office_qa_room", "office_open_space"], Vector2(112.0, -15.0), 1.4, "door", 2.7],
+	[0, ["office_server_room", "office_open_space"], Vector2(112.0, -9.0), 1.4, "door", 2.7],
+	[0, ["office_exec_corridor", "office_open_space"], Vector2(97.0, -18.0), 3.2, "arch", 3.0],
+	[0, ["office_exec_corridor", "office_open_space"], Vector2(104.0, -18.0), 1.8, "arch", 3.0],
+	[0, ["office_exec_corridor", "office_mgr_creative"], Vector2(91.0, -20.0), 1.4, "door", 2.7],
+	[0, ["office_exec_corridor", "office_mgr_tech"], Vector2(97.0, -20.0), 1.4, "door", 2.7],
+	[0, ["office_exec_corridor", "office_mgr_projects"], Vector2(103.0, -20.0), 1.4, "door", 2.7],
+	[0, ["office_exec_corridor", "office_ceo_suite"], Vector2(106.0, -19.0), 1.6, "door", 2.8],
 ]
 
 ## Shared interior wall pairs rendered as corporate glazed partitions for clear isometric sightlines.

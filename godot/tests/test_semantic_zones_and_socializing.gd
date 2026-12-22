@@ -106,8 +106,8 @@ func _run_tests() -> void:
 	_assert(SemanticZoneRegistryScript.extract_channel_hint("Biblioteca Central") == "", "extract_channel_hint returns empty when no channel mentioned")
 
 	_assert(SemanticZoneRegistryScript.detect_building_id(Rect2(-10.0, -10.0, 6.0, 6.0), "estate", 0) == "mansion", "Mansion bounds -> building_id 'mansion'")
-	_assert(SemanticZoneRegistryScript.detect_building_id(Rect2(50.0, 2.0, 6.0, 6.0), "office_hq", 0) == "office_hq", "OfficeHQ bounds -> building_id 'office_hq'")
-	_assert(SemanticZoneRegistryScript.detect_building_id(Rect2(84.0, 4.0, 6.0, 6.0), "builder", 1) == "custom_p1", "Outside both on floor 1 -> building_id 'custom_p1'")
+	_assert(SemanticZoneRegistryScript.detect_building_id(Rect2(92.0, -16.0, 6.0, 6.0), "office_hq", 0) == "office_hq", "OfficeHQ bounds -> building_id 'office_hq'")
+	_assert(SemanticZoneRegistryScript.detect_building_id(Rect2(126.0, 4.0, 6.0, 6.0), "builder", 1) == "custom_p1", "Outside both on floor 1 -> building_id 'custom_p1'")
 
 	# ------------------------------------------------------------------
 	# 2. Real Mansion + OfficeHQ + Custom BuilderWorld Room on Floor 1
@@ -134,20 +134,20 @@ func _run_tests() -> void:
 
 	await _step_physics(3)
 
-	# Build custom room "Sala Escritório Canal B" on Floor 1 outside Mansion/Office footprints (X=84..90, Z=0..6)
-	var custom_room_id := bworld.register_room_zone("custom_canal_b_f1", 1, Rect2(84.0, 0.0, 6.0, 6.0), "Sala Escritório Canal B", "custom")
+	# Build custom room "Sala Escritório Canal B" on Floor 1 outside Mansion/Office footprints (X=126..132, Z=0..6)
+	var custom_room_id := bworld.register_room_zone("custom_canal_b_f1", 1, Rect2(126.0, 0.0, 6.0, 6.0), "Sala Escritório Canal B", "custom")
 	var f1_y := BuilderConstants.FLOOR_1_ELEVATION
 	var desk_id := bworld.place_object_data({
 		"asset_id": "tech_desk",
 		"floor": 1,
-		"position": [87.0, f1_y, 2.5],
+		"position": [129.0, f1_y, 2.5],
 		"rotation_deg": 0.0,
 		"meta": catalog.get_item("tech_desk"),
 	})
 	var chair_id := bworld.place_object_data({
 		"asset_id": "dining_chair",
 		"floor": 1,
-		"position": [87.0, f1_y, 3.6],
+		"position": [129.0, f1_y, 3.6],
 		"rotation_deg": 0.0,
 		"meta": catalog.get_item("dining_chair"),
 	})
@@ -268,7 +268,7 @@ func _run_tests() -> void:
 	var standby_bot := SessionBotScript.new()
 	standby_bot.setup(_make_session_view("s_standby", "claude", "idle", true, 100))
 	standby_bot.backend_online = true
-	standby_bot.position = Vector3(70.0, 0.5, 15.0) # Inside office_coffee_lounge
+	standby_bot.position = Vector3(112.0, 0.5, -3.0) # Inside office_coffee_lounge
 	test_root.add_child(standby_bot)
 	await _step_physics(2)
 	standby_bot.autonomous_life.set_leisure_scope(true, "")
@@ -300,19 +300,19 @@ func _run_tests() -> void:
 	var floor_box := BoxShape3D.new()
 	floor_box.size = Vector3(30.0, 0.4, 30.0)
 	floor_col.shape = floor_box
-	floor_body.position = Vector3(70.0, 0.3, 15.0) # top at Y = 0.5 inside Office Coffee Lounge coords
+	floor_body.position = Vector3(112.0, 0.3, -3.0) # top at Y = 0.5 inside Office Coffee Lounge coords
 	floor_body.add_child(floor_col)
 	soc_world.add_child(floor_body)
 
 	var npc_a := AIAgentScript.new()
 	npc_a.agent_id = "hermes"
-	npc_a.position = Vector3(68.2, 0.5, 14.5)
+	npc_a.position = Vector3(110.2, 0.5, -3.5)
 	soc_world.add_child(npc_a)
 
 	var npc_b := SessionBotScript.new()
 	npc_b.setup(_make_session_view("s_soc_b", "gemini", "idle", true, 100))
 	npc_b.backend_online = true
-	npc_b.position = Vector3(71.4, 0.5, 15.3)
+	npc_b.position = Vector3(113.4, 0.5, -2.7)
 	soc_world.add_child(npc_b)
 	await _step_physics(2)
 

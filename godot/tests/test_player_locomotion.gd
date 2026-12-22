@@ -197,7 +197,7 @@ func _run() -> void:
 		_release_all()
 		await _place(LAWN)
 	# 13. Landing on another floor: off the porch height and on an office floor
-	for spot in [Vector3(60.0, 0.5, 6.0), Vector3(0.0, 0.5, 3.0)]:
+	for spot in [Vector3(102.0, 0.5, -12.0), Vector3(0.0, 0.5, 3.0)]:
 		await _place(spot)
 		var y := _m.global_position.y
 		var j: Dictionary = await _jump(60)

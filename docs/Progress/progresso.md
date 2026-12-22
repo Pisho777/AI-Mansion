@@ -3963,3 +3963,38 @@ Pedido: uma pasta onde todas as IAs guardam personagens, cenários, objetos e el
 | Se faltarem as peças modulares | O personagem aparece com o sprite 2D. |
 | Observação | As peças modulares somam 73 a 94 mil triângulos por personagem, contra o teto de 45 mil dos modelos antigos. O teste agora limita em 100 mil. |
 | Checkbox atualizada | Não se aplica |
+
+## 114. Mapa do rio dentro do jogo (`WORLD-MAP-01`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-22 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| Branch | `claude/project-thread-pu61b9`, commit local, sem push, sem merge na `main` e sem release |
+| Base | Versão de teste `1.5.10-tudo-nosso-nada-deles-3` (`038be22`) junto com rua, jardim, grama e água (`61d4e50`) e os caminhos procedurais (`4f90405`) |
+| O que mudou | O jogo abre no mapa do rio. O escritório foi para a outra margem (42 m a leste e 18 m ao norte), sem mudança por dentro. Ponte, mirante com escada, quiosque, píer, belvedere, cachoeira, lago e mata. A mansão, o jardim e a rua não mudaram de lugar. |
+| Terreno | Calculado uma vez por `godot/tools/bake_world_land.gd` e guardado em `assets/world_map/land.res` (4,3 MB). Se `world_land_maker.gd`, `world_map_layout.gd`, `river_course.gd`, `path_grade.gd` ou `path_network.gd` mudarem, é preciso rodar o script de novo; `test_world_map.gd` avisa. |
+| Quem anda | Uma malha de rotas só, com as duas casas, os caminhos, a ponte e os degraus. Muros invisíveis na beira da água. Quem cai para fora do mapa volta ao último chão firme. |
+| Construção | Só nos terrenos das duas casas. Não há lotes à venda neste mapa. Os lotes já comprados continuam no arquivo salvo, sem uso. |
+| Câmera | Fica dentro do mapa, segue a altura do morro no modo livre. Árvores entre a câmera e o Master abrem um buraco; o telhado do quiosque e do mirante some quando ele entra. |
+| Personagens | `CrowdLod` em todos: quem está pequeno na tela mexe os ossos menos vezes por segundo, e fora da tela só o relógio da animação anda. |
+| Posição salva | Dentro da mansão e do jardim vale a antiga. Fora deles, o Master começa na mansão. |
+
+### Desempenho (1080p, sem limite de FPS, na máquina do Pisho, janela fora da tela)
+
+| Cena | Mapa antigo | Mapa novo | Mapa novo com 40 maids |
+| --- | --- | --- | --- |
+| Mansão, zoom mais aberto | 107 | 108 | 92 |
+| Ponte (antes: Alameda) | 111 | 134 | 86 |
+| Escritório, zoom mais aberto | 136 | 178 | 101 |
+| Mansão, zoom normal | 214 | 204 | não medido |
+| Mesas do escritório | 168 | 211 | não medido |
+| Mirante e mata | não existia | 248 | não medido |
+
+As 40 maids da medição andam nos caminhos com o corpo modular completo, sem IA. Abrir o jogo leva cerca de 1 s a mais (7,0 s contra 6,0 s). Repetir: `tests/bench_game_map.gd`.
+
+### Testes
+
+`test_world_map.gd` (novo) cobre rotas da mansão até cada lugar, uma maid andando de fato até o escritório, o mirante, o quiosque e o píer, os muros da água e as regras de construção. Treze testes que usavam o endereço antigo do escritório, a Alameda, a Avenida ou os lotes foram ajustados.
+
+Falhas que já existiam antes deste trabalho: `audio_clock_teleport` 1, `ambient_audio_water_clock` 1, `camera_floors_grass` 6, `estate_lots_restart` 4, `environment_agent_integration`, `godot_backend_integration` (pedem o serviço ligado), `godot_mvp` 1, `grass_lot_continuity` 1, `visual_polish` Roof_Hall, `perf_equivalence` (tempo do planejamento) e `ambient_life` 2 (estante e junção de malhas).

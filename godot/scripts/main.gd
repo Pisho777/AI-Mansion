@@ -123,6 +123,8 @@ var builder_controller: BuilderController
 var environment_context: Node
 var lot_map: EstateLotMap
 var lot_world: EstateLotWorld
+var world_map: WorldMap
+var crowd_lod: CrowdLod
 var grass_field: GrassField
 var garden_ambience: GardenAmbience
 var interaction_ring: InteractionRing
@@ -266,6 +268,8 @@ func _process(delta: float) -> void:
 		var cam_focus := cam_rig.global_position
 		WorldWind.focus = Vector2(cam_focus.x, cam_focus.z)
 
+	if world_map != null and not is_world_paused:
+		world_map.watch(master, delta)
 	_refresh_hermes_badge()
 	_update_room_indicator()
 	_update_smart_walls(false)
@@ -367,10 +371,7 @@ func load_environment(env_id: String, spawn_pos: Vector3, save_after: bool = tru
 	active_env_id = "continuous_estate" if env_id == "" else env_id
 
 	_active_env_node = MansionEnvironmentBuilder.build_continuous_estate(smart_walls)
-	# The camera may follow the Master over the whole lot map (VIS-C core is 60 x 48 m).
-	var map_rect := EstateLotMap.get_map_bounds()
-	cam_rig.bounds_min = map_rect.position
-	cam_rig.bounds_max = map_rect.end
+	_attach_world_map()
 
 	hermes.visible = true
 	hermes.process_mode = Node.PROCESS_MODE_INHERIT
@@ -895,6 +896,8 @@ func apply_graphics_settings(apply_window_geometry: bool = true, persist: bool =
 		grass_field.set_quality(graphics_settings.quality_preset, graphics_settings.grass_density)
 	# Water (ENV-WIND-WATER): lite shader on "low", refraction + caustics otherwise.
 	WaterBody.set_quality(graphics_settings.quality_preset)
+	if world_map != null:
+		world_map.land.set_quality(graphics_settings.quality_preset)
 	if garden_ambience != null and is_instance_valid(garden_ambience):
 		garden_ambience.set_quality(graphics_settings.quality_preset)
 	Character2DIn3D.readability_lights_enabled = graphics_settings.quality_preset != GraphicsSettingsScript.QUALITY_LOW
@@ -1393,11 +1396,35 @@ func _setup_lot_map() -> void:
 	if not bool(res.get("ok", false)) and str(res.get("error", "")) != "missing":
 		push_warning("[Lots] %s" % str(res.get("error", "")))
 
+## The main map (WORLD-MAP-01): river, hills, wood and paths. Built once, kept on reloads.
+func _attach_world_map() -> void:
+	if world_map == null:
+		world_map = WorldMap.new()
+		env_root.add_child(world_map)
+		crowd_lod = CrowdLod.new()
+		crowd_lod.name = "CrowdLod"
+		env_root.add_child(crowd_lod)
+		world_map.build(MansionMaterials.new())
+		if graphics_settings != null:
+			world_map.land.set_quality(graphics_settings.quality_preset)
+	if lot_map != null:
+		lot_map.build_area = WorldMapLayout.yards()
+		lot_map.reachable_check = world_map.is_reachable
+	# The map lies askew in the world: the rectangle holds it, the check follows its sides.
+	var area := Rect2(WorldMapLayout.from_picture(WorldMapLayout.PLAY.position), Vector2.ZERO)
+	for c: Vector2 in [Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]:
+		area = area.expand(WorldMapLayout.from_picture(WorldMapLayout.PLAY.position + WorldMapLayout.PLAY.size * c))
+	cam_rig.bounds_min = area.position
+	cam_rig.bounds_max = area.end
+	cam_rig.clamp_point = WorldMapLayout.clamp_point
+	cam_rig.ground_height = func(p: Vector3) -> float: return NAN if WorldLevels.is_inside_building(p, 2.5) else world_map.height(Vector2(p.x, p.z))
+
 func _attach_lot_world() -> void:
 	if lot_map == null or _active_env_node == null:
 		return
 	lot_world = EstateLotWorld.new()
-	lot_world.unlocked_area_changed.connect(_on_unlocked_area_changed)
+	lot_world.yards = WorldMapLayout.yards()
+	world_map.attach(_active_env_node.get_node_or_null("NavigationRegion3D") as NavigationRegion3D, lot_world)
 	lot_world.lot_unlock_finished.connect(_on_lot_unlock_finished)
 	_active_env_node.add_child(lot_world)
 	# Before setup(): the ground is built there and must know the pools, or it runs through
@@ -1439,12 +1466,6 @@ func _attach_garden_ambience() -> void:
 func _on_ground_changed() -> void:
 	if grass_field != null and is_instance_valid(grass_field):
 		grass_field.queue_rebuild()
-
-func _on_unlocked_area_changed(bounds: Rect2) -> void:
-	# Camera limits follow the usable campus property (Mansion + Alameda + Office HQ + Avenue).
-	var area := bounds.grow(4.0).merge(OfficeHQPlan.CAMPUS_BOUNDS.grow(4.0))
-	cam_rig.bounds_min = area.position
-	cam_rig.bounds_max = area.end
 
 func _on_lot_unlock_finished(_lot_id: String, ok: bool, message: String) -> void:
 	if ok:
@@ -1747,7 +1768,9 @@ func _save_state() -> void:
 const SPAWN_GRAND_HALL := Vector3(0.0, 0.5, 1.8)
 ## Layout id written with the save. A position saved with another layout (the old
 ## 28 x 18 m house) could now be inside a wall, so it is not restored.
-const WORLD_PLAN_ID := "mansion-v2"
+const WORLD_PLAN_ID := "mundo-v1"
+## Before the river map: the mansion and its garden are where they were, nothing else is.
+const OLD_PLAN_ID := "mansion-v2"
 
 func _load_state() -> void:
 	if not _persist_state_enabled or not FileAccess.file_exists(STATE_PATH):
@@ -1765,7 +1788,9 @@ func _load_state() -> void:
 	if loaded_env == "study_room":
 		loaded_env = "ground_floor"
 	active_env_id = loaded_env
-	if str(d.get("world_plan", "")) == WORLD_PLAN_ID:
+	var plan := str(d.get("world_plan", ""))
+	var saved_at := Vector2(float(d.get("master_x", 0.0)), float(d.get("master_z", 0.0)))
+	if plan == WORLD_PLAN_ID or (plan == OLD_PLAN_ID and MansionPlan.ESTATE_BOUNDS.grow(-1.0).has_point(saved_at)):
 		master.position = Vector3(
 			float(d.get("master_x", SPAWN_GRAND_HALL.x)),
 			float(d.get("master_y", SPAWN_GRAND_HALL.y)),

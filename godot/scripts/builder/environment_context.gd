@@ -661,7 +661,7 @@ static func _plan_room_specs() -> Array[Dictionary]:
 
 const _HUB_F1 := Vector3(0.0, ESTATE_F1_Y, 1.8)
 const _HUB_F2 := Vector3(0.0, ESTATE_F2_Y, -4.5)
-const _HUB_OFFICE := Vector3(61.0, ESTATE_F1_Y, 13.0)
+const _HUB_OFFICE := Vector3(103.0, ESTATE_F1_Y, -5.0)
 
 func _collect_rooms() -> Array:
 	if _zone_registry == null:

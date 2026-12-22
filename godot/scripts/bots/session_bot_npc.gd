@@ -1066,7 +1066,7 @@ func _begin_approval_navigation() -> void:
 		return
 	var use_war_room := target_room_hint == "office_war_room" or target_zone_type == "meeting_room"
 	var y_off := WorldLevels.storey_elevation(0)
-	var base := Vector3(53.5, y_off, 15.0) if use_war_room else Vector3(59.2, y_off, 15.2)
+	var base := Vector3(95.5, y_off, -3.0) if use_war_room else Vector3(101.2, y_off, -2.8)
 	var jitter_x := float((absi(hash(profile_id if profile_id != "" else session_id)) % 5) - 2) * 0.75
 	var target := Vector3(base.x + jitter_x, y_off, base.z)
 	var face := Vector3(0.0, 0.0, 1.0)
@@ -1084,7 +1084,7 @@ func _begin_local_standby_step() -> void:
 	var room_ids: Array[String] = ["office_coffee_lounge", "office_war_room", "office_lobby"]
 	var pick: String = room_ids[absi(hash(_reservation_owner_id() + str(Time.get_ticks_msec() / 4000))) % room_ids.size()]
 	var r := OfficeHQPlanScript.get_room(pick)
-	var c := OfficeHQPlanScript.room_center(r) if not r.is_empty() else Vector2(69.0, 15.0)
+	var c := OfficeHQPlanScript.room_center(r) if not r.is_empty() else Vector2(111.0, -3.0)
 	_start_stand_navigation(Vector3(c.x, y_off, c.y), Vector3(0.0, 0.0, 1.0))
 
 
