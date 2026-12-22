@@ -16,9 +16,12 @@ const BLOCK_ORIGIN := Vector2(-18.0, -18.0) # lot (0,0) corner, EstateLot grid
 ## Tufts per m2 by graphics quality.
 ## VIS-GRASS: denser lawn; the painted ground under the tufts fills the gaps.
 const DENSITY_BY_QUALITY := {"low": 6.0, "medium": 11.0, "high": 17.0, "ultra": 24.0, "custom": 17.0}
+## VIS-EXT-01: 100% in the Graphics menu draws this many times the blades of the first lawn.
+const DEFAULT_FULLNESS := 3.0
 const WILD_DENSITY_FACTOR := 0.55
-const EDGE_START := 0.16 # metres from the nearest non-grass cell where tufts begin
-const EDGE_FULL := 0.85
+const EDGE_START := 0.12 # metres from the nearest non-grass cell where tufts begin
+const EDGE_FULL := 0.60
+const EDGE_WOBBLE := 0.22 # how much the start of the lawn wanders along an edge
 const FLOWER_RATE := 0.045 # flowers per tuft, only inside flower clumps
 ## Characters that part the grass (VIS-GRASS): groups searched, radius in metres.
 const ACTOR_GROUPS := ["master_player", "ai_agents", "mansion_pets", "ambient_npcs"]
@@ -34,6 +37,8 @@ const EDGE_SHADER := preload("res://shaders/path_edge.gdshader")
 
 var mask := GroundCoverMask.new()
 var density: float = 17.0
+## Tufts drawn by each scattered instance (see set_quality).
+var fullness: int = 3
 var enabled: bool = true
 
 var _estate_root: Node
@@ -266,10 +271,15 @@ func _consider_actor(n3: Node3D, radius: float, focus: Vector3, has_focus: bool,
 	_top_dist2[insert_at] = d2
 
 
-func set_quality(quality: String) -> void:
-	var d := float(DENSITY_BY_QUALITY.get(quality, 17.0))
-	if not is_equal_approx(d, density):
+## `amount` is the player's grass density (1.0 = 100%). It mostly changes how many blades
+## each instance draws; the instance count only covers what the whole steps leave over.
+func set_quality(quality: String, amount: float = 1.0) -> void:
+	var wanted := maxf(0.25, amount) * DEFAULT_FULLNESS
+	var f := maxi(1, roundi(wanted))
+	var d := float(DENSITY_BY_QUALITY.get(quality, 17.0)) * wanted / float(f)
+	if f != fullness or not is_equal_approx(d, density):
 		density = d
+		fullness = f
 		for b in _blocks.values():
 			(b as Dictionary)["sig"] = -1 # force a rescatter at the new density
 		queue_rebuild()
@@ -310,7 +320,7 @@ func rebuild() -> void:
 				var key := Vector2i(i, j)
 				wanted[key] = true
 				var rect := _block_rect(key)
-				var sig := mask.region_signature(rect) ^ int(density * 100.0)
+				var sig := mask.region_signature(rect) ^ int(density * 100.0) ^ (fullness << 20)
 				if _blocks.has(key) and int(_blocks[key]["sig"]) == sig:
 					continue
 				_rebuild_block(key, rect, sig)
@@ -440,7 +450,7 @@ func _rebuild_block(key: Vector2i, rect: Rect2, sig: int) -> void:
 				continue
 			# Irregular edge: the start distance wobbles along the border.
 			var d: float = m_dist[ci]
-			var wobble := _noise(px * 1.3 + 17.0, pz * 1.3 - 5.0) * 0.38
+			var wobble := _noise(px * 1.3 + 17.0, pz * 1.3 - 5.0) * EDGE_WOBBLE
 			var d_eff := d - wobble
 			if d_eff < EDGE_START:
 				continue
@@ -468,7 +478,7 @@ func _rebuild_block(key: Vector2i, rect: Rect2, sig: int) -> void:
 						if cx2 >= 0 and cz2 >= 0 and cx2 < m_w and cz2 < m_h:
 							var ci2: int = cz2 * m_w + cx2
 							if m_kind[ci2] != GroundCoverMask.KIND_NONE:
-								var d_eff2 := m_dist[ci2] - _noise(px2 * 1.3 + 17.0, pz2 * 1.3 - 5.0) * 0.38
+								var d_eff2 := m_dist[ci2] - _noise(px2 * 1.3 + 17.0, pz2 * 1.3 - 5.0) * EDGE_WOBBLE
 								if d_eff2 >= EDGE_START:
 									var base_wild2: float = m_wild[ci2]
 									var wild_t2: float = base_wild2
@@ -513,7 +523,7 @@ func _rebuild_block(key: Vector2i, rect: Rect2, sig: int) -> void:
 					flower_n += 1
 	for vkey in per_variant_xf.keys():
 		var key_str := str(vkey)
-		var tuft_mesh: ArrayMesh = GrassTuftMesh.get_tuft_lod("tall") if key_str == "tall_lod" else GrassTuftMesh.get_tuft(key_str)
+		var tuft_mesh := GrassTuftMesh.get_full_tuft(key_str, fullness)
 		_add_multimesh(holder, "Tufts_%s" % key_str, tuft_mesh, _grass_mat, per_variant_xf[vkey], per_variant_custom[vkey])
 	for pal in flower_xf.keys():
 		_add_multimesh(holder, "Flowers_%d" % int(pal), GrassTuftMesh.get_flower(int(pal)), _flower_mat, flower_xf[pal], flower_custom[pal])

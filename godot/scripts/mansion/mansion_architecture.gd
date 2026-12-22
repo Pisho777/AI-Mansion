@@ -778,7 +778,7 @@ func _build_balconies(lv: BuildingLevel) -> void:
 func _build_ground(lv: BuildingLevel) -> void:
 	var g := lv.structure
 	var paving := mats.finish("travertine_warm")
-	var drive_mat := mats.finish("basalt_dark")
+	var drive_mat := mats.finish("road_stone")
 	var walkway_mat := mats.cobble()
 
 	# 1. Continuous Arrival Court, South Driveway & Estate Walkways
@@ -897,24 +897,18 @@ func _build_south_fountain_pool(g: Node3D, obj_parent: Node3D) -> void:
 		_box(seg, "Stone", Vector3.ZERO, Vector3(seg_len, 0.30, 0.28), trav, true)
 		_box(seg, "Trim", Vector3(0.0, 0.16, 0.0), Vector3(seg_len, 0.03, 0.30), champagne, false)
 
-	var water_mat := ShaderMaterial.new()
-	var surf_shader := load(WaterFX.SURFACE_SHADER) as Shader
-	if surf_shader != null:
-		water_mat.shader = surf_shader
-		water_mat.set_shader_parameter("basin_radius", 2.8)
-		water_mat.set_shader_parameter("ring_radius", 1.6)
-		water_mat.set_shader_parameter("ripple_speed", 1.0)
-
-	var pool := MeshInstance3D.new()
-	pool.name = "SouthFountain_Water"
-	var cm := CylinderMesh.new()
-	cm.top_radius = 2.82
-	cm.bottom_radius = 2.82
-	cm.height = 0.04
-	pool.mesh = cm
-	pool.material_override = water_mat if surf_shader != null else mats.water_glow()
-	pool.position = center + Vector3(0.0, 0.18, 0.0)
-	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Eight bubblers in the outer ring; the tiered fountain stands in the middle.
+	var bubblers: Array[Vector4] = []
+	for i in 8:
+		var a := TAU * (float(i) + 0.5) / 8.0
+		bubblers.append(Vector4(cos(a) * 2.36, sin(a) * 2.36, 0.0, 0.0))
+	var half := Vector2(2.82, 2.82)
+	var pool := WaterChurn.surface("SouthFountain_Water", half, true, WaterChurn.material(half, true, bubblers, {
+		"inner_radius": 1.9, "spread": 0.13, "reach": 0.60, "alpha": 0.95,
+	}))
+	pool.position = center + Vector3(0.0, 0.20, 0.0)
+	var splash := WaterChurn.droplets(bubblers, 0.02, 1.35, 22)
+	pool.add_child(splash)
 	pool.set_meta(GroundCoverMask.TAG, "path")
 	g.add_child(pool)
 
@@ -949,9 +943,9 @@ func _build_parterres(g: Node3D) -> void:
 			row_i += 1
 		_hedge(g, tag + "_Side0", Rect2(r.position.x, r.position.y + t, t, r.size.y - 2.0 * t), h)
 		_hedge(g, tag + "_Side1", Rect2(r.end.x - t, r.position.y + t, t, r.size.y - 2.0 * t), h)
-		_hedge(g, tag + "_Cross", Rect2(cx - 0.2, r.position.y + 1.2, 0.4, r.size.y - 2.4), 0.4)
-		var soil := _rect_slab(g, tag + "_Soil", r.grow(-t), -0.05, 0.03, mats.finish("soil"), false)
-		soil.set_meta(GroundCoverMask.TAG, "path")
+		var soil := _rect_slab(g, tag + "_Soil", r.grow(-t), -0.05, 0.03, GardenBeds.soil_material(r.grow(-t)), false)
+		soil.set_meta(GroundCoverMask.TAG, "bed")
+		GardenBeds.parterre(g, tag, r.grow(-t), mats)
 		k += 1
 
 

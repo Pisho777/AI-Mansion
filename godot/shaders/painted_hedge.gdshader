@@ -15,7 +15,7 @@ uniform float clump_scale = 2.4;
 uniform float leaf_scale = 9.0;
 uniform float base_dark : hint_range(0.0, 1.0) = 0.42;
 uniform float top_light : hint_range(0.0, 1.0) = 0.22;
-uniform float value : hint_range(0.3, 1.2) = 0.74;
+uniform float value : hint_range(0.3, 1.2) = 0.46; // the shaded inside, seen between leaves
 uniform float bevel_width = 0.09;
 uniform float bump_strength : hint_range(0.0, 1.0) = 0.45;
 

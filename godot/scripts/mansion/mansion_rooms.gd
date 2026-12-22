@@ -15,7 +15,6 @@ const InteractionPrompt := preload("res://scripts/ui/interaction_prompt.gd")
 
 const MODEL_DIR := "res://assets/models/"
 const UPPER_Y := 0.0 # floor-relative: every BuildingLevel starts at local y = 0.0
-const WATER_SURFACE_SHADER := "res://shaders/water_surface.gdshader"
 
 ## Measured local forward unit vector (+Z = away from backrest) for every seating .glb.
 const MODEL_LOCAL_FRONT: Dictionary = {
@@ -434,29 +433,13 @@ func _spawn_parasol(parent: Node3D, node_name: String, pos: Vector3, canopy_colo
 	holder.add_child(top)
 
 
-func _spawn_water_basin(parent: Node3D, node_name: String, pos: Vector3, size_xz: Vector2, shallow: Color, deep: Color) -> void:
-	var mi := MeshInstance3D.new()
-	mi.name = node_name
-	var pm := PlaneMesh.new()
-	pm.size = size_xz
-	pm.subdivide_width = 16
-	pm.subdivide_depth = 12
-	mi.mesh = pm
+## Water stirred by jets (VIS-EXT-01): foam and movement, not the calm water of the pool.
+func _spawn_jet_water(parent: Node3D, node_name: String, pos: Vector3, half: Vector2, oval: bool, spots: Array[Vector4], look: Dictionary) -> void:
+	var mi := WaterChurn.surface(node_name, half, oval, WaterChurn.material(half, oval, spots, look))
 	mi.position = pos
-	var sh := load(WATER_SURFACE_SHADER) as Shader
-	if sh != null:
-		var mat := ShaderMaterial.new()
-		mat.shader = sh
-		var rad := maxf(size_xz.x, size_xz.y) * 0.5
-		mat.set_shader_parameter("basin_radius", rad)
-		mat.set_shader_parameter("ring_radius", rad * 0.55)
-		mat.set_shader_parameter("shallow_color", shallow)
-		mat.set_shader_parameter("deep_color", deep)
-		mi.material_override = mat
-	else:
-		mi.material_override = _mats.water_glow()
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
+	mi.add_child(WaterChurn.droplets(spots, 0.02, float(look.get("power", 1.0))))
+	mi.add_child(WaterChurn.steam(half, 0.05))
 
 
 # ============================================================================
@@ -577,8 +560,15 @@ func _populate_private_spa(parent: Node3D) -> void:
 	_box_prop(g, "JacuzziCoping_W", pool_c + Vector3(-2.3, 0.24, 0.0), Vector3(0.35, 0.48, 3.0), travertine, true)
 	_box_prop(g, "JacuzziCoping_E", pool_c + Vector3(2.3, 0.24, 0.0), Vector3(0.35, 0.48, 3.0), travertine, true)
 	_box_prop(g, "JacuzziStep", pool_c + Vector3(0.0, 0.12, 1.98), Vector3(2.0, 0.24, 0.42), travertine, true)
-	_spawn_water_basin(g, "JacuzziWater", pool_c + Vector3(0.0, 0.38, 0.0), Vector2(4.25, 2.95), Color(0.32, 0.88, 0.92), Color(0.10, 0.48, 0.65))
-	_spawn_light(g, "JacuzziUnderLight", pool_c + Vector3(0.0, 0.65, 0.0), Color(0.35, 0.90, 1.0), 1.8, 7.5)
+	var jets: Array[Vector4] = []
+	for jx in [-1.25, 0.0, 1.25]:
+		jets.append(Vector4(jx, -1.44, 0.0, 1.0))
+		jets.append(Vector4(jx, 1.44, 0.0, -1.0))
+	jets.append(Vector4(-2.09, 0.0, 1.0, 0.0))
+	jets.append(Vector4(2.09, 0.0, -1.0, 0.0))
+	_spawn_jet_water(g, "JacuzziWater", pool_c + Vector3(0.0, 0.38, 0.0), Vector2(2.125, 1.475), false, jets, {"reach": 0.62, "spread": 0.13, "glow": 0.16})
+	_spawn_light(g, "JacuzziUnderLight", pool_c + Vector3(0.0, 1.7, 0.0), Color(0.45, 0.90, 1.0), 0.6, 7.5)
+	(g.get_node("JacuzziUnderLight") as Light3D).light_specular = 0.0  # it hung as a white ball on the water
 	_spawn_poi(g, "spa_jacuzzi", pool_c, Vector3(0.0, 0.0, 2.55), "idle")
 
 	# Sauna Seca de Cedro (X: 4.5..7.8, Z: -9.5..-6.0)
@@ -1084,8 +1074,21 @@ func _populate_master_bath(parent: Node3D) -> void:
 
 	# Sculptural oval Freestanding Bathtub near South panoramic window
 	var tub_pos := Vector3(-15.0, 0.0, 10.2)
-	_cyl_prop(g, "MasterTubBody", tub_pos + Vector3(0.0, 0.34, 0.0), 0.85, 0.68, marble, true).scale = Vector3(1.35, 1.0, 0.78)
-	_spawn_water_basin(g, "MasterTubWater", tub_pos + Vector3(0.0, 0.62, 0.0), Vector2(1.9, 0.95), Color(0.45, 0.90, 0.95), Color(0.18, 0.62, 0.78))
+	var tub := _cyl_prop(g, "MasterTubBody", tub_pos + Vector3(0.0, 0.34, 0.0), 0.85, 0.68, marble, true)
+	tub.scale = Vector3(1.35, 1.0, 0.78)
+	# A hollow tub with a rolled rim; the collision stays the plain cylinder.
+	tub.mesh = WaterChurn.lathe([
+		[0.0, -0.10], [0.62, -0.10], [0.71, 0.02], [0.755, 0.26], [0.765, 0.335], [0.79, 0.365], [0.835, 0.37],
+		[0.865, 0.345], [0.855, 0.30], [0.80, 0.0], [0.72, -0.24], [0.66, -0.30], [0.66, -0.34], [0.0, -0.34],
+	])
+	var tub_jets: Array[Vector4] = [
+		Vector4(-0.55, -0.42, 0.35, 0.94), Vector4(0.55, -0.42, -0.35, 0.94),
+		Vector4(-0.55, 0.42, 0.35, -0.94), Vector4(0.55, 0.42, -0.35, -0.94),
+	]
+	_spawn_jet_water(g, "MasterTubWater", tub_pos + Vector3(0.0, 0.61, 0.0), Vector2(1.015, 0.585), true, tub_jets, {
+		"reach": 0.40, "spread": 0.09, "power": 0.95, "foam_amount": 1.15,
+		"deep_color": Color(0.14, 0.50, 0.60), "air_color": Color(0.52, 0.84, 0.87),
+	})
 	_cyl_prop(g, "MasterTubFaucet", tub_pos + Vector3(1.15, 0.48, 0.0), 0.04, 0.96, _mats.brass(), false)
 
 	# Large walk-in Glass Rain Shower (X: -19.5..-16.5, Z: 4.5..7.5)
@@ -1207,9 +1210,9 @@ func _populate_conservatory(parent: Node3D) -> void:
 	for cx in [-27.1, -20.9]:
 		for cz in [-17.1, -12.9]:
 			_spawn_glb(g, "ConsPlant_%d_%d" % [int(cx), int(cz)], "plant_pot.glb", Vector3(cx, 0.10, cz), 0.0, Vector3(1.15, 1.15, 1.15), Vector3(0.5, 0.8, 0.5))
-	_spawn_glb(g, "ConsBlossom_W", "tree_blossom.glb", Vector3(-26.9, 0.10, -15.0), 25.0, Vector3(0.34, 0.34, 0.34), Vector3(0.45, 1.8, 0.45))
-	_spawn_glb(g, "ConsBlossom_E", "tree_blossom.glb", Vector3(-21.1, 0.10, -15.0), -30.0, Vector3(0.34, 0.34, 0.34), Vector3(0.45, 1.8, 0.45))
-	_spawn_glb(g, "ConsFlower_N", "flowerbed.glb", Vector3(-24.0, 0.10, -17.2), 0.0, Vector3(0.85, 0.85, 0.85))
+	NatureProps.spawn(g, NatureProps.TREE_BLOSSOM, Vector3(-26.9, 0.10, -15.0), 25.0, 0.30, 0.22, "ConsBlossom_W")
+	NatureProps.spawn(g, NatureProps.TREE_BLOSSOM, Vector3(-21.1, 0.10, -15.0), -30.0, 0.30, 0.22, "ConsBlossom_E")
+	GardenBeds.border(g, "ConsFlower_N", Vector3(-24.0, 0.10, -17.2), Vector2(1.7, 0.8), _mats)
 	_spawn_light(g, "ConservatoryWarmLight", Vector3(-24.0, 2.3, -15.0), Color(1.0, 0.86, 0.62), 1.5, 8.5)
 	_spawn_poi(g, "conservatory_tea", tea_pos, Vector3(0.0, 0.0, 1.3), "drinking")
 
@@ -1288,7 +1291,10 @@ func _populate_garden(parent: Node3D) -> void:
 
 	# South Arrival Court grand tiered fountain (inside MansionArchitecture's SouthFountain_Basin)
 	var south_fountain := Vector3(0.0, 0.0, 21.5)
-	WaterFX.apply(_spawn_glb(g, "GrandGardenFountain", "garden_fountain_grand.glb", south_fountain, 0.0, Vector3.ONE, Vector3(2.8, 2.4, 2.8)))
+	var grand := _spawn_glb(g, "GrandGardenFountain", "garden_fountain_grand.glb", south_fountain, 0.0, Vector3.ONE, Vector3(2.8, 2.4, 2.8))
+	WaterFX.apply(grand)
+	WaterFX.add_curtain(grand, "Curtain_Mid", 0.945, 1.27, 1.03, 0.38)
+	WaterFX.add_curtain(grand, "Curtain_Top", 0.47, 1.90, 0.54, 1.26)
 	_spawn_light(g, "GardenFountainGlow", south_fountain + Vector3(0.0, 1.6, 0.0), Color(0.45, 0.85, 1.0), 1.9, 9.0)
 
 	# Benches facing the south fountain (outside ±5.5 driveway)
@@ -1305,13 +1311,15 @@ func _populate_garden(parent: Node3D) -> void:
 		_spawn_glb(g, "Topiary_CourtS_%d" % int(tx * 10.0), "garden_topiary.glb", Vector3(tx, 0.0, 27.6), 0.0, Vector3.ONE, Vector3(0.9, 2.1, 0.9))
 
 	# Ornamental blossom & garden trees + flowerbeds (off paved walkways)
-	_spawn_glb(g, "BlossomTree_SW", "tree_blossom.glb", Vector3(-16.5, 0.0, 18.6), 15.0, Vector3(0.75, 0.75, 0.75), Vector3(0.7, 2.6, 0.7))
-	_spawn_glb(g, "BlossomTree_SE", "tree_blossom.glb", Vector3(16.5, 0.0, 18.6), -25.0, Vector3(0.75, 0.75, 0.75), Vector3(0.7, 2.6, 0.7))
-	_spawn_glb(g, "GardenTree_W", "tree_garden.glb", Vector3(-26.8, 0.0, 4.5), 40.0, Vector3(0.85, 0.85, 0.85), Vector3(0.7, 2.6, 0.7))
-	_spawn_glb(g, "GardenTree_E", "tree_garden.glb", Vector3(27.0, 0.0, 8.5), -15.0, Vector3(0.85, 0.85, 0.85), Vector3(0.7, 2.6, 0.7))
+	NatureProps.spawn(g, NatureProps.TREE_BLOSSOM, Vector3(-16.5, 0.0, 18.6), 15.0, 0.62, 0.35, "CherryTree_SW")
+	NatureProps.spawn(g, NatureProps.TREE_BLOSSOM, Vector3(16.5, 0.0, 18.6), -25.0, 0.62, 0.35, "CherryTree_SE")
+	GardenBeds.fallen_petals(g, Vector3(-16.5, 0.0, 18.6), 1.9)
+	GardenBeds.fallen_petals(g, Vector3(16.5, 0.0, 18.6), 1.9)
+	NatureProps.spawn(g, "trees/garden_linden", Vector3(-26.8, 0.0, 4.5), 40.0, 0.58, 0.35, "GardenTree_W")
+	NatureProps.spawn(g, "trees/garden_oak_2", Vector3(27.0, 0.0, 8.5), -15.0, 0.58, 0.35, "GardenTree_E")
 
 	for f in [Vector3(-12.5, 0.0, 12.8), Vector3(-7.6, 0.0, 12.8), Vector3(7.6, 0.0, 12.8), Vector3(12.5, 0.0, 12.8), Vector3(-17.5, 0.0, 12.8), Vector3(17.5, 0.0, 12.8)]:
-		_spawn_glb(g, "Flowerbed_%d_%d" % [int(f.x), int(f.z)], "flowerbed.glb", f, 0.0)
+		GardenBeds.border(g, "Flowerbed_%d_%d" % [int(f.x), int(f.z)], f, Vector2(2.6, 0.95), _mats)
 
 	# NatureProps perimeter trees, bushes & flowers
 	var nrng := RandomNumberGenerator.new()

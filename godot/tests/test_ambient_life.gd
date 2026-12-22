@@ -25,8 +25,9 @@ func _wind_surfaces(root: Node) -> Array:
 	for n in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		for i in mi.mesh.get_surface_count():
-			var m := mi.get_surface_override_material(i) as ShaderMaterial
-			if m != null and m.shader != null and m.shader.resource_path.ends_with("foliage_wind.gdshader"):
+			# Pack models carry the wind as an override; our own (OwnFoliage) in the mesh itself.
+			var m := mi.get_active_material(i) as ShaderMaterial
+			if m != null and m.shader != null and (m.shader.resource_path.ends_with("foliage_wind.gdshader") or m.shader.resource_path.ends_with("own_foliage.gdshader")):
 				if float(m.get_shader_parameter("leafy")) > 0.5:
 					leafy += 1
 				else:
@@ -83,11 +84,12 @@ func _run() -> void:
 
 	# Fountains.
 	var grand := estate.find_child("GrandGardenFountain", true, false) as Node3D
-	var back := estate.find_child("BackGardenFountain", true, false) as Node3D
-	_assert(grand != null and back != null, "Both garden fountains present")
+	var basin := estate.find_child("SouthFountain_Water", true, false) as MeshInstance3D
+	_assert(grand != null and basin != null, "The grand fountain and its outer basin are present")
+	_assert(basin != null and basin.material_override != null and basin.material_override.resource_name == "WaterSurface", "The outer basin has the stirred water")
 	var surf := 0
 	var jets := 0
-	for f in [grand, back]:
+	for f in [grand]:
 		for n in (f as Node3D).find_children("*", "MeshInstance3D", true, false):
 			var mi := n as MeshInstance3D
 			for i in mi.mesh.get_surface_count():

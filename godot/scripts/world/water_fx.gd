@@ -2,12 +2,11 @@ class_name WaterFX
 extends RefCounted
 
 ## Living water for the fountains (VIS-E). Finds the water meshes of a fountain model
-## (surfaces whose material name contains "Water"), gives flat ones the rippling
-## water_surface shader and the jets the flowing water_jet shader, and adds a light
+## (surfaces whose material name contains "Water"), gives flat ones the stirred water of
+## WaterChurn, with foam where each jet lands, and the jets the flowing water_jet shader, and adds a light
 ## spray of droplets where the water falls. Only the look changes: the model, its
 ## collision and its night light stay as they were.
 
-const SURFACE_SHADER := "res://shaders/water_surface.gdshader"
 const JET_SHADER := "res://shaders/water_jet.gdshader"
 
 static var particles_enabled: bool = true
@@ -22,7 +21,7 @@ static func apply(fountain: Node3D) -> Dictionary:
 	var out := {"surfaces": 0, "jets": 0, "sprays": 0}
 	if fountain == null:
 		return out
-	var surf_shader := load(SURFACE_SHADER) as Shader
+	var falls := _falls(fountain)
 	var jet_shader := load(JET_SHADER) as Shader
 	for node in fountain.find_children("*", "MeshInstance3D", true, false):
 		var mi := node as MeshInstance3D
@@ -35,15 +34,18 @@ static func apply(fountain: Node3D) -> Dictionary:
 			var aabb := mi.mesh.get_aabb()
 			var m := ShaderMaterial.new()
 			if aabb.size.y < maxf(aabb.size.x, aabb.size.z) * 0.25 and aabb.size.x > 0.3:
-				m.shader = surf_shader
-				m.resource_name = "WaterSurface"
 				var radius := maxf(aabb.size.x, aabb.size.z) * 0.5
-				m.set_shader_parameter("basin_radius", radius)
-				m.set_shader_parameter("ring_radius", radius * 0.62)
+				m = WaterChurn.material(Vector2(radius, radius), true, _spots_on(falls, (_local_xf(fountain, mi) * aabb).end.y, radius), {
+					"spread": 0.10, "reach": 0.55, "alpha": 0.95, "foam_amount": 0.95,
+				})
+				# The model's own disc is too coarse to be lifted by the falling water.
+				mi.mesh = WaterChurn.surface_mesh(Vector2(radius, radius), true)
+				mi.position.y += aabb.end.y
 				out["surfaces"] = int(out["surfaces"]) + 1
 			else:
 				m.shader = jet_shader
 				m.resource_name = "WaterJet"
+				m.render_priority = 1  # over the basin water behind it
 				m.set_shader_parameter("y_min", aabb.position.y)
 				m.set_shader_parameter("y_max", aabb.end.y)
 				out["jets"] = int(out["jets"]) + 1
@@ -54,6 +56,56 @@ static func apply(fountain: Node3D) -> Dictionary:
 		if spray != null:
 			out["sprays"] = 1
 	return out
+
+
+## Where each falling jet lands, in fountain space (its outer, lower end).
+static func _falls(fountain: Node3D) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for node in fountain.find_children("*Jet_*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		var bb := _local_xf(fountain, mi) * mi.mesh.get_aabb()
+		var mid := Vector2(bb.get_center().x, bb.get_center().z)
+		if mid.length() > 0.05:
+			var end := mid.normalized() * (mid.length() + bb.size.length() * 0.18)
+			out.append(Vector3(end.x, bb.position.y, end.y))
+	return out
+
+
+## The landings on the surface at height `y`; with none, water wells up in the middle.
+static func _spots_on(falls: PackedVector3Array, y: float, radius: float) -> Array[Vector4]:
+	var spots: Array[Vector4] = []
+	for f in falls:
+		if absf(f.y - y) < 0.12 and Vector2(f.x, f.z).length() < radius:
+			spots.append(Vector4(f.x, f.z, 0.0, 0.0))
+	if spots.is_empty():
+		for i in 5:
+			var a := TAU * float(i) / 5.0
+			spots.append(Vector4(cos(a), sin(a), 0.0, 0.0) * radius * 0.62)
+	return spots
+
+
+## Thin sheet of water that slides over the rim of a bowl and falls to `y1`.
+static func add_curtain(fountain: Node3D, node_name: String, r0: float, y0: float, r1: float, y1: float) -> void:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	var rows := []
+	for i in 9:
+		var t := float(i) / 8.0
+		rows.append([lerpf(r0, r1, sqrt(t)), lerpf(y0, y1, t * t)])
+	mi.mesh = WaterChurn.lathe(rows)
+	var m := ShaderMaterial.new()
+	m.shader = load(JET_SHADER) as Shader
+	m.resource_name = "WaterJet"
+	m.render_priority = 1  # over the basin water behind it
+	m.set_shader_parameter("y_min", y1)
+	m.set_shader_parameter("y_max", y0)
+	m.set_shader_parameter("alpha", 0.34)
+	m.set_shader_parameter("tear", 0.75)
+	m.set_shader_parameter("threads", 9.0)
+	m.set_shader_parameter("thicken", 0.0)
+	mi.set_surface_override_material(0, m)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fountain.add_child(mi)
 
 
 ## A soft spray of droplets around the top of the fountain, falling back into the basin.
@@ -85,16 +137,7 @@ static func _make_spray(fountain: Node3D) -> GPUParticles3D:
 	ramp.gradient = fade
 	pm.color_ramp = ramp
 	p.process_material = pm
-	var quad := QuadMesh.new()
-	quad.size = Vector2(0.05, 0.05)
-	var dm := StandardMaterial3D.new()
-	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dm.vertex_color_use_as_albedo = true
-	dm.albedo_color = Color(0.86, 0.97, 1.0)
-	quad.material = dm
-	p.draw_pass_1 = quad
+	p.draw_pass_1 = WaterChurn.dot_mesh(0.05, Color(0.86, 0.97, 1.0))
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	fountain.add_child(p)
 	return p

@@ -12,10 +12,12 @@ extends RefCounted
 
 const DIR := "res://assets/models/nature/"
 
-const TREES_GARDEN: Array[String] = ["trees/common_tree_1.glb", "trees/common_tree_2.glb", "trees/common_tree_5.glb"]
+## VIS-EXT-01: garden trees, bushes and flowers are our own (OwnFoliage, built by code).
+const TREES_GARDEN: Array[String] = ["trees/garden_oak_1", "trees/garden_oak_2", "trees/garden_linden"]
+const TREE_BLOSSOM := "trees/blossom_cherry"
 const TREES_GROVE: Array[String] = ["trees/pine_1.glb", "trees/pine_3.glb", "trees/common_tree_3.glb"]
-const BUSHES: Array[String] = ["bushes/bush_common.glb", "bushes/bush_common_flowers.glb"]
-const FLOWERS: Array[String] = ["flowers/flower_3_group.glb", "flowers/flower_4_group.glb"]
+const BUSHES: Array[String] = ["bushes/garden_green", "bushes/garden_rose", "bushes/garden_hydrangea"]
+const FLOWERS: Array[String] = ["flowers/garden_lavender", "flowers/garden_lily", "flowers/garden_daisy"]
 const ROCKS: Array[String] = ["rocks/rock_medium_1.glb", "rocks/rock_medium_2.glb"]
 
 static var _cache: Dictionary = {}
@@ -38,8 +40,9 @@ static func _scene(rel: String) -> PackedScene:
 ## so characters walk around the tree but not into its canopy. Returns the holder or
 ## null when the model is missing.
 static func spawn(parent: Node3D, rel: String, pos: Vector3, yaw_deg: float, s: float, trunk: float = 0.0, node_name: String = "") -> Node3D:
-	var sc := _scene(rel)
-	if sc == null or parent == null:
+	var own := OwnFoliage.has(rel)
+	var sc: PackedScene = null if own else _scene(rel)
+	if parent == null or (sc == null and not own):
 		return null
 	var holder := Node3D.new()
 	holder.name = node_name if node_name != "" else rel.get_file().get_basename()
@@ -47,12 +50,13 @@ static func spawn(parent: Node3D, rel: String, pos: Vector3, yaw_deg: float, s: 
 	holder.rotation_degrees.y = yaw_deg
 	holder.set_meta("nature_prop", rel)
 	parent.add_child(holder)
-	var inst := sc.instantiate() as Node3D
+	var inst: Node3D = OwnFoliage.instance(rel) if own else sc.instantiate() as Node3D
 	if inst != null:
 		inst.scale = Vector3.ONE * s
 		holder.add_child(inst)
 		# Trees, bushes and flowers move with the shared wind (VIS-E).
-		FoliageWind.apply(inst, FoliageWind.kind_for_path(rel))
+		if not own:
+			FoliageWind.apply(inst, FoliageWind.kind_for_path(rel))
 	if trunk > 0.0:
 		var body := StaticBody3D.new()
 		body.name = "TrunkCol"

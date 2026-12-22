@@ -29,6 +29,9 @@ const VALID_QUALITIES := [QUALITY_LOW, QUALITY_MEDIUM, QUALITY_HIGH, QUALITY_ULT
 ## PERF-001: frame-rate cap choices (0 = unlimited), shown in the Graphics menu.
 const FPS_LIMIT_OPTIONS := [30, 60, 120, 144, 240, 0]
 
+## VIS-EXT-01: grass density choices, shown in the Graphics menu.
+const GRASS_DENSITY_OPTIONS := [0.5, 1.0, 1.5, 2.0, 3.0]
+
 const RESOLUTION_PRESETS := [
 	{"id": "native", "label": "Nativa do Monitor"},
 	{"id": "1280x720", "label": "1280×720 (HD 16:9)"},
@@ -55,6 +58,8 @@ var vsync_enabled: bool = true
 var render_scale: float = 1.0 # 1.0 default (native 1:1); only adjusted manually in custom/pixelated
 var shadow_quality: String = "high" # "low" | "medium" | "high"
 var visual_effects_enabled: bool = true
+## Blades of grass on the lawns, on top of the quality preset (1.0 = 100%).
+var grass_density: float = 1.0
 ## World look (VIS-B): wind on grass and plants. "calm" | "breeze" | "windy".
 var wind_strength: String = "breeze"
 ## "slow" | "normal" | "fast"
@@ -99,6 +104,7 @@ func load_from_disk() -> bool:
 	var sq := str(d.get("shadow_quality", "high"))
 	shadow_quality = sq if sq in ["low", "medium", "high"] else "high"
 	visual_effects_enabled = bool(d.get("visual_effects_enabled", true))
+	grass_density = normalize_grass_density(float(d.get("grass_density", 1.0)))
 	var ws := str(d.get("wind_strength", "breeze"))
 	wind_strength = ws if WorldWind.STRENGTH_PRESETS.has(ws) else "breeze"
 	var wv := str(d.get("wind_speed", "normal"))
@@ -133,6 +139,7 @@ func to_dict() -> Dictionary:
 		"render_scale": render_scale,
 		"shadow_quality": shadow_quality,
 		"visual_effects_enabled": visual_effects_enabled,
+		"grass_density": grass_density,
 		"wind_strength": wind_strength,
 		"wind_speed": wind_speed,
 		"time_mode": time_mode,
@@ -153,12 +160,21 @@ func reset_defaults() -> void:
 	render_scale = 1.0
 	shadow_quality = "high"
 	visual_effects_enabled = true
+	grass_density = 1.0
 	wind_strength = "breeze"
 	wind_speed = "normal"
 	time_mode = "game"
 	time_speed = "normal"
 	max_fps = 0
 	perf_overlay_enabled = false
+
+## Any stored value becomes the nearest choice of the menu.
+static func normalize_grass_density(v: float) -> float:
+	var best: float = GRASS_DENSITY_OPTIONS[0]
+	for o: float in GRASS_DENSITY_OPTIONS:
+		if absf(o - v) < absf(best - v):
+			best = o
+	return best
 
 ## Any stored value outside the menu's choices falls back to unlimited.
 static func normalize_max_fps(v: int) -> int:

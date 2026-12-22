@@ -190,8 +190,11 @@ func _build_roof(lv: BuildingLevel) -> void:
 func _build_city_paths_and_avenue(lv: BuildingLevel) -> void:
 	var g := lv.structure
 	var cobble := mats.cobble()
-	var road_mat := mats.get_pbr_mat("city_avenue_stone", Color(0.42, 0.43, 0.46), 0.88, 0.04)
-	var sidewalk_mat := mats.ivory_stone()
+	# VIS-EXT-01: the avenue is a stone road like the paths of the mansion, with a row
+	# of cut stones between the road and the footpaths.
+	var road_mat := mats.finish("road_stone")
+	var kerb_mat := mats.finish("kerb_stone")
+	var sidewalk_mat := cobble
 
 	var paths: Array = [
 		# Alameda Central north-south promenade + cross links between Mansion and Office HQ
@@ -209,6 +212,8 @@ func _build_city_paths_and_avenue(lv: BuildingLevel) -> void:
 		["CityAve_Sidewalk_N", Rect2(-30.0, 30.0, 108.0, 1.6), sidewalk_mat, 0.022],
 		["CityAve_Roadway", Rect2(-30.0, 31.5, 108.0, 7.0), road_mat, 0.012],
 		["CityAve_Sidewalk_S", Rect2(-30.0, 38.4, 108.0, 1.6), sidewalk_mat, 0.022],
+		["CityAve_Kerb_N", Rect2(-30.0, 31.0, 108.0, 0.5), kerb_mat, 0.040],
+		["CityAve_Kerb_S", Rect2(-30.0, 38.5, 108.0, 0.5), kerb_mat, 0.040],
 		# Connect Mansion front gate & Alameda to Boulevard North sidewalk
 		["CityAve_MansionGateLink", Rect2(-2.6, 29.0, 5.2, 1.2), cobble, 0.017],
 	]

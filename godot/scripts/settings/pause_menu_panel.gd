@@ -64,6 +64,7 @@ var _gfx_mode_opt: OptionButton
 var _gfx_res_opt: OptionButton
 var _gfx_quality_opt: OptionButton
 var _gfx_shadow_opt: OptionButton
+var _gfx_grass_opt: OptionButton
 var _gfx_vsync_chk: CheckButton
 var _gfx_fps_opt: OptionButton
 var _gfx_fps_hint: Label
@@ -262,6 +263,7 @@ func _sync_graphics_controls() -> void:
 		_:
 			_gfx_shadow_opt.selected = 2
 
+	_gfx_grass_opt.selected = maxi(0, GraphicsSettingsScript.GRASS_DENSITY_OPTIONS.find(_graphics_settings.grass_density))
 	_gfx_vsync_chk.button_pressed = _graphics_settings.vsync_enabled
 	sync_frame_limit_controls()
 	_gfx_scale_slider.value = _graphics_settings.render_scale * 100.0
@@ -678,6 +680,12 @@ func _build_graphics_tab() -> void:
 	)
 	tab.add_child(_make_labeled_row("Sombras:", _gfx_shadow_opt))
 
+	_gfx_grass_opt = OptionButton.new()
+	var grass_labels := ["50% (Leve)", "100% (Padrão)", "150% (Alta)", "200% (Muito Alta)", "300% (Máxima)"]
+	for i in range(grass_labels.size()):
+		_gfx_grass_opt.add_item(grass_labels[i], i)
+	tab.add_child(_make_labeled_row("Densidade da Grama:", _gfx_grass_opt))
+
 	_gfx_vsync_chk = CheckButton.new()
 	_gfx_vsync_chk.text = "VSync (Sincronização Vertical)"
 	tab.add_child(_gfx_vsync_chk)
@@ -816,6 +824,7 @@ func _on_graphics_apply_clicked() -> void:
 		3: _graphics_settings.quality_preset = GraphicsSettingsScript.QUALITY_ULTRA
 		_: _graphics_settings.quality_preset = GraphicsSettingsScript.QUALITY_CUSTOM
 	_graphics_settings.shadow_quality = ["low", "medium", "high"][clampi(_gfx_shadow_opt.selected, 0, 2)]
+	_graphics_settings.grass_density = GraphicsSettingsScript.GRASS_DENSITY_OPTIONS[clampi(_gfx_grass_opt.selected, 0, 4)]
 	_graphics_settings.vsync_enabled = _gfx_vsync_chk.button_pressed
 	_graphics_settings.visual_effects_enabled = _gfx_fx_chk.button_pressed
 	_graphics_settings.render_scale = clampf(_gfx_scale_slider.value / 100.0, 0.7, 1.0)

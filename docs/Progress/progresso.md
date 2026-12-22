@@ -3905,3 +3905,20 @@ Pedido: uma pasta onde todas as IAs guardam personagens, cenários, objetos e el
 | Falhas que não vêm daqui | `test_audio_clock_teleport` (piso da sala de música), igual com o Master antigo. `test_npc_navigation` (térreo para porão, 13 de 14 chegam), já registrada antes. Nesta rodada ela não terminou dentro do limite de 280 s, com outros testes em paralelo. |
 | Pendente | Revisão visual do Pisho; merge e release com autorização dele. |
 | Checkbox atualizada | Não se aplica |
+
+## 110. Rua, jardim e água, e mapa do rio (`VIS-EXT-01`, `VIS-RIVER-01`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-22 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| Branch | `claude/project-thread-c410x4` (a partir do build de teste 1.5.10, `0cd7802`), sem merge e sem release |
+| Rua | Asfalto trocado por estrada de pedra com guia de pedra; o pátio preto da entrada também virou pedra. |
+| Jardim | Árvores, arbustos, flores e folhas da cerca viva próprios, feitos por código (`world/own_foliage.gd`). Canteiros com bordas de pedra e terra nova (`world/garden_beds.gd`), transição suave entre terra, musgo e grama. Grama mais cheia e opção "Densidade da Grama" (50% a 300%), salva nas preferências do Godot. |
+| Água com jatos | `water/water_churn.gd`: espuma e movimento a partir de cada jato na hidro, na banheira e na fonte, sem a cáustica da piscina. A banheira agora é oca. |
+| Mapa do rio | `scenes/river_map.tscn`, separado da mansão (abrir com `scripts/abrir-mapa-do-rio.cmd`). `water/river_course.gd` calcula a correnteza por vértice: segue as curvas, desvia das pedras, cai em três degraus. |
+| Verificação | `test_exterior_and_river` ok (novo). Ok também: `test_vegetation`, `test_model_library`, `test_grass_wind_refinement`, `test_new_mansion_complete`, `test_office_hq`, `test_ui_experience_flows`, `test_graphics_rendering`, `test_pool_system`, `test_estate_lots`, `test_cellar_furniture_lots`. Capturas em Alto e Médio. Imagens em `docs/arte/exterior/`. |
+| Falhas que já existiam | `test_camera_floors_grass` (6), `test_visual_polish` (`Roof_Hall`), `test_terrain_steps` (1), `test_perf_equivalence` (1), `test_grass_lot_continuity_and_wind2` (1). |
+| `test_ambient_life` | Travava na fonte dos fundos, que não existe mais; o teste foi atualizado e agora termina. Restam 2 falhas sobre a estante da biblioteca (`MeshMerge`), que antes ficavam escondidas pelo travamento. |
+| Pendente | Revisão visual do Pisho; as plantas da estufa não foram conferidas em captura (o telhado cobre a vista). Merge e release com autorização dele. |
+| Checkbox atualizada | Não se aplica |

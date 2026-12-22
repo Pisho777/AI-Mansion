@@ -15,6 +15,8 @@ extends RefCounted
 const VARIANTS := ["short", "tall", "wild"]
 const GOLDEN_ANGLE := 2.399963229728653 # PI * (3.0 - sqrt(5.0))
 
+const FULL_RADIUS := 0.15 # metres the companions of a full tuft spread
+
 static var _cache: Dictionary = {}
 
 
@@ -32,6 +34,31 @@ static func get_tuft_lod(variant: String) -> ArrayMesh:
 	var key := "%s_lod" % base
 	if not _cache.has(key):
 		_cache[key] = _build_tuft(base, true)
+	return _cache[key]
+
+
+## A tuft made of `fullness` tufts side by side (VIS-EXT-01). The lawn gets denser on the
+## GPU only: the number of scattered instances, and the time to rebuild it, stay the same.
+static func get_full_tuft(variant: String, fullness: int) -> ArrayMesh:
+	if fullness <= 1:
+		return get_tuft(variant)
+	var key := "full_%s_%d" % [variant, fullness]
+	if not _cache.has(key):
+		var src := get_tuft(variant).surface_get_arrays(0)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 90 + fullness
+		var one := ArrayMesh.new()
+		one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, src)
+		for i in fullness:
+			var a := float(i) * GOLDEN_ANGLE
+			var r := FULL_RADIUS * sqrt((float(i) + 0.3) / float(fullness))
+			# Smaller companions around the first tuft keep the silhouette uneven.
+			var s := 1.0 if i == 0 else rng.randf_range(0.66, 1.0)
+			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(1.0, s, 1.0))
+			st.append_from(one, 0, Transform3D(b, Vector3(cos(a) * r, 0.0, sin(a) * r)))
+		_cache[key] = st.commit()
 	return _cache[key]
 
 

@@ -849,7 +849,7 @@ func apply_graphics_settings(apply_window_geometry: bool = true, persist: bool =
 	time_of_day_hours = world_clock.hours
 	_apply_day_night_lighting()
 	if grass_field != null and is_instance_valid(grass_field):
-		grass_field.set_quality(graphics_settings.quality_preset)
+		grass_field.set_quality(graphics_settings.quality_preset, graphics_settings.grass_density)
 	# Water (ENV-WIND-WATER): lite shader on "low", refraction + caustics otherwise.
 	WaterBody.set_quality(graphics_settings.quality_preset)
 	if garden_ambience != null and is_instance_valid(garden_ambience):
@@ -1373,7 +1373,7 @@ func _attach_grass_field() -> void:
 	var layer: SurfaceLayer = builder_world.surface_layer if builder_world != null else null
 	grass_field.setup(_active_env_node, layer)
 	if graphics_settings != null:
-		grass_field.set_quality(graphics_settings.quality_preset)
+		grass_field.set_quality(graphics_settings.quality_preset, graphics_settings.grass_density)
 	if lot_world != null:
 		lot_world.unlocked_area_changed.connect(func(_b: Rect2) -> void: grass_field.queue_rebuild())
 	if layer != null and not layer.surfaces_changed.is_connected(_on_ground_changed):
