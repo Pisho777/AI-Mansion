@@ -1,7 +1,8 @@
 extends SceneTree
 ## Throwaway mock-up, version 2 of the world map (docs/arte/mapa-mundo). Not used by the game.
 ## Needs an off-screen window (temporary override.cfg, see capture_exterior.gd).
-## Args after "--": out dir, width, height, shots.
+## Args after "--": out dir, width, height, shots. Or --view for the free camera
+## (scripts/abrir-mapa-do-mundo.cmd); --probe=<dir> with it takes test pictures and quits.
 const OFFICE_MOVE := Vector3(42, 0, -18)
 const OFFICE_AREA := Rect2(43.0, -12.0, 35.0, 41.5)
 var world: Node3D
@@ -279,14 +280,18 @@ func move_office(n: Node) -> void:
 
 func _run() -> void:
 	var a := OS.get_cmdline_user_args()
+	var view := a.has("--view")
+	if view:
+		await _loading()
 	var m := (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	m.set("_persist_state_enabled", false)
 	m.set("_persist_graphics_enabled", false)
 	root.add_child(m)
 	await process_frame
-	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-	DisplayServer.window_set_size(Vector2i(1600, 1000))
-	DisplayServer.window_set_position(Vector2i(-20000, -20000))
+	if not view:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		DisplayServer.window_set_size(Vector2i(1600, 1000))
+		DisplayServer.window_set_position(Vector2i(-20000, -20000))
 	m.set("day_night_cycle_enabled", false)
 	m.set("time_of_day_hours", 15.6)
 	m.call("_apply_day_night_lighting")
@@ -328,6 +333,7 @@ func _run() -> void:
 				v.visible = false
 
 	land = load("res://tests/mockup_land_v2.gd").new()
+	land.wide_forest = view
 	land.cobble = cobble
 	land.stone = stone
 	for r in WorldLevels.get_building_footprints():
@@ -379,6 +385,9 @@ func _run() -> void:
 	var env := (world.find_child("WorldEnvironment", true, false) as WorldEnvironment).environment
 	env.fog_enabled = false
 	(vp.get_parent() as SubViewportContainer).stretch = false
+	if view:
+		await _view(m, vp, a)
+		return
 	vp.size = Vector2i(int(a[1]), int(a[2]))
 	var c := Camera3D.new()
 	vp.add_child(c)
@@ -402,4 +411,71 @@ func _run() -> void:
 		if a[i] == "geral":
 			for l: Array in [["casa", Vector3(-18, 8, -12)], ["jardins", Vector3(-17, 0, 23)], ["entrada", Vector3(-1, 0, 39)], ["sede", Vector3(114, 4, -25)], ["cachoeira", Vector3(71, 3, -71)], ["mirante", Vector3(-20, 14, -46)], ["ponte", Vector3(60, 2.6, 11.5)], ["lago", Vector3(75, 0.2, 57)], ["quiosque", Vector3(84, 5, 31.5)], ["rio", Vector3(50, -0.7, -30)]]:
 				print("LBL ", l[0], " ", c.unproject_position(l[1]))
+	quit()
+
+
+func _loading() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "Carregando"
+	layer.layer = 100
+	var back := ColorRect.new()
+	back.color = Color(0.09, 0.16, 0.11)
+	back.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(back)
+	var text := Label.new()
+	text.text = "Montando o nosso mundo..."
+	text.add_theme_font_size_override("font_size", 34)
+	text.set_anchors_preset(Control.PRESET_FULL_RECT)
+	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	layer.add_child(text)
+	root.add_child(layer)
+	await process_frame
+	await process_frame
+
+
+func _view(m: Node, vp: SubViewport, a: PackedStringArray) -> void:
+	var sun := world.find_child("DirectionalLight3D", true, false) as DirectionalLight3D
+	sun.directional_shadow_max_distance = 300.0
+	RenderingServer.directional_shadow_atlas_set_size(8192, true)
+	(m.get_node("HUD") as CanvasLayer).visible = false
+	# The game stands still behind the model; only the view runs.
+	m.process_mode = Node.PROCESS_MODE_DISABLED
+	land.process_mode = Node.PROCESS_MODE_ALWAYS
+	var v: Node = load("res://tests/mockup_viewer.gd").new()
+	v.main = m
+	v.land = land
+	v.vp = vp
+	root.add_child(v)
+	root.get_node("Carregando").queue_free()
+	for arg in a:
+		if arg.begins_with("--probe="):
+			await _probe(v, arg.trim_prefix("--probe="))
+
+
+func _press(k: Key) -> void:
+	for down: bool in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = k
+		e.physical_keycode = k
+		e.pressed = down
+		Input.parse_input_event(e)
+
+
+func _probe(v: Node, dir: String) -> void:
+	for k: Key in [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5]:
+		_press(k)
+		await create_timer(2.6).timeout
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(dir + "/view_%d.png" % (k - KEY_0))
+		print("VIEW ", k - KEY_0, " dist ", v.dist, " fps ", Engine.get_frames_per_second())
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	Input.parse_input_event(wheel)
+	_press(KEY_F3)
+	await create_timer(1.5).timeout
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(dir + "/view_noite.png")
+	print("WHEEL dist ", v.dist)
 	quit()

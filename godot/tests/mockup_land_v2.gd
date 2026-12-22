@@ -20,6 +20,7 @@ var cobble: Material
 var stone: Material
 ## [points, width, material key]
 var paths: Array = []
+var wide_forest := false
 var pads: Array = [] # [centre, radius]
 var lots: Array[Rect2] = [] # flat ground without wild plants
 
@@ -583,3 +584,20 @@ func _forest() -> void:
 	for rel: String in small:
 		var list: Array[Transform3D] = small[rel]
 		OwnFoliage.scatter(self, rel.get_file(), OwnFoliage.mesh(rel), list)
+	if wide_forest:
+		# The free camera sees past the edges of the picture: the wood goes on there.
+		for k: String in spots:
+			(spots[k] as Array).clear()
+		for i in 45000:
+			var p := Vector2(_rng.randf_range(X0 - 60.0, X1 + 60.0), _rng.randf_range(Z0 - 60.0, Z1 + 60.0))
+			var s := on_picture(p)
+			if s.x > -0.08 and s.x < 1.08 and s.y > -0.08 and s.y < 1.22:
+				continue
+			if mask(p) != 0 or _grid(_past, p) < 2.4 or not free.call(p, 3.5):
+				continue
+			var roll := _rng.randf()
+			var key := "f%d" % _rng.randi_range(0, 2) if roll < 0.78 else ("trees/garden_linden" if roll < 0.99 else "trees/blossom_cherry")
+			put.call(key, p, _rng.randf_range(0.8, 1.2))
+		for k: String in spots:
+			var list: Array[Transform3D] = spots[k]
+			OwnFoliage.scatter(self, "Longe_" + k.get_file(), firs[int(k.right(1))] if k.begins_with("f") else OwnFoliage.mesh(k), list)
