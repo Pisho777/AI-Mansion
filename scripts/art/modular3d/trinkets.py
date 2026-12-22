@@ -109,6 +109,53 @@ def sun_hat(f, sc):
     return join(parts, "SunHat"), "head_top"
 
 
+def cap(f, sc):
+    """Baseball cap."""
+    parts = [dome(shell_hat(sc, lambda k, a: 0.024 + 0.010 * math.sin(math.pi * min(1, k * 0.9)) + 0.004 * (1 - k), 0.012), P)]
+    line = brim_line(sc, 0.026, 0.016)
+    parts.append(made(tube("band", line, [(0.011, 0.0045)] * len(line), 10, normal=lambda i: normal(line[i]), cap=False), P))
+    rows, seg = [], 40
+    for e, dz in ((0.0, 0.000), (0.035, 0.002), (0.075, -0.004), (0.112, -0.016), (0.118, -0.020), (0.112, -0.022), (0.075, -0.011), (0.035, -0.005), (0.0, -0.007)):
+        row = []
+        for j in range(seg + 1):
+            a = -62 + 124 * j / seg
+            q = math.cos(a / 62 * math.pi / 2) ** 0.55
+            z = hat_line(-math.cos(a * DEG) * 0.22) + 0.014
+            p = sc.at(a, (z - MID) / HALF, 0.024)
+            row.append(p + V((0.22 * math.sin(a * DEG), -1, 0)) * e * q + V((0, 0, dz * q - 0.55 * p.x * p.x * e / 0.11)))
+        rows.append(row)
+    parts.append(closed(made(loft("visor", rows, closed=False), A)))
+    for a in (0, 60, 120, 180, 240, 300):  # seams of the panels
+        seam = [sc.at(a, math.sin(t * DEG), 0.0245 + 0.0135 * math.sin(math.pi * (90 - t) / 90 * 0.9)) for t in (88, 74, 60, 46, 32)]
+        parts.append(made(tube("seam", seam, [0.0022] * 5, 6), S))
+    parts.append(ball(sc.at(0, 0.9999, 0.031), (0.012, 0.012, 0.007), S))
+    return join(parts, "Cap"), "head_top"
+
+
+def fedora(f, sc):
+    """Soft felt hat with a pinched crown."""
+    def off(k, a):
+        front = max(0.0, math.cos(a * DEG))
+        dent = 0.050 * math.exp(-((math.sin(a * DEG) * k / 0.26) ** 2)) * ss(0.85, 0.25, k)
+        pinch = 0.040 * front * math.exp(-(((abs((a + 180) % 360 - 180) - 42) / 20) ** 2)) * ss(0.95, 0.45, k) * ss(0.05, 0.3, k)
+        return 0.029 + 0.052 * ss(0.80, 0.25, k) - dent - pinch
+    parts = [dome(shell_hat(sc, off, 0.028, rows=16), P)]
+    seg, rows = 96, []
+    line = brim_line(sc, 0.029, 0.034, seg)[:-1]
+    for e, dz in ((0.0, 0.0), (0.030, -0.004), (0.060, -0.006), (0.078, -0.002), (0.081, -0.004), (0.077, -0.008), (0.058, -0.013), (0.030, -0.011), (0.0, -0.008)):
+        row = []
+        for j, p in enumerate(line):
+            c = math.cos(math.tau * j / seg)  # the seam is behind: +1 back, -1 front
+            row.append(p + out(p) * e + V((0, 0, dz + (0.024 * max(0.0, c) - 0.016 * max(0.0, -c)) * (e / 0.08) ** 1.5)))
+        rows.append(row)
+    parts.append(closed(made(loft("brim", rows), P)))
+    rib = brim_line(sc, 0.035, 0.058)
+    parts.append(made(tube("ribbon", rib, [(0.017, 0.004)] * len(rib), 8, normal=lambda i: normal(rib[i]), cap=False), A))
+    p = sc.at(74, (hat_line(-0.06) + 0.062 - MID) / HALF, 0.041)
+    parts.append(made(ellipsoid("knot", p, (0.006, 0.012, 0.018), None, 12, 8), A))
+    return join(parts, "Fedora"), "head_top"
+
+
 def towel_wrap(f, sc):
     """Bath towel twisted over the hair."""
     parts = [dome(shell_hat(sc, lambda k, a: 0.026 + 0.012 * math.sin(math.pi * k) + 0.006 * math.cos((a + k * 220) * DEG * 3) * ss(0, 0.3, k)), P)]
@@ -234,6 +281,20 @@ def glasses_office(f, sc):
         ring = [sum((rim.vertices[i * 10 + q].co for q in range(10)), V()) / 10 for i in range(41)]
         parts.append(made(tube("brow", ring[1:20], [0.0062] * 19, 10, normal=V((0, -1, 0))), P))
     return join(parts, "GlassesOffice"), "face"
+
+
+def monocle(f, sc):
+    """Gold rim on the left eye, with a short drop."""
+    cx, cz, r = EYE[0], EYE[1] - 0.002, 0.063
+    y0 = min(face_y(f, cx + dx, cz + dz) for dx in (-r, 0, r * 0.8) for dz in (-r, 0, r)) - 0.012
+    rim = [V((cx + math.cos(q) * r, y0 + 0.30 * max(0.0, cx + math.cos(q) * r - 0.085), cz + math.sin(q) * r)) for q in [math.tau * k / 40 for k in range(41)]]
+    parts = [made(tube("rim", rim, [0.0046] * 41, 10, normal=V((0, -1, 0)), cap=False), P)]
+    e = rim[36] + V((0.004, 0, -0.004))
+    chain = [e + V((0.0012 * i, 0.0012 * i, -0.0050 * i)) for i in range(9)]
+    parts.append(made(tube("chain", chain, [0.0016 + 0.0010 * (i % 2) for i in range(9)], 6), P))
+    parts.append(ball(chain[-1], 0.0058, P, 10, 8))
+    parts.append(ball(e, 0.0052, P, 10, 8))
+    return join(parts, "Monocle"), "face"
 
 
 def sunglasses(f, sc):
@@ -383,7 +444,7 @@ def cat_tail(f):
 
 
 HEAD = {"maid_headband": maid_headband, "beanie": beanie, "beret": beret, "sun_hat": sun_hat, "towel_wrap": towel_wrap, "headphones": headphones, "head_bow": head_bow, "cat_ears": cat_ears, "bunny_ears": bunny_ears,
-        "glasses": glasses_round, "glasses_office": glasses_office, "sunglasses": sunglasses,
+        "glasses": glasses_round, "glasses_office": glasses_office, "monocle": monocle, "cap": cap, "fedora": fedora, "sunglasses": sunglasses,
         "earrings_pearl": lambda f, sc: earrings(f, sc, "pearl"), "earrings_hoop": lambda f, sc: earrings(f, sc, "hoop"), "earrings_star": lambda f, sc: earrings(f, sc, "star")}
 CHAINED = {"scarf": scarf, "choker": choker, "badge": badge, "cat_tail": cat_tail}
 LEGS = {k: (lambda f, k=k: leg_bands(f, k)) for k in ("stockings", "socks", "leg_warmers")}

@@ -59,6 +59,9 @@ function levelTone(level: string): 'success' | 'warning' | 'danger' | 'info' {
   return 'info';
 }
 
+/** Name of this release, chosen by Pisho: every asset in it is ours. */
+const VERSION_NICKNAME = 'tudo nosso nada deles';
+
 export const SystemPage: React.FC<SystemPageProps> = ({ onNotification }) => {
   const api = window.aiMansion;
   const [update, setUpdate] = useState<UpdateStatus | null>(null);
@@ -182,7 +185,9 @@ export const SystemPage: React.FC<SystemPageProps> = ({ onNotification }) => {
       <PanelCard
         title="Atualizações"
         subtitle={
-          update ? `Versão instalada ${update.currentVersion} · fonte ${update.feed ?? '—'}` : ''
+          update
+            ? `Versão instalada ${update.currentVersion} “${VERSION_NICKNAME}” · fonte ${update.feed ?? '—'}`
+            : ''
         }
         right={
           update && (

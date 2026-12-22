@@ -27,7 +27,7 @@ Cada personagem 3D (Hermes, Master, Claude, Antigravity, Codex) é um modelo ún
 3. **Módulos são dados.** `library.json` descreve encaixe, tipo, cores, regiões do corpo que a peça esconde, versão e compatibilidade. Só módulos com `status: approved` aparecem e podem ser vestidos.
 4. **Quatro tipos de peça:** `skinned` (deforma com o corpo), `attached` (presa a um encaixe), `physics` (skinned com ossos de mola) e `painted` (pintada na pele, como meia-calça).
 5. **Camadas sobre o clipe.** Rosto, gesto, cabeça, roupa e molas são camadas aplicadas depois da animação. Nenhuma peça tem animação própria.
-6. **Extensão do que existe.** O personagem modular é um `ChibiModelVisual` comum: o jogo, a pose sentada e o catálogo não ganharam um sistema paralelo. Os personagens antigos continuam iguais, e um personagem só usa peças quando existe um visual salvo para ele.
+6. **Extensão do que existe.** O personagem modular é um `ChibiModelVisual` comum: o jogo, a pose sentada e o catálogo não ganharam um sistema paralelo. Os personagens antigos continuam iguais, e um personagem só usa peças quando existe um visual salvo para ele ou um `look_preset` no catálogo. O Master é o primeiro a usar esse campo (pedido do Pisho em 2026-12-22).
 
 ## 3. Alternativas consideradas
 

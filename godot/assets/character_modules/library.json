@@ -6,7 +6,7 @@
   "animations": "res://assets/character_modules/anim/chibi_shared.glb",
   "bases": {
     "chibi_f": {
-      "label": "Chibi feminino",
+      "label": "Chibi base",
       "version": "2.0",
       "model": "res://assets/character_modules/base/chibi_f.glb",
       "height_m": 1.25,
@@ -27,53 +27,63 @@
       "order": 1,
       "required": "eyes_round"
     },
+    "lashes": {
+      "label": "Cílios",
+      "order": 2,
+      "none": "Cheios"
+    },
+    "brows": {
+      "label": "Sobrancelhas",
+      "order": 3,
+      "none": "Finas"
+    },
     "hair": {
       "label": "Cabelo",
-      "order": 2
+      "order": 4
     },
     "top": {
       "label": "Roupa superior",
-      "order": 3
+      "order": 5
     },
     "bottom": {
       "label": "Roupa inferior",
-      "order": 4
+      "order": 6
     },
     "outer": {
       "label": "Casaco",
-      "order": 5
+      "order": 7
     },
     "legwear": {
       "label": "Meias",
-      "order": 6
+      "order": 8
     },
     "shoes": {
       "label": "Calçados",
-      "order": 7
+      "order": 9
     },
     "head": {
       "label": "Cabeça",
-      "order": 8
+      "order": 10
     },
     "face": {
       "label": "Rosto",
-      "order": 9
+      "order": 11
     },
     "earrings": {
       "label": "Brincos",
-      "order": 10
+      "order": 12
     },
     "neck": {
       "label": "Pescoço",
-      "order": 11
+      "order": 13
     },
     "ears": {
       "label": "Orelhas",
-      "order": 12
+      "order": 14
     },
     "tail": {
       "label": "Cauda",
-      "order": 13
+      "order": 15
     }
   },
   "modules": {
@@ -1066,7 +1076,8 @@
         "upper_arm"
       ],
       "rejects": [
-        "wide_sleeve"
+        "wide_sleeve",
+        "tails"
       ],
       "pattern": {
         "kind": "knit",
@@ -1094,7 +1105,8 @@
       ],
       "rejects": [
         "wide_sleeve",
-        "wide"
+        "wide",
+        "tails"
       ]
     },
     "stockings": {
@@ -1655,6 +1667,476 @@
           "radius": 0.02
         }
       ]
+    },
+    "lashes_short": {
+      "label": "Curtos",
+      "slot": "lashes",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/face/lashes_short.glb",
+      "colors": {
+        "accent": "2b1b2e"
+      },
+      "replaces": [
+        "Lash"
+      ]
+    },
+    "brows_thick": {
+      "label": "Grossas",
+      "slot": "brows",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/face/brows_thick.glb",
+      "colors": {},
+      "replaces": [
+        "Brows"
+      ]
+    },
+    "hair_tousled": {
+      "label": "Bagunçado",
+      "slot": "hair",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/hair/hair_tousled.glb",
+      "colors": {
+        "primary": "2a2730"
+      },
+      "optional_colors": [
+        "secondary"
+      ]
+    },
+    "hair_sidepart": {
+      "label": "Social de lado",
+      "slot": "hair",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/hair/hair_sidepart.glb",
+      "colors": {
+        "primary": "5a4034"
+      },
+      "optional_colors": [
+        "secondary"
+      ]
+    },
+    "hair_slick": {
+      "label": "Para trás",
+      "slot": "hair",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/hair/hair_slick.glb",
+      "colors": {
+        "primary": "3a2f33"
+      },
+      "optional_colors": [
+        "secondary"
+      ]
+    },
+    "hair_spiky": {
+      "label": "Espetado",
+      "slot": "hair",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/hair/hair_spiky.glb",
+      "colors": {
+        "primary": "c9803f"
+      },
+      "optional_colors": [
+        "secondary"
+      ]
+    },
+    "hair_topknot": {
+      "label": "Coque samurai",
+      "slot": "hair",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/hair/hair_topknot.glb",
+      "colors": {
+        "primary": "40312f"
+      },
+      "optional_colors": [
+        "secondary"
+      ]
+    },
+    "hair_curls": {
+      "label": "Cacheado curto",
+      "slot": "hair",
+      "categories": [
+        "any"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/hair/hair_curls.glb",
+      "colors": {
+        "primary": "6a4632"
+      },
+      "optional_colors": [
+        "secondary"
+      ]
+    },
+    "butler": {
+      "label": "Fraque de mordomo",
+      "slot": "top",
+      "categories": [
+        "butler"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/butler.glb",
+      "colors": {
+        "primary": "25262f",
+        "secondary": "f8f6f2",
+        "accent": "8d8f9c"
+      },
+      "hides": [
+        "torso",
+        "upper_arm"
+      ],
+      "tags": [
+        "tails"
+      ],
+      "paint": {
+        "regions": [
+          "hand"
+        ],
+        "color": "secondary"
+      }
+    },
+    "suit": {
+      "label": "Terno transpassado",
+      "slot": "top",
+      "categories": [
+        "office"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/suit.glb",
+      "colors": {
+        "primary": "3c4252",
+        "secondary": "f6f4f1",
+        "accent": "7d2f42"
+      },
+      "hides": [
+        "torso",
+        "upper_arm"
+      ],
+      "pattern": {
+        "kind": "pinstripe",
+        "on": "primary"
+      }
+    },
+    "waistcoat": {
+      "label": "Colete de alfaiate",
+      "slot": "top",
+      "categories": [
+        "butler",
+        "office"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/waistcoat.glb",
+      "colors": {
+        "primary": "2b3350",
+        "secondary": "f6f4f1",
+        "accent": "9c3342"
+      },
+      "hides": [
+        "torso",
+        "upper_arm"
+      ]
+    },
+    "dress_shirt": {
+      "label": "Camisa social",
+      "slot": "top",
+      "categories": [
+        "office",
+        "casual"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/dress_shirt.glb",
+      "colors": {
+        "primary": "dfe8f5",
+        "secondary": "f8f8f6"
+      },
+      "hides": [
+        "torso",
+        "upper_arm"
+      ]
+    },
+    "polo": {
+      "label": "Camisa polo",
+      "slot": "top",
+      "categories": [
+        "casual"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/polo.glb",
+      "colors": {
+        "primary": "3f7d6a",
+        "secondary": "f4efe4",
+        "accent": "e0a84a"
+      },
+      "hides": [
+        "torso"
+      ]
+    },
+    "tank_top": {
+      "label": "Regata",
+      "slot": "top",
+      "categories": [
+        "casual",
+        "pool"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/tank_top.glb",
+      "colors": {
+        "primary": "f4f1ea",
+        "secondary": "3f6fa8",
+        "accent": "3f6fa8"
+      }
+    },
+    "cargo_pants": {
+      "label": "Calça cargo",
+      "slot": "bottom",
+      "categories": [
+        "casual",
+        "winter"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/cargo_pants.glb",
+      "colors": {
+        "primary": "6d6a52",
+        "secondary": "3f3d36"
+      },
+      "hides": [
+        "pelvis",
+        "thigh_top",
+        "thigh",
+        "shin"
+      ]
+    },
+    "swim_trunks": {
+      "label": "Bermuda de praia",
+      "slot": "bottom",
+      "categories": [
+        "pool"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/swim_trunks.glb",
+      "colors": {
+        "primary": "2f7fa6",
+        "secondary": "f6f3ea"
+      },
+      "hides": [
+        "pelvis",
+        "thigh_top"
+      ]
+    },
+    "overcoat": {
+      "label": "Sobretudo",
+      "slot": "outer",
+      "categories": [
+        "butler",
+        "office",
+        "winter"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/overcoat.glb",
+      "colors": {
+        "primary": "24232b",
+        "secondary": "f0ead8",
+        "accent": "b98645"
+      },
+      "rejects": [
+        "wide_sleeve",
+        "wide",
+        "tails"
+      ],
+      "hides": [
+        "upper_arm"
+      ]
+    },
+    "varsity": {
+      "label": "Jaqueta college",
+      "slot": "outer",
+      "categories": [
+        "casual",
+        "winter"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/outfit/varsity.glb",
+      "colors": {
+        "primary": "2f3f66",
+        "secondary": "efe9dc",
+        "accent": "e3b04b"
+      },
+      "rejects": [
+        "wide_sleeve",
+        "tails"
+      ],
+      "hides": [
+        "upper_arm"
+      ]
+    },
+    "oxfords": {
+      "label": "Sapato social",
+      "slot": "shoes",
+      "categories": [
+        "butler",
+        "office"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/shoes/oxfords.glb",
+      "colors": {
+        "primary": "2a2326",
+        "secondary": "4a3d3f"
+      },
+      "hides": [
+        "toes"
+      ]
+    },
+    "combat_boots": {
+      "label": "Coturno",
+      "slot": "shoes",
+      "categories": [
+        "casual",
+        "winter"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/shoes/combat_boots.glb",
+      "colors": {
+        "primary": "33302f",
+        "secondary": "c9b58a"
+      },
+      "hides": [
+        "toes",
+        "foot"
+      ],
+      "covers_shin": true
+    },
+    "cap": {
+      "label": "Boné",
+      "slot": "head",
+      "categories": [
+        "casual",
+        "pool"
+      ],
+      "version": "1.0",
+      "kind": "attached",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/cap.glb",
+      "colors": {
+        "primary": "34405f",
+        "secondary": "f4efe4",
+        "accent": "b8434e"
+      },
+      "socket": "head_top",
+      "covers_hair": true
+    },
+    "fedora": {
+      "label": "Chapéu fedora",
+      "slot": "head",
+      "categories": [
+        "office",
+        "winter"
+      ],
+      "version": "1.0",
+      "kind": "attached",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/fedora.glb",
+      "colors": {
+        "primary": "4a4148",
+        "accent": "2a2228"
+      },
+      "socket": "head_top",
+      "covers_hair": true
+    },
+    "monocle": {
+      "label": "Monóculo",
+      "slot": "face",
+      "categories": [
+        "butler"
+      ],
+      "version": "1.0",
+      "kind": "attached",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/monocle.glb",
+      "colors": {
+        "primary": "d9b25a"
+      },
+      "socket": "face"
     }
   },
   "expressions": {
@@ -2430,10 +2912,344 @@
           "id": "bunny_slippers"
         }
       }
+    },
+    "master": {
+      "label": "Master",
+      "category": "butler",
+      "base": "chibi_f",
+      "skin": "fbe0d0",
+      "modules": {
+        "eyes": {
+          "id": "eyes_round",
+          "colors": {
+            "primary": "b5752e"
+          }
+        },
+        "lashes": {
+          "id": "lashes_short"
+        },
+        "brows": {
+          "id": "brows_thick"
+        },
+        "hair": {
+          "id": "hair_tousled",
+          "colors": {
+            "primary": "26232b"
+          }
+        },
+        "top": {
+          "id": "waistcoat"
+        },
+        "bottom": {
+          "id": "office_trousers",
+          "colors": {
+            "primary": "27262e"
+          }
+        },
+        "outer": {
+          "id": "overcoat"
+        },
+        "shoes": {
+          "id": "oxfords"
+        },
+        "legwear": {
+          "id": "socks",
+          "colors": {
+            "primary": "2a2a33",
+            "secondary": "2a2a33"
+          }
+        }
+      }
+    },
+    "master_mordomo": {
+      "label": "Mordomo",
+      "category": "butler",
+      "base": "chibi_f",
+      "skin": "fbe0d0",
+      "modules": {
+        "eyes": {
+          "id": "eyes_round",
+          "colors": {
+            "primary": "b5752e"
+          }
+        },
+        "lashes": {
+          "id": "lashes_short"
+        },
+        "brows": {
+          "id": "brows_thick"
+        },
+        "hair": {
+          "id": "hair_slick",
+          "colors": {
+            "primary": "26232b"
+          }
+        },
+        "top": {
+          "id": "butler"
+        },
+        "bottom": {
+          "id": "office_trousers",
+          "colors": {
+            "primary": "3a3b46"
+          }
+        },
+        "shoes": {
+          "id": "oxfords"
+        },
+        "face": {
+          "id": "monocle"
+        },
+        "legwear": {
+          "id": "socks",
+          "colors": {
+            "primary": "2a2a33",
+            "secondary": "2a2a33"
+          }
+        }
+      }
+    },
+    "master_terno": {
+      "label": "Terno",
+      "category": "office",
+      "base": "chibi_f",
+      "skin": "f0c2a2",
+      "modules": {
+        "eyes": {
+          "id": "eyes_gem",
+          "colors": {
+            "primary": "4f7fae"
+          }
+        },
+        "lashes": {
+          "id": "lashes_short"
+        },
+        "brows": {
+          "id": "brows_thick"
+        },
+        "hair": {
+          "id": "hair_sidepart"
+        },
+        "top": {
+          "id": "suit"
+        },
+        "bottom": {
+          "id": "office_trousers",
+          "colors": {
+            "primary": "3c4252"
+          }
+        },
+        "shoes": {
+          "id": "oxfords"
+        },
+        "legwear": {
+          "id": "socks",
+          "colors": {
+            "primary": "2a2a33",
+            "secondary": "2a2a33"
+          }
+        }
+      }
+    },
+    "master_escritorio": {
+      "label": "Camisa e café",
+      "category": "office",
+      "base": "chibi_f",
+      "skin": "b97f5e",
+      "modules": {
+        "eyes": {
+          "id": "eyes_round",
+          "colors": {
+            "primary": "7a5030"
+          }
+        },
+        "lashes": {
+          "id": "lashes_short"
+        },
+        "brows": {
+          "id": "brows_thick"
+        },
+        "hair": {
+          "id": "hair_curls",
+          "colors": {
+            "primary": "33262a"
+          }
+        },
+        "top": {
+          "id": "dress_shirt"
+        },
+        "bottom": {
+          "id": "office_trousers",
+          "colors": {
+            "primary": "4d4f63"
+          }
+        },
+        "shoes": {
+          "id": "loafers"
+        },
+        "face": {
+          "id": "glasses"
+        }
+      }
+    },
+    "master_college": {
+      "label": "College",
+      "category": "casual",
+      "base": "chibi_f",
+      "skin": "ffe2d6",
+      "modules": {
+        "eyes": {
+          "id": "eyes_star",
+          "colors": {
+            "primary": "4a8f6a"
+          }
+        },
+        "lashes": {
+          "id": "lashes_short"
+        },
+        "brows": {
+          "id": "brows_thick"
+        },
+        "hair": {
+          "id": "hair_spiky"
+        },
+        "top": {
+          "id": "tee"
+        },
+        "bottom": {
+          "id": "jeans"
+        },
+        "outer": {
+          "id": "varsity"
+        },
+        "shoes": {
+          "id": "sneakers"
+        }
+      }
+    },
+    "master_passeio": {
+      "label": "Fim de semana",
+      "category": "casual",
+      "base": "chibi_f",
+      "skin": "e0a987",
+      "modules": {
+        "eyes": {
+          "id": "eyes_round",
+          "colors": {
+            "primary": "b5752e"
+          }
+        },
+        "lashes": {
+          "id": "lashes_short"
+        },
+        "brows": {
+          "id": "brows_thick"
+        },
+        "hair": {
+          "id": "hair_topknot"
+        },
+        "top": {
+          "id": "polo"
+        },
+        "bottom": {
+          "id": "cargo_pants"
+        },
+        "shoes": {
+          "id": "combat_boots"
+        }
+      }
+    },
+    "master_praia": {
+      "label": "Praia",
+      "category": "pool",
+      "base": "chibi_f",
+      "skin": "f0c2a2",
+      "modules": {
+        "eyes": {
+          "id": "eyes_round",
+          "colors": {
+            "primary": "3f8fb8"
+          }
+        },
+        "lashes": {
+          "id": "lashes_short"
+        },
+        "brows": {
+          "id": "brows_thick"
+        },
+        "hair": {
+          "id": "hair_curls",
+          "colors": {
+            "primary": "b98a4a"
+          }
+        },
+        "top": {
+          "id": "tank_top"
+        },
+        "bottom": {
+          "id": "swim_trunks"
+        },
+        "head": {
+          "id": "cap"
+        }
+      }
+    },
+    "master_detetive": {
+      "label": "Detetive",
+      "category": "winter",
+      "base": "chibi_f",
+      "skin": "ffe2d6",
+      "modules": {
+        "eyes": {
+          "id": "eyes_cat",
+          "colors": {
+            "primary": "7a8f9c"
+          }
+        },
+        "lashes": {
+          "id": "lashes_short"
+        },
+        "brows": {
+          "id": "brows_thick"
+        },
+        "hair": {
+          "id": "hair_tousled",
+          "colors": {
+            "primary": "6a4a38"
+          }
+        },
+        "top": {
+          "id": "waistcoat",
+          "colors": {
+            "primary": "6a4c40",
+            "accent": "3f5a58"
+          }
+        },
+        "bottom": {
+          "id": "office_trousers",
+          "colors": {
+            "primary": "3b3a44"
+          }
+        },
+        "outer": {
+          "id": "overcoat",
+          "colors": {
+            "primary": "8d7452",
+            "accent": "5d4630"
+          }
+        },
+        "shoes": {
+          "id": "combat_boots"
+        },
+        "head": {
+          "id": "fedora"
+        }
+      }
     }
   },
   "categories": {
     "maid": "Maid",
+    "butler": "Mordomo",
     "office": "Escritório",
     "casual": "Casual",
     "pool": "Piscina e banho",

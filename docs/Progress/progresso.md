@@ -3559,7 +3559,6 @@ Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 
 | Campo | Preenchimento |
 | --- | --- |
 | Data | 2026-12-18 |
-<<<<<<< HEAD
 | Agente | Claude — A (perfil de CPU), B (perfil de GPU), C (correções), D (limitador de FPS e configurações) |
 | ID da tarefa | `PERF-001` / `FPS-LIMIT` |
 | Branch | `claude/upbeat-faraday-786ebc` (worktree separado, base `a0d062b`; integrado na release `1.5.4`) |
@@ -3891,5 +3890,18 @@ Pedido: uma pasta onde todas as IAs guardam personagens, cenários, objetos e el
 | Alteração | 41 modelos por código no Blender no lugar dos móveis e enfeites antigos. A tabela `RULES` aceita palavras do nome do objeto, e o catálogo do Builder usa os mesmos modelos. A cafeteira perdeu o balcão próprio, porque sempre fica sobre outro. |
 | Corrigido | As lareiras da sala e da suíte estavam de costas para o cômodo; o ponto de visita da Maid na lareira da sala ficava dentro da parede. |
 | Verificação | `test_model_library` 419/419 e outras 13 suítes do Godot ok. `test_npc_navigation` com a mesma falha de antes (13 de 14 NPCs). `test_visual_polish` com a falha conhecida de `Roof_Hall`. Capturas de 37 cômodos conferidas. |
+| Pendente | Revisão visual do Pisho; merge e release com autorização dele. |
+| Checkbox atualizada | Não se aplica |
+
+## 109. Master no sistema modular (`CHAR-MOD-02`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-22 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| Branch | `claude/project-thread-l7szwy` (a partir de `main` `542ae98`), sem merge e sem release |
+| Entregue | Master no mesmo corpo-base das maids. 23 peças novas (cílios curtos, sobrancelhas grossas, 6 cabelos, 10 roupas, 2 calçados, 2 chapéus, monóculo), 8 presets, categoria Mordomo. Campo `replaces` nas peças e `look_preset` no catálogo. Retrato do diálogo monta personagens modulares. |
+| Verificação | `test_modular_characters` 77/77, `test_chibi_characters` 163/163, `test_seated_pose` 36/36, `test_vn_conversation` 97/97, `test_pet_appearance` 221/221, `test_interior_dof` e `test_mansion_refinement_e2e` ok. Capturas na mansão e no retrato. |
+| Falhas que não vêm daqui | `test_audio_clock_teleport` (piso da sala de música), igual com o Master antigo. `test_npc_navigation` (térreo para porão, 13 de 14 chegam), já registrada antes. Nesta rodada ela não terminou dentro do limite de 280 s, com outros testes em paralelo. |
 | Pendente | Revisão visual do Pisho; merge e release com autorização dele. |
 | Checkbox atualizada | Não se aplica |

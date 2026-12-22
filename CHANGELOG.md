@@ -12,6 +12,10 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 ### Adicionado
 - **Móveis próprios:** 41 modelos feitos para o projeto no lugar dos antigos em blocos, na mansão, na sede e no catálogo do Builder: salas, cozinha, quartos, biblioteca, pianos, lareiras, lustres, quadros, bancos, postes e canteiros. Guarda-roupas, despensa e banquetas deixam de ser estantes de livros e cadeiras reaproveitadas.
 - **Lareiras viradas para a sala:** as duas estavam de frente para a parede.
+- **Peças masculinas:** cílios curtos, sobrancelhas grossas, 6 cabelos, 12 roupas e calçados, boné, fedora e monóculo, mais 8 visuais prontos e a categoria Mordomo. Nenhuma peça tem gênero: qualquer personagem veste qualquer uma.
+
+### Alterado
+- **Master modular:** o Master agora usa o mesmo corpo e o mesmo sistema de peças das maids, na mansão e no retrato do diálogo.
 
 ---
 

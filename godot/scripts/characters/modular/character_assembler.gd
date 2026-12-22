@@ -106,7 +106,11 @@ static func build(look: CharacterLook) -> Dictionary:
 	var hair: Dictionary = worn.get("hair", {})
 	var hair_color: Color = (hair.get("colors", {}) as Dictionary).get("primary", Color("6b4a3a"))
 	var brow_color := hair_color.darkened(0.45).lerp(Color("4a3040"), 0.35)
-	var ctx := {"skin": look.skin, "hide": hide, "paint": paint, "brow": brow_color, "colors": {}, "slot": "base", "def": {}, "pattern": ""}
+	# "replaces": meshes of the base or of the eyes that a module stands in for (short lashes)
+	var replaced: Array = []
+	for slot in worn:
+		replaced.append_array(Library.module(worn[slot]["id"]).get("replaces", []))
+	var ctx := {"replaced": replaced, "skin": look.skin, "hide": hide, "paint": paint, "brow": brow_color, "colors": {}, "slot": "base", "def": {}, "pattern": ""}
 	_adopt_skinned(base_scene, sk, ctx, issues)
 	for slot in worn:
 		var def := Library.module(worn[slot]["id"])
@@ -201,6 +205,9 @@ static func _adopt_skinned(ps: PackedScene, sk: Skeleton3D, ctx: Dictionary, iss
 	for mi: MeshInstance3D in own.find_children("*", "MeshInstance3D", true, false):
 		mi.owner = null
 		mi.get_parent().remove_child(mi)
+		if ctx["slot"] in ["base", "eyes"] and (ctx["replaced"] as Array).any(func(part) -> bool: return str(mi.name).begins_with(part)):
+			mi.free()
+			continue
 		sk.add_child(mi)
 		mi.skeleton = NodePath("..")
 		mi.set_meta("module", id)
