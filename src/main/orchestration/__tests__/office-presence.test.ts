@@ -28,10 +28,7 @@ import { MansionDatabase } from '../../persistence/database';
 import { MansionRuntime } from '../../runtime/mansion-runtime';
 import { ApprovalManager } from '../../security/approval-manager';
 import { PermissionManager } from '../../security/permission-manager';
-import {
-  OFFICE_CAPACITY_RECOMMENDATION,
-  OfficePresenceService,
-} from '../office-presence-service';
+import { OFFICE_CAPACITY_RECOMMENDATION, OfficePresenceService } from '../office-presence-service';
 import { OrchestratorEngine } from '../orchestrator-engine';
 import { OrganizationService } from '../organization-service';
 
@@ -111,7 +108,9 @@ class TestMockAdapter implements AgentAdapter {
   }
 }
 
-function makeEnvironmentSnapshot(extraWorkstations: EnvironmentContextSnapshot['workstations'] = []): EnvironmentContextSnapshot {
+function makeEnvironmentSnapshot(
+  extraWorkstations: EnvironmentContextSnapshot['workstations'] = []
+): EnvironmentContextSnapshot {
   return {
     revision: 1,
     timestamp: Date.now(),
@@ -247,7 +246,10 @@ function makeEnvironmentSnapshot(extraWorkstations: EnvironmentContextSnapshot['
     ],
     accessible_areas: {
       floors: [0, 1],
-      rooms_by_floor: { '0': ['office_ceo_suite', 'office_open_space'], '1': ['office_floor1_studio'] },
+      rooms_by_floor: {
+        '0': ['office_ceo_suite', 'office_open_space'],
+        '1': ['office_floor1_studio'],
+      },
       navigation_ready: true,
     },
     navigation: {
@@ -298,13 +300,19 @@ describe('OfficePresenceService & MansionRuntime Office Integration', () => {
     const registry = new AdapterRegistry({ logger, eventBus, useUtilityProcess: false });
     const mockAdapter = new TestMockAdapter('mock', 'Mock');
     // Register directly in registry via internal map or initialize
-    (registry as unknown as { adapters: Map<string, AgentAdapter> }).adapters.set('mock', mockAdapter);
-    (registry as unknown as { healthCache: Map<string, HealthCheckResult> }).healthCache.set('mock', {
-      healthy: true,
-      details: 'OK',
-      capabilities: DEFAULT_CAPABILITIES,
-      checkedAt: Date.now(),
-    });
+    (registry as unknown as { adapters: Map<string, AgentAdapter> }).adapters.set(
+      'mock',
+      mockAdapter
+    );
+    (registry as unknown as { healthCache: Map<string, HealthCheckResult> }).healthCache.set(
+      'mock',
+      {
+        healthy: true,
+        details: 'OK',
+        capabilities: DEFAULT_CAPABILITIES,
+        checkedAt: Date.now(),
+      }
+    );
 
     const permissionManager = new PermissionManager({ database: db, logger });
     const approvalManager = new ApprovalManager({ logger });
@@ -403,7 +411,8 @@ describe('OfficePresenceService & MansionRuntime Office Integration', () => {
   });
 
   it('derives every OfficeWorldActivity state strictly from real runtime, task, handoff, review, and approval state', async () => {
-    const { db, organizationService, channelService, approvalManager, preferencesService } = setupHarness();
+    const { db, organizationService, channelService, approvalManager, preferencesService } =
+      setupHarness();
 
     const channel = channelService.saveChannel({ name: 'Canal Alpha' });
     const channel2 = channelService.saveChannel({ name: 'Canal Beta' });
@@ -846,8 +855,9 @@ describe('OfficePresenceService & MansionRuntime Office Integration', () => {
     expect(rosterById.get(resA.id)?.workstationId).toBe('office_focus_01');
 
     // Channel A open_space desks sit consecutively on island 0 (01, 02)
-    expect(rosterById.get(wA1.id)?.workstationId).toBe('office_ws_01');
-    expect(rosterById.get(wA2.id)?.workstationId).toBe('office_ws_02');
+    // (which one comes first is a tie when both profiles are created in the same millisecond)
+    const desksA = [wA1.id, wA2.id].map(id => rosterById.get(id)?.workstationId).sort();
+    expect(desksA).toEqual(['office_ws_01', 'office_ws_02']);
     // Channel B sits on a separate island (05 = NE island)
     expect(rosterById.get(wB1.id)?.workstationId).toBe('office_ws_05');
 

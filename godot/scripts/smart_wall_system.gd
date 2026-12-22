@@ -49,6 +49,10 @@ const MODE_LABELS := {
 const CUT_HEIGHT: float = 0.55
 const GROUND := WorldLevels.GROUND_STOREY
 
+## Pictures, clocks, air conditioning...: they hide together with the wall they hang on.
+const WALL_MOUNT_GROUP := "wall_mounts"
+const WALL_MOUNT_REACH := 0.45
+
 @export var tween_duration: float = 0.18
 
 var mode: VisibilityMode = VisibilityMode.SMART
@@ -88,6 +92,8 @@ var _has_last_update: bool = false
 var _last_focus_pos: Vector3 = Vector3(INF, INF, INF)
 var _last_ortho_size: float = -1.0
 var _last_cam_back: Vector3 = Vector3.ZERO
+## Wall pieces changed since the things hanging on them (WALL_MOUNT_GROUP) were matched.
+var _mounts_dirty: bool = true
 var _last_key: String = ""
 
 
@@ -134,7 +140,9 @@ func register_wall_piece(pivot: Node3D, level: BuildingLevel, info: Dictionary) 
 		"tween": null,
 		"aabb_cache": null,
 		"pid": pivot.get_instance_id(),
+		"mounts": [],
 	})
+	_mounts_dirty = true
 	_level_groups_dirty = true
 	_storey_cache.clear()
 
@@ -763,6 +771,29 @@ func _apply_front_wall_cuts_cached(focus: Vector3, runs: Array, back_xz: Vector3
 				_set_cut(p, cut)
 
 
+## Gives each thing hanging on a wall to the nearest wall piece of its storey.
+func _attach_wall_mounts() -> void:
+	_mounts_dirty = false
+	if not is_inside_tree():
+		return
+	for p in _pieces:
+		(p["mounts"] as Array).clear()
+	for m: Node3D in get_tree().get_nodes_in_group(WALL_MOUNT_GROUP):
+		var best: Dictionary = {}
+		var best_dist := WALL_MOUNT_REACH
+		for p in _pieces:
+			if not is_instance_valid(p["node"]):
+				continue
+			var box := _piece_aabb(p)
+			var at := m.global_position
+			var dist := at.distance_to(at.clamp(box.position, box.end))
+			if dist < best_dist:
+				best = p
+				best_dist = dist
+		if not best.is_empty():
+			(best["mounts"] as Array).append(m)
+
+
 func _set_cut(p: Dictionary, cut: bool) -> void:
 	# Targets depend only on `cut` and the piece's static base/height, and are always set
 	# together with "cut", so an unchanged flag means nothing to do.
@@ -779,6 +810,11 @@ func _set_cut(p: Dictionary, cut: bool) -> void:
 		else:
 			target_scale = clampf((CUT_HEIGHT - base) / height, 0.02, 1.0)
 	p["cut"] = cut
+	if _mounts_dirty:
+		_attach_wall_mounts()
+	for m: Variant in p["mounts"]:
+		if is_instance_valid(m):
+			(m as Node3D).visible = not cut
 	if cut or target_scale != 1.0 or not target_visible:
 		_lowered_pieces[p["pid"]] = p
 	else:

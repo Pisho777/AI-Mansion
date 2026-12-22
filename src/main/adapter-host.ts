@@ -490,7 +490,7 @@ export class AdapterHost implements AgentAdapter {
       if (!pending) return;
       this.pending.delete(msg.requestId);
       if (msg.error) {
-        pending.reject(new AdapterError(msg.error, this.id, 'WORKER_ERROR', true));
+        pending.reject(new AdapterError(msg.error, this.id, msg.code ?? 'WORKER_ERROR', true));
       } else {
         pending.resolve(msg.result);
       }

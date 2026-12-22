@@ -183,14 +183,29 @@ describe('Blueprint — serviço', () => {
     const g = bp.getGraph(ch.id);
     expect(g.nodes.find(n => n.key === `agent:${t.orch}`)?.kind).toBe('orchestrator');
     expect(edge(g, 'hierarchy', `organization:${ch.id}`, `agent:${t.orch}`)).toBeDefined();
-    expect(edge(g, 'hierarchy', `agent:${t.orch}`, `agent:${t.researcher}`)).toBeDefined();
-    expect(edge(g, 'membership', `department:${t.dept}`, `agent:${t.researcher}`)).toBeDefined();
-    expect(edge(g, 'occupies', `role:${t.role}`, `agent:${t.researcher}`)).toBeDefined();
-    expect(edge(g, 'hierarchy', `agent:${t.orch}`, `department:${t.dept}`)).toBeDefined();
-    expect(g.nodes.find(n => n.key === `agent:${t.researcher}`)?.layout).toMatchObject({
-      x: 500,
-      y: 600,
+    // UI-SIMPLE-01: no hierarchy/membership/role wires; the overview shows org, CEO and
+    // departments, and each department tab shows its orchestrator and its agents.
+    expect(g.edges.filter(e => e.kind !== 'hierarchy')).toEqual([]);
+    expect(g.nodes.some(n => n.kind === 'role')).toBe(false);
+    expect(g.departmentTabs?.find(tab => tab.id === t.dept)).toMatchObject({
+      members: 2,
+      orchestratorName: 'Orquestra',
     });
+    const tab = bp.getGraph(ch.id, t.dept);
+    const card = tab.nodes.find(n => n.key === `agent:${t.researcher}`);
+    expect(card?.fields).toEqual([
+      { label: 'Cargo', value: 'Pesquisador' },
+      { label: 'Modelo', value: 'm1' },
+    ]);
+    expect(tab.nodes.find(n => n.key === `agent:${t.orch}`)?.heading).toBe('Orquestrador');
+    bp.saveLayout({
+      scopeId: ch.id,
+      view: `dept:${ch.id}:${t.dept}`,
+      positions: [{ nodeKey: `agent:${t.researcher}`, x: 500, y: 600 }],
+    });
+    expect(
+      bp.getGraph(ch.id, t.dept).nodes.find(n => n.key === `agent:${t.researcher}`)?.layout
+    ).toMatchObject({ x: 500, y: 600 });
     expect(g.nodes.find(n => n.key === `department:${t.dept}`)?.layout).toMatchObject({
       x: 10,
       y: 20,
@@ -204,6 +219,63 @@ describe('Blueprint — serviço', () => {
       channelId: ch.id,
     });
     expect(g.issues.filter(i => i.severity === 'error')).toEqual([]);
+  });
+
+  it('quem está no departamento responde ao orquestrador dele, e o orquestrador ao CEO', () => {
+    const t = buildTeam(ch.id);
+    const ceo = bp.applyOperations({
+      scopeId: ch.id,
+      operations: [
+        {
+          op: 'create',
+          entity: 'agent',
+          data: { name: 'Chefe', providerAdapterId: 'acct_a', providerConfigId: 'acct_a' },
+        },
+      ],
+    }).createdIds[0]!.id;
+    const res = bp.applyOperations({
+      scopeId: ch.id,
+      operations: [
+        { op: 'setOrchestrator', agentId: ceo },
+        { op: 'update', entity: 'department', id: t.dept, patch: { managerProfileId: t.orch } },
+        { op: 'update', entity: 'agent', id: t.researcher, patch: { departmentId: t.dept } },
+      ],
+    });
+    expect(h.db.org.getAgentProfile(t.researcher)?.supervisorProfileId).toBe(t.orch);
+    expect(h.db.org.getAgentProfile(t.orch)?.supervisorProfileId).toBe(ceo);
+    // The automatic change is part of the batch, so undo brings the old supervisor back.
+    bp.applyOperations({ scopeId: ch.id, operations: res.inverse });
+    expect(h.db.org.getAgentProfile(t.researcher)?.supervisorProfileId).toBeUndefined();
+  });
+
+  it('avisa, sem impedir, quando um departamento tem dois agentes com o mesmo cargo', () => {
+    const t = buildTeam(ch.id);
+    const second = bp.applyOperations({
+      scopeId: ch.id,
+      operations: [
+        {
+          op: 'create',
+          entity: 'agent',
+          data: {
+            name: 'Pesquisador 2',
+            providerAdapterId: 'acct_a',
+            providerConfigId: 'acct_a',
+            departmentId: t.dept,
+            roleId: t.role,
+          },
+        },
+        {
+          op: 'update',
+          entity: 'agent',
+          id: t.researcher,
+          patch: { departmentId: t.dept, roleId: t.role },
+        },
+      ],
+    });
+    expect(second.createdIds).toHaveLength(1);
+    const warn = bp.getGraph(ch.id).issues.find(i => i.code === 'duplicate_role_in_department');
+    expect(warn?.severity).toBe('warning');
+    expect(warn?.message).toContain('Pesquisador');
   });
 
   it('desfaz e refaz um lote com as operações inversas', () => {

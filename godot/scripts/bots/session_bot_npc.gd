@@ -963,6 +963,7 @@ func _sit_at_workstation() -> void:
 	_work_seated = true
 	velocity = Vector3.ZERO
 	settle_at(_work_seat_world)
+	sit_on(_work_seat_node, _work_seat_node.global_position, _work_front_world)
 	facing = MaidAutonomousLifeScript._vector_to_8dir(Vector2(_work_front_world.x, _work_front_world.z))
 	if chibi_visual != null:
 		chibi_visual.face_world_vector(_work_front_world)
@@ -997,6 +998,7 @@ func _leave_workstation() -> void:
 				exit_pos = res["pos"]
 	if exit_pos.is_finite():
 		settle_at(exit_pos)
+	stand_from_seat()
 	velocity = Vector3.ZERO
 	_work_seated = false
 	_clear_work_post_exceptions()

@@ -19,6 +19,7 @@ import { useTranslation } from '../../../i18n/useTranslation';
 import { useMansionStore } from '../../../store/useMansionStore';
 import { Badge, Button, PanelCard } from '../../ui';
 import { TaskDetailPanel } from './TaskDetailPanel';
+import { teleportToTaskAgent } from './teleport';
 import {
   STEP_HEIGHT,
   STEP_WIDTH,
@@ -92,7 +93,8 @@ const FlowCanvas: React.FC<{
   live: boolean;
   selectedId: string | undefined;
   onSelect: (id: string) => void;
-}> = ({ steps, live, selectedId, onSelect }) => {
+  onTeleport?: (id: string) => void;
+}> = ({ steps, live, selectedId, onSelect, onTeleport }) => {
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -161,6 +163,7 @@ const FlowCanvas: React.FC<{
           nodeTypes={nodeTypes}
           viewport={{ x: Math.max(PADDING, (width - layout.width) / 2), y: PADDING, zoom: 1 }}
           onNodeClick={(_e, node) => onSelect(node.id)}
+          onNodeDoubleClick={(_e, node) => onTeleport?.(node.id)}
           nodesDraggable={false}
           nodesConnectable={false}
           panOnDrag={false}
@@ -178,10 +181,11 @@ const FlowCanvas: React.FC<{
 };
 
 /** One production as a Blueprint-like flow, with the details of the step the person picks. */
-export const RunFlow: React.FC<{ run: WorkflowRun; right?: React.ReactNode }> = ({
-  run,
-  right,
-}) => {
+export const RunFlow: React.FC<{
+  run: WorkflowRun;
+  right?: React.ReactNode;
+  onNotification?: (msg: string, type: 'info' | 'success' | 'warning' | 'error') => void;
+}> = ({ run, right, onNotification }) => {
   const { t } = useTranslation();
   const organization = useMansionStore(s => s.organization);
   const refreshOrchestration = useMansionStore(s => s.refreshOrchestration);
@@ -217,6 +221,13 @@ export const RunFlow: React.FC<{ run: WorkflowRun; right?: React.ReactNode }> = 
     setPickedId(id);
     void refreshOrchestration(id);
   };
+  const teleport = (id: string): void => {
+    const step = steps.find(s => s.task.id === id);
+    if (!step) return;
+    void teleportToTaskAgent(step.task).then(r =>
+      onNotification?.(r.message, r.ok ? 'success' : 'warning')
+    );
+  };
 
   return (
     <>
@@ -229,7 +240,14 @@ export const RunFlow: React.FC<{ run: WorkflowRun; right?: React.ReactNode }> = 
             {run.done} de {run.total} etapas concluídas
           </strong>
           {current.map(s => (
-            <Button key={s.task.id} size="sm" variant="ghost" onClick={() => pick(s.task.id)}>
+            <Button
+              key={s.task.id}
+              size="sm"
+              variant="ghost"
+              onClick={() => pick(s.task.id)}
+              onDoubleClick={() => teleport(s.task.id)}
+              title="Duplo clique: teleportar até a IA"
+            >
               Agora: {s.number}. {s.name} · {s.ai.name} ·{' '}
               {s.bucket === 'running'
                 ? s.ai.status
@@ -274,7 +292,13 @@ export const RunFlow: React.FC<{ run: WorkflowRun; right?: React.ReactNode }> = 
           </div>
         ))}
         <ReactFlowProvider>
-          <FlowCanvas steps={steps} live={live} selectedId={selected?.task.id} onSelect={pick} />
+          <FlowCanvas
+            steps={steps}
+            live={live}
+            selectedId={selected?.task.id}
+            onSelect={pick}
+            onTeleport={teleport}
+          />
         </ReactFlowProvider>
       </PanelCard>
       {selected && (

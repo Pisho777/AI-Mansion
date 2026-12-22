@@ -42,7 +42,12 @@ const CAPS: AgentCapabilities = {
 };
 
 export type AgentBehavior =
-  string | { text: string; delayMs?: number } | { hang: true } | { throwError: string };
+  | string
+  | { text: string; delayMs?: number }
+  | { hang: true }
+  | { throwError: string }
+  /** Keeps reporting progress (a long job it is polling) before answering */
+  | { text: string; ticks: number; everyMs: number };
 
 export interface AgentCallContext {
   message: string;
@@ -108,6 +113,32 @@ export class FakeAgentAdapter implements AgentAdapter {
       // eslint-disable-next-line require-yield -- a stream that never produces anything
       return (async function* hang(): AsyncGenerator<TypedAgentEvent> {
         await new Promise<never>(() => undefined);
+      })();
+    }
+    if (typeof b === 'object' && 'ticks' in b) {
+      const id = this.id;
+      return (async function* working(): AsyncGenerator<TypedAgentEvent> {
+        for (let i = 0; i < b.ticks; i++) {
+          await new Promise(r => setTimeout(r, b.everyMs));
+          yield {
+            type: 'message_delta',
+            payload: { text: `aguardando o render (${i + 1})\n`, alreadyStreamed: false },
+            source: id,
+            timestamp: Date.now(),
+          };
+        }
+        yield {
+          type: 'message_complete',
+          payload: { text: b.text },
+          source: id,
+          timestamp: Date.now(),
+        };
+        yield {
+          type: 'turn_complete',
+          payload: { status: 'completed' },
+          source: id,
+          timestamp: Date.now(),
+        };
       })();
     }
     const text = typeof b === 'string' ? b : b.text;

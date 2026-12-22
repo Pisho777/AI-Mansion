@@ -66,7 +66,10 @@ export function bindingFromProfile(
   const account = profile.providerConfigId
     ? db.central.getProviderConfig(profile.providerConfigId)
     : null;
-  const modelId = nonEmpty(profile.modelId) ?? nonEmpty(account?.defaultModel);
+  // "auto": the CEO picks the model per task step; outside a task the account default runs.
+  const modelId =
+    (profile.modelId === 'auto' ? undefined : nonEmpty(profile.modelId)) ??
+    nonEmpty(account?.defaultModel);
   return {
     adapterId: account?.adapterId ?? profile.providerAdapterId,
     modelId,

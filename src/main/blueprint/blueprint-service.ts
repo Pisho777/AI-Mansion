@@ -184,7 +184,13 @@ export class BlueprintService {
       }
       return {
         ready: true,
-        status: { tone: 'ok', text: agent.modelId ?? (account.defaultModel || account.name) },
+        status: {
+          tone: 'ok',
+          text:
+            agent.modelId === 'auto'
+              ? 'modelo automático (CEO)'
+              : (agent.modelId ?? (account.defaultModel || account.name)),
+        },
       };
     }
     const healthy = this.isAdapterHealthy?.(agent.providerAdapterId);
@@ -226,7 +232,14 @@ export class BlueprintService {
     };
   }
 
-  getGraph(scopeId: string): BlueprintGraph {
+  /** Organization view: the overview, or one department tab with its own layout (UI-SIMPLE-01). */
+  getGraph(scopeId: string, departmentId?: string): BlueprintGraph {
+    if (departmentId) {
+      return projectOrganizationGraph(
+        this.projectionInput(scopeId, `dept:${scopeId}:${departmentId}`),
+        departmentId
+      );
+    }
     return projectOrganizationGraph(this.projectionInput(scopeId, scopeId));
   }
 
@@ -781,6 +794,7 @@ export class BlueprintService {
         }
       });
 
+      this.syncSupervisors(request.scopeId, channelId, updateEntity);
       this.assertStructureValid(request.scopeId, channelId);
 
       const changes: BlueprintChangeRecord[] = [];
@@ -883,6 +897,44 @@ export class BlueprintService {
       changes,
       graph: this.getGraph(request.scopeId),
     };
+  }
+
+  /**
+   * The hierarchy follows the drawing (UI-SIMPLE-01): an agent answers to the orchestrator of the
+   * department it sits in, and a department orchestrator answers to the organization's CEO.
+   * Only mismatches are written, inside the caller's transaction, so they
+   * are versioned and undone with the rest of the batch.
+   */
+  private syncSupervisors(
+    scopeId: string,
+    channelId: string | undefined,
+    updateEntity: (entity: BlueprintEntityKind, id: string, patch: Record<string, unknown>) => void
+  ): void {
+    const ceo = this.db.blueprint.getPolicy(scopeId).orchestratorProfileId;
+    const sameScope = (c: string | undefined): boolean => (c ?? null) === (channelId ?? null);
+    const agents = this.org
+      .listAgentProfiles({ includeInactive: true })
+      .filter(a => a.active && sameScope(a.channelId));
+    const activeIds = new Set(agents.map(a => a.id));
+    const managerOf = new Map<string, string>();
+    for (const d of this.db.org.listDepartments(false)) {
+      if (d.managerProfileId && activeIds.has(d.managerProfileId)) {
+        managerOf.set(d.id, d.managerProfileId);
+      }
+    }
+    const managers = new Set(managerOf.values());
+    const ceoId = ceo && activeIds.has(ceo) ? ceo : undefined;
+    for (const a of agents) {
+      // Only what the drawing decides is written; a supervisor set by hand elsewhere is kept.
+      let wanted: string | undefined;
+      const deptManager = a.departmentId ? managerOf.get(a.departmentId) : undefined;
+      if (a.id === ceoId) continue;
+      if (managers.has(a.id)) wanted = ceoId;
+      else if (deptManager && deptManager !== a.id) wanted = deptManager;
+      if (wanted && a.supervisorProfileId !== wanted) {
+        updateEntity('agent', a.id, { supervisorProfileId: wanted });
+      }
+    }
   }
 
   private describe(changes: BlueprintChangeRecord[]): string {

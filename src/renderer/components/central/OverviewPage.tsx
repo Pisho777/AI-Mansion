@@ -77,7 +77,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNotification }) =>
           label={t.central.overview.workflowRuns}
           value={activeWorkflows}
           tone="gold"
-          onClick={() => openCentral('organization')}
+          onClick={() => openCentral('tasks')}
         />
         <StatCard
           label={t.central.overview.tokensTotal}
@@ -108,7 +108,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ onNotification }) =>
             {t.central.tabs.agents}
           </Button>
           <Button onClick={() => openCentral('tasks')}>{t.central.tasks.newTask}</Button>
-          <Button onClick={() => openCentral('organization')}>{t.central.tabs.organization}</Button>
+          <Button onClick={() => openCentral('blueprint')}>{t.central.tabs.blueprint}</Button>
           <Button onClick={() => openCentral('store')}>{t.central.tabs.store}</Button>
           <Button onClick={() => openCentral('ai_settings', null, undefined, 'providers')}>
             {t.central.tabs.aiSettings}

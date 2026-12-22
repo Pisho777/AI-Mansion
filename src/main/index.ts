@@ -122,6 +122,7 @@ import { createFarmDeliverableProcessor } from './farm/deliverable-processor';
 import { FarmToolPathsStore, type FarmToolPaths } from './farm/tool-paths';
 import { PersonalityService } from './orchestration/personality-service';
 import { ScheduleManager } from './orchestration/schedule-manager';
+import { createCeoRoutes } from './blueprint/ceo-routes';
 import { AgendaService } from './orchestration/agenda-service';
 import { ApprovalManager } from './security/approval-manager';
 import { ceoVerdictToDecision, evaluateApprovalAsCeo } from './security/ceo-approval-gate';
@@ -1263,7 +1264,12 @@ function emitOrganizationUpdated(message = 'Estado organizacional atualizado'): 
 /** Blueprint Visual Organization: every write goes through BlueprintService.applyOperations. */
 function registerBlueprintIPCHandlers(): void {
   ipcMain.handle('blueprint:scopes', () => blueprintService.listScopes());
-  ipcMain.handle('blueprint:graph', (_e, scopeId: string) => blueprintService.getGraph(scopeId));
+  ipcMain.handle('blueprint:graph', (_e, scopeId: string, departmentId?: unknown) =>
+    blueprintService.getGraph(
+      scopeId,
+      typeof departmentId === 'string' && departmentId ? departmentId : undefined
+    )
+  );
   ipcMain.handle('blueprint:workflowGraph', (_e, p: { scopeId: string; workflowId: string }) =>
     blueprintService.getWorkflowGraph(p.scopeId, p.workflowId)
   );
@@ -2022,6 +2028,25 @@ async function handleAgentReconnect(
       config.agents as Record<string, AppConfig['agents'][keyof AppConfig['agents']] | undefined>
     )[id];
     if (!agentCfg) {
+      // Agents set up as provider accounts (Hermes since the account screen) live in the
+      // database, not in the config file: test the account, or the running adapter.
+      if (account) {
+        const result = await providerManager.testProvider(account.id);
+        return {
+          success: result.ok,
+          healthy: result.ok,
+          error: result.ok ? undefined : result.details,
+        };
+      }
+      const running = adapterRegistry.getAdapter(id);
+      if (running) {
+        const health = await running.healthCheck();
+        return {
+          success: health.healthy,
+          healthy: health.healthy,
+          error: health.healthy ? undefined : health.details,
+        };
+      }
       return { success: false, error: `Configuração para "${id}" não encontrada` };
     }
     const hydratedCfg =
@@ -2741,6 +2766,8 @@ function startBackgroundServices(): void {
       logger: logger.child('runtime'),
     });
     mansionRuntime.start();
+    const runtimeForSessions = mansionRuntime;
+    agentIPCHandlers.setSessionConfigResolver(id => runtimeForSessions.sessionConfigFor(id));
     for (const ctx of pendingExecutionSessions.splice(0))
       mansionRuntime.registerExecutionSession(ctx);
     mansionRuntime.onActivityAppended(event => broadcastToRenderers('activity:appended', event));
@@ -2856,6 +2883,15 @@ function startBackgroundServices(): void {
             : undefined,
       });
       bridge.setWorkstationRoutes(workstationHost.routes);
+      bridge.setCeoRoutes(
+        createCeoRoutes({
+          database,
+          blueprint: blueprintService,
+          agenda: () => agendaService,
+          orchestrator: orchestratorEngine,
+          onChanged: message => emitOrganizationUpdated(message),
+        })
+      );
       runtime.subscribe(envelope => {
         if (envelope.event_type !== 'office.presence_updated') return;
         const next = envelope.payload.officeRoster;

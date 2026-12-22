@@ -9,6 +9,7 @@ extends RefCounted
 
 const TEX_DIR := "res://assets/textures/"
 const SURFACE_SHADER := preload("res://shaders/stylized_surface.gdshader")
+const PBR_SHADER := preload("res://shaders/pbr_surface.gdshader")
 
 ## Materials that light up at night (windows, lanterns). See apply_night_glow.
 static var night_glow_materials: Array[StandardMaterial3D] = []
@@ -57,6 +58,30 @@ const FINISHES := {
 ## Slightly deeper than the texture so the 3D tufts (VIS-B) read on top of it.
 const GRASS_TINT := Color(0.80, 0.86, 0.72)
 
+## BK-ASSETS: finishes with a photographic texture set (scripts/art/blenderkit/surfaces.py):
+## metres per repeat, tint, relief, roughness multiplier, specular, slab size in metres
+## (0 = none), maps shared with another name. The maps are local files; without them the
+## painted finish of the same name is used.
+const TEXTURED := {
+	"walnut_parquet": [2.0, Color(1.0, 0.98, 1.02), 1.0, 1.15, 0.40],
+	"oak_planks": [2.0, Color(0.97, 0.90, 0.92), 0.8, 1.1, 0.35],
+	"calacatta_oro": [2.4, Color(0.98, 0.95, 0.90), 1.0, 1.0, 0.6, 1.2],
+	"marble_cream": [2.4, Color(0.98, 0.94, 0.86), 1.0, 1.0, 0.55, 1.0],
+	"nero_marquina": [2.4, Color(1.0, 1.0, 1.0), 1.0, 0.7, 0.6, 1.2],
+	"travertine_warm": [2.4, Color(1.0, 0.97, 0.92), 1.0, 1.4, 0.42, 1.2],
+	"basalt_dark": [2.4, Color(1.0, 1.0, 1.0), 1.0, 0.9, 0.38],
+	"plaster_ivory": [2.0, Color(1.03, 0.99, 0.90), 0.6, 1.4, 0.2, 0.0, "plaster"],
+	"plaster_sage": [2.0, Color(0.87, 0.94, 0.82), 0.6, 1.4, 0.2, 0.0, "plaster"],
+	"plaster_rose": [2.0, Color(1.03, 0.91, 0.86), 0.6, 1.4, 0.2, 0.0, "plaster"],
+	"plaster_sky": [2.0, Color(0.89, 0.95, 1.02), 0.6, 1.4, 0.2, 0.0, "plaster"],
+	"wood_panel": [1.4, Color(0.80, 0.56, 0.40), 1.0, 1.0, 0.4],
+	"ashlar": [2.0, Color(1.0, 0.97, 0.92), 1.0, 1.0, 0.25],
+	"terracotta": [1.6, Color(1.0, 1.0, 1.0), 1.0, 1.0, 0.3],
+	"cinema_carpet": [0.8, Color(0.36, 0.14, 0.18), 1.0, 1.0, 0.08],
+	"gym_rubber": [2.0, Color(1.6, 1.6, 1.65), 1.0, 1.0, 0.15],
+	"flagstone": [2.4, Color(3.0, 2.8, 2.5), 1.0, 1.0, 0.3],
+}
+
 var _cache: Dictionary = {}
 
 func get_pixel_mat(tex_name: String, uv_scale: Vector2 = Vector2.ONE, tint: Color = Color.WHITE, roughness: float = 0.85, metallic: float = 0.0) -> StandardMaterial3D:
@@ -96,6 +121,10 @@ func finish(finish_id: String) -> ShaderMaterial:
 	var key := "finish_" + finish_id
 	if _cache.has(key):
 		return _cache[key]
+	var textured := _textured_finish(finish_id)
+	if textured != null:
+		_cache[key] = textured
+		return textured
 	var f: Array = FINISHES.get(finish_id, FINISHES["plaster_ivory"])
 	var mat := ShaderMaterial.new()
 	mat.shader = SURFACE_SHADER
@@ -111,6 +140,30 @@ func finish(finish_id: String) -> ShaderMaterial:
 	mat.set_shader_parameter("specular_amount", float(f[9]))
 	mat.resource_name = finish_id
 	_cache[key] = mat
+	return mat
+
+## The photographic version of a finish, or null when it has none or its maps are missing.
+func _textured_finish(finish_id: String) -> ShaderMaterial:
+	if not ModelLibrary.enabled or not TEXTURED.has(finish_id):
+		return null
+	var t: Array = TEXTURED[finish_id]
+	var base := TEX_DIR + "blenderkit/" + (str(t[6]) if t.size() > 6 else finish_id)
+	for map: String in ["_color.png", "_normal.png", "_rough.png"]:
+		if not ResourceLoader.exists(base + map):
+			return null
+	var tint: Color = t[1]
+	var mat := ShaderMaterial.new()
+	mat.shader = PBR_SHADER
+	mat.set_shader_parameter("color_map", load(base + "_color.png"))
+	mat.set_shader_parameter("normal_map", load(base + "_normal.png"))
+	mat.set_shader_parameter("rough_map", load(base + "_rough.png"))
+	mat.set_shader_parameter("tile", float(t[0]))
+	mat.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
+	mat.set_shader_parameter("bump", float(t[2]))
+	mat.set_shader_parameter("roughness_scale", float(t[3]))
+	mat.set_shader_parameter("specular_amount", float(t[4]))
+	mat.set_shader_parameter("slab", float(t[5]) if t.size() > 5 else 0.0)
+	mat.resource_name = finish_id
 	return mat
 
 ## The `uv` arguments are kept for call compatibility; procedural finishes are sized

@@ -68,7 +68,7 @@ export type AgentDetailSubtabId =
   | 'history';
 
 export type AISettingsSubtabId =
-  'overview' | 'providers' | 'quotas' | 'credentials' | 'models' | 'usage' | 'bindings';
+  'overview' | 'providers' | 'quotas' | 'credentials' | 'models' | 'usage' | 'bindings' | 'prompts';
 
 export type PauseSectionId = 'menu' | 'settings' | 'controls_help';
 export type PauseSettingsTabId = 'controls' | 'language' | 'graphics' | 'audio';

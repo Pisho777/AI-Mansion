@@ -3766,7 +3766,95 @@ Verificação: typecheck, lint e formatação limpos; `npm test`: 267 passaram, 
 | Dependências/bloqueios | Merge e release autorizados pelo Pisho ("se tudo der certo sobe pro github e faz a release"). A tecla F vem da branch `claude/project-thread-75uqqi`; aqui o prompt segue a ação "interact". |
 | Checkbox atualizada | Não se aplica (tarefa nova, fora dos blocos numerados) |
 
-## 102. Profundidade de campo dentro das construções (`VIS-DOF-01`)
+## 98. Modelos e texturas do BlenderKit (`BK-ASSETS`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-21 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| ID da tarefa | `BK-ASSETS` |
+| Branch | `claude/project-thread-rrr1uc` (a partir de `main` `b196552`, v1.5.8) |
+| Estado anterior | Móveis, plantas e quadros em blocos simples; sete quadros virados para a parede. |
+| Alteração | 28 modelos gratuitos do BlenderKit (duas cadeiras escolhidas pelo Pisho) no lugar dos antigos, na mansão, na sede e no Builder; pisos de nogueira e carvalho com textura fotográfica; quadros virados para a sala. Tabela de troca em `model_library.gd`, com volta automática ao modelo antigo quando o arquivo não existe. |
+| Evidência | `docs/arte/BLENDERKIT-ASSETS.md`; `godot/tests/test_model_library.gd` (165/165); `godot/tests/capture_furniture.gd` (19 salas). |
+| Validação | 39 suítes Godot: nenhuma falha a mais do que com os móveis antigos. Desempenho medido em duas rodadas alternadas com o jogo do Pisho aberto: sem diferença fora da variação entre rodadas; +58 MB de memória de vídeo. |
+| Dependências/bloqueios | Os arquivos dos modelos não vão para o repositório público (licença). O PCK sai sem criptografia: resolver antes de publicar uma versão com estes modelos. |
+| Checkbox atualizada | Não se aplica (tarefa nova, fora dos blocos numerados) |
+
+## 99. Queda de provedor: prazo que respeita o agente ativo e decisão do CEO (`OPS-FAILOVER-01`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-20 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| ID da tarefa | `OPS-FAILOVER-01` |
+| Branch | `claude/project-thread-j8ki7y` (a partir de `main` `b196552`, v1.5.8) |
+| Estado anterior | A etapa "Animação e render 3D" do Charles Ponzi falhou com "Timeout após 3600000ms aguardando resposta de hermes". A investigação no banco (somente leitura) e nos logs mostrou que o Hermes não caiu nem relatou falha: ele já tinha feito 24 dos 25 planos e esperava o único clipe Wan (plano 06a) no ComfyUI, que levou 21 min só no 1º de 2 passos de amostragem. O limite fixo de 1 h da etapa cortou um agente que ainda trabalhava, e qualquer falha técnica caía na mesma nova tentativa às cegas. |
+| Alteração | (1) Prazo da etapa: quando acaba e o agente produziu algo nos últimos 15 min, o prazo ganha mais 15 min, até 3x o prazo da etapa (ou `maxStepWallClockMs`), com aviso na conversa da tarefa. Um agente travado, sem evento nenhum, continua sendo cortado no prazo. (2) Em falha técnica (prazo, provedor fora, cota, modelo), o motor chama o gancho `decideProviderOutage` do OPS-AUTO. `provider-failover.ts` diagnostica a causa (`timeout_active`, `timeout_silent`, `provider_down`, `quota_exhausted`, `model_error`) e o CEO decide, sem chamar modelo (o provedor que caiu pode ser o do próprio CEO). As opções são: continuar com o mesmo agente e o dobro do prazo, nova tentativa, esperar a cota (`notBefore`), trocar de modelo, passar para outro agente do cargo, rodar em outro provedor ou escalar ao Master. A escolha lê as cotas oficiais de Cotas e Planos (`account_quota_snapshots`, no máximo 1 h de idade, limite mais apertado do modelo) e exige 25% livre para etapa de 30 min ou mais e 10% para as outras. (3) Cada decisão vira incidente `provider_outage`, com mensagem ao CEO e ao Master, e fica em `metadata.ceoFailover`, mostrada no painel da tarefa (causa, decisão e alternativas descartadas). |
+| Evidência | `src/main/operations/__tests__/provider-failover.test.ts` (13: diagnóstico, decisão e 3 cenários no motor real: prazo estendido sem cortar, cota esgotada → agente com 75% livre e o de 4% descartado, cota que volta em 10 min → tarefa espera). Cenários 7, 8 e 18 do OPS-AUTO continuam passando pelo novo caminho. |
+| Validação | `typecheck`, `lint`, `npm test` completo (80 arquivos) sem falhas depois de copiar os assets ignorados e rodar `godot --headless --import` no worktree. |
+| Dependências/bloqueios | Merge e build de release só com autorização do Pisho. A 2ª tentativa da animação no app instalado (1.5.8) ainda usa o prazo fixo antigo. |
+| Checkbox atualizada | Não se aplica (tarefa nova) |
+
+## 100. OPS-ROUTE-01 — o CEO escolhe o modelo de cada etapa (2026-12-20)
+
+Pedido: o CEO/orquestrador deve escolher o modelo de cada etapa considerando a tarefa e as cotas, e não só quando um provedor cai.
+
+- `src/main/operations/model-routing.ts` (puro):
+  - `stepDemand`: revisão, aprovação, roteiro, orquestração, QA e planejamento são etapas de raciocínio (nível 3); o resto é produção (nível 2).
+  - `modelTier`: Opus, xhigh e orchestrator são topo (3); Haiku, mini, flash e low são leves (1); o resto é capaz (2).
+  - `decideRoute`:
+    - agente com modelo fixo: mantém o modelo enquanto houver cota para a etapa (25% para etapas de 30 min ou mais, senão 10%); sem cota, vai para o modelo mais próximo do nível da etapa, preferindo a mesma conta;
+    - agente com modelo `auto`: escolhe sempre entre todas as contas.
+- Hook `routeExecution` (OperationsSupervisor), chamado pelo motor uma vez por tarefa antes de executar:
+  - grava `metadata.ceoRoute` e `modelOverride`, troca `assignee` quando muda de provedor e avisa o CEO pela conversa da tarefa;
+  - um failover posterior tem precedência.
+- `quotaForModel` passou a casar nomes de modelo do provedor ("Gemini Neon", "Claude Opus 5.5") com os ids do app (`gemini-4-neon-xhigh`, `claude-opus-5-5-high`). Antes, o Antigravity caía sempre no limite mais apertado da conta.
+- Blueprint, campo Modelo: nova opção "Automático (o CEO escolhe por etapa e cota)". Conversas fora de tarefas usam o modelo padrão da conta.
+- O painel da tarefa mostra "Modelo escolhido pelo CEO".
+- Testes: `model-routing.test.ts` (6) e o novo cenário "cota já conhecida como esgotada" em `provider-failover.test.ts`.
+
+## 101. LIB-V2 — biblioteca compartilhada organizada para reaproveitar assets (2026-12-20)
+
+Pedido: uma pasta onde todas as IAs guardam personagens, cenários, objetos e elencos fixos, organizada para a IA reconhecer o que existe sem gerar tudo de novo.
+
+- `src/main/library/shared-library.ts`:
+  - nova categoria `elencos` (o elenco fixo de um canal ou série);
+  - LEIA-ME v2 com nomes padrão de imagem (`ref-frente.png`, `pose-<ação>.png`, `expressao-<emoção>.png`, `geral.png`, `noite.png`, `ref.png`…) e as linhas `Estilo:`, `Tags:` e `Canal:` na ficha. O LEIA-ME v1 que ninguém editou é atualizado; um editado fica como está.
+- INDICE.md e a camada de prompt de todo agente passam a mostrar o estilo, as tags e as imagens de cada item.
+- Fora do repositório:
+  - o comando dos canais ganhou `biblioteca --buscar` e `biblioteca --guardar`, e o storyboard aceita `"imagem": "biblioteca:<categoria>/<item>/<arquivo>"`, que copia em vez de gerar;
+  - foi criado o Canal B (anime, Wan 2.2, sem 3D) no Blueprint.
+
+## 102. Pose sentada em qualquer cadeira (`SEAT-POSE-01`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-21 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| Branch | `claude/project-thread-tfgcou` (a partir de `main` `b196552`, v1.5.8) |
+| Causa | O clipe `sit` dobrava as pernas, mas o corpo ficava preso a 0,16 m do piso da cadeira: quadril a ~0,35 m contra almofadas de 0,34 a 0,58 m. Nas mesas, `working`/`thinking`/`using_tools` são clipes em pé tocados em cima da cadeira. |
+| Alteração | `seat_fit.gd` mede a malha do assento (altura, borda da frente, encosto); `seated_pose_modifier.gd` (SkeletonModifier3D) posiciona quadril, pernas e mãos por cima de qualquer clipe; `Character2DIn3D.sit_on()` / `stand_from_seat()` usados pelo Master, IAs, bots de sessão e Clara. O corpo físico, a navegação e as reservas não mudaram. |
+| Contrato para móveis novos | Grupo `mansion_seats` com `seat_info` (`local_front` = para onde a pessoa olha), origem no piso. `seat_top` opcional em `seat_info` corrige um modelo fora do comum. |
+| Evidência | `godot/tests/test_seated_pose.gd` e `godot/tests/capture_seated_pose.gd` (estúdio, `--world`, `--glb=`). |
+| Checkbox atualizada | Não se aplica |
+
+## 103. BK-ASSETS, segunda leva — aparelhos, móveis, plantas, mesas e texturas (2026-12-21)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-21 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| Branch | `claude/project-thread-rrr1uc` |
+| Pedido | Colocar os modelos na versão atual, listar os objetos antigos que faltam e adicionar mouse e teclado, ar-condicionado, mais móveis e plantas, variações de mesas e texturas melhores. |
+| Modelos | 58 novos modelos do BlenderKit (86 no total): teclado e mouse em todo monitor, ar-condicionado nas salas e unidades externas, geladeira, fogão, banheiras, vasos, lavadoras, cômodas, guarda-roupas, 5 mesas de trabalho, 4 de refeição, 7 plantas e outros. |
+| Texturas | 12 acabamentos novos de piso e parede (mármores, travertino, reboco, painel de madeira, pedra, terracota, carpete, borracha), com variação por placa no shader. O relevo do carvalho, que saía roxo no arquivo, foi corrigido. |
+| Código | `ModelLibrary.detail()`, `MansionRooms._swap_props`, `OfficeHQRooms.DETAILS`, grupo `wall_mounts` no `SmartWallSystem` (quadros, relógios e ar-condicionado somem com a parede). |
+| Sem os arquivos | Os modelos e texturas continuam fora do repositório; sem eles o jogo mostra os antigos. |
+| Evidência | `godot/tests/test_model_library.gd` e `godot/tests/capture_furniture.gd`. Tabela de autores em `docs/arte/BLENDERKIT-ASSETS.md`. |
+| Checkbox atualizada | Não se aplica |
+
+## 105. Profundidade de campo dentro das construções (`VIS-DOF-01`)
 
 | Campo | Preenchimento |
 | --- | --- |

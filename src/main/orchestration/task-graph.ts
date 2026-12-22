@@ -115,16 +115,20 @@ export function validateDelegationHop(
 }
 
 /** Pick highest-priority executable tasks whose dependencies are all completed */
-export function selectRunnableTasks(tasks: ReadonlyArray<Task>): Task[] {
+export function selectRunnableTasks(tasks: ReadonlyArray<Task>, now = Date.now()): Task[] {
   const byId = new Map(tasks.map(t => [t.id, t]));
   const runnableStatus = new Set<TaskStatus>(['pending', 'assigned']);
 
-  return tasks
-    .filter(t => runnableStatus.has(t.status))
-    .filter(t => evaluateDependencies(t, byId).ready)
-    .sort((a, b) => {
-      const pDiff = PRIORITY_WEIGHT[b.priority] - PRIORITY_WEIGHT[a.priority];
-      if (pDiff !== 0) return pDiff;
-      return a.createdAt - b.createdAt;
-    });
+  return (
+    tasks
+      .filter(t => runnableStatus.has(t.status))
+      // A task the CEO set to wait (provider quota coming back) starts only after that time.
+      .filter(t => !(typeof t.metadata.notBefore === 'number' && t.metadata.notBefore > now))
+      .filter(t => evaluateDependencies(t, byId).ready)
+      .sort((a, b) => {
+        const pDiff = PRIORITY_WEIGHT[b.priority] - PRIORITY_WEIGHT[a.priority];
+        if (pDiff !== 0) return pDiff;
+        return a.createdAt - b.createdAt;
+      })
+  );
 }
