@@ -35,10 +35,10 @@ def main() -> None:
         if not url.startswith("https://assets.blendkit.com/"):
             raise SystemExit(f"{slot}: unexpected download host in {url[:60]}")
         data = get(url)
-        # .blend files (plants: the site's GLB lost their leaf cut-out) may be zstd-compressed.
+        # .blend files (plants: the site's GLB lost their leaf cut-out) may be compressed.
         if data[:4] == b"glTF":
             ext = ".glb"
-        elif data[:7] == b"BLENDER" or data[:4] == b"\x28\xb5\x2f\xfd":
+        elif data[:7] == b"BLENDER" or data[:4] == b"\x28\xb5\x2f\xfd" or data[:2] == b"\x1f\x8b":
             ext = ".blend"
         else:
             raise SystemExit(f"{slot}: not a GLB or .blend file")

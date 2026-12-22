@@ -1,6 +1,6 @@
 """Bakes the downloaded BlenderKit floor and wall materials into tileable maps (BK-ASSETS).
 
-    blender -b --factory-startup --python surfaces.py -- <download dir> <output dir>
+    blender -b --factory-startup --python surfaces.py -- <download dir> <output dir> [name ...]
 
 Each material in sources_surfaces.json becomes three 1K images that repeat every tile:
 <name>_color.png, <name>_normal.png and <name>_rough.png. pbr_surface.gdshader draws them.
@@ -10,15 +10,19 @@ import pathlib
 import sys
 
 import bpy
+import numpy as np
 
 HERE = pathlib.Path(__file__).resolve().parent
 SIZE = 1024
 
 
 def main():
-    src, dst = (pathlib.Path(a) for a in sys.argv[sys.argv.index("--") + 1:][:2])
+    args = sys.argv[sys.argv.index("--") + 1:]
+    src, dst, only = pathlib.Path(args[0]), pathlib.Path(args[1]), args[2:]
     dst.mkdir(parents=True, exist_ok=True)
     for name in json.loads((HERE / "sources_surfaces.json").read_text(encoding="utf-8")):
+        if only and name not in only:
+            continue
         bpy.ops.wm.read_factory_settings(use_empty=True)
         with bpy.data.libraries.load(str(src / f"{name}.blend")) as (there, here):
             here.materials = there.materials[:1]
@@ -37,6 +41,9 @@ def main():
         out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL" and n.is_active_output)
         for link in list(out.inputs["Displacement"].links):
             nt.links.remove(link)
+        for n in nt.nodes:  # one repeat of the picture fills the map: the game sets its size
+            if n.type == "MAPPING":
+                n.inputs["Scale"].default_value = (1.0, 1.0, 1.0)
         for n in nt.nodes:  # some downloads forgot to mark the normal map as plain data
             if n.type == "NORMAL_MAP" and n.inputs["Color"].is_linked:
                 img = n.inputs["Color"].links[0].from_node
@@ -64,6 +71,12 @@ def main():
                 n.select = n == tex
             nt.nodes.active = tex
             bpy.ops.object.bake(type="NORMAL" if sock is None else "EMIT")
+            if sock is None:  # a flat surface looks straight up on average: undo a tilted source
+                px = np.empty(SIZE * SIZE * 4, dtype=np.float32)
+                im.pixels.foreach_get(px)
+                px = px.reshape(-1, 4)
+                px[:, :2] = np.clip(px[:, :2] - px[:, :2].mean(0) + 0.5, 0.0, 1.0)
+                im.pixels.foreach_set(px.ravel())
             im.filepath_raw = str(dst / f"{name}_{key}.png")
             im.file_format = "PNG"
             im.save()

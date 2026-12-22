@@ -14,7 +14,7 @@ const DIR := "res://assets/models/blenderkit/"
 
 ## [original file, node name prefixes ([] = any), detailed models, scale].
 ## The first matching line wins. Several models: each spot always gets the same one,
-## chosen by its name. Scale 0 keeps the scale asked by the caller.
+## chosen by its name. Scale 0 keeps the caller's scale.
 const RULES: Array = [
 	["chair.glb", ["BarStool", "KitchenStool", "GourmetBarStool"], ["bar_stool"], 1.0],
 	["chair.glb", ["TechChair", "MasterExecChair", "Chair_office_ceo", "Chair_office_mgr"], ["office_exec"], 1.0],
@@ -29,10 +29,27 @@ const RULES: Array = [
 	["sofa.glb", [], ["sofa_leather"], 0.0],
 	["bench_garden.glb", ["GardenBench", "AlamedaBench", "NorthBalcony"], ["bench_garden"], 0.0],
 	["bench_garden.glb", ["EntranceBench", "GrandSideBench", "BasementLobbyBench", "GymRestBench", "PianoBench", "PoolChangingBench", "ClosetDressingBench"], ["bench_velvet"], 0.0],
+	["bench_garden.glb", ["SpaLounger", "PoolLounger", "MasterBalconyLounger"], ["lounger"], 1.0],
+	["table_round.glb", ["FoyerCenterTable", "BistroTable", "SalonTable"], ["table_marble"], 0.0],
 	["table_round.glb", ["LivingCoffeeTable", "MasterCoffeeTable", "MaidsCoffeeTable", "CEO_LoungeTable"], ["table_coffee"], 1.0],
 	["table_round.glb", [], ["table_pedestal"], 0.0],
 	["furniture_dining_table.glb", ["WarRoom"], ["table_meeting"], 0.0],
+	["furniture_dining_table.glb", [], ["dining_tasting"], 0.0],
+	["desk.glb", ["Desk_office_ws", "Desk_office_qa", "Maid1Desk"], ["desk_b"], 0.0],
+	["desk.glb", ["Desk_office_mgr", "Desk_office_reception", "Guest1Desk", "Guest2Desk"], ["desk_slim"], 0.0],
 	["desk.glb", [], ["desk_wood"], 0.0],
+	["furniture_tech_desk.glb", [], ["desk_exec"], 0.0],
+	["furniture_kitchen_island.glb", [], ["kitchen_island"], 0.0],
+	["furniture_vanity.glb", ["PowderVanity", "PoolChangingVanity"], ["washbasin"], 0.9],
+	["furniture_vanity.glb", [], ["vanity"], 0.0],
+	["furniture_bookshelf_tall.glb", ["ClosetWardrobe", "PantryShelf"], ["wardrobe_b"], 1.0],
+	["furniture_bookshelf_tall.glb", [], ["shelf_books"], 0.0],
+	["bookshelf.glb", ["Guest1Wardrobe", "Guest2Wardrobe"], ["wardrobe_b"], 0.9],
+	["bookshelf.glb", ["LibShelf", "MasterOfficeShelf"], ["shelf_books"], 0.85],
+	["bookshelf.glb", [], ["wardrobe_a"], 1.0],
+	["decor_curtain_drape.glb", [], ["curtain"], 0.0],
+	["decor_chandelier_grand.glb", [], ["chandelier"], 0.0],
+	["flowerbed.glb", [], ["plant_flowerbed"], 1.0],
 	["bed.glb", [], ["bed_double"], 0.0],
 	["lamp_floor.glb", [], ["lamp_floor"], 0.0],
 	["coffee_machine.glb", [], ["coffee_machine"], 1.0],
@@ -42,7 +59,8 @@ const RULES: Array = [
 	["plant_pot.glb", ["FoyerFloralTop"], ["plant_tropical"], 0.42],
 	["plant_pot.glb", ["BasementConsoleVase"], ["plant_snake"], 0.5],
 	["plant_pot.glb", ["IslandPlant"], ["plant_snake"], 1.0],
-	["plant_pot.glb", [], ["plant_monstera", "plant_snake", "plant_tall", "plant_tropical"], 1.0],
+	["plant_pot.glb", ["HallPlant", "EntrancePlant", "ConsPlant", "Lobby_Plant"], ["plant_areca", "plant_strelitzia", "plant_alocasia"], 1.0],
+	["plant_pot.glb", [], ["plant_monstera", "plant_snake", "plant_tall", "plant_tropical", "plant_rubber", "plant_strelitzia", "plant_alocasia"], 1.0],
 ]
 
 ## Turned off by the tests that compare with the original models.
@@ -61,6 +79,12 @@ static func pick(filename: String, node_name: String = "") -> Dictionary:
 		var path := DIR + str(models[absi(node_name.hash()) % models.size()]) + ".glb"
 		return {"path": path, "scale": float(rule[3])} if ResourceLoader.exists(path) else {}
 	return {}
+
+
+## The detailed model called `slot`, or "" when its file is missing.
+static func detail(slot: String) -> String:
+	var path := DIR + slot + ".glb"
+	return path if enabled and ResourceLoader.exists(path) else ""
 
 
 ## The file to load for a Builder catalogue item.

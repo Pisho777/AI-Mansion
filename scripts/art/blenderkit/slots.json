@@ -1,30 +1,491 @@
 {
-  "office_task": { "h": 1.08, "tris": 7000, "tex": 1024 },
-  "office_exec": { "h": 1.22, "tris": 8000, "tex": 1024 },
-  "bar_stool": { "h": 1.1, "tris": 3000, "tex": 512, "fill": [0.09, 0.09, 0.1] },
-  "chair_wood": { "h": 0.86, "tris": 5000, "tex": 512 },
-  "chair_leather": { "h": 0.95, "tris": 5000, "tex": 512 },
-  "armchair_velvet": { "w": 0.94, "tris": 9000, "tex": 1024, "gain": 2.2 },
-  "cinema_seat": { "h": 1.12, "tris": 3000, "tex": 512 },
-  "sofa_green": { "w": 2.24, "tris": 10000, "tex": 1024, "tint": [0.24, 0.52, 0.39], "metal": 0.0 },
-  "sofa_leather": { "w": 2.0, "tris": 9000, "tex": 1024 },
-  "bench_velvet": { "w": 1.44, "tris": 4000, "tex": 512 },
-  "bench_garden": { "w": 1.5, "tris": 6000, "tex": 512 },
-  "plant_monstera": { "h": 0.78, "tris": 15400, "tex": 1024 },
-  "plant_snake": { "h": 0.95, "tris": 5000, "tex": 512 },
-  "plant_tall": { "h": 1.6, "tris": 13800, "tex": 1024 },
-  "plant_tropical": { "h": 1.7, "tris": 10800, "tex": 1024 },
-  "table_pedestal": { "box": [1.2, 0.8, 1.2], "tris": 5000, "tex": 512 },
-  "table_coffee": { "box": [1.1, 0.46, 1.1], "tris": 3000, "tex": 512 },
-  "table_meeting": { "box": [3.62, 0.8, 1.38], "tris": 6000, "tex": 1024 },
-  "desk_wood": { "box": [1.6, 0.78, 0.8], "tris": 6000, "tex": 1024, "gain": 2.0 },
-  "lamp_floor": { "h": 1.8, "tris": 4000, "tex": 512, "glow": 0.8 },
-  "bed_double": { "d": 2.1, "tris": 9000, "tex": 1024 },
-  "coffee_machine": { "h": 0.46, "tris": 5000, "tex": 512 },
-  "piano_upright": { "w": 1.5, "yaw": 270, "tris": 9000, "tex": 1024 },
-  "globe_antique": { "h": 1.05, "tris": 9000, "tex": 1024 },
-  "painting_a": { "h": 1.0, "stand": true, "tris": 1500, "tex": 512 },
-  "painting_b": { "h": 1.0, "stand": true, "tris": 1500, "tex": 512, "drop": ["vidro"] },
-  "painting_c": { "w": 1.36, "stand": true, "tris": 1500, "tex": 512 },
-  "painting_d": { "h": 1.0, "stand": true, "tris": 1500, "tex": 512 }
+  "office_task": {
+    "h": 1.08,
+    "tris": 7000,
+    "tex": 1024
+  },
+  "office_exec": {
+    "h": 1.22,
+    "tris": 8000,
+    "tex": 1024
+  },
+  "bar_stool": {
+    "h": 1.1,
+    "tris": 3000,
+    "tex": 512,
+    "fill": [0.09, 0.09, 0.1]
+  },
+  "chair_wood": {
+    "h": 0.86,
+    "tris": 5000,
+    "tex": 512
+  },
+  "chair_leather": {
+    "h": 0.95,
+    "tris": 5000,
+    "tex": 512
+  },
+  "armchair_velvet": {
+    "w": 0.94,
+    "tris": 9000,
+    "tex": 1024,
+    "gain": 2.2
+  },
+  "cinema_seat": {
+    "h": 1.12,
+    "tris": 3000,
+    "tex": 512
+  },
+  "sofa_green": {
+    "w": 2.24,
+    "tris": 10000,
+    "tex": 1024,
+    "tint": [0.24, 0.52, 0.39],
+    "metal": 0.0
+  },
+  "sofa_leather": {
+    "w": 2.0,
+    "tris": 9000,
+    "tex": 1024
+  },
+  "bench_velvet": {
+    "w": 1.44,
+    "tris": 4000,
+    "tex": 512
+  },
+  "bench_garden": {
+    "w": 1.5,
+    "tris": 6000,
+    "tex": 512
+  },
+  "plant_monstera": {
+    "h": 0.78,
+    "tris": 15400,
+    "tex": 1024
+  },
+  "plant_snake": {
+    "h": 0.95,
+    "tris": 5000,
+    "tex": 512
+  },
+  "plant_tall": {
+    "h": 1.6,
+    "tris": 13800,
+    "tex": 1024
+  },
+  "plant_tropical": {
+    "h": 1.7,
+    "tris": 10800,
+    "tex": 1024
+  },
+  "table_pedestal": {
+    "box": [1.2, 0.8, 1.2],
+    "tris": 5000,
+    "tex": 512
+  },
+  "table_coffee": {
+    "box": [1.1, 0.46, 1.1],
+    "tris": 3000,
+    "tex": 512
+  },
+  "table_meeting": {
+    "box": [3.62, 0.8, 1.38],
+    "tris": 6000,
+    "tex": 1024
+  },
+  "desk_wood": {
+    "box": [1.6, 0.8, 0.8],
+    "tris": 6000,
+    "tex": 1024,
+    "gain": 2.0
+  },
+  "lamp_floor": {
+    "h": 1.8,
+    "tris": 4000,
+    "tex": 512,
+    "glow": 0.8
+  },
+  "bed_double": {
+    "d": 2.1,
+    "tris": 9000,
+    "tex": 1024
+  },
+  "coffee_machine": {
+    "h": 0.46,
+    "tris": 5000,
+    "tex": 512
+  },
+  "piano_upright": {
+    "w": 1.5,
+    "yaw": 270,
+    "tris": 9000,
+    "tex": 1024
+  },
+  "globe_antique": {
+    "h": 1.05,
+    "tris": 9000,
+    "tex": 1024
+  },
+  "painting_a": {
+    "h": 1.0,
+    "stand": true,
+    "tris": 1500,
+    "tex": 512
+  },
+  "painting_b": {
+    "h": 1.0,
+    "stand": true,
+    "tris": 1500,
+    "tex": 512,
+    "drop": ["vidro"]
+  },
+  "painting_c": {
+    "w": 1.36,
+    "stand": true,
+    "tris": 1500,
+    "tex": 512
+  },
+  "painting_d": {
+    "h": 1.0,
+    "stand": true,
+    "tris": 1500,
+    "tex": 512
+  },
+  "keyboard_mouse": {
+    "w": 0.62,
+    "tris": 2500,
+    "tex": 512
+  },
+  "ac_wall": {
+    "w": 1.0,
+    "wall": true,
+    "tris": 4000,
+    "tex": 512
+  },
+  "ac_outdoor": {
+    "w": 0.95,
+    "tris": 1200,
+    "tex": 512,
+    "stand": true
+  },
+  "kitchen_island": {
+    "box": [2.2, 0.97, 1.06],
+    "tris": 1500,
+    "tex": 1024,
+    "yaw": 180,
+    "metal": 0.0
+  },
+  "fridge": {
+    "box": [1.1, 2.1, 0.85],
+    "tris": 3000,
+    "tex": 512
+  },
+  "stove": {
+    "box": [0.92, 0.99, 0.98],
+    "tris": 4000,
+    "tex": 512
+  },
+  "range_hood": {
+    "w": 0.95,
+    "wall": true,
+    "tris": 2500,
+    "tex": 512,
+    "stand": true
+  },
+  "vanity": {
+    "h": 1.5,
+    "tris": 7000,
+    "tex": 1024,
+    "paint": {
+      "Mirrors": [0.62, 0.7, 0.74, 0.15]
+    }
+  },
+  "nightstand": {
+    "h": 0.98,
+    "tris": 6000,
+    "tex": 1024,
+    "glow": 0.72
+  },
+  "lamp_table": {
+    "h": 0.44,
+    "tris": 1500,
+    "tex": 256,
+    "glow": 0.55
+  },
+  "curtain": {
+    "box": [1.8, 2.5, 0.24],
+    "tris": 6000,
+    "tex": 512
+  },
+  "chandelier": {
+    "h": 1.5,
+    "hang": true,
+    "tris": 14000,
+    "tex": 1024,
+    "flip": true
+  },
+  "toilet": {
+    "h": 0.8,
+    "tris": 2500,
+    "tex": 512
+  },
+  "bathtub": {
+    "w": 1.9,
+    "tris": 4000,
+    "tex": 512,
+    "yaw": 90
+  },
+  "washbasin_double": {
+    "w": 1.75,
+    "tris": 5000,
+    "tex": 1024,
+    "stand": true,
+    "paint": {
+      "Mirror": [0.62, 0.7, 0.74, 0.15]
+    }
+  },
+  "washbasin": {
+    "w": 1.2,
+    "tris": 5000,
+    "tex": 512
+  },
+  "washer": {
+    "h": 1.0,
+    "tris": 2500,
+    "tex": 512,
+    "paint": {
+      "DoorGlass": [0.03, 0.03, 0.035, 0.12]
+    },
+    "metal": 0.3
+  },
+  "lounger": {
+    "d": 1.9,
+    "tris": 4000,
+    "tex": 512
+  },
+  "parasol": {
+    "h": 2.65,
+    "tris": 6000,
+    "tex": 512
+  },
+  "console": {
+    "box": [1.35, 0.84, 0.46],
+    "tris": 1500,
+    "tex": 512
+  },
+  "sideboard": {
+    "box": [1.6, 0.85, 0.5],
+    "tris": 3000,
+    "tex": 1024
+  },
+  "wardrobe_a": {
+    "box": [1.1, 2.2, 0.52],
+    "tris": 1500,
+    "tex": 512
+  },
+  "wardrobe_b": {
+    "box": [2.0, 2.3, 0.55],
+    "tris": 4000,
+    "tex": 1024
+  },
+  "file_cabinet": {
+    "h": 0.6,
+    "tris": 2000,
+    "tex": 512
+  },
+  "bin": {
+    "h": 0.42,
+    "tris": 1200,
+    "tex": 256
+  },
+  "printer": {
+    "h": 1.15,
+    "tris": 6000,
+    "tex": 512,
+    "planar": 3
+  },
+  "clock": {
+    "h": 0.38,
+    "wall": true,
+    "tris": 700,
+    "tex": 512,
+    "stand": true,
+    "drop": ["WTZClockGlass"]
+  },
+  "whiteboard": {
+    "w": 1.7,
+    "wall": true,
+    "tris": 1200,
+    "tex": 512,
+    "stand": true
+  },
+  "ottoman": {
+    "h": 0.45,
+    "tris": 4000,
+    "tex": 512
+  },
+  "side_table": {
+    "h": 0.5,
+    "tris": 1500,
+    "tex": 512
+  },
+  "desk_exec": {
+    "w": 2.3,
+    "h": 0.8,
+    "tris": 3000,
+    "tex": 1024,
+    "gain": 1.6,
+    "yaw": 180,
+    "planar": 2,
+    "forward": 0.35
+  },
+  "desk_b": {
+    "box": [1.6, 0.8, 0.75],
+    "tris": 5000,
+    "tex": 1024
+  },
+  "dining_banquet": {
+    "box": [4.8, 0.8, 1.35],
+    "tris": 4000,
+    "tex": 1024,
+    "gain": 1.6
+  },
+  "dining_tasting": {
+    "box": [3.4, 0.8, 1.2],
+    "tris": 6000,
+    "tex": 1024,
+    "planar": 1
+  },
+  "table_teak": {
+    "box": [2.8, 0.8, 1.15],
+    "tris": 1000,
+    "tex": 1024
+  },
+  "table_marble": {
+    "box": [1.2, 0.8, 1.2],
+    "tris": 9000,
+    "tex": 512,
+    "planar": 2
+  },
+  "plant_ficus": {
+    "h": 1.95,
+    "tris": 16000,
+    "tex": 1024
+  },
+  "plant_rubber": {
+    "h": 1.25,
+    "tris": 12000,
+    "tex": 1024,
+    "reach": 0.004,
+    "gain": 1.8
+  },
+  "plant_areca": {
+    "h": 1.8,
+    "tris": 16000,
+    "tex": 1024
+  },
+  "plant_cacti": {
+    "h": 0.2,
+    "tris": 2500,
+    "tex": 256
+  },
+  "plant_strelitzia": {
+    "h": 1.5,
+    "tris": 9000,
+    "tex": 1024
+  },
+  "plant_alocasia": {
+    "h": 1.5,
+    "tris": 12000,
+    "tex": 1024
+  },
+  "plant_flowerbed": {
+    "w": 1.1,
+    "tris": 16000,
+    "tex": 1024,
+    "reach": 0.008
+  },
+  "flowers_vase": {
+    "h": 0.5,
+    "tris": 6000,
+    "tex": 512
+  },
+  "bbq": {
+    "w": 1.3,
+    "tris": 2500,
+    "tex": 512,
+    "gain": 1.8
+  },
+  "pet_bed": {
+    "w": 1.0,
+    "tris": 900,
+    "tex": 512
+  },
+  "server_rack": {
+    "box": [1.55, 2.1, 0.85],
+    "tris": 8000,
+    "tex": 1024,
+    "yaw": 90,
+    "gain": 3.0,
+    "metal": 0.2,
+    "lift": 0.05
+  },
+  "dumbbell": {
+    "w": 0.3,
+    "tris": 700,
+    "tex": 256
+  },
+  "bench_press": {
+    "w": 1.9,
+    "tris": 12000,
+    "tex": 1024
+  },
+  "speaker": {
+    "h": 1.5,
+    "tris": 6000,
+    "tex": 512
+  },
+  "pedestal": {
+    "h": 1.1,
+    "tris": 2500,
+    "tex": 512
+  },
+  "bust_a": {
+    "h": 0.8,
+    "tris": 7000,
+    "tex": 512
+  },
+  "bust_b": {
+    "h": 0.85,
+    "tris": 7000,
+    "tex": 512
+  },
+  "books_old": {
+    "w": 0.45,
+    "tris": 1800,
+    "tex": 512
+  },
+  "shelf_books": {
+    "box": [2.05, 2.75, 0.42],
+    "tris": 16000,
+    "tex": 1024
+  },
+  "mirror": {
+    "wall": true,
+    "tris": 8000,
+    "tex": 512,
+    "stand": true,
+    "h": 1.0
+  },
+  "water_cooler": {
+    "h": 1.3,
+    "tris": 400,
+    "tex": 256
+  },
+  "desk_slim": {
+    "box": [1.8, 0.8, 0.85],
+    "tris": 4000,
+    "tex": 1024,
+    "gain": 1.5
+  }
 }

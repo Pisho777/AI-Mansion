@@ -74,7 +74,8 @@ def load(src, slot, drop):
     else:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         bpy.ops.import_scene.gltf(filepath=str(src / f"{slot}.glb"))
-    meshes = [o for o in bpy.context.scene.objects if o.type == "MESH" and len(o.data.polygons)]
+    meshes = [o for o in bpy.context.scene.objects if o.type == "MESH" and len(o.data.polygons)
+              and not (drop and o.name.startswith(tuple(drop)))]
     for o in meshes:
         mw = o.matrix_world.copy()
         o.parent = None
@@ -107,6 +108,8 @@ def load(src, slot, drop):
 def fit(ob, cfg):
     if cfg.get("stand"):
         ob.data.transform(Matrix.Rotation(math.radians(90), 4, "X"))
+    if cfg.get("flip"):
+        ob.data.transform(Matrix.Rotation(math.radians(180), 4, "X"))
     if cfg.get("yaw"):
         ob.data.transform(Matrix.Rotation(math.radians(cfg["yaw"]), 4, "Z"))
     lo, hi = bounds(ob)
@@ -114,6 +117,8 @@ def fit(ob, cfg):
     if "box" in cfg:
         w, h, d = cfg["box"]
         s = Vector((w / size.x, d / size.y, h / size.z))
+    elif "h" in cfg and "w" in cfg:
+        s = Vector((cfg["w"] / size.x, cfg["w"] / size.x, cfg["h"] / size.z))
     elif "h" in cfg:
         s = Vector([cfg["h"] / size.z] * 3)
     elif "w" in cfg:
@@ -122,20 +127,28 @@ def fit(ob, cfg):
         s = Vector([cfg["d"] / size.y] * 3)
     mid = (lo + hi) / 2
     # Paintings hang on a wall: their back sits 5 cm behind the origin, as in the old model.
-    y0 = hi.y - 0.05 / s.y if cfg.get("stand") else mid.y
-    ob.data.transform(Matrix.Diagonal(s.to_4d()) @ Matrix.Translation((-mid.x, -y0, -lo.z)))
+    # "wall" models touch the wall at the origin and "hang" ones hang down from it.
+    y0 = hi.y if cfg.get("wall") else hi.y - 0.05 / s.y if cfg.get("stand") else mid.y
+    z0 = hi.z if cfg.get("hang") else lo.z
+    ob.data.transform(Matrix.Diagonal(s.to_4d()) @ Matrix.Translation((-mid.x, -y0, -z0)))
+    # An L-shaped desk: moved forward so the origin is under the middle of its main top.
+    ob.data.transform(Matrix.Translation((0.0, -cfg.get("forward", 0.0), 0.0)))
     ob.data.update()
 
 
-def simplify(ob, budget):
+def simplify(ob, budget, planar):
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.mesh.remove_doubles(threshold=0.0001)
-    bpy.ops.object.mode_set(mode="OBJECT")
     tris = sum(len(p.vertices) - 2 for p in ob.data.polygons)
-    if tris > budget:
+    if planar:  # flat furniture: merge the flat faces first, collapsing them bends the tops
+        bpy.ops.mesh.dissolve_limited(angle_limit=math.radians(planar), delimit={"MATERIAL"})
+        bpy.ops.mesh.quads_convert_to_tris(quad_method="BEAUTY", ngon_method="BEAUTY")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    count = sum(len(p.vertices) - 2 for p in ob.data.polygons)
+    if count > budget:
         m = ob.modifiers.new("dec", "DECIMATE")
-        m.ratio = budget / tris
+        m.ratio = budget / count
         m.use_collapse_triangulate = True
         bpy.ops.object.modifier_apply(modifier=m.name)
     if ob.data.has_custom_normals:
@@ -189,6 +202,12 @@ def bake(ob, high, slot, size, cfg):
         nt = mat.node_tree
         bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
         out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL" and n.is_active_output)
+        for prefix, (red, green, blue, rough) in cfg.get("paint", {}).items():  # glass: plain colour
+            if mat.name.startswith(prefix):
+                for key, value in (("Base Color", (red, green, blue, 1.0)), ("Roughness", rough), ("Metallic", 0.0)):
+                    for link in list(bsdf.inputs[key].links):
+                        nt.links.remove(link)
+                    bsdf.inputs[key].default_value = value
         em = nt.nodes.new("ShaderNodeEmission")
         orm = nt.nodes.new("ShaderNodeCombineColor")
         orm.inputs[0].default_value = 1.0
@@ -252,7 +271,7 @@ def bake(ob, high, slot, size, cfg):
         px = np.empty(size * size * 4, dtype=np.float32)
         imgs["color"].pixels.foreach_get(px)
         px = px.reshape(-1, 4)
-        px[:, :3] = np.clip(px[:, :3] * cfg["gain"], 0.0, 0.92)
+        px[:, :3] = np.clip(px[:, :3] * cfg["gain"] + cfg.get("lift", 0.0), 0.0, 0.92)
         imgs["color"].pixels.foreach_set(px.ravel())
     if "glow" in cfg:  # the lamp shade: every face whose middle sits above this height
         bright = nt.nodes.new("ShaderNodeTexImage")
@@ -319,7 +338,7 @@ def main():
         high.data = ob.data.copy()
         bpy.context.scene.collection.objects.link(high)
         high.select_set(False)
-        before, after = simplify(ob, cfg["tris"])
+        before, after = simplify(ob, cfg["tris"], cfg.get("planar", 0))
         bake(ob, high, slot, cfg["tex"], cfg)
         lo, hi = bounds(ob)
         bpy.ops.export_scene.gltf(filepath=str(dst / f"{slot}.glb"), export_format="GLB",

@@ -3838,3 +3838,18 @@ Pedido: uma pasta onde todas as IAs guardam personagens, cenários, objetos e el
 | Contrato para móveis novos | Grupo `mansion_seats` com `seat_info` (`local_front` = para onde a pessoa olha), origem no piso. `seat_top` opcional em `seat_info` corrige um modelo fora do comum. |
 | Evidência | `godot/tests/test_seated_pose.gd` e `godot/tests/capture_seated_pose.gd` (estúdio, `--world`, `--glb=`). |
 | Checkbox atualizada | Não se aplica |
+
+## 103. BK-ASSETS, segunda leva — aparelhos, móveis, plantas, mesas e texturas (2026-12-21)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-21 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| Branch | `claude/project-thread-rrr1uc` |
+| Pedido | Colocar os modelos na versão atual, listar os objetos antigos que faltam e adicionar mouse e teclado, ar-condicionado, mais móveis e plantas, variações de mesas e texturas melhores. |
+| Modelos | 58 novos modelos do BlenderKit (86 no total): teclado e mouse em todo monitor, ar-condicionado nas salas e unidades externas, geladeira, fogão, banheiras, vasos, lavadoras, cômodas, guarda-roupas, 5 mesas de trabalho, 4 de refeição, 7 plantas e outros. |
+| Texturas | 12 acabamentos novos de piso e parede (mármores, travertino, reboco, painel de madeira, pedra, terracota, carpete, borracha), com variação por placa no shader. O relevo do carvalho, que saía roxo no arquivo, foi corrigido. |
+| Código | `ModelLibrary.detail()`, `MansionRooms._swap_props`, `OfficeHQRooms.DETAILS`, grupo `wall_mounts` no `SmartWallSystem` (quadros, relógios e ar-condicionado somem com a parede). |
+| Sem os arquivos | Os modelos e texturas continuam fora do repositório; sem eles o jogo mostra os antigos. |
+| Evidência | `godot/tests/test_model_library.gd` e `godot/tests/capture_furniture.gd`. Tabela de autores em `docs/arte/BLENDERKIT-ASSETS.md`. |
+| Checkbox atualizada | Não se aplica |

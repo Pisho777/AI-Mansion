@@ -26,6 +26,22 @@ const SHOTS := {
 	"salao_superior": [Vector3(0.0, 5.1, 8.0), 6.5, "floor_2"],
 	"cinema": [Vector3(3.0, -2.9, 7.5), 7.0, "basement_1"],
 	"adega": [Vector3(-14.0, -2.9, 8.2), 7.0, "basement_1"],
+	"cozinha_fundo": [Vector3(15.0, 0.6, -9.8), 5.0, "floor_1"],
+	"vestiario": [Vector3(-10.0, 0.6, -13.4), 4.0, "floor_1"],
+	"mesa_trabalho": [Vector3(55.0, 1.2, 9.6), 2.6, "floor_1"],
+	"servidores": [Vector3(72.0, 0.6, 8.5), 5.0, "floor_1"],
+	"lavabo": [Vector3(8.0, 0.6, 9.5), 4.5, "floor_1"],
+	"pet": [Vector3(-16.0, 0.6, -0.2), 5.0, "floor_1"],
+	"piscina": [Vector3(-12.5, 0.6, -18.5), 8.0, "floor_1"],
+	"gourmet": [Vector3(19.5, 0.6, -16.5), 8.0, "floor_1"],
+	"banho": [Vector3(-14.5, 5.1, 7.5), 7.0, "floor_2"],
+	"closet": [Vector3(-16.0, 5.1, 1.0), 6.0, "floor_2"],
+	"maid": [Vector3(16.0, 5.1, 4.0), 6.0, "floor_2"],
+	"estudio": [Vector3(-8.0, 5.1, 8.5), 5.0, "floor_2"],
+	"galeria": [Vector3(-5.5, 5.1, -10.0), 5.5, "floor_2"],
+	"academia": [Vector3(14.0, -2.9, 8.3), 7.0, "basement_1"],
+	"lavanderia": [Vector3(1.0, -2.9, -6.0), 6.5, "basement_1"],
+	"spa": [Vector3(13.0, -2.9, -5.0), 8.0, "basement_1"],
 }
 
 var out_dir := OS.get_environment("TEMP").path_join("aim-furniture-shots")

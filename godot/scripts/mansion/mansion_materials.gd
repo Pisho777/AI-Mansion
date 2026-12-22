@@ -59,11 +59,27 @@ const FINISHES := {
 const GRASS_TINT := Color(0.80, 0.86, 0.72)
 
 ## BK-ASSETS: finishes with a photographic texture set (scripts/art/blenderkit/surfaces.py):
-## metres per repeat, tint, relief, roughness multiplier, specular. The maps are local
-## files; without them the painted finish of the same name is used.
+## metres per repeat, tint, relief, roughness multiplier, specular, slab size in metres
+## (0 = none), maps shared with another name. The maps are local files; without them the
+## painted finish of the same name is used.
 const TEXTURED := {
 	"walnut_parquet": [2.0, Color(1.0, 0.98, 1.02), 1.0, 1.15, 0.40],
 	"oak_planks": [2.0, Color(0.97, 0.90, 0.92), 0.8, 1.1, 0.35],
+	"calacatta_oro": [2.4, Color(0.98, 0.95, 0.90), 1.0, 1.0, 0.6, 1.2],
+	"marble_cream": [2.4, Color(0.98, 0.94, 0.86), 1.0, 1.0, 0.55, 1.0],
+	"nero_marquina": [2.4, Color(1.0, 1.0, 1.0), 1.0, 0.7, 0.6, 1.2],
+	"travertine_warm": [2.4, Color(1.0, 0.97, 0.92), 1.0, 1.4, 0.42, 1.2],
+	"basalt_dark": [2.4, Color(1.0, 1.0, 1.0), 1.0, 0.9, 0.38],
+	"plaster_ivory": [2.0, Color(1.03, 0.99, 0.90), 0.6, 1.4, 0.2, 0.0, "plaster"],
+	"plaster_sage": [2.0, Color(0.87, 0.94, 0.82), 0.6, 1.4, 0.2, 0.0, "plaster"],
+	"plaster_rose": [2.0, Color(1.03, 0.91, 0.86), 0.6, 1.4, 0.2, 0.0, "plaster"],
+	"plaster_sky": [2.0, Color(0.89, 0.95, 1.02), 0.6, 1.4, 0.2, 0.0, "plaster"],
+	"wood_panel": [1.4, Color(0.80, 0.56, 0.40), 1.0, 1.0, 0.4],
+	"ashlar": [2.0, Color(1.0, 0.97, 0.92), 1.0, 1.0, 0.25],
+	"terracotta": [1.6, Color(1.0, 1.0, 1.0), 1.0, 1.0, 0.3],
+	"cinema_carpet": [0.8, Color(0.36, 0.14, 0.18), 1.0, 1.0, 0.08],
+	"gym_rubber": [2.0, Color(1.6, 1.6, 1.65), 1.0, 1.0, 0.15],
+	"flagstone": [2.4, Color(3.0, 2.8, 2.5), 1.0, 1.0, 0.3],
 }
 
 var _cache: Dictionary = {}
@@ -130,11 +146,11 @@ func finish(finish_id: String) -> ShaderMaterial:
 func _textured_finish(finish_id: String) -> ShaderMaterial:
 	if not ModelLibrary.enabled or not TEXTURED.has(finish_id):
 		return null
-	var base := TEX_DIR + "blenderkit/" + finish_id
+	var t: Array = TEXTURED[finish_id]
+	var base := TEX_DIR + "blenderkit/" + (str(t[6]) if t.size() > 6 else finish_id)
 	for map: String in ["_color.png", "_normal.png", "_rough.png"]:
 		if not ResourceLoader.exists(base + map):
 			return null
-	var t: Array = TEXTURED[finish_id]
 	var tint: Color = t[1]
 	var mat := ShaderMaterial.new()
 	mat.shader = PBR_SHADER
@@ -146,6 +162,7 @@ func _textured_finish(finish_id: String) -> ShaderMaterial:
 	mat.set_shader_parameter("bump", float(t[2]))
 	mat.set_shader_parameter("roughness_scale", float(t[3]))
 	mat.set_shader_parameter("specular_amount", float(t[4]))
+	mat.set_shader_parameter("slab", float(t[5]) if t.size() > 5 else 0.0)
 	mat.resource_name = finish_id
 	return mat
 

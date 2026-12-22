@@ -12,6 +12,9 @@ uniform vec3 tint = vec3(1.0);
 uniform float bump = 1.0;
 uniform float roughness_scale = 1.0;
 uniform float specular_amount = 0.4;
+// Stone laid in square slabs of this many metres (0 = none): each slab shows another
+// piece of the picture, so a large marble floor never repeats, with a thin joint between.
+uniform float slab = 0.0;
 
 varying vec3 v_world;
 varying vec3 v_wnormal;
@@ -54,14 +57,25 @@ void fragment() {
 		up = vec3(0.0, 1.0, 0.0);
 	}
 	vec2 uv = p / tile;
+	vec2 dx = dFdx(uv);
+	vec2 dy = dFdy(uv);
+	float joint = 0.0;
+	if (slab > 0.0) {
+		vec2 cell = p / slab;
+		vec2 id = floor(cell);
+		vec2 edge = (0.5 - abs(fract(cell) - 0.5)) * slab; // metres to the nearest joint
+		float px = max(fwidth(p.x), fwidth(p.y));
+		joint = (1.0 - smoothstep(0.002, 0.004 + px, min(edge.x, edge.y))) * clamp(0.012 / (px + 0.006), 0.15, 1.0);
+		uv += vec2(hash21(id), hash21(id + 37.0));
+	}
 	// Soft, wide changes of tone hide the repetition across a large room.
 	float wide = vnoise(p * 0.55) * 0.6 + vnoise(p * 1.7 + 11.0) * 0.4;
-	ALBEDO = texture(color_map, uv).rgb * tint * mix(0.90, 1.08, wide);
+	ALBEDO = textureGrad(color_map, uv, dx, dy).rgb * tint * mix(0.90, 1.08, wide) * (1.0 - joint * 0.45);
 
-	vec2 d = (texture(normal_map, uv).xy * 2.0 - 1.0) * bump;
+	vec2 d = (textureGrad(normal_map, uv, dx, dy).xy * 2.0 - 1.0) * bump;
 	vec3 r = (VIEW_MATRIX * vec4(right, 0.0)).xyz;
 	vec3 u = (VIEW_MATRIX * vec4(up, 0.0)).xyz;
 	NORMAL = normalize(NORMAL + r * d.x + u * d.y);
-	ROUGHNESS = clamp(texture(rough_map, uv).r * roughness_scale, 0.05, 1.0);
+	ROUGHNESS = clamp(textureGrad(rough_map, uv, dx, dy).r * roughness_scale + joint * 0.4, 0.05, 1.0);
 	SPECULAR = specular_amount;
 }

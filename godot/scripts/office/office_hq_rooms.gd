@@ -25,6 +25,7 @@ func populate_into(levels: Dictionary) -> void:
 	_populate_war_room(f1)
 	_populate_lobby(f1)
 	_populate_coffee_lounge(f1)
+	_populate_office_details(f1, solo)
 	_populate_city_exterior(solo)
 
 
@@ -179,7 +180,7 @@ func _populate_lobby(parent: Node3D) -> void:
 
 func _populate_coffee_lounge(parent: Node3D) -> void:
 	var g := _group(parent, "Room_OfficeCoffeeLounge")
-	_spawn_glb(g, "CoffeeLounge_Counter", "furniture_kitchen_island.glb", Vector3(72.7, 0.0, 15.0), 90.0, Vector3(0.9, 0.95, 0.85), Vector3(2.0, 0.95, 0.9))
+	_spawn_glb(g, "CoffeeLounge_Counter", "furniture_kitchen_island.glb", Vector3(72.7, 0.0, 15.0), -90.0, Vector3(0.9, 0.95, 0.85), Vector3(2.0, 0.95, 0.9))
 	_spawn_glb(g, "CoffeeLounge_Machine", "coffee_machine.glb", Vector3(72.7, 0.92, 15.0), -90.0, Vector3.ONE)
 	_rooms._spawn_anchor(g, "Anchor_OfficeCoffee", "Preparar café (Escritório)", Vector3(71.65, 0.0, 15.0), Vector3.ZERO, "east", "working")
 
@@ -189,6 +190,63 @@ func _populate_coffee_lounge(parent: Node3D) -> void:
 	_spawn_seat(g, "CoffeeLounge_Chair_E", "furniture_dining_chair.glb", Vector3(69.7, 0.0, 16.0), cafe_table, "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
 	_spawn_seat(g, "CoffeeLounge_Sofa", "furniture_sofa_emerald.glb", Vector3(70.2, 0.0, 13.3), Vector3(70.2, 0.0, 16.0), "sofa", Vector3(0.9, 1.0, 0.9), Vector3(2.0, 0.9, 0.9))
 	_spawn_glb(g, "CoffeeLounge_Plant", "plant_pot.glb", Vector3(66.7, 0.0, 17.3), 0.0, Vector3.ONE, Vector3(0.5, 0.8, 0.5))
+
+
+# ---------------------------------------------------------------- climate, office gear and small decoration
+
+## [name, model, position, yaw, collider]: extras from BlenderKit (local files, BK-ASSETS).
+## Wall models give the point of the wall they touch. Kept out of doors and walking lanes.
+const DETAILS: Array = [
+	["AC_Creative", "ac_wall", Vector3(50.9, 2.75, -2.15), 180.0, Vector3.ZERO],
+	["AC_Tech", "ac_wall", Vector3(56.9, 2.75, -2.15), 180.0, Vector3.ZERO],
+	["AC_Projects", "ac_wall", Vector3(62.9, 2.75, -2.15), 180.0, Vector3.ZERO],
+	["AC_CEO", "ac_wall", Vector3(64.15, 2.75, -5.0), 90.0, Vector3.ZERO],
+	["AC_Open_W1", "ac_wall", Vector3(50.15, 2.75, 3.0), 90.0, Vector3.ZERO],
+	["AC_Open_W2", "ac_wall", Vector3(50.15, 2.75, 6.0), 90.0, Vector3.ZERO],
+	["AC_Open_E1", "ac_wall", Vector3(69.85, 2.75, 1.2), -90.0, Vector3.ZERO],
+	["AC_Open_E2", "ac_wall", Vector3(69.85, 2.75, 6.0), -90.0, Vector3.ZERO],
+	["AC_QA", "ac_wall", Vector3(71.4, 2.75, 5.85), 180.0, Vector3.ZERO],
+	["AC_Servers", "ac_wall", Vector3(71.4, 2.75, 6.15), 0.0, Vector3.ZERO],
+	["AC_WarRoom", "ac_wall", Vector3(49.0, 2.75, 12.15), 0.0, Vector3.ZERO],
+	["AC_Lobby", "ac_wall", Vector3(57.8, 2.75, 12.15), 0.0, Vector3.ZERO],
+	["AC_Coffee", "ac_wall", Vector3(72.0, 2.75, 12.15), 0.0, Vector3.ZERO],
+	["Printer_Open", "printer", Vector3(69.4, 0.0, 11.2), -90.0, Vector3(0.8, 1.15, 0.8)],
+	["WaterCooler_Open", "water_cooler", Vector3(69.6, 0.0, 5.0), -90.0, Vector3(0.45, 1.3, 0.45)],
+	["Clock_Open", "clock", Vector3(58.8, 2.4, 0.15), 0.0, Vector3.ZERO],
+	["Clock_WarRoom", "clock", Vector3(54.6, 2.3, 12.15), 0.0, Vector3.ZERO],
+	["Whiteboard_Creative", "whiteboard", Vector3(51.85, 1.1, -5.2), -90.0, Vector3.ZERO],
+	["Whiteboard_QA", "whiteboard", Vector3(70.15, 1.1, 1.15), 90.0, Vector3.ZERO],
+	["Files_Creative", "file_cabinet", Vector3(47.0, 0.0, -7.5), 0.0, Vector3(0.42, 0.6, 0.42)],
+	["Files_Tech", "file_cabinet", Vector3(53.0, 0.0, -7.5), 0.0, Vector3(0.42, 0.6, 0.42)],
+	["Files_Projects", "file_cabinet", Vector3(59.0, 0.0, -7.5), 0.0, Vector3(0.42, 0.6, 0.42)],
+	["Bin_Creative", "bin", Vector3(50.1, 0.0, -5.5), 0.0, Vector3.ZERO],
+	["Bin_Tech", "bin", Vector3(56.1, 0.0, -5.5), 0.0, Vector3.ZERO],
+	["Bin_Projects", "bin", Vector3(62.1, 0.0, -5.5), 0.0, Vector3.ZERO],
+	["Plant_Creative", "plant_rubber", Vector3(46.7, 0.0, -2.8), 0.0, Vector3.ZERO],
+	["Plant_Tech", "plant_strelitzia", Vector3(52.7, 0.0, -2.8), 0.0, Vector3.ZERO],
+	["Plant_Projects", "plant_alocasia", Vector3(58.8, 0.0, -2.9), 0.0, Vector3.ZERO],
+	["WarRoom_Sideboard", "sideboard", Vector3(50.6, 0.0, 17.5), 180.0, Vector3(1.6, 0.9, 0.5)],
+	["WarRoom_Flowers", "flowers_vase", Vector3(50.2, 0.9, 17.5), 180.0, Vector3.ZERO],
+	["CEO_DeskBooks", "books_old", Vector3(66.55, 0.80, -4.8), 180.0, Vector3.ZERO],
+	["Reception_Flowers", "flowers_vase", Vector3(61.6, 0.80, 14.75), 0.0, Vector3.ZERO],
+	["Lobby_SideTable", "side_table", Vector3(56.45, 0.0, 16.8), 0.0, Vector3.ZERO],
+]
+
+## Outdoor units behind the office and the mansion: [name, position, yaw].
+const OUTDOOR_UNITS: Array = [
+	["ACUnit_Office_1", Vector3(54.4, 0.0, -8.6), 180.0],
+	["ACUnit_Office_2", Vector3(55.6, 0.0, -8.6), 180.0],
+	["ACUnit_Office_3", Vector3(60.4, 0.0, -8.6), 180.0],
+	["ACUnit_Office_4", Vector3(61.6, 0.0, -8.6), 180.0],
+]
+
+
+func _populate_office_details(floor_1: Node3D, outside: Node3D) -> void:
+	var g := _group(floor_1, "Office_Details")
+	for d: Array in DETAILS:
+		_rooms._spawn_detail(g, str(d[0]), str(d[1]), d[2], float(d[3]), Vector3.ONE, d[4])
+	for u: Array in OUTDOOR_UNITS:
+		_rooms._spawn_detail(outside, str(u[0]), "ac_outdoor", u[1], float(u[2]), Vector3.ONE, Vector3(0.95, 0.65, 0.3))
 
 
 # ---------------------------------------------------------------- exterior alameda & boulevard
@@ -251,7 +309,7 @@ func _spawn_workstation(
 	var pc_dir := chair_pos - desk_pos
 	pc_dir.y = 0.0
 	var pc_yaw := rad_to_deg(atan2(pc_dir.x, pc_dir.z)) if pc_dir.length_squared() > 1e-5 else 0.0
-	var pc_y := 0.80 if desk_filename == "desk.glb" else 0.86
+	var pc_y := 0.80 if desk_filename == "desk.glb" else MansionRooms.exec_desk_top()
 	var monitor := WorkstationMonitor.spawn(parent, "PC_%s" % ws_id, desk_pos + Vector3(0.0, pc_y, 0.0), pc_yaw, 0.9, ws_id, room_id, anchor_label)
 	# Status glow and the office displays find the screen through this group (OfficeDisplays).
 	var pc_screen := monitor.get_screen_mesh()
@@ -261,6 +319,9 @@ func _spawn_workstation(
 	pc_screen.add_to_group("office_pc_screens")
 	pc_screen.set_meta("workstation_id", ws_id)
 	pc_screen.set_meta("room_id", room_id)
+
+	if ws_id.hash() % 3 == 0:  # some people keep a small cactus on their desk
+		_rooms._spawn_detail(desk, "DeskCactus", "plant_cacti", Vector3(-0.62, 0.80, -0.18))
 
 	var chair_file := "chair.glb" if is_chair_model_modern else "furniture_dining_chair.glb"
 	var seat := _spawn_seat(parent, "Chair_%s" % ws_id, chair_file, chair_pos, face_target, "chair", Vector3.ONE, Vector3(0.5, 1.0, 0.5))
@@ -438,3 +499,7 @@ func _spawn_server_rack(parent: Node3D, node_name: String, pos: Vector3) -> void
 	sb.position = Vector3(0.0, 1.05, 0.0)
 	sb.add_child(cs)
 	holder.add_child(sb)
+	if _rooms._spawn_detail(holder, "Rack", "server_rack", Vector3.ZERO, 90.0) != null:
+		for c in holder.get_children():
+			if c is MeshInstance3D:
+				(c as MeshInstance3D).visible = false

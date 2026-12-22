@@ -14,5 +14,101 @@
     "license": "royalty_free",
     "source": "https://www.blendkit.com/asset-gallery-detail/621afb15-7e7b-4e78-a476-744ef823e6ce/",
     "download": "https://www.blendkit.com/api/v1/downloads/9c8fa2c8-727d-4c8f-8c69-1d0ad9c4df91/"
+  },
+  "calacatta_oro": {
+    "asset_base_id": "e00b4281-e0a8-4213-9d01-1911c772c4b0",
+    "name": "Calacatta Gold Marble",
+    "author": "Lal Mohan",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/e00b4281-e0a8-4213-9d01-1911c772c4b0/",
+    "download": "https://www.blendkit.com/api/v1/downloads/c39e8b13-736c-4922-811f-318ac199e6e5/"
+  },
+  "travertine_warm": {
+    "asset_base_id": "30463390-f921-4446-85a3-a5ad4ff5c13d",
+    "name": "Beige Linear Vein Travertine",
+    "author": "Hemase Adamik",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/30463390-f921-4446-85a3-a5ad4ff5c13d/",
+    "download": "https://www.blendkit.com/api/v1/downloads/4bc0be61-8f0b-4f78-83a9-0032c2e09d5b/"
+  },
+  "marble_cream": {
+    "asset_base_id": "17694cb1-a2f0-4cec-92a8-a2f589c150f1",
+    "name": "Marble textured wallpaper",
+    "author": "Md. Monjur Rahman",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/17694cb1-a2f0-4cec-92a8-a2f589c150f1/",
+    "download": "https://www.blendkit.com/api/v1/downloads/c40d9a26-45a4-4d46-8acc-8bc21f39fe71/"
+  },
+  "nero_marquina": {
+    "asset_base_id": "ffc4cd6f-0f46-4e27-b93a-d071dbbd4b6c",
+    "name": "Black Marquina Marble",
+    "author": "Share Textures",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/ffc4cd6f-0f46-4e27-b93a-d071dbbd4b6c/",
+    "download": "https://www.blendkit.com/api/v1/downloads/b050cb89-18c2-4925-8931-c8206cd93ce9/"
+  },
+  "plaster": {
+    "asset_base_id": "f91cb348-3e34-40b1-ad75-72f32843c71f",
+    "name": "Plaster",
+    "author": "Share Textures",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/f91cb348-3e34-40b1-ad75-72f32843c71f/",
+    "download": "https://www.blendkit.com/api/v1/downloads/af81da93-e106-480b-b58b-b0e24fbf06a7/"
+  },
+  "wood_panel": {
+    "asset_base_id": "7963341a-97c8-4b16-884b-465e41814015",
+    "name": "Vertical wood slat",
+    "author": "Md. Monjur Rahman",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/7963341a-97c8-4b16-884b-465e41814015/",
+    "download": "https://www.blendkit.com/api/v1/downloads/a3683d8d-65d2-4349-a7e8-ad9e2c263402/"
+  },
+  "cinema_carpet": {
+    "asset_base_id": "ed4605be-941b-439c-8fac-c5df7d8205bf",
+    "name": "Carpet fabric",
+    "author": "Mat Karmon",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/ed4605be-941b-439c-8fac-c5df7d8205bf/",
+    "download": "https://www.blendkit.com/api/v1/downloads/b702e714-c9fa-46fb-91b6-a061b546ab94/"
+  },
+  "terracotta": {
+    "asset_base_id": "459f1a13-b7ab-48ce-a26c-38f1f22f6047",
+    "name": "Square terracotta tiles",
+    "author": "Textures Can",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/459f1a13-b7ab-48ce-a26c-38f1f22f6047/",
+    "download": "https://www.blendkit.com/api/v1/downloads/b78f19fe-374e-40f5-9bdf-a6b75996ae83/"
+  },
+  "ashlar": {
+    "asset_base_id": "8271df59-73d4-4490-872e-fd6c431d5696",
+    "name": "Stone Block Wall 131",
+    "author": "James Middleton",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/8271df59-73d4-4490-872e-fd6c431d5696/",
+    "download": "https://www.blendkit.com/api/v1/downloads/a11f2171-2703-4121-b0e6-00bd188f54f9/"
+  },
+  "gym_rubber": {
+    "asset_base_id": "fd1bcf0d-f49a-43a6-9e41-37c07bcf012c",
+    "name": "Rubber floor",
+    "author": "Felipe de Melo",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/fd1bcf0d-f49a-43a6-9e41-37c07bcf012c/",
+    "download": "https://www.blendkit.com/api/v1/downloads/d874acf8-d503-4d1f-9465-c470e1521943/"
+  },
+  "flagstone": {
+    "asset_base_id": "5c6afd31-89c7-4de4-b1ea-45fb4325bf3a",
+    "name": "Slate Flagstone",
+    "author": "KID",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/5c6afd31-89c7-4de4-b1ea-45fb4325bf3a/",
+    "download": "https://www.blendkit.com/api/v1/downloads/737b2fef-d339-4401-ba2e-0eb7e2ec401b/"
+  },
+  "basalt_dark": {
+    "asset_base_id": "5737da6f-c927-4491-a4a1-9bf20e4f11a2",
+    "name": "Slate floor",
+    "author": "antoine f",
+    "license": "royalty_free",
+    "source": "https://www.blendkit.com/asset-gallery-detail/5737da6f-c927-4491-a4a1-9bf20e4f11a2/",
+    "download": "https://www.blendkit.com/api/v1/downloads/e553a3f5-5733-4f4e-8dd8-fd04cfe87506/"
   }
 }
