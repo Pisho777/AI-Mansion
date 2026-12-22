@@ -257,7 +257,7 @@ static func load_model_scene(model_path: String) -> PackedScene:
 	if not ResourceLoader.exists(model_path):
 		push_warning("BuildCatalog: model resource not found: %s" % model_path)
 		return null
-	var res := ResourceLoader.load(model_path)
+	var res := ResourceLoader.load(ModelLibrary.pick_path(model_path))
 	if res is PackedScene:
 		return res as PackedScene
 	push_warning("BuildCatalog: resource is not a PackedScene: %s" % model_path)

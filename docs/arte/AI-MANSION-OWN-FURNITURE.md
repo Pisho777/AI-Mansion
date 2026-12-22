@@ -1,13 +1,22 @@
 # Móveis próprios (`OWN-ASSETS-01`)
 
-Piloto de dez peças. Colunas: antes, tudo no Blender (o que está no jogo) e misto com Modly.
+41 modelos próprios, todos feitos por código no Blender. Antes e agora:
+
+![Estar, cozinha e suíte master](moveis-proprios/casa-1.jpg)
+![Suíte de hóspedes, entrada, reuniões e salão](moveis-proprios/casa-2.jpg)
+
+## Piloto que definiu o caminho
+
+Dez peças. Colunas: antes, tudo no Blender (escolhido) e misto com Modly.
 
 ![Sala do chefe, estar e jantar](moveis-proprios/comparacao-1.jpg)
 ![Biblioteca, café e gestão](moveis-proprios/comparacao-2.jpg)
 
 ## Como a troca funciona
 
-O código que mobilia o mundo continua pedindo o arquivo original. `godot/scripts/world/model_library.gd` tem a tabela `RULES` que responde com a peça nova de `godot/assets/models/furniture/`. Cada peça mantém tamanho, origem e frente (+Z) da original, com uma malha e um material. Sem o arquivo, fica o modelo original.
+O código que mobilia o mundo continua pedindo o arquivo original. `godot/scripts/world/model_library.gd` tem a tabela `RULES` que responde com a peça nova de `godot/assets/models/furniture/`. Cada peça mantém tamanho, origem e frente (+Z) da original, com uma malha e um material. Sem o arquivo, fica o modelo original. O Builder usa a mesma tabela por `pick_path`.
+
+Uma regra pode ter palavras do nome do objeto, quando o mesmo arquivo antigo servia para coisas diferentes: `bookshelf.glb` vira guarda-roupa em `Guest1Wardrobe`, prateleira de toalhas em `SpaTowelShelf` e estante nos demais.
 
 Os GLBs dessa pasta são versionados, ao contrário dos demais, para que qualquer worktree gere o jogo com os móveis novos.
 
@@ -17,7 +26,17 @@ Os GLBs dessa pasta são versionados, ao contrário dos demais, para que qualque
 blender -b -P scripts/art/furniture3d/blender_build.py -- <pasta de saída> [peça ...]
 ```
 
-As dez peças levam cerca de 46 s, só na CPU.
+Todas levam cerca de 3 minutos, só na CPU; dividir os nomes em três ou quatro processos leva 2.
+
+| Arquivo | Conteúdo |
+| --- | --- |
+| `kit.py` | materiais pintados, peças arredondadas, textura e exportação |
+| `pieces_office.py` | as dez peças do piloto |
+| `pieces_house.py` | o resto da casa e do jardim |
+
+Chamas e lâmpadas usam materiais `glow`, que geram uma segunda textura só com a luz.
+
+Ainda são os antigos: fonte, topiarias, cerejeira, árvores do jardim e os objetos montados com blocos no próprio código (mesa de banquete, aparador, criados-mudos, banheiros, academia, servidores).
 
 ## Caminho B: Comfy, Modly e AutoRemesher
 

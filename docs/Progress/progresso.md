@@ -3878,5 +3878,18 @@ Pedido: uma pasta onde todas as IAs guardam personagens, cenários, objetos e el
 | Alteração | Dez peças modeladas por código no Blender (`scripts/art/furniture3d/blender_build.py`), trocadas no jogo por `world/model_library.gd`. Se o arquivo faltar, fica o modelo antigo. Banquetas continuam com o modelo antigo. |
 | Comparação | Quatro peças geradas no Modly, com malha refeita no AutoRemesher; três entraram na comparação no jogo. Processo, imagens e licenças em `docs/arte/AI-MANSION-OWN-FURNITURE.md`. |
 | Verificação | `test_model_library` 109/109; `test_seated_pose`, `test_doorways_clear`, `test_office_hq`, `test_new_mansion_complete`, `test_office_presence_and_displays`, `test_workstation_monitors`, `test_workstation_director`, `test_seat_teleport_fallback`, `test_mansion_refinement_e2e` e `test_builder_system` ok. `test_npc_navigation` com 1 falha (13 de 14 NPCs chegam ao subsolo no tempo), igual com os móveis antigos. |
-| Pendente | Escolha do Pisho entre os dois caminhos; depois, os demais móveis. |
+| Pendente | Caminho do Blender adotado; continuação na seção 108. |
+| Checkbox atualizada | Não se aplica |
+
+## 108. Móveis próprios, casa toda (`OWN-ASSETS-02`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-22 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| Branch | `claude/project-thread-5klvp7`, sem merge/release |
+| Alteração | 41 modelos por código no Blender no lugar dos móveis e enfeites antigos. A tabela `RULES` aceita palavras do nome do objeto, e o catálogo do Builder usa os mesmos modelos. A cafeteira perdeu o balcão próprio, porque sempre fica sobre outro. |
+| Corrigido | As lareiras da sala e da suíte estavam de costas para o cômodo; o ponto de visita da Maid na lareira da sala ficava dentro da parede. |
+| Verificação | `test_model_library` 419/419 e outras 13 suítes do Godot ok. `test_npc_navigation` com a mesma falha de antes (13 de 14 NPCs). `test_visual_polish` com a falha conhecida de `Roof_Hall`. Capturas de 37 cômodos conferidas. |
+| Pendente | Revisão visual do Pisho; merge e release com autorização dele. |
 | Checkbox atualizada | Não se aplica |

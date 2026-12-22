@@ -942,7 +942,7 @@ func _collect_poi_candidates() -> Array:
 			{"node": "ReadingShelf_N", "id": "poi_reading_shelf", "offset": Vector3(0.0, 0.0, 1.05), "face": Vector3(0.0, 0.0, -1.0), "anim": "reading"},
 			{"node": "LibGlobe", "id": "poi_lib_globe", "offset": Vector3(0.85, 0.0, 0.75), "face": Vector3(-0.7, 0.0, -0.7), "anim": "idle"},
 			{"node": "LibFireplace", "id": "poi_lib_fireplace", "offset": Vector3(0.0, 0.0, -1.15), "face": Vector3(0.0, 0.0, 1.0), "anim": "idle"},
-			{"node": "LivingFireplace", "id": "poi_living_fireplace", "offset": Vector3(-1.35, 0.0, 0.0), "face": Vector3(1.0, 0.0, 0.0), "anim": "idle"},
+			{"node": "LivingFireplace", "id": "poi_living_fireplace", "offset": Vector3(1.35, 0.0, 0.0), "face": Vector3(-1.0, 0.0, 0.0), "anim": "idle"},
 			{"node": "GrandPiano", "id": "poi_grand_piano", "offset": Vector3(-1.1, 0.0, 1.2), "face": Vector3(0.7, 0.0, -0.7), "anim": "idle"},
 			{"node": "BistroTable", "id": "poi_pantry_tea", "offset": Vector3(0.0, 0.0, -1.1), "face": Vector3(0.0, 0.0, 1.0), "anim": "drinking"},
 			{"node": "KitchenIsland_Main", "id": "poi_kitchen_refresh", "offset": Vector3(0.0, 0.0, -1.15), "face": Vector3(0.0, 0.0, 1.0), "anim": "drinking"},

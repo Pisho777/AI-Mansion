@@ -760,7 +760,7 @@ func _rebuild_object_node(obj_id: String) -> void:
 	var mpath := str(meta.get("model_path", ""))
 	var loaded := false
 	if mpath != "" and ResourceLoader.exists(mpath):
-		var packed := load(mpath) as PackedScene
+		var packed := load(ModelLibrary.pick_path(mpath)) as PackedScene
 		if packed != null:
 			var inst := packed.instantiate()
 			holder.add_child(inst)

@@ -10,7 +10,8 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 ## [Não lançado]
 
 ### Adicionado
-- **Móveis próprios (piloto):** dez peças feitas para o projeto (poltrona, cadeira de jantar, cadeira de escritório, mesa executiva, estante, planta, sofá, luminária de chão, cafeteira e mesa redonda) no lugar dos modelos antigos em blocos.
+- **Móveis próprios:** 41 modelos feitos para o projeto no lugar dos antigos em blocos, na mansão, na sede e no catálogo do Builder: salas, cozinha, quartos, biblioteca, pianos, lareiras, lustres, quadros, bancos, postes e canteiros. Guarda-roupas, despensa e banquetas deixam de ser estantes de livros e cadeiras reaproveitadas.
+- **Lareiras viradas para a sala:** as duas estavam de frente para a parede.
 
 ---
 

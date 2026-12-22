@@ -5,7 +5,10 @@ extends SceneTree
 
 const MAX_TRIANGLES := 25000
 ## Heights people and objects rely on: [our model, height at the middle of the seat or top].
-const TOPS := {"dining_chair": 0.523, "armchair": 0.51, "office_chair": 0.52, "sofa": 0.495, "exec_desk": 0.86, "round_table": 0.79}
+const TOPS := {"dining_chair": 0.523, "armchair": 0.51, "office_chair": 0.52, "sofa": 0.495, "exec_desk": 0.86, "round_table": 0.79,
+	"desk": 0.78, "kitchen_counter": 0.92, "bar_stool": 0.523, "loveseat": 0.47, "hall_bench": 0.47, "garden_bench": 0.47, "dining_table": 0.785, "meeting_table": 0.785}
+## Pieces that changed shape on purpose: no desk-top screens, no counter or bench attached.
+const RESIZED := ["chandelier", "meeting_table", "exec_desk", "coffee_machine", "grand_piano", "bar_stool", "hall_bench"]
 
 var _passed := 0
 var _failed := 0
@@ -27,11 +30,12 @@ func _run() -> void:
 	for rule: Array in ModelLibrary.RULES:
 		var original := "res://assets/models/" + str(rule[0])
 		_check(ResourceLoader.exists(original), "original model exists: %s" % rule[0])
-		_check(ModelLibrary.pick(rule[0]) != "", "our model exists: %s" % rule[1])
-		if ModelLibrary.pick(rule[0]) != "":
+		var piece := str(rule[2][0]) if rule.size() > 2 else ""
+		var found := ModelLibrary.pick(rule[0], piece) == ModelLibrary.DIR + str(rule[1]) + ".glb"
+		_check(found, "our model is used: %s" % rule[1])
+		if found:
 			_check_model(str(rule[1]), original)
 	_check(ModelLibrary.pick("no_such_file.glb") == "", "unknown furniture keeps its own model")
-	_check(ModelLibrary.pick("chair.glb", "BarStool_0") == "", "a stool does not become an office chair")
 	ModelLibrary.enabled = false
 	_check(ModelLibrary.pick("chair.glb") == "", "switched off: the original stays")
 	ModelLibrary.enabled = true
@@ -49,11 +53,13 @@ func _check_model(model: String, original: String) -> void:
 	var faces := mesh.get_faces()
 	_check(faces.size() / 3 <= MAX_TRIANGLES, "%s is light (%d triangles)" % [model, faces.size() / 3])
 	var box := mesh.get_aabb()
-	_check(absf(box.position.y) < 0.02, "%s stands on the floor" % model)
-	_check(absf(box.get_center().x) < 0.05 and absf(box.get_center().z) < 0.08, "%s is centred" % model)
 	var old := _bounds(original)
+	_check(absf(box.position.y - old.position.y) < 0.09, "%s stands where the first one did" % model)
+	if not model in RESIZED:
+		var off := (box.get_center() - old.get_center()).abs()
+		_check(off.x < 0.08 and off.z < 0.08, "%s is centred like the first one" % model)
 	for axis in 3:
-		_check(absf(box.size[axis] - old.size[axis]) < 0.2 or model == "exec_desk", "%s keeps its size (axis %d: %.2f, was %.2f)" % [model, axis, box.size[axis], old.size[axis]])
+		_check(absf(box.size[axis] - old.size[axis]) < 0.2 or model in RESIZED, "%s keeps its size (axis %d: %.2f, was %.2f)" % [model, axis, box.size[axis], old.size[axis]])
 	if TOPS.has(model):
 		var top := -1.0
 		for i in range(0, faces.size(), 3):

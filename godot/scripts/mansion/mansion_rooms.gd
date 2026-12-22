@@ -863,7 +863,7 @@ func _populate_pet_lounge(parent: Node3D) -> void:
 func _populate_living_room(parent: Node3D) -> void:
 	## X: -20.0..-11.5, Z: 2.0..12.0 + X: -11.5..-6.0, Z: 4.0..12.0
 	var g := _room(parent, "Room_LivingRoom")
-	_spawn_glb(g, "LivingFireplace", "decor_fireplace_marble.glb", Vector3(-19.45, 0.0, 7.0), -90.0, Vector3.ONE, Vector3(1.9, 1.6, 0.8))
+	_spawn_glb(g, "LivingFireplace", "decor_fireplace_marble.glb", Vector3(-19.45, 0.0, 7.0), 90.0, Vector3.ONE, Vector3(1.9, 1.6, 0.8))
 	_spawn_light(g, "LivingFireLight", Vector3(-18.4, 1.1, 7.0), Color(1.0, 0.62, 0.28), 2.1, 9.0)
 
 	# U-shaped luxury sofa lounge
@@ -920,8 +920,8 @@ func _populate_kitchen(parent: Node3D) -> void:
 	for i in range(4):
 		var sx := 12.85 + float(i) * 0.90
 		_spawn_seat(g, "KitchenStool_%d" % i, "chair.glb", Vector3(sx, 0.0, -5.6), Vector3(sx, 0.0, -6.8), "chair", Vector3(0.88, 1.1, 0.88), Vector3(0.45, 1.0, 0.45))
-	_spawn_glb(g, "CoffeeMachine", "coffee_machine.glb", Vector3(15.6, 0.95, -6.8), 0.0, Vector3.ONE)
-	_spawn_anchor(g, "Anchor_Coffee", "Preparar café", Vector3(15.6, 0.0, -5.65), Vector3.ZERO, "north", "working")
+	_spawn_glb(g, "CoffeeMachine", "coffee_machine.glb", Vector3(15.25, 0.92, -6.8), 0.0, Vector3.ONE)
+	_spawn_anchor(g, "Anchor_Coffee", "Preparar café", Vector3(15.25, 0.0, -5.65), Vector3.ZERO, "north", "working")
 
 	# Bright Copa Breakfast Nook (4 chairs)
 	var bistro_pos := Vector3(10.5, 0.0, -4.3)
@@ -1041,7 +1041,7 @@ func _populate_master_suite(parent: Node3D) -> void:
 	_spawn_anchor(g, "Anchor_MasterBed", "Repousar na Suíte Master", bed_pos, Vector3(0.2, 0.36, 0.0), "east", "sleeping")
 
 	# Private fireplace on East wall + lounge sofa & armchair
-	_spawn_glb(g, "MasterFireplace", "decor_fireplace_marble.glb", Vector3(-8.55, 0.0, -7.0), 90.0, Vector3.ONE, Vector3(1.9, 1.6, 0.8))
+	_spawn_glb(g, "MasterFireplace", "decor_fireplace_marble.glb", Vector3(-8.55, 0.0, -7.0), -90.0, Vector3.ONE, Vector3(1.9, 1.6, 0.8))
 	_spawn_light(g, "MasterFireLight", Vector3(-9.5, 1.0, -7.0), Color(1.0, 0.62, 0.28), 1.6, 6.5)
 	var lounge_tbl := Vector3(-12.5, 0.0, -6.6)
 	_spawn_glb(g, "MasterCoffeeTable", "table_round.glb", lounge_tbl, 0.0, Vector3(0.95, 0.72, 0.95), Vector3(0.95, 0.6, 0.95))
