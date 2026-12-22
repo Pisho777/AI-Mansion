@@ -3970,7 +3970,7 @@ Pedido: uma pasta onde todas as IAs guardam personagens, cenários, objetos e el
 | --- | --- |
 | Data | 2026-12-22 |
 | Agente | Claude (thread de projeto, pedido do Pisho) |
-| Branch | `claude/project-thread-pu61b9`, commit local, sem push, sem merge na `main` e sem release |
+| Branch | `claude/project-thread-pu61b9`, publicado na 1.5.10 (§115) |
 | Base | Versão de teste `1.5.10-tudo-nosso-nada-deles-3` (`038be22`) junto com rua, jardim, grama e água (`61d4e50`) e os caminhos procedurais (`4f90405`) |
 | O que mudou | O jogo abre no mapa do rio. O escritório foi para a outra margem (42 m a leste e 18 m ao norte), sem mudança por dentro. Ponte, mirante com escada, quiosque, píer, belvedere, cachoeira, lago e mata. A mansão, o jardim e a rua não mudaram de lugar. |
 | Terreno | Calculado uma vez por `godot/tools/bake_world_land.gd` e guardado em `assets/world_map/land.res` (4,3 MB). Se `world_land_maker.gd`, `world_map_layout.gd`, `river_course.gd`, `path_grade.gd` ou `path_network.gd` mudarem, é preciso rodar o script de novo; `test_world_map.gd` avisa. |
@@ -3998,3 +3998,13 @@ As 40 maids da medição andam nos caminhos com o corpo modular completo, sem IA
 `test_world_map.gd` (novo) cobre rotas da mansão até cada lugar, uma maid andando de fato até o escritório, o mirante, o quiosque e o píer, os muros da água e as regras de construção. Treze testes que usavam o endereço antigo do escritório, a Alameda, a Avenida ou os lotes foram ajustados.
 
 Falhas que já existiam antes deste trabalho: `audio_clock_teleport` 1, `ambient_audio_water_clock` 1, `camera_floors_grass` 6, `estate_lots_restart` 4, `environment_agent_integration`, `godot_backend_integration` (pedem o serviço ligado), `godot_mvp` 1, `grass_lot_continuity` 1, `visual_polish` Roof_Hall, `perf_equivalence` (tempo do planejamento) e `ambient_life` 2 (estante e junção de malhas).
+
+## 115. Versão 1.5.10, "tudo nosso nada deles"
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-22 |
+| Agente | Claude (thread de projeto, pedido do Pisho: "publique a versão") |
+| Branch | `claude/project-thread-pu61b9`, levada para a `main` por avanço direto |
+| Conteúdo | §107 a §114: móveis próprios, personagens modulares com guarda-roupa, rua, jardim, água, caminhos procedurais e mapa do rio |
+| Migração do banco | Nenhuma nova desde a 1.5.9 |

@@ -9,6 +9,10 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ## [Não lançado]
 
+---
+
+## [1.5.10] - 2026-12-22 — Tudo nosso, nada deles: mapa do rio, móveis próprios e guarda-roupa
+
 ### Adicionado
 - **Mapa do rio:** o jogo agora tem um mundo em volta da mansão, com rio, cachoeira, ponte, mirante no alto do morro, quiosque, píer no lago e mata fechada. O escritório fica na outra margem.
 - **Caminhos no chão:** estradas, trilhas e praças fazem parte do terreno, com pedras que somem na grama e junções sem emenda.
