@@ -10,7 +10,6 @@ extends Node3D
 const GRASS_SHADER := preload("res://shaders/grass_tuft.gdshader")
 const FLOWER_SHADER := preload("res://shaders/meadow_flower.gdshader")
 const FOLIAGE_SHADER := preload("res://shaders/foliage_wind.gdshader")
-const MASTER_MODEL_PATH := "res://assets/characters3d/master/master.glb"
 
 const CAMERA_PRESETS := {
 	"iso": {"pos": Vector3(8.8, 7.2, 8.8), "target": Vector3(0.0, 0.25, -0.4), "fov": 38.0},
@@ -470,18 +469,14 @@ func _build_walker() -> void:
 	walker_rig.add_to_group("master_player")
 	add_child(walker_rig)
 
-	var loaded := false
-	if ResourceLoader.exists(MASTER_MODEL_PATH):
-		var ps := load(MASTER_MODEL_PATH) as PackedScene
-		if ps != null:
-			var inst := ps.instantiate() as Node3D
-			if inst != null:
-				inst.name = "ChibiVisual"
-				walker_rig.add_child(inst)
-				_walker_anim = _find_anim_player(inst)
-				_play_walker_anim("walk")
-				loaded = true
-	if not loaded:
+	var look = (CharacterVisualCatalog.resolve("master").get("profile", {}) as Dictionary).get("look")
+	var inst: Node3D = CharacterAssembler.build(look)["root"] if look is CharacterLook else null
+	if inst != null:
+		inst.name = "ChibiVisual"
+		walker_rig.add_child(inst)
+		_walker_anim = _find_anim_player(inst)
+		_play_walker_anim("walk")
+	else:
 		_build_fallback_walker_mesh(walker_rig)
 
 	var start_pos := _oval_path_pos(0.0)

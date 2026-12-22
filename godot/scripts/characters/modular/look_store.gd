@@ -4,7 +4,7 @@ extends RefCounted
 ## Saved appearances (user://character_looks.json, next to the other game saves and in the
 ## same backup): the user's own presets and which look each character wears. Keyed by the
 ## character id only (an agent of the organisation: "agent:<profile id>"); agents, providers and sessions never read or write it.
-## A character without an entry keeps the model of assets/characters3d/catalog.json.
+## A character without an entry keeps the look_preset of assets/characters3d/catalog.json.
 
 const DEFAULT_PATH := "user://character_looks.json"
 const VERSION := 1

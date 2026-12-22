@@ -1,9 +1,9 @@
 class_name ChibiModelVisual
 extends Node3D
 
-## Renders one 3D chibi character (GLB from the chibi pipeline) for a Character2DIn3D body.
+## Renders one 3D chibi character (assembled from modules) for a Character2DIn3D body.
 ## Only presentation lives here: which clip plays, how the model turns, materials,
-## blinking, x-ray and level visibility. State decisions stay in the owner scripts,
+## x-ray and level visibility. State decisions stay in the owner scripts,
 ## which keep calling play_named_animation() with the same logical ids the sprite
 ## system used, so no gameplay code depends on the representation.
 
@@ -74,18 +74,17 @@ func setup(key: String, prof: Dictionary, body: CharacterBody3D, tint_color: Col
 	return true
 
 
-## A profile with a "look" (CharacterLook) is assembled from modules; any other one is a GLB.
+## A profile carries the "look" (CharacterLook) its modules are assembled from.
 func _instantiate_model(prof: Dictionary) -> Node3D:
-	if prof.get("look") is CharacterLook:
-		var res := CharacterAssembler.build(prof["look"])
-		for issue: Dictionary in res["issues"]:
-			push_warning("CharacterAssembler %s: %s %s" % [character_key, issue["id"], issue["text"]])
-		return res["root"]
-	var ps := Catalog.load_scene(str(prof.get("model", "")))
-	return ps.instantiate() as Node3D if ps != null else null
+	if not prof.get("look") is CharacterLook:
+		return null
+	var res := CharacterAssembler.build(prof["look"])
+	for issue: Dictionary in res["issues"]:
+		push_warning("CharacterAssembler %s: %s %s" % [character_key, issue["id"], issue["text"]])
+	return res["root"]
 
 
-## Face and head layers of a modular character (null on the older single-mesh models).
+## Face and head layers of the character.
 var face: FaceController = null
 var head_layer: HeadLayer = null
 var gestures: GestureLayer = null
@@ -105,8 +104,8 @@ func _setup_modular() -> void:
 			layer.get_parent().move_child(layer, -1)
 
 
-## Plays a clip only on the arms while the body goes on (walk and wave). False on the older
-## single-mesh models, which have no layers.
+## Plays a clip only on the arms while the body goes on (walk and wave). False when the
+## character has no layers.
 func gesture(logical: String, seconds: float = 0.0) -> bool:
 	return gestures != null and gestures.play(Catalog.clip_for(logical), "", seconds)
 
@@ -304,7 +303,6 @@ func _process(delta: float) -> void:
 		anim_player.speed_scale = _pace(gait + "_reference_speed", MAX_RUN_RATE if gait == "run" else MAX_WALK_RATE)
 	elif _bare(current_clip) == "swim" and anim_player != null:
 		anim_player.speed_scale = _pace("swim_reference_speed", 1.8)
-	_update_blink(delta)
 
 
 ## Playback rate that keeps the feet (or strokes) matched to the real speed. The catalog
@@ -350,27 +348,10 @@ func _apply_look() -> void:
 		var count := mi.mesh.get_surface_count() if mi.mesh != null else 0
 		for i in range(count):
 			var src := mi.get_active_material(i)
-			var m: Material = src
-			if src is StandardMaterial3D:
-				var sm := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
-				# Stylized, soft and matte: avoids the plastic look of AI bakes.
-				sm.metallic = 0.0
-				sm.metallic_texture = null
-				sm.roughness = 0.82
-				sm.roughness_texture = null
-				sm.metallic_specular = 0.3
-				sm.rim_enabled = true
-				sm.rim = 0.28
-				sm.rim_tint = 0.55
-				sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-				if tint != Color.WHITE:
-					sm.albedo_color = sm.albedo_color * tint
-				m = sm
-				mi.set_surface_override_material(i, sm)
-			elif tint != Color.WHITE and src is ShaderMaterial and src.get_shader_parameter("base_color") is Color and mi.get_meta("slot", "") not in ["base", "eyes", "lashes", "brows"]:
+			if tint != Color.WHITE and src is ShaderMaterial and src.get_shader_parameter("base_color") is Color and mi.get_meta("slot", "") not in ["base", "eyes", "lashes", "brows"]:
 				# made for this character by the assembler: hair and clothes take the tint, the skin does not
 				src.set_shader_parameter("base_color", src.get_shader_parameter("base_color") * tint)
-			mats.append(m)
+			mats.append(src)
 		_base_materials[mi] = mats
 
 
@@ -400,67 +381,3 @@ func set_xray(enabled: bool) -> void:
 		_xray_mat.render_priority = 10
 	for mi in meshes:
 		mi.material_overlay = _xray_mat if enabled else null
-
-
-# ------------------------------------------------------------------ blinking
-## Eyes are painted in the baked texture, so a blink swaps in an eyes-closed albedo when
-## the character folder ships one (<id>_eyes_closed.png, made by the pipeline). Without
-## it the model simply does not blink (documented limitation).
-var _blink_tex: Texture2D
-var _open_tex: Dictionary = {} # StandardMaterial3D -> Texture2D
-var _blink_timer: float = 2.5
-var _blink_hold: float = 0.0
-var _blink_ready: bool = false
-var _blink_checked: bool = false
-
-
-func _ensure_blink() -> void:
-	if _blink_checked:
-		return
-	_blink_checked = true
-	var model_path := str(profile.get("model", ""))
-	var p := model_path.get_base_dir().path_join("%s_eyes_closed.png" % character_key)
-	if not ResourceLoader.exists(p):
-		return
-	_blink_tex = load(p) as Texture2D
-	if _blink_tex == null:
-		return
-	for mi in meshes:
-		var count := mi.mesh.get_surface_count() if mi.mesh != null else 0
-		for i in range(count):
-			var sm := mi.get_surface_override_material(i) as StandardMaterial3D
-			if sm != null and sm.albedo_texture != null:
-				_open_tex[sm] = sm.albedo_texture
-	_blink_ready = not _open_tex.is_empty()
-
-
-func _update_blink(delta: float) -> void:
-	_ensure_blink()
-	if not _blink_ready:
-		return
-	if _blink_hold > 0.0:
-		_blink_hold -= delta
-		if _blink_hold <= 0.0:
-			_set_eyes_closed(false)
-		return
-	# eyes stay closed while sleeping
-	if Catalog.clip_for(current_logical) == "sleep":
-		_set_eyes_closed(true)
-		return
-	_blink_timer -= delta
-	if _blink_timer <= 0.0:
-		_set_eyes_closed(true)
-		_blink_hold = 0.12
-		_blink_timer = randf_range(2.2, 5.5)
-		if randf() < 0.15:
-			_blink_timer = 0.25 # occasional double blink
-
-
-func _set_eyes_closed(closed: bool) -> void:
-	for sm in _open_tex.keys():
-		(sm as StandardMaterial3D).albedo_texture = _blink_tex if closed else _open_tex[sm]
-
-
-func is_blink_supported() -> bool:
-	_ensure_blink()
-	return _blink_ready

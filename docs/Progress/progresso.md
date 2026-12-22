@@ -3919,3 +3919,15 @@ Pedido: uma pasta onde todas as IAs guardam personagens, cenários, objetos e el
 | Falhas que não vêm daqui | Iguais com o código anterior: `test_camera_floors_grass` (6, paredes), `test_visual_polish` (`Roof_Hall`), `test_godot_mvp` (posição do Hermes), `test_perf_equivalence` (tempo de planejamento) e `test_pool_swimming` (não termina em 180 s). |
 | Pendente | Revisão visual do Pisho; nova versão de teste; merge e release com autorização dele. |
 | Checkbox atualizada | Não se aplica |
+
+## 111. Modelos do Hunyuan3D fora do jogo (`CHAR-LICENSE-01`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-22 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| Branch | `claude/project-thread-dejkjj`, sem merge na `main` e sem release |
+| Removido | Os cinco modelos antigos (Master, Hermes, Claude, Codex, Antigravity), as texturas deles, o campo `model` do catálogo e o código que só servia a eles (modelo de malha única e troca de textura para piscar). |
+| Se faltarem as peças modulares | O personagem aparece com o sprite 2D. |
+| Observação | As peças modulares somam 73 a 94 mil triângulos por personagem, contra o teto de 45 mil dos modelos antigos. O teste agora limita em 100 mil. |
+| Checkbox atualizada | Não se aplica |

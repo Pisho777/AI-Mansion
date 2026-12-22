@@ -20,6 +20,9 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 - **Maids no corpo novo:** Hermes, Claude, Codex, Antigravity, Clara e todos os agentes usam o sistema modular, na mansão e no retrato do diálogo.
 - **Master modular:** o Master agora usa o mesmo corpo e o mesmo sistema de peças das maids, na mansão e no retrato do diálogo.
 
+### Removido
+- **Modelos antigos dos personagens:** os cinco modelos feitos com o Hunyuan3D saíram do jogo e do instalador, por causa da licença.
+
 ---
 
 ## [1.5.9] - 2026-12-22 — Pose sentada, profundidade de campo, personagens modulares e CEO nos canais

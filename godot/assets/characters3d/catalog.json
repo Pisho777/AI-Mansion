@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "AI MANSION 3D chibi character catalog. Visual identity only: which model, scale and clips draw a character. Agent identity, operational state and runtime stay in the backend (Character / ActiveSessionView). Add a character by adding an entry here and a folder with <id>.glb built by scripts/art/chibi3d/build_character.sh.",
+  "description": "AI MANSION 3D chibi character catalog. Visual identity only: which model, scale and clips draw a character. Agent identity, operational state and runtime stay in the backend (Character / ActiveSessionView). Add a character by adding an entry here whose look_preset names a preset of assets/character_modules/library.json.",
   "rig": "ai-mansion-chibi-v1",
   "blend_time": 0.2,
   "reference_height_m": 1.25,
@@ -91,7 +91,6 @@
     "master": {
       "display_name": "Master",
       "look_preset": "master",
-      "model": "res://assets/characters3d/master/master.glb",
       "height_m": 1.33,
       "aliases": ["master", "master-player", "master_player"],
       "agent_kinds": []
@@ -99,7 +98,6 @@
     "hermes": {
       "display_name": "Hermes",
       "look_preset": "hermes",
-      "model": "res://assets/characters3d/hermes/hermes.glb",
       "height_m": 1.25,
       "aliases": ["hermes"],
       "agent_kinds": ["hermes"]
@@ -107,7 +105,6 @@
     "claude": {
       "display_name": "Claude",
       "look_preset": "claude",
-      "model": "res://assets/characters3d/claude/claude.glb",
       "height_m": 1.25,
       "aliases": ["claude", "claude-code", "claude_code"],
       "agent_kinds": ["claude", "claude-code", "claude_code"]
@@ -115,7 +112,6 @@
     "antigravity": {
       "display_name": "Antigravity",
       "look_preset": "antigravity",
-      "model": "res://assets/characters3d/antigravity/antigravity.glb",
       "height_m": 1.22,
       "aliases": ["antigravity", "agy"],
       "agent_kinds": ["antigravity"]
@@ -123,7 +119,6 @@
     "codex": {
       "display_name": "Codex",
       "look_preset": "codex",
-      "model": "res://assets/characters3d/codex/codex.glb",
       "height_m": 1.25,
       "aliases": ["codex"],
       "agent_kinds": ["codex"]

@@ -2,7 +2,8 @@ extends SceneTree
 
 ## Headless checks for the 3D chibi characters (docs/arte/AI-MANSION-3D-CHIBI-CHARACTERS.md):
 ## - catalog loads and resolves ids, aliases and session provider kinds
-## - every character model exists, loads, has a Skeleton3D, skin and all catalog clips
+## - every character is assembled, has a Skeleton3D, skin and all catalog clips
+## - no character model of the retired image-to-3D pipeline ships with the game
 ## - every logical animation id used by gameplay code maps to a clip in each model
 ## - loop flags applied; one-shots return to the previous loop; stand_up is a transition
 ## - model scale/orientation: height matches the catalog, feet on the floor, faces +Z
@@ -72,6 +73,9 @@ func _run() -> void:
 	var clips: Dictionary = data.get("clips", {})
 	_assert(clips.size() >= 25, "catalog declares the shared clip library (%d clips)" % clips.size())
 
+	_assert(not FileAccess.get_file_as_string(Catalog.CATALOG_PATH).contains(".glb"), "the catalog names no single-mesh model")
+	_assert(DirAccess.get_directories_at("res://assets/characters3d").is_empty(), "no model of the retired pipeline is installed")
+
 	var present: Array = []
 	for id in IDS:
 		var res := Catalog.resolve(id, "", false)
@@ -80,11 +84,11 @@ func _run() -> void:
 			continue
 		present.append(id)
 		_assert(str(res["id"]) == id and not bool(res["fallback"]), "%s resolves to its own model" % id)
-		var ps := Catalog.load_scene(str(res["profile"]["model"]))
-		_assert(ps != null, "%s GLB loads as a scene" % id)
-		if ps == null:
+		var built := CharacterAssembler.build(res["profile"]["look"])
+		var inst := built["root"] as Node3D
+		_assert(inst != null and (built["issues"] as Array).is_empty(), "%s is assembled without problems" % id)
+		if inst == null:
 			continue
-		var inst := ps.instantiate()
 		var skel := _find(inst, "Skeleton3D") as Skeleton3D
 		_assert(skel != null and skel.get_bone_count() >= 19, "%s has the chibi skeleton (%d bones)" % [id, skel.get_bone_count() if skel else 0])
 		if skel != null:
@@ -93,17 +97,16 @@ func _run() -> void:
 		var mi := _find(inst, "MeshInstance3D") as MeshInstance3D
 		_assert(mi != null and mi.skin != null, "%s mesh is skinned" % id)
 		var tris := 0
-		if mi != null and mi.mesh != null:
-			for s in range(mi.mesh.get_surface_count()):
-				var arrs := mi.mesh.surface_get_arrays(s)
+		for part: MeshInstance3D in inst.find_children("*", "MeshInstance3D", true, false):
+			if part.mesh == null:
+				continue
+			for s in range(part.mesh.get_surface_count()):
+				var arrs := part.mesh.surface_get_arrays(s)
 				var idx: PackedInt32Array = arrs[Mesh.ARRAY_INDEX] if arrs[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
 				tris += idx.size() / 3
-			var mat := mi.get_active_material(0) as BaseMaterial3D
-			_assert(mat != null and mat.albedo_texture != null, "%s has a textured material" % id)
-			if mat != null and mat.albedo_texture != null:
-				var tex_size := mat.albedo_texture.get_size()
-				_assert(tex_size.x >= 1024 and tex_size.x <= 4096, "%s albedo texture %dx%d" % [id, tex_size.x, tex_size.y])
-		_assert(tris > 5000 and tris <= 45000, "%s triangle budget %d (5k..45k)" % [id, tris])
+			_assert(part.get_active_material(0) != null, "%s %s has a material" % [id, part.name])
+		# assembled characters measured 73k to 94k (2026-12-22): a ceiling against growth, not a target
+		_assert(tris > 5000 and tris <= 100000, "%s triangle ceiling %d (5k..100k)" % [id, tris])
 		var ap := _find(inst, "AnimationPlayer") as AnimationPlayer
 		_assert(ap != null, "%s has an AnimationPlayer" % id)
 		if ap != null:
@@ -121,7 +124,8 @@ func _run() -> void:
 		if not acc.is_empty():
 			var bb: AABB = acc[0]
 			var want := float(res["profile"].get("height_m", 1.25))
-			_assert(absf(bb.size.y - want) < 0.08, "%s rest height %.2f m ~ %.2f m" % [id, bb.size.y, want])
+			# height_m is the body; hair may stand a little above it
+			_assert(bb.size.y > want - 0.08 and bb.size.y < want + 0.12, "%s rest height %.2f m ~ %.2f m" % [id, bb.size.y, want])
 			_assert(absf(bb.position.y) < 0.04, "%s feet on the floor (min y %.3f)" % [id, bb.position.y])
 			_assert(absf(bb.get_center().x) < 0.12 and absf(bb.get_center().z) < 0.15, "%s origin centred under the body" % id)
 		inst.free()

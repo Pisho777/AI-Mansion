@@ -36,7 +36,7 @@ O corpo-base é neutro e serve para todos. O que muda o ar do personagem são os
 
 ![Peças trocadas entre o Master e uma maid](personagens-modulares/mistura.jpg)
 
-Dentro do jogo o Master usa o preset `master`, indicado por `look_preset` em `godot/assets/characters3d/catalog.json`. Um visual salvo para ele em `character_looks.json` tem prioridade, e o modelo antigo aparece se as peças não estiverem instaladas. Hermes, Claude, Codex, Antigravity e Clara usam o mesmo campo, cada uma com o preset do seu nome. Um agente novo recebe o visual do seu provedor; um provedor desconhecido recebe o de Hermes com outro tom.
+Dentro do jogo o Master usa o preset `master`, indicado por `look_preset` em `godot/assets/characters3d/catalog.json`. Um visual salvo para ele em `character_looks.json` tem prioridade. Se as peças não estiverem instaladas, aparece o sprite 2D. Hermes, Claude, Codex, Antigravity e Clara usam o mesmo campo, cada uma com o preset do seu nome. Um agente novo recebe o visual do seu provedor; um provedor desconhecido recebe o de Hermes com outro tom.
 
 ![O Master na mansão e no retrato do diálogo](personagens-modulares/master-no-jogo.jpg)
 
