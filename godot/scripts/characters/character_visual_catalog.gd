@@ -7,6 +7,8 @@ extends RefCounted
 ##  - identity and state come from the backend (Character, ActiveSessionView);
 ##  - this catalog only answers "which model/scale/clips represent character X";
 ##  - the model never knows about agents, providers or runtimes.
+## A profile with "look_preset" is drawn with that preset of the modular library; its "model"
+## stays as the fallback for an installation without the modules.
 ## Lookup order: saved modular look (LookStore) -> exact character id -> alias -> agent kind (providerKind of a
 ## session) -> fallback character (drawn with a tint so it never passes for the real one).
 
@@ -51,26 +53,39 @@ static func resolve(character_id: String, agent_kind: String = "", allow_fallbac
 	if look != null and ModuleLibrary.available(look.base_id):
 		return {"id": cid, "profile": {"look": look, "height_m": look.height_m}, "fallback": false}
 	if cid != "" and chars.has(cid) and _model_exists(chars[cid]):
-		return {"id": cid, "profile": chars[cid], "fallback": false}
+		return {"id": cid, "profile": _dressed(chars[cid]), "fallback": false}
 	for key in chars.keys():
 		var prof: Dictionary = chars[key]
 		if cid != "" and (prof.get("aliases", []) as Array).has(cid) and _model_exists(prof):
-			return {"id": key, "profile": prof, "fallback": false}
+			return {"id": key, "profile": _dressed(prof), "fallback": false}
 	if kind != "":
 		for key in chars.keys():
 			var prof2: Dictionary = chars[key]
 			if (prof2.get("agent_kinds", []) as Array).has(kind) and _model_exists(prof2):
-				return {"id": key, "profile": prof2, "fallback": false}
+				return {"id": key, "profile": _dressed(prof2), "fallback": false}
 	if allow_fallback:
 		var fb := str(data().get("fallback_character", ""))
 		if fb != "" and chars.has(fb) and _model_exists(chars[fb]):
-			return {"id": fb, "profile": chars[fb], "fallback": true}
+			return {"id": fb, "profile": _dressed(chars[fb]), "fallback": true}
 	return {}
+
+
+static func _dressed(profile: Dictionary) -> Dictionary:
+	var preset := str(profile.get("look_preset", ""))
+	if ModuleLibrary.entry("presets", preset).is_empty():
+		return profile
+	var look := CharacterLook.preset(preset)
+	if not ModuleLibrary.available(look.base_id):
+		return profile
+	look.height_m = float(profile.get("height_m", look.height_m))
+	var out := profile.duplicate()
+	out["look"] = look
+	return out
 
 
 static func _model_exists(profile: Dictionary) -> bool:
 	var p := str(profile.get("model", ""))
-	return p != "" and ResourceLoader.exists(p)
+	return (p != "" and ResourceLoader.exists(p)) or _dressed(profile).has("look")
 
 
 static func load_scene(model_path: String) -> PackedScene:

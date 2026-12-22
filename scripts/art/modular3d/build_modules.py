@@ -17,11 +17,13 @@ from mathutils import Matrix
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "chibi3d"))
+import barber  # noqa: E402
 import body as B  # noqa: E402
 import chibi_anim_library as animlib  # noqa: E402
 import common as c  # noqa: E402
 import fit  # noqa: E402
 import salon  # noqa: E402
+import tailor  # noqa: E402
 import trinkets as T  # noqa: E402
 import wardrobe as W  # noqa: E402
 
@@ -110,6 +112,58 @@ def socketed(fn):
     return make
 
 
+def resculpted(names, fn):
+    """A variant of a hand sculpted part of the face. fn(name, points) -> points runs on every
+    blendshape, so the variant blinks and frowns exactly as the original."""
+    def make(rig, path):
+        with bpy.data.libraries.load(str(fit.BASE)) as (_src, dst):
+            dst.objects = list(names)
+        for ob in dst.objects:
+            ob.parent = None
+            ob.modifiers.clear()
+            c.link(ob)
+            for key in ob.data.shape_keys.key_blocks:
+                pts = fn(ob.name.split(".")[0], [p.co.copy() for p in key.data])
+                for p, co in zip(key.data, pts):
+                    p.co = co
+                key.value = 0.0
+            for v, p in zip(ob.data.vertices, ob.data.shape_keys.key_blocks[0].data):
+                v.co = p.co
+        return skinned(path, list(dst.objects), rig)
+    return make
+
+
+def short_lashes(name, pts):
+    """A plain line that follows the lid edge the lash grows from: even width, no wing."""
+    n = 37  # columns along the lid, rows from the edge to the tip
+    rows = len(pts) // 2 // n
+    out = list(pts)
+    for eye in (0, len(pts) // 2):
+        root = pts[eye:eye + n]
+        tip = pts[eye + (rows - 1) * n:eye + rows * n]
+        for i in range(n):
+            if name == "Lash":
+                near = range(max(0, i - 5), min(n, i + 6))
+                d = sum(((tip[q] - root[q]).normalized() for q in near), c.V()).normalized()
+                w = 0.0092 * (0.35 + 0.65 * c.smoothstep(0, 9, i)) * (1 - 0.62 * c.smoothstep(24, 36, i))
+            else:
+                d, w = tip[i] - root[i], 0.35
+            for r in range(1, rows):
+                out[eye + r * n + i] = root[i] + d * (w * r / (rows - 1))
+    return out
+
+
+def thick_brows(_name, pts):
+    """The same brow, wider around its middle line."""
+    out = list(pts)
+    mid = {s: [(pts[o + i] + pts[o + 17 + i]) / 2 for i in range(17)] for s, o in ((1, 0), (-1, 34))}
+    for i, p in enumerate(pts):
+        line = mid[1 if p.x > 0 else -1]
+        k = min(range(17), key=lambda q: (line[q] - p).length)
+        out[i] = line[k] + (p - line[k]) * (2.1 - 0.9 * c.smoothstep(9, 16, k)) + c.V((0, -0.0006, 0))
+    return out
+
+
 OUTFITS = ["maid_classic", "maid_victorian", "maid_wa", "office_blazer", "office_vest", "office_blouse", "pencil_skirt", "office_trousers",
            "tee", "hoodie", "cardigan", "sundress", "overalls", "shorts", "jeans", "pleated_skirt", "swim_set", "bathrobe", "turtleneck",
            "duffle_coat", "pajamas"]
@@ -117,9 +171,13 @@ SHOES = ["mary_jane", "sneakers", "loafers", "boots", "bunny_slippers"]
 # The base body and the eyes are sculpted by hand: chibi_base3.blend -> hand_edit.py export.
 MODULES = {
     "anim/chibi_shared": animations,
-    **{f"hair/{k}": haired(fn) for k, fn in salon.STYLES.items()},
+    **{f"hair/{k}": haired(fn) for k, fn in {**salon.STYLES, **barber.STYLES}.items()},
     **{f"outfit/{k}": worn(getattr(W, k)) for k in OUTFITS},
+    **{f"outfit/{k}": worn(fn) for k, fn in tailor.OUTFITS.items()},
     **{f"shoes/{k}": worn(lambda f, k=k: W.shoes(f, k)) for k in SHOES},
+    **{f"shoes/{k}": worn(lambda f, k=k: tailor.menshoes(f, k)) for k in tailor.SHOES},
+    "face/lashes_short": resculpted(("Lash", "LashUnder"), short_lashes),
+    "face/brows_thick": resculpted(("Brows",), thick_brows),
     **{f"accessory/{k}": socketed(fn) for k, fn in T.HEAD.items()},
     **{f"accessory/{k}": worn(fn) for k, fn in {**T.CHAINED, **T.LEGS}.items()},
 }

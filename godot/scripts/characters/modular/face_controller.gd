@@ -34,7 +34,7 @@ var _dart_in: float = 1.5
 
 func setup(sk: Skeleton3D) -> void:
 	for mi: MeshInstance3D in sk.find_children("*", "MeshInstance3D", true, false):
-		if mi.mesh.get_blend_shape_count() > 0 and str(mi.get_meta("slot", "")) in ["base", "eyes"]:
+		if mi.mesh.get_blend_shape_count() > 0 and str(mi.get_meta("slot", "")) in ["base", "eyes", "lashes", "brows"]:
 			_parts.append(mi)
 		for i in range(mi.mesh.get_surface_count()):
 			var m := mi.get_active_material(i) as ShaderMaterial

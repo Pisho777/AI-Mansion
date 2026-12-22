@@ -9,6 +9,12 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 
 ## [Não lançado]
 
+### Adicionado
+- **Peças masculinas:** cílios curtos, sobrancelhas grossas, 6 cabelos, 12 roupas e calçados, boné, fedora e monóculo, mais 8 visuais prontos e a categoria Mordomo. Nenhuma peça tem gênero: qualquer personagem veste qualquer uma.
+
+### Alterado
+- **Master modular:** o Master agora usa o mesmo corpo e o mesmo sistema de peças das maids, na mansão e no retrato do diálogo.
+
 ---
 
 ## [1.5.9] - 2026-12-22 — Pose sentada, profundidade de campo, personagens modulares e CEO nos canais

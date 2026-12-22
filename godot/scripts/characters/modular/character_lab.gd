@@ -423,7 +423,7 @@ func _add_slot(slot: String) -> void:
 	var def := Library.entry("slots", slot)
 	var worn := look.module_in(slot)
 	_editor.add_child(_title(str(def["label"])))
-	var items: Array = [] if def.has("required") else [["", "Nada"]]
+	var items: Array = [] if def.has("required") else [["", str(def.get("none", "Nada"))]]
 	for id: String in Library.modules_in(slot):
 		if id == worn or Library.in_category(id, category):
 			items.append([id, str(Library.module(id)["label"])])

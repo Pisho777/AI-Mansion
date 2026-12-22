@@ -51,6 +51,7 @@ func _run() -> void:
 	await _test_gestures()
 	await _test_skirts()
 	_test_store()
+	await _test_master()
 	for n in _made:
 		if is_instance_valid(n):
 			n.free()
@@ -490,3 +491,54 @@ func _test_store() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(LookStore.path + s))
 	LookStore.path = LookStore.DEFAULT_PATH
 	LookStore.refresh()
+
+
+# ------------------------------------------------------------------ the Master
+## The user's character is modular by default, on the same body as everybody else.
+func _test_master() -> void:
+	print("\n-- master")
+	LookStore.path = "user://test_character_looks.json"
+	LookStore.refresh()
+	for id in ["master", "master_player"]:
+		var prof: Dictionary = CharacterVisualCatalog.resolve(id)["profile"]
+		_assert(prof.get("look") is CharacterLook and is_equal_approx((prof["look"] as CharacterLook).height_m, 1.33), "%s is drawn from modules at its own height" % id)
+	var saved := CharacterLook.preset("maid_classica")
+	LookStore.assign("master", saved)
+	_assert((CharacterVisualCatalog.resolve("master")["profile"]["look"] as CharacterLook).module_in("top") == saved.module_in("top"), "a look saved by the user wins over the default one")
+	LookStore.assign("master", null)
+	LookStore.path = LookStore.DEFAULT_PATH
+	LookStore.refresh()
+
+	var v := _visual(CharacterLook.preset("master"))
+	v.face.auto_blink = false
+	var lashes := v.find_children("*", "MeshInstance3D", true, false).filter(func(m) -> bool: return str(m.name).begins_with("Lash"))
+	_assert(lashes.size() == 2 and lashes.all(func(m) -> bool: return m.get_meta("slot") == "lashes"), "short lashes stand in for the full ones")
+	v.face.set_expression("happy", true)
+	_assert(_shape(v, "lashes", "smile_L") > 0.5 or _shape(v, "lashes", "blink_L") > 0.5, "and they follow the eyelids")
+	v.face.set_expression("angry", true)
+	_assert(_shape(v, "brows", "angry_L") > 0.5, "thick brows frown")
+	var missing: Array = []
+	var clips: Dictionary = CharacterVisualCatalog.data()["clips"]
+	for clip in clips:
+		if not v.anim_player.has_animation(clip) and not v.anim_player.has_animation(str(clips[clip].get("fallback", ""))):
+			missing.append(clip)
+	_none(missing, "every clip the game asks for exists on the modular body")
+
+	# no piece belongs to a gender: the Master in every hair and garment of the library
+	var bad: Array = []
+	for slot in ["hair", "top", "bottom", "outer", "shoes", "head"]:
+		for id in Library.modules_in(slot):
+			var look := CharacterLook.preset("master")
+			look.equip(id)
+			var res := _build(look)
+			if look.module_in(slot) != id or res["root"] == null or not _slots_drawn(res["root"]).has(slot):
+				bad.append(id)
+			_drop(res)
+	_none(bad, "the Master can wear every hair and garment, feminine ones included")
+
+	var portrait: Control = load("res://scripts/ui/vn_portrait.gd").new()
+	root.add_child(portrait)
+	portrait.set_character("master", "", "Master")
+	_assert(portrait.mode == "3d" and portrait._model.get_node_or_null("Face") != null, "the conversation portrait shows the modular Master")
+	portrait.queue_free()
+	await process_frame

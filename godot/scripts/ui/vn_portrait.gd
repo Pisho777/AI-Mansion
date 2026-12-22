@@ -158,14 +158,19 @@ func _clear_model() -> void:
 
 func _load_model(res: Dictionary) -> bool:
 	var prof: Dictionary = res.get("profile", {})
-	var ps := Catalog.load_scene(str(prof.get("model", "")))
-	if ps == null:
-		return false
-	var inst := ps.instantiate() as Node3D
+	var inst: Node3D = null
+	if prof.get("look") is CharacterLook:
+		inst = CharacterAssembler.build(prof["look"])["root"]
+	else:
+		var ps := Catalog.load_scene(str(prof.get("model", "")))
+		if ps != null:
+			inst = ps.instantiate() as Node3D
 	if inst == null:
 		return false
 	_model = inst
 	_model_holder.add_child(inst)
+	# The flat colours of the modular characters burn out under the light the baked ones need.
+	(viewport.get_node("KeyLight") as DirectionalLight3D).light_energy = 0.5 if prof.has("look") else 1.25
 	# Three-quarter view toward the camera (models face +Z).
 	_model_holder.rotation_degrees = Vector3(0.0, 18.0, 0.0)
 	_anim = _find_anim(inst)

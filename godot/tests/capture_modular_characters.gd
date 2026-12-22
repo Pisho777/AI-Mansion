@@ -2,7 +2,7 @@ extends SceneTree
 
 ## Visual evidence for the modular characters (needs a window, not headless).
 ## Run: Godot --path godot --position 5000,5000 -s res://tests/capture_modular_characters.gd -- --out=<dir>
-##      [--only=lineup,faces,turn,anims,swap]
+##      [--only=lineup,faces,turn,anims,gestures,heads,poses] [--presets=master,maid_classica]
 
 const VisualScript := preload("res://scripts/characters/chibi_model_visual.gd")
 
@@ -96,6 +96,9 @@ func _want(tag: String) -> bool:
 func _run() -> void:
 	_setup_stage()
 	var presets: Array = ModuleLibrary.section("presets").keys()
+	for arg in OS.get_cmdline_user_args(): # --presets=master,streamer
+		if arg.begins_with("--presets="):
+			presets = Array(arg.trim_prefix("--presets=").split(",", false))
 	if _want("base"):
 		var vs: Array = []
 		var yaws := [0.0, 0.7, PI * 0.5, PI]
@@ -165,6 +168,45 @@ func _run() -> void:
 			_view(Vector3(0, 0.66, 0), 2.3)
 			await _shot("turn_" + id)
 			await _clear(vs)
+	if only.has("heads"): # three heads per picture: front, side and back
+		for page in range(ceili(presets.size() / 3.0)):
+			var vs: Array = []
+			for i in range(page * 3, mini(page * 3 + 3, presets.size())):
+				for k in 3:
+					vs.append(_spawn(CharacterLook.preset(presets[i]), Vector3(-1.0 + k * 0.62 + (i % 3) * 0.02, -0.62 * (i % 3), -1.2 * (i % 3)), [0.0, PI * 0.5, PI][k]))
+					vs[-1].visible = false
+			for r in 3:
+				for j in vs.size():
+					vs[j].visible = int(j / 3.0) == r
+					vs[j].position = Vector3(-0.62 + (j % 3) * 0.62, 0, 0)
+				_view(Vector3(0, 1.10, 0), 1.05, 0, 0)
+				if r * 3 < vs.size():
+					await _shot("heads_" + str(presets[page * 3 + r]), 0.3)
+			await _clear(vs)
+	if only.has("mix"): # the Master in feminine pieces, and a maid in his: nothing is gendered
+		var vs: Array = []
+		var sets := [["master", "hair_long"], ["master", "hair_twintails", "maid_classic", "maid_headband"], ["master", "hair_bob", "sundress"], ["maid_classica", "waistcoat", "office_trousers", "oxfords", "overcoat"], ["maid_classica", "hair_tousled", "butler", "office_trousers"]]
+		for i in sets.size():
+			var look := CharacterLook.preset(sets[i][0])
+			if i in [1, 2]:
+				look.unequip("outer")
+			if i >= 3:
+				look.unequip("head")
+			for id in sets[i].slice(1):
+				look.equip(id)
+			vs.append(_spawn(look, Vector3(-2.0 + i, 0, 0), 0.35))
+		_view(Vector3(0, 0.66, 0), 2.6, 0, 4)
+		await _shot("mix")
+		await _clear(vs)
+	if only.has("poses"): # the given presets seated, running and waving
+		for clip in ["sit", "run", "wave"]:
+			for page in range(ceili(presets.size() / 4.0)):
+				var vs: Array = []
+				for i in range(page * 4, mini(page * 4 + 4, presets.size())):
+					vs.append(_spawn(CharacterLook.preset(presets[i]), Vector3(-1.5 + (i % 4), 0, 0), 0.6, clip))
+				_view(Vector3(0, 0.62, 0), 2.2, 0, 10)
+				await _shot("poses_%s_%d" % [clip, page], 0.45)
+				await _clear(vs)
 	if _want("faces"):
 		var ex: Array = ModuleLibrary.section("expressions").keys()
 		var vs: Array = []

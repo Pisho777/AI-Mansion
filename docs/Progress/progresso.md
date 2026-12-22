@@ -3866,3 +3866,16 @@ Pedido: uma pasta onde todas as IAs guardam personagens, cenários, objetos e el
 | Mantido | O que é nosso daquele trabalho: portas livres (`test_doorways_clear.gd`), sete quadros que estavam virados para a parede e os quadros que somem junto com a parede (`wall_mounts`). |
 | Abertura | Sem a logo do Godot (`boot_splash/show_image=false`). |
 | Checkbox atualizada | Não se aplica |
+
+## 109. Master no sistema modular (`CHAR-MOD-02`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-22 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| Branch | `claude/project-thread-l7szwy` (a partir de `main` `542ae98`), sem merge e sem release |
+| Entregue | Master no mesmo corpo-base das maids. 23 peças novas (cílios curtos, sobrancelhas grossas, 6 cabelos, 10 roupas, 2 calçados, 2 chapéus, monóculo), 8 presets, categoria Mordomo. Campo `replaces` nas peças e `look_preset` no catálogo. Retrato do diálogo monta personagens modulares. |
+| Verificação | `test_modular_characters` 77/77, `test_chibi_characters` 163/163, `test_seated_pose` 36/36, `test_vn_conversation` 97/97, `test_pet_appearance` 221/221, `test_interior_dof` e `test_mansion_refinement_e2e` ok. Capturas na mansão e no retrato. |
+| Falhas que não vêm daqui | `test_audio_clock_teleport` (piso da sala de música), igual com o Master antigo. `test_npc_navigation` (térreo para porão, 13 de 14 chegam), já registrada antes. Nesta rodada ela não terminou dentro do limite de 280 s, com outros testes em paralelo. |
+| Pendente | Revisão visual do Pisho; merge e release com autorização dele. |
+| Checkbox atualizada | Não se aplica |

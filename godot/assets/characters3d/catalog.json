@@ -90,6 +90,7 @@
   "characters": {
     "master": {
       "display_name": "Master",
+      "look_preset": "master",
       "model": "res://assets/characters3d/master/master.glb",
       "height_m": 1.33,
       "aliases": ["master", "master-player", "master_player"],

@@ -2,7 +2,9 @@
 
 Decisão e motivos: [ADR-017](../arquitetura/ADR/017-modular-character-system.md).
 
-![Os 15 presets](personagens-modulares/presets.jpg)
+![Os 15 primeiros presets](personagens-modulares/presets.jpg)
+
+![Os 8 presets do Master](personagens-modulares/master.jpg)
 
 ## Usar
 
@@ -21,12 +23,22 @@ Na cena é possível trocar cada peça, cor e estampa, testar animações, gesto
 
 | Parte | Conteúdo |
 | --- | --- |
-| Categorias | Maid, Escritório, Casual, Piscina e banho, Frio, Dormir |
-| Encaixes (13) | olhos, cabelo, roupa superior, roupa inferior, casaco, meias, calçados, cabeça, rosto, brincos, pescoço, orelhas, cauda |
-| Peças (66) | 8 íris, 9 cabelos, 21 roupas, 4 meias, 5 calçados, 19 acessórios |
-| Presets (15) | 4 de maid, 3 de escritório, 3 casuais e 5 de piscina, verão, banho, frio e dormir |
+| Categorias | Maid, Mordomo, Escritório, Casual, Piscina e banho, Frio, Dormir |
+| Encaixes (15) | olhos, cílios, sobrancelhas, cabelo, roupa superior, roupa inferior, casaco, meias, calçados, cabeça, rosto, brincos, pescoço, orelhas, cauda |
+| Peças (89) | 8 íris, cílios curtos, sobrancelhas grossas, 15 cabelos, 31 roupas, 4 meias, 7 calçados, 22 acessórios |
+| Presets (23) | 4 de maid, 3 de escritório, 3 casuais, 5 de piscina, verão, banho, frio e dormir, e 8 do Master |
 | Expressões | as 9 pedidas (neutra, feliz, triste, brava, surpresa, sonolenta, envergonhada, confusa, piscadela) e 3 extras |
 | Animações | parada, andando, correndo, sentada, trabalhando, digitando, falando, acenando, pensando, dormindo, comemorando |
+
+## O Master e as peças masculinas
+
+O corpo-base é neutro e serve para todos. O que muda o ar do personagem são os cílios curtos, as sobrancelhas grossas, o cabelo e a roupa. Nenhuma peça tem gênero: qualquer personagem veste qualquer cabelo e roupa, e o teste confere isso com o Master.
+
+![Peças trocadas entre o Master e uma maid](personagens-modulares/mistura.jpg)
+
+Dentro do jogo o Master usa o preset `master`, indicado por `look_preset` em `godot/assets/characters3d/catalog.json`. Um visual salvo para ele em `character_looks.json` tem prioridade, e o modelo antigo aparece se as peças não estiverem instaladas. O mesmo campo leva qualquer outro personagem do catálogo para o sistema modular.
+
+![O Master na mansão e no retrato do diálogo](personagens-modulares/master-no-jogo.jpg)
 
 ## Arquivos
 
@@ -36,6 +48,7 @@ Na cena é possível trocar cada peça, cor e estampa, testar animações, gesto
 | `scripts/art/modular3d/build_modules.py` | gera corpo, clipes e módulos |
 | `scripts/art/modular3d/fit.py` | mede o corpo e ajusta tecido, pesos e formas |
 | `scripts/art/modular3d/{wardrobe,salon,trinkets}.py` | roupas, cabelos, acessórios |
+| `scripts/art/modular3d/{tailor,barber}.py` | roupas e cabelos masculinos |
 | `scripts/art/modular3d/make_irises.py` | variações da íris |
 | `godot/assets/character_modules/library.json` | biblioteca: encaixes, peças, presets, expressões, clipes |
 | `godot/assets/character_modules/rig_contract.json` | contrato do esqueleto (gerado, não editar) |
@@ -62,6 +75,7 @@ Campos que evitam peças atravessando:
 | `occupies` / `rejects` | outro encaixe que a peça ocupa / tags com que não combina |
 | `covers_hair` + forma `hat` | o cabelo abaixa sob o chapéu |
 | `covers_shin` + forma `boots` | a calça estreita dentro da bota |
+| `replaces` | partes do rosto-base que a peça substitui (cílios, sobrancelhas) |
 | `under` | o acabamento da meia some sob a calça ou a bota |
 | formas `seat_L` / `seat_R` | a saia assenta no colo conforme o quadril dobra |
 
