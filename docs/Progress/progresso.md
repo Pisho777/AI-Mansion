@@ -3922,3 +3922,18 @@ Pedido: uma pasta onde todas as IAs guardam personagens, cenários, objetos e el
 | `test_ambient_life` | Travava na fonte dos fundos, que não existe mais; o teste foi atualizado e agora termina. Restam 2 falhas sobre a estante da biblioteca (`MeshMerge`), que antes ficavam escondidas pelo travamento. |
 | Pendente | Revisão visual do Pisho; as plantas da estufa não foram conferidas em captura (o telhado cobre a vista). Merge e release com autorização dele. |
 | Checkbox atualizada | Não se aplica |
+
+## 111. Caminhos procedurais e desempenho do mapa (`PATH-PROC-01`, `PERF-MAP-01`)
+
+| Campo | Preenchimento |
+| --- | --- |
+| Data | 2026-12-22 |
+| Agente | Claude (thread de projeto, pedido do Pisho) |
+| Branch | `claude/project-thread-pu61b9`, commit local, sem push, sem merge e sem release |
+| Alteração | Caminhos como material do próprio chão, com bordas orgânicas, curvas, largura variável, junções, praças, degraus, cercas e salvamento em JSON. Laboratório em `scenes/path_lab.tscn` (abrir com `scripts/abrir-laboratorio-de-caminhos.cmd`). Detalhes em `docs/arte/CAMINHOS-PROCEDURAIS.md`. |
+| Maquete do mapa | Cercas não cruzam mais outros caminhos; escada do mirante refeita em três lances; faixas verdes da piscina removidas; caminhos ligados à ponte, aos portões e entre si; ponte com piso liso. |
+| Desempenho | De 27 a 43 FPS para 108 a 195 FPS. Com 40 maids andando: 61 a 150 FPS. Plantas em blocos com versões leves, terreno em blocos, peças paradas unidas, animação conforme o tamanho na tela. |
+| Verificação | `test_path_network` 27 checagens ok (novo). Capturas do laboratório e da maquete de dia e de noite. Casas comparadas em captura antes e depois de unir as peças, sem diferença visível. Imagens em `docs/arte/caminhos/`. |
+| O que não mudou | Os caminhos do jogo e a mansão do jogo continuam como estavam. |
+| Pendente | Validação visual do Pisho; depois, levar o sistema aos caminhos reais. Push, merge e release com autorização dele. |
+| Checkbox atualizada | Não se aplica |

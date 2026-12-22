@@ -6,7 +6,7 @@ const VIEWS: Array = [
 	[Vector3(42, 0, 2), 215.0, 24.0, 48.0], [Vector3(66, 4, -68), 62.0, 20.0, 28.0], [Vector3(-20, 9, -44), 52.0, 30.0, 26.0],
 	[Vector3(57, 2, 12), 46.0, 14.0, 24.0], [Vector3(70, 0, 48), 78.0, 20.0, 32.0], [Vector3(0, 2, 6), 82.0, 24.0, 38.0], [Vector3(102, 1, -8), 72.0, 24.0, 38.0],
 ]
-const HINT := "Nosso Mundo: maquete do mapa principal\n1 geral   2 cachoeira   3 mirante   4 ponte   5 lago   6 mansão   7 escritório\nW A S D ou arrastar: mover   Q/E ou botão direito: girar   roda: zoom   F1 dia   F2 tarde   F3 noite   H esconder   Esc sair"
+const HINT := "Nosso Mundo: maquete do mapa principal\n1 geral   2 cachoeira   3 mirante   4 ponte   5 lago   6 mansão   7 escritório\nW A S D ou arrastar: mover   Q/E ou botão direito: girar   roda: zoom   F1 dia   F2 tarde   F3 noite   M 40 maids   H esconder   Esc sair"
 
 var main: Node
 var land: Node3D
@@ -65,6 +65,19 @@ func _snap() -> void:
 	pitch = _goal[3]
 	_gliding = false
 	_aim()
+
+
+## Puts maids on the paths, or takes them away.
+func crowd(n: int) -> void:
+	var old := land.get_parent().get_node_or_null("Maids")
+	if old != null:
+		old.free()
+		return
+	var c: Node3D = load("res://tests/mockup_maids.gd").new()
+	c.name = "Maids"
+	c.land = land
+	land.get_parent().add_child(c)
+	c.fill(n)
 
 
 func light(hour: float) -> void:
@@ -134,6 +147,7 @@ func _input(event: InputEvent) -> void:
 			KEY_F1: light(14.0)
 			KEY_F2: light(17.6)
 			KEY_F3: light(22.0)
+			KEY_M: crowd(40)
 			KEY_H: hud.visible = not hud.visible
 			KEY_ESCAPE: get_tree().quit()
 	get_viewport().set_input_as_handled()

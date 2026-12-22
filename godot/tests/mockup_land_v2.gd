@@ -7,6 +7,7 @@ const X1 := 180.0
 const Z0 := -128.0
 const Z1 := 128.0
 const GRID := 0.6
+const CHUNK := 40 # cells
 const FALLS := Vector2(66.0, -78.0)
 const HILL := Vector2(-20.0, -46.0)
 const KIOSK := Vector2(84.0, 31.5)
@@ -16,10 +17,9 @@ const V := Vector2(0.40674, 0.91355)
 
 var courses: Array[RiverCourse] = []
 var cuts: Array[Rect2] = []
-var cobble: Material
-var stone: Material
-## [points, width, material key]
-var paths: Array = []
+var net: PathNetwork
+var grades := {} # path id -> PathGrade
+var field := ScatterField.new()
 var wide_forest := false
 var pads: Array = [] # [centre, radius]
 var lots: Array[Rect2] = [] # flat ground without wild plants
@@ -41,17 +41,17 @@ func build() -> void:
 	_land.seed = 12
 	_land.frequency = 0.03
 	var t := Time.get_ticks_msec()
+	add_child(field)
 	_courses()
+	net.update()
+	print("paths ", Time.get_ticks_msec() - t)
+	_grade_paths()
 	_paint_mask()
 	_ground()
 	print("ground ", Time.get_ticks_msec() - t)
 	_water()
 	_rocks()
 	print("rocks ", Time.get_ticks_msec() - t)
-	for p: Array in paths:
-		_path_mesh(p[0], p[1], p[2])
-	for p: Array in pads:
-		_disc(p[0], p[1])
 	_grass()
 	_forest()
 	print("plants ", Time.get_ticks_msec() - t)
@@ -102,20 +102,6 @@ func _courses() -> void:
 
 # --- Mask ------------------------------------------------------------------------------------
 
-static func spline(p: Array) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	for i in p.size() - 1:
-		var a: Vector2 = p[maxi(i - 1, 0)]
-		var b: Vector2 = p[i]
-		var c: Vector2 = p[i + 1]
-		var d: Vector2 = p[mini(i + 2, p.size() - 1)]
-		var n := maxi(4, int(b.distance_to(c) / 0.45))
-		for k in n:
-			out.append(b.cubic_interpolate(c, a, d, float(k) / n))
-	out.append(p[p.size() - 1])
-	return out
-
-
 func _spot(c: Vector2, r: float, v: int) -> void:
 	for iz in range(maxi(0, int((c.y - r - Z0) / GRID)), mini(_nz, int((c.y + r - Z0) / GRID) + 2)):
 		for ix in range(maxi(0, int((c.x - r - X0) / GRID)), mini(_nx, int((c.x + r - X0) / GRID) + 2)):
@@ -127,16 +113,9 @@ func _spot(c: Vector2, r: float, v: int) -> void:
 
 func _paint_mask() -> void:
 	_mask.resize(_nx * _nz)
-	for p: Array in paths:
-		var line := spline(p[0])
-		for i in range(0, line.size(), 2):
-			_spot(line[i], float(p[1]) * 0.5 + 0.25, 1)
-			_spot(line[i], float(p[1]) * 0.5 + 2.6, 2)
 	for i in 23:
 		_spot(Vector2(57, 12) + Vector2(0.98, -0.2) * (i - 11) * 1.8, 5.2, 1)
-	for p: Array in pads:
-		_spot(p[0], float(p[1]) + 0.3, 1)
-		_spot(p[0], float(p[1]) + 3.0, 2)
+		_spot(Vector2(57, 12) + Vector2(0.98, -0.2) * (i - 11) * 1.8, 8.0, 2)
 	for r in lots:
 		for iz in _nz:
 			var z := Z0 + iz * GRID
@@ -150,10 +129,46 @@ func _paint_mask() -> void:
 					_mask[iz * _nx + ix] = 2
 
 
+## 1 = path, building or bridge, 2 = beside one (no trees), 0 = free land.
 func mask(p: Vector2) -> int:
+	var d := net.inside(p)
+	if d > -0.12:
+		return 1
+	var m := _mask_at(p)
+	return 2 if m == 0 and d > -2.3 else m
+
+
+## The same without the paths: buildings and bridge.
+func _mask_at(p: Vector2) -> int:
 	var ix := roundi((p.x - X0) / GRID)
 	var iz := roundi((p.y - Z0) / GRID)
 	return 0 if ix < 0 or iz < 0 or ix >= _nx or iz >= _nz else _mask[iz * _nx + ix]
+
+
+## Every path gets an even profile; the trail of the lookout has its own, with three flights.
+func _grade_paths() -> void:
+	for id: String in net.paths:
+		var p: Dictionary = net.paths[id]
+		if p["kind"] != "path":
+			continue
+		var line := net.line(id)
+		var heights: Array = []
+		if id == "mirante":
+			var total := 0.0
+			for i in range(1, line.size()):
+				total += line[i].distance_to(line[i - 1])
+			var foot := _country(line[line.size() - 1])
+			for q: Array in [[0.0, 12.72], [3.4, 12.72], [11.9, 8.5], [15.0, 8.45], [23.5, 4.25], [26.8, 4.2], [35.0, foot + 0.1], [total, foot]]:
+				heights.append([float(q[0]) / total, q[1]])
+		grades[id] = PathGrade.new(line, float(p["width"]), heights, _country)
+
+
+func _carved(p: Vector2) -> float:
+	var y := _country(p)
+	for id: String in grades:
+		if net._boxes[id].has_point(p):
+			y = grades[id].carve(p, y).x
+	return y
 
 
 # --- Ground ----------------------------------------------------------------------------------
@@ -209,7 +224,7 @@ func _ground() -> void:
 	for iz in _nz:
 		for ix in _nx:
 			var p := Vector2(X0 + ix * GRID, Z0 + iz * GRID)
-			var land := _country(p)
+			var land := _carved(p)
 			var g := Vector3(land, 9.0, 99.0)
 			for k in courses.size():
 				if boxes[k].has_point(p):
@@ -233,18 +248,38 @@ func _ground() -> void:
 		for ix in _nx:
 			nrm.append(Vector3(_h[iz * _nx + maxi(ix - 1, 0)] - _h[iz * _nx + mini(ix + 1, _nx - 1)], 2.0 * GRID,
 				_h[maxi(iz - 1, 0) * _nx + ix] - _h[mini(iz + 1, _nz - 1) * _nx + ix]).normalized())
-	var idx := PackedInt32Array()
-	for iz in _nz - 1:
-		for ix in _nx - 1:
-			var q := iz * _nx + ix
-			if _mask[q] == 1:
-				var qr := Rect2(X0 + ix * GRID, Z0 + iz * GRID, GRID, GRID)
-				if cuts.any(func(c: Rect2) -> bool: return c.encloses(qr)):
-					continue
-			idx.append_array([q, q + 1, q + _nx, q + 1, q + _nx + 1, q + _nx])
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://shaders/river_bank.gdshader")
-	_mesh("Terreno", v, nrm, uv, idx, mat)
+	# Pieces of 24 m, so what is off the screen is not drawn. Neighbours share their border.
+	var solid := ShaderMaterial.new()
+	solid.shader = preload("res://shaders/world_ground.gdshader")
+	net.apply_to(solid)
+	var open := solid.duplicate() as ShaderMaterial
+	var holes := PackedVector4Array()
+	for c in cuts:
+		holes.append(Vector4(c.position.x, c.position.y, c.end.x, c.end.y))
+	open.set_shader_parameter("holes", holes)
+	open.set_shader_parameter("hole_count", holes.size())
+	for cz in range(0, _nz - 1, CHUNK):
+		for cx in range(0, _nx - 1, CHUNK):
+			var w := mini(CHUNK, _nx - 1 - cx) + 1
+			var d := mini(CHUNK, _nz - 1 - cz) + 1
+			var cv := PackedVector3Array()
+			var cn := PackedVector3Array()
+			var cu := PackedVector2Array()
+			var idx := PackedInt32Array()
+			for iz in d:
+				var from := (cz + iz) * _nx + cx
+				cv.append_array(v.slice(from, from + w))
+				cn.append_array(nrm.slice(from, from + w))
+				cu.append_array(uv.slice(from, from + w))
+			for iz in d - 1:
+				for ix in w - 1:
+					var q := iz * w + ix
+					idx.append_array([q, q + 1, q + w, q + 1, q + w + 1, q + w])
+			var area := Rect2(X0 + cx * GRID, Z0 + cz * GRID, (w - 1) * GRID, (d - 1) * GRID)
+			if cuts.any(func(c: Rect2) -> bool: return c.encloses(area)):
+				continue
+			var holed := cuts.any(func(c: Rect2) -> bool: return c.intersects(area))
+			_mesh("Terreno_%d_%d" % [cx, cz], cv, cn, cu, idx, open if holed else solid)
 
 
 func _mesh(n: String, v: PackedVector3Array, nrm: PackedVector3Array, uv: PackedVector2Array, idx: PackedInt32Array, mat: Material) -> MeshInstance3D:
@@ -309,46 +344,6 @@ func _spray(course: RiverCourse, r: Dictionary) -> void:
 	foot.add_child(mist)
 
 
-# --- Paths -----------------------------------------------------------------------------------
-
-func _path_mesh(points: Array, width: float, key: String) -> void:
-	var line := spline(points)
-	var v := PackedVector3Array()
-	var n := PackedVector3Array()
-	var uv := PackedVector2Array()
-	var idx := PackedInt32Array()
-	var cols := maxi(4, int(width / 0.6))
-	for i in line.size():
-		var d := (line[mini(i + 1, line.size() - 1)] - line[maxi(i - 1, 0)]).normalized()
-		var side := Vector2(-d.y, d.x)
-		var w := width * (1.0 + 0.05 * sin(i * 0.9) + 0.04 * sin(i * 0.37))
-		for c in cols + 1:
-			var p := line[i] + side * lerpf(-w * 0.5, w * 0.5, float(c) / cols)
-			v.append(Vector3(p.x, height(p) + (0.075 if c > 0 and c < cols else 0.0), p.y))
-			n.append(Vector3.UP)
-			uv.append(p)
-	for i in line.size() - 1:
-		for c in cols:
-			var q := i * (cols + 1) + c
-			idx.append_array([q, q + cols + 1, q + 1, q + 1, q + cols + 1, q + cols + 2])
-	_mesh("Caminho", v, n, uv, idx, stone if key == "stone" else cobble)
-
-
-func _disc(c: Vector2, r: float) -> void:
-	var v := PackedVector3Array([Vector3(c.x, height(c) + 0.09, c.y)])
-	var n := PackedVector3Array([Vector3.UP])
-	var uv := PackedVector2Array([c])
-	var idx := PackedInt32Array()
-	for i in 49:
-		var p := c + Vector2.from_angle(TAU * i / 48.0) * r
-		v.append(Vector3(p.x, height(p) + 0.09, p.y))
-		n.append(Vector3.UP)
-		uv.append(p)
-		if i < 48:
-			idx.append_array([0, i + 1, i + 2])
-	_mesh("Largo", v, n, uv, idx, cobble)
-
-
 # --- Rocks -----------------------------------------------------------------------------------
 
 func add_rock(p: Vector2, y: float, r: float, water: float, tall: float = 1.0) -> void:
@@ -363,7 +358,7 @@ func _rocks() -> void:
 	for c in courses:
 		for r in c.rocks:
 			var p := c.place(r["s"], r["t"])
-			if p.distance_to(Vector2(57, 12)) < 7.0 or p.distance_to(KIOSK) < 8.0 or (absf(p.x - 75.0) < 3.0 and p.y > 52.0):
+			if p.distance_to(Vector2(57, 12)) < 7.0 or p.distance_to(KIOSK) < 8.0 or mask(p) == 1 or (absf(p.x - 75.0) < 3.0 and p.y > 52.0):
 				continue
 			if not r["mid"] and courses.any(func(o: RiverCourse) -> bool: return o != c and o.shore(p).x < -0.6):
 				continue
@@ -410,18 +405,33 @@ func _rocks() -> void:
 	mat.shader = Shader.new()
 	mat.shader.code = (preload("res://shaders/river_rock.gdshader") as Shader).code.replace("moss * 0.85", "moss * 0.42")
 	for k in 3:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_custom_data = true
-		mm.mesh = RiverMap.rock_mesh(k)
-		mm.instance_count = _rock_xf[k].size()
-		for i in mm.instance_count:
-			mm.set_instance_transform(i, _rock_xf[k][i])
-			mm.set_instance_custom_data(i, _rock_info[k][i])
-		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = mm
-		mmi.material_override = mat
-		add_child(mmi)
+		var full := RiverMap.rock_mesh(k)
+		var light := _light_mesh(full, 0.30)
+		var places: Array[Transform3D] = []
+		places.assign(_rock_xf[k])
+		field.add("Pedra%d" % k, [[full, 30.0], [light, 0.0]], places, {"material": mat, "custom": _rock_info[k], "cell": 32.0, "shadow": light, "shadow_from": 6.0})
+
+
+static func _light_mesh(m: Mesh, share: float) -> Mesh:
+	var arr := m.surface_get_arrays(0)
+	if arr[Mesh.ARRAY_INDEX] == null:
+		var st := SurfaceTool.new()
+		st.create_from(m, 0)
+		st.index()
+		arr = st.commit_to_arrays()
+	var im := ImporterMesh.new()
+	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, arr)
+	im.generate_lods(60.0, -1.0, [])
+	var full: int = (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size()
+	var best: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	for l in im.get_surface_lod_count(0):
+		var li := im.get_surface_lod_indices(0, l)
+		if li.size() >= full * share * 0.6:
+			best = li
+	arr[Mesh.ARRAY_INDEX] = best
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return out
 
 
 # --- Plants ----------------------------------------------------------------------------------
@@ -456,20 +466,12 @@ func _grass() -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/grass_tuft.gdshader")
 	for kind: String in tufts:
-		var list: Array = tufts[kind]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_custom_data = true
-		mm.mesh = GrassTuftMesh.get_full_tuft(kind, 3)
-		mm.instance_count = list.size()
-		for i in list.size():
-			mm.set_instance_transform(i, list[i])
-			mm.set_instance_custom_data(i, Color(_rng.randf(), _rng.randf(), _rng.randf(), 0.25 if kind == "wild" else 0.0))
-		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = mm
-		mmi.material_override = mat
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mmi)
+		var places: Array[Transform3D] = []
+		places.assign(tufts[kind])
+		var tones := PackedColorArray()
+		for i in places.size():
+			tones.append(Color(_rng.randf(), _rng.randf(), _rng.randf(), 0.25 if kind == "wild" else 0.0))
+		field.add("Grama_" + kind, [[GrassTuftMesh.get_full_tuft(kind, 3), 34.0], [GrassTuftMesh.get_tuft_lod(kind), 6.0]], places, {"material": mat, "custom": tones, "cell": 16.0, "full_from": 20.0})
 
 
 ## A fir made like the garden trees: drooping sprays of leaves over dark cones.
@@ -568,14 +570,14 @@ func _forest() -> void:
 	for k: String in spots:
 		var list: Array[Transform3D] = spots[k]
 		total += list.size()
-		OwnFoliage.scatter(self, k.get_file(), firs[int(k.right(1))] if k.begins_with("f") else OwnFoliage.mesh(k), list)
+		_trees(k.get_file(), firs[int(k.right(1))] if k.begins_with("f") else OwnFoliage.mesh(k), list)
 	print("trees ", total)
 	var small := {}
 	for i in 9000:
 		var p := Vector2(_rng.randf_range(X0, X1), _rng.randf_range(Z0, Z1))
 		var e := _grid(_past, p)
 		var m := mask(p)
-		if e < 0.8 or m == 1 or not _flat(p) or (e > 5.0 and m != 2 and _rng.randf() > 0.10):
+		if e < 0.8 or m == 1 or net.inside(p) > -0.85 or not _flat(p) or (e > 5.0 and m != 2 and _rng.randf() > 0.10):
 			continue
 		var rel := NatureProps.pick(NatureProps.FLOWERS if i % 3 != 0 else NatureProps.BUSHES, _rng)
 		if not small.has(rel):
@@ -583,7 +585,8 @@ func _forest() -> void:
 		(small[rel] as Array).append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * _rng.randf_range(0.9, 1.5)), Vector3(p.x, height(p) - 0.02, p.y)))
 	for rel: String in small:
 		var list: Array[Transform3D] = small[rel]
-		OwnFoliage.scatter(self, rel.get_file(), OwnFoliage.mesh(rel), list)
+		var m := OwnFoliage.mesh(rel)
+		field.add(rel.get_file(), [[m, 34.0], [FoliageLod.thin(m, 0.35), 14.0], [FoliageLod.thin(m, 0.12), 6.0]], list, {"cell": 24.0})
 	if wide_forest:
 		# The free camera sees past the edges of the picture: the wood goes on there.
 		for k: String in spots:
@@ -600,4 +603,10 @@ func _forest() -> void:
 			put.call(key, p, _rng.randf_range(0.8, 1.2))
 		for k: String in spots:
 			var list: Array[Transform3D] = spots[k]
-			OwnFoliage.scatter(self, "Longe_" + k.get_file(), firs[int(k.right(1))] if k.begins_with("f") else OwnFoliage.mesh(k), list)
+			_trees("Longe_" + k.get_file(), firs[int(k.right(1))] if k.begins_with("f") else OwnFoliage.mesh(k), list)
+
+
+func _trees(n: String, m: ArrayMesh, list: Array[Transform3D]) -> void:
+	var far := FoliageLod.thin(m, 0.22, 0.25)
+	field.add(n, [[m, 42.0], [FoliageLod.thin(m, 0.45), 15.0], [far, 0.0]], list, {"cell": 40.0, "shadow": far, "shadow_from": 4.0})
+	print("  %s: %d, %d / %d / %d triangles" % [n, list.size(), FoliageLod.triangles(m), FoliageLod.triangles(FoliageLod.thin(m, 0.45)), FoliageLod.triangles(far)])
