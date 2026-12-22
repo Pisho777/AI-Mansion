@@ -2137,6 +2137,40 @@
         "primary": "d9b25a"
       },
       "socket": "face"
+    },
+    "goggles": {
+      "label": "Óculos de aviador",
+      "slot": "head",
+      "categories": [
+        "casual"
+      ],
+      "version": "1.0",
+      "kind": "attached",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/goggles.glb",
+      "colors": {
+        "primary": "6a4630",
+        "accent": "9fd4dc"
+      },
+      "socket": "head_top"
+    },
+    "satchel": {
+      "label": "Bolsa a tiracolo",
+      "slot": "neck",
+      "categories": [
+        "casual",
+        "office"
+      ],
+      "version": "1.0",
+      "kind": "skinned",
+      "rig_min": "1.1",
+      "status": "approved",
+      "model": "res://assets/character_modules/accessory/satchel.glb",
+      "colors": {
+        "primary": "7a4a30",
+        "secondary": "8f5a3a"
+      }
     }
   },
   "expressions": {
@@ -3243,6 +3277,275 @@
         },
         "head": {
           "id": "fedora"
+        }
+      }
+    },
+    "hermes": {
+      "label": "Hermes",
+      "category": "maid",
+      "base": "chibi_f",
+      "skin": "ffe2d6",
+      "modules": {
+        "eyes": {
+          "id": "eyes_round",
+          "colors": {
+            "primary": "8a4fc0"
+          }
+        },
+        "hair": {
+          "id": "hair_long",
+          "colors": {
+            "primary": "e79aae",
+            "secondary": "f2b6c4"
+          }
+        },
+        "top": {
+          "id": "maid_classic",
+          "colors": {
+            "primary": "2b3150",
+            "accent": "b98ac4"
+          }
+        },
+        "legwear": {
+          "id": "socks",
+          "colors": {
+            "primary": "f8f6f4",
+            "secondary": "f8f6f4"
+          }
+        },
+        "shoes": {
+          "id": "mary_jane",
+          "colors": {
+            "primary": "1f1d26"
+          }
+        },
+        "head": {
+          "id": "maid_headband",
+          "colors": {
+            "primary": "2b3150",
+            "accent": "b98ac4"
+          }
+        }
+      }
+    },
+    "claude": {
+      "label": "Claude",
+      "category": "casual",
+      "base": "chibi_f",
+      "skin": "ffe0d0",
+      "modules": {
+        "eyes": {
+          "id": "eyes_round",
+          "colors": {
+            "primary": "9a5a30"
+          }
+        },
+        "hair": {
+          "id": "hair_wavy",
+          "colors": {
+            "primary": "b8512f",
+            "secondary": "cf6a40",
+            "accent": "e0a24e"
+          }
+        },
+        "top": {
+          "id": "turtleneck",
+          "colors": {
+            "primary": "f0dfc8",
+            "secondary": "f6ead8"
+          }
+        },
+        "bottom": {
+          "id": "pleated_skirt",
+          "colors": {
+            "primary": "5a2f28",
+            "secondary": "3a201c"
+          },
+          "pattern": "plain"
+        },
+        "outer": {
+          "id": "cardigan",
+          "colors": {
+            "primary": "bf5636",
+            "secondary": "d0704c",
+            "accent": "7a3522"
+          }
+        },
+        "legwear": {
+          "id": "tights",
+          "colors": {
+            "primary": "4a2c28"
+          }
+        },
+        "shoes": {
+          "id": "combat_boots",
+          "colors": {
+            "primary": "5f3826",
+            "secondary": "c98a5a"
+          }
+        },
+        "neck": {
+          "id": "satchel"
+        }
+      }
+    },
+    "antigravity": {
+      "label": "Antigravity",
+      "category": "casual",
+      "base": "chibi_f",
+      "skin": "f7cdb4",
+      "modules": {
+        "eyes": {
+          "id": "eyes_star",
+          "colors": {
+            "primary": "2fa3b8"
+          }
+        },
+        "hair": {
+          "id": "hair_bob",
+          "colors": {
+            "primary": "2b8787",
+            "secondary": "3fa79c"
+          }
+        },
+        "top": {
+          "id": "tee",
+          "colors": {
+            "primary": "f4f1ea",
+            "secondary": "2f7f86",
+            "accent": "e8963e"
+          }
+        },
+        "bottom": {
+          "id": "shorts",
+          "colors": {
+            "primary": "2f6a6c",
+            "secondary": "6a4630"
+          }
+        },
+        "outer": {
+          "id": "varsity",
+          "colors": {
+            "primary": "f1eee6",
+            "secondary": "f1eee6",
+            "accent": "2f8f94"
+          }
+        },
+        "shoes": {
+          "id": "combat_boots",
+          "colors": {
+            "primary": "eceae4",
+            "secondary": "2f8f94"
+          }
+        },
+        "head": {
+          "id": "goggles"
+        }
+      }
+    },
+    "codex": {
+      "label": "Codex",
+      "category": "casual",
+      "base": "chibi_f",
+      "skin": "ffe0d2",
+      "modules": {
+        "eyes": {
+          "id": "eyes_round",
+          "colors": {
+            "primary": "4f9a5c"
+          }
+        },
+        "hair": {
+          "id": "hair_ponytail",
+          "colors": {
+            "primary": "26242b",
+            "secondary": "34323a",
+            "accent": "3fae6a"
+          }
+        },
+        "top": {
+          "id": "hoodie",
+          "colors": {
+            "primary": "2a2c31",
+            "secondary": "3fae6a",
+            "accent": "3fae6a"
+          }
+        },
+        "bottom": {
+          "id": "pleated_skirt",
+          "colors": {
+            "primary": "4a4e5c",
+            "secondary": "34384a"
+          },
+          "pattern": "plain"
+        },
+        "legwear": {
+          "id": "tights",
+          "colors": {
+            "primary": "2c2a30"
+          }
+        },
+        "shoes": {
+          "id": "sneakers",
+          "colors": {
+            "primary": "26282c",
+            "secondary": "3fae6a",
+            "accent": "3fae6a"
+          }
+        },
+        "face": {
+          "id": "glasses",
+          "colors": {
+            "primary": "8f98a4"
+          }
+        }
+      }
+    },
+    "clara": {
+      "label": "Clara",
+      "category": "maid",
+      "base": "chibi_f",
+      "skin": "ffe9df",
+      "modules": {
+        "eyes": {
+          "id": "eyes_flower",
+          "colors": {
+            "primary": "5a8fd0"
+          }
+        },
+        "hair": {
+          "id": "hair_braids",
+          "colors": {
+            "primary": "e3c58a",
+            "secondary": "f0dcae",
+            "accent": "6f9bd6"
+          }
+        },
+        "top": {
+          "id": "maid_victorian",
+          "colors": {
+            "primary": "4a6a9a",
+            "accent": "6f9bd6"
+          }
+        },
+        "legwear": {
+          "id": "stockings",
+          "colors": {
+            "accent": "6f9bd6"
+          }
+        },
+        "shoes": {
+          "id": "mary_jane",
+          "colors": {
+            "primary": "3a3340"
+          }
+        },
+        "head": {
+          "id": "maid_headband",
+          "colors": {
+            "primary": "4a6a9a",
+            "accent": "6f9bd6"
+          }
         }
       }
     }

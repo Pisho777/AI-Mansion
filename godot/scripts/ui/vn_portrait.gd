@@ -114,23 +114,26 @@ func _build() -> void:
 
 ## character_id: backend character id (hermes, claude…); agent_kind: providerKind for the
 ## catalog fallback by agent kind; display_name for the badge letter.
-func set_character(character_id: String, agent_kind: String, display_name: String) -> void:
+## look_key: who is talking in LookStore, when it dresses apart from its character.
+func set_character(character_id: String, agent_kind: String, display_name: String, look_key: String = "") -> void:
 	_build()
-	var key := "%s|%s" % [character_id, agent_kind]
+	var key := "%s|%s|%s|%d" % [character_id, agent_kind, look_key, LookStore.revision]
 	badge_label.text = display_name.strip_edges().left(1).to_upper() if display_name.strip_edges() != "" else "?"
 	if key == _resolved_for:
 		return
 	_resolved_for = key
 	_clear_model()
+	var res: Dictionary = Catalog.resolve(character_id, agent_kind, false, look_key)
+	# The drawn portrait shows the older model: it gives way to what the character wears.
+	var dressed := (res.get("profile", {}) as Dictionary).has("look")
 	var portrait_path := "res://assets/characters/%s/%s_portrait.png" % [character_id, character_id]
-	if character_id != "" and ResourceLoader.exists(portrait_path):
+	if not dressed and character_id != "" and ResourceLoader.exists(portrait_path):
 		var tex := load(portrait_path) as Texture2D
 		if tex != null:
 			texture_rect.texture = tex
 			_set_mode("2d")
 			character_key = character_id
 			return
-	var res: Dictionary = Catalog.resolve(character_id, agent_kind, false)
 	if not res.is_empty() and _load_model(res):
 		character_key = str(res.get("id", ""))
 		_set_mode("3d")

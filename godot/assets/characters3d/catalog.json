@@ -98,6 +98,7 @@
     },
     "hermes": {
       "display_name": "Hermes",
+      "look_preset": "hermes",
       "model": "res://assets/characters3d/hermes/hermes.glb",
       "height_m": 1.25,
       "aliases": ["hermes"],
@@ -105,6 +106,7 @@
     },
     "claude": {
       "display_name": "Claude",
+      "look_preset": "claude",
       "model": "res://assets/characters3d/claude/claude.glb",
       "height_m": 1.25,
       "aliases": ["claude", "claude-code", "claude_code"],
@@ -112,6 +114,7 @@
     },
     "antigravity": {
       "display_name": "Antigravity",
+      "look_preset": "antigravity",
       "model": "res://assets/characters3d/antigravity/antigravity.glb",
       "height_m": 1.22,
       "aliases": ["antigravity", "agy"],
@@ -119,10 +122,18 @@
     },
     "codex": {
       "display_name": "Codex",
+      "look_preset": "codex",
       "model": "res://assets/characters3d/codex/codex.glb",
       "height_m": 1.25,
       "aliases": ["codex"],
       "agent_kinds": ["codex"]
+    },
+    "clara_sim": {
+      "display_name": "Clara",
+      "look_preset": "clara",
+      "height_m": 1.25,
+      "aliases": ["clara"],
+      "agent_kinds": []
     }
   },
   "fallback_character": "hermes"

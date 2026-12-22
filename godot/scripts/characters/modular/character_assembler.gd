@@ -295,7 +295,12 @@ static func _line(m: ShaderMaterial, color: Color, extra: Dictionary = {}) -> Sh
 	return m
 
 
+## Drawn on the face or inside it: their shadow falls on the head that already casts one.
+const NO_SHADOW := ["eyes", "lashes", "brows", "face", "earrings", "neck"]
+
 static func _dress(mi: MeshInstance3D, ctx: Dictionary) -> void:
+	if ctx["slot"] in NO_SHADOW or (ctx["slot"] == "base" and not str(mi.name) in ["Body", "Head"]):
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var colors: Dictionary = ctx["colors"]
 	for i in range(mi.mesh.get_surface_count()):
 		var src := mi.mesh.surface_get_material(i)

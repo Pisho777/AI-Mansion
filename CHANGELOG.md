@@ -12,7 +12,11 @@ e este projeto adere a [Versionamento Semântico](https://semver.org/lang/pt-BR/
 ### Adicionado
 - **Peças masculinas:** cílios curtos, sobrancelhas grossas, 6 cabelos, 12 roupas e calçados, boné, fedora e monóculo, mais 8 visuais prontos e a categoria Mordomo. Nenhuma peça tem gênero: qualquer personagem veste qualquer uma.
 
+- **Guarda-roupa:** tecla L ou menu ⋮. Veste o Master e cada maid ou agente separadamente, com a mudança na hora e salva.
+- **Óculos de aviador e bolsa a tiracolo** na biblioteca de peças.
+
 ### Alterado
+- **Maids no corpo novo:** Hermes, Claude, Codex, Antigravity, Clara e todos os agentes usam o sistema modular, na mansão e no retrato do diálogo.
 - **Master modular:** o Master agora usa o mesmo corpo e o mesmo sistema de peças das maids, na mansão e no retrato do diálogo.
 
 ---

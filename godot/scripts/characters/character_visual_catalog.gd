@@ -42,14 +42,18 @@ static func reload() -> void:
 	_scene_cache.clear()
 
 
+## `look_id` is the key of the character's own saved look when it differs from the id of the
+## model it shares with others (agents of one provider).
 ## Returns {"id", "profile", "fallback": bool} or {} when nothing can be drawn in 3D.
-static func resolve(character_id: String, agent_kind: String = "", allow_fallback: bool = true) -> Dictionary:
+static func resolve(character_id: String, agent_kind: String = "", allow_fallback: bool = true, look_id: String = "") -> Dictionary:
 	var chars: Dictionary = data().get("characters", {})
 	if chars.is_empty():
 		return {}
 	var cid := character_id.strip_edges().to_lower()
 	var kind := agent_kind.strip_edges().to_lower()
-	var look := LookStore.look_for(cid) if cid != "" else null
+	var look := LookStore.look_for(look_id) if look_id != "" else null
+	if look == null and cid != "":
+		look = LookStore.look_for(cid)
 	if look != null and ModuleLibrary.available(look.base_id):
 		return {"id": cid, "profile": {"look": look, "height_m": look.height_m}, "fallback": false}
 	if cid != "" and chars.has(cid) and _model_exists(chars[cid]):

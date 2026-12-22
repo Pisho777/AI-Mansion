@@ -188,6 +188,15 @@ func setup(view: Dictionary) -> void:
 	session = view.duplicate(true)
 
 
+## An agent of the organisation dresses on its own; a loose session wears what its character does.
+func look_key() -> String:
+	return look_key_for(profile_id, visual_character_id if visual_character_id != "" else visual_agent_kind)
+
+
+static func look_key_for(agent_profile_id: String, character: String) -> String:
+	return "agent:%s" % agent_profile_id if agent_profile_id != "" else character.strip_edges().to_lower()
+
+
 func _ready() -> void:
 	floor_max_angle = deg_to_rad(46.0)
 	floor_snap_length = 0.25
@@ -310,6 +319,7 @@ func apply_session(view: Dictionary, force: bool = false) -> bool:
 		session_id = _safe_str_val(session, "sessionId")
 	if _safe_str_val(session, "profileId", _safe_str_val(session, "agentProfileId")) != "":
 		profile_id = _safe_str_val(session, "profileId", _safe_str_val(session, "agentProfileId"))
+	refresh_look_if_renamed()
 	is_session_connected = bool(session.get("connected", false))
 	var new_state := map_visual_state(str(session.get("operationalStatus", "")))
 	var changed := new_state != visual_state or force
@@ -355,6 +365,7 @@ func apply_office_presence(entry: Dictionary, force: bool = false) -> bool:
 	var pid := _safe_str_val(entry, "profileId", _safe_str_val(entry, "agentProfileId"))
 	if pid != "":
 		profile_id = pid
+	refresh_look_if_renamed()
 	if _safe_str_val(entry, "roleName") != "":
 		role_name = _safe_str_val(entry, "roleName")
 	if _safe_str_val(entry, "channelId") != "":

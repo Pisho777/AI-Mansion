@@ -36,9 +36,26 @@ O corpo-base é neutro e serve para todos. O que muda o ar do personagem são os
 
 ![Peças trocadas entre o Master e uma maid](personagens-modulares/mistura.jpg)
 
-Dentro do jogo o Master usa o preset `master`, indicado por `look_preset` em `godot/assets/characters3d/catalog.json`. Um visual salvo para ele em `character_looks.json` tem prioridade, e o modelo antigo aparece se as peças não estiverem instaladas. O mesmo campo leva qualquer outro personagem do catálogo para o sistema modular.
+Dentro do jogo o Master usa o preset `master`, indicado por `look_preset` em `godot/assets/characters3d/catalog.json`. Um visual salvo para ele em `character_looks.json` tem prioridade, e o modelo antigo aparece se as peças não estiverem instaladas. Hermes, Claude, Codex, Antigravity e Clara usam o mesmo campo, cada uma com o preset do seu nome. Um agente novo recebe o visual do seu provedor; um provedor desconhecido recebe o de Hermes com outro tom.
 
 ![O Master na mansão e no retrato do diálogo](personagens-modulares/master-no-jogo.jpg)
+
+![Hermes, Claude, Antigravity, Codex e Clara](personagens-modulares/maids-modulares.jpg)
+
+## Guarda-roupa dentro do jogo
+
+Tecla `L` (pode ser trocada nos controles) ou "Guarda-roupa" no menu ⋮. Abre em quem está diante do Master, ou no próprio Master, e a lista no topo escolhe qualquer morador. A mudança aparece no mundo em seguida, no retrato da conversa também, e fica salva. "Voltar ao padrão" devolve o visual do catálogo.
+
+![Guarda-roupa](personagens-modulares/guarda-roupa.jpg)
+![Resultado na mansão](personagens-modulares/guarda-roupa-no-jogo.jpg)
+
+- `WardrobePanel` é a cena de montagem (`CharacterLab`) apontada para um personagem do mundo; não há segundo editor.
+- O visual é salvo por `look_key()`: `master`, `hermes`, `clara_sim` ou `agent:<perfil>`. Dois agentes do mesmo provedor podem se vestir de formas diferentes. Uma sessão sem perfil usa o visual do seu personagem.
+- `Character2DIn3D.refresh_look()` troca o desenho sem interromper clipe, assento, andar oculto ou raio-x. A altura é a do personagem, não a do preset.
+
+## Desempenho
+
+Com 20 personagens na tela, o quadro leva cerca de 10 ms com os modulares e 5 ms com os modelos antigos (mesma máquina e cena, sem limite de FPS). O rosto só escreve o que mudou, e as peças do rosto não projetam sombra. O próximo ganho seria juntar as malhas de cada personagem ou tirar o contorno de longe.
 
 ## Arquivos
 
@@ -56,6 +73,7 @@ Dentro do jogo o Master usa o preset `master`, indicado por `look_preset` em `go
 | `godot/scripts/characters/modular/character_assembler.gd` | valida e monta |
 | `godot/scripts/characters/modular/{face_controller,gesture_layer,head_layer,cloth_layer}.gd` | camadas sobre o clipe |
 | `godot/scripts/characters/modular/look_store.gd` | presets e visual de cada personagem, em disco |
+| `godot/scripts/ui/wardrobe_panel.gd` | guarda-roupa dentro do jogo |
 
 `finish_base.py` e `hand_edit.py` registram como a base foi preparada a partir do arquivo esculpido à mão, que não está no repositório. Não são necessários para gerar as peças.
 
@@ -92,4 +110,4 @@ O teste cobre todas as peças contra o contrato do esqueleto, combinações de c
 
 - Saias curtas deixam os joelhos à mostra quando a personagem senta. O short por baixo é pintado na pele.
 - Casaco duffle e cardigã não vestem por cima de mangas largas. O duffle também não veste sobre saia rodada.
-- A cena de montagem é separada do jogo. Escolher o visual dentro da mansão ainda não tem tela.
+- O guarda-roupa lista quem está na mansão naquele momento. Um agente que não aparece no mundo não pode ser vestido.

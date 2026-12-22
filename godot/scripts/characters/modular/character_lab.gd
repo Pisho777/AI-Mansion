@@ -19,6 +19,8 @@ var category: String = ""
 var clip: String = "idle"
 var expression: String = "" # "" follows the clip
 
+var preset_heading: String = "Seu personagem"
+
 var _undo: Array[Dictionary] = []
 var _stage: Node3D
 var _camera: Camera3D
@@ -36,13 +38,17 @@ var _columns: HBoxContainer
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if not Library.available():
-		var l := Label.new()
-		l.text = "Os modelos dos módulos não estão neste computador.\nGere com scripts/art/modular3d/build_modules.sh e importe o projeto."
-		add_child(l)
+		add_child(_missing_note())
 		return
-	_build_ui()
+	_build_ui(self)
 	use_look(CharacterLook.preset("maid_classica"), false)
 	_say("Arraste para girar, use a roda do mouse para aproximar.")
+
+
+func _missing_note() -> Label:
+	var l := Label.new()
+	l.text = "Os modelos dos módulos não estão neste computador.\nGere com scripts/art/modular3d/build_modules.sh e importe o projeto."
+	return l
 
 
 # ------------------------------------------------------------------ the character
@@ -190,11 +196,11 @@ func _side(width: float) -> VBoxContainer:
 	return box
 
 
-func _build_ui() -> void:
+func _build_ui(parent: Control) -> void:
 	_columns = HBoxContainer.new()
 	_columns.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_columns.add_theme_constant_override("separation", 0)
-	add_child(_columns)
+	parent.add_child(_columns)
 	_presets = _side(230)
 
 	var middle := VBoxContainer.new()
@@ -323,7 +329,7 @@ func _clear(box: Container) -> void:
 func _fill_presets() -> void:
 	var typed := _name.text if _name != null else ""
 	_clear(_presets)
-	_presets.add_child(_title("Seu personagem"))
+	_presets.add_child(_title(preset_heading))
 	_name = LineEdit.new()
 	_name.placeholder_text = "Nome"
 	_name.text = typed

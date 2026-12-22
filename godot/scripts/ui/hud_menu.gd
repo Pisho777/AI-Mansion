@@ -1,7 +1,7 @@
 extends Control
 
 ## HUD menu (HUD-MENU-01): a "⋮" button in the top-right corner that opens a small popup with
-## the world actions and their keys (Construir, Central, Pets, Gráficos, all shortcuts, Pausa).
+## the world actions and their keys (Construir, Central, Pets, Guarda-roupa, Gráficos, all shortcuts, Pausa).
 ## Replaces the permanent "Construir [B]" button; while the Builder is active its own
 ## "Sair do Builder" button takes this corner and the menu hides. Mansion Noir styling.
 ## Every key comes from InputSettings, so a remapped control shows its new key here.
@@ -15,6 +15,7 @@ const ITEMS := [
 	["toggle_builder", "controls.toggle_builder", "Modo Construção"],
 	["master_central", "controls.master_central", "Central do Master"],
 	["open_pets", "controls.open_pets", "Pets"],
+	["open_wardrobe", "controls.open_wardrobe", "Guarda-roupa"],
 	["graphics", "hud.menu_graphics", "Gráficos"],
 	["controls_help", "hud.menu_shortcuts", "Todos os atalhos"],
 	["pause_menu", "controls.pause_menu", "Menu de pausa"],

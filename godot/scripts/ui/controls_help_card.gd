@@ -18,6 +18,7 @@ const ROWS := [
 	"pause_menu",
 	"toggle_builder",
 	"open_pets",
+	"open_wardrobe",
 	"run",
 	"jump",
 	"toggle_camera",

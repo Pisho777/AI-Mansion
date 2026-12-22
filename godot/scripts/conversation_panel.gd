@@ -1773,7 +1773,7 @@ func _refresh_status_header() -> void:
 
 	if portrait != null:
 		var kind := BackendClientScript.safe_str(ch, "providerKind", BackendClientScript.safe_str(ch, "providerAdapterId", aid))
-		portrait.set_character(current_character_id, kind, char_name)
+		portrait.set_character(current_character_id, kind, char_name, SessionBotNPC.look_key_for(_profile_id(), ""))
 	if header_avatar_badge != null:
 		header_avatar_badge.text = char_name.left(1).to_upper()
 
