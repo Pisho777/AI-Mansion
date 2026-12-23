@@ -2698,6 +2698,7 @@ export class OrchestratorEngine {
           }).composedSystemPrompt
         : undefined;
 
+    const reviewApprovals = this.approvalManager;
     let formal = await evaluateWithFormalReview({
       task,
       output: accumulatedText,
@@ -2718,6 +2719,25 @@ export class OrchestratorEngine {
         typeof task.metadata.stepTimeoutMs === 'number'
           ? task.metadata.stepTimeoutMs
           : this.defaultStepTimeoutMs,
+      // The reviewer's tool requests go through the same CEO gate as the task's own; before
+      // this they went unanswered and every Claude review waited out the step timeout.
+      onApprovalRequest: reviewApprovals
+        ? async request => {
+            const outcome = await reviewApprovals.requestDetailed({
+              id: request.approvalId,
+              agentId: supervisorAdapter?.id ?? assignedAgent,
+              type: inferAdapterApprovalType(request.tool),
+              resource: request.tool,
+              preview: request.preview,
+              details: request.input ? { input: request.input } : undefined,
+              correlationId: execRecord.runId,
+            });
+            return {
+              decision: outcome.decision === 'reject' ? 'reject' : 'approve',
+              reason: outcome.reason ?? 'Revisão do supervisor',
+            };
+          }
+        : undefined,
     });
 
     // OPS-AUTO review guard: a reviewer cannot approve what the independent validator failed,

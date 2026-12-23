@@ -13,6 +13,7 @@ import type {
   StructuredReviewEvaluation,
   Task,
   TaskResult,
+  TypedAgentEvent,
   ValidationRunResult,
 } from '@shared/types';
 import { parseReviewDecision } from './review-decision-parser';
@@ -478,6 +479,14 @@ export async function evaluateWithFormalReview(params: {
   supervisorSystemPrompt?: string;
   attempt: number;
   timeoutMs?: number;
+  /**
+   * Answers a reviewer's tool permission request (Claude Code, Codex and Antigravity ask before
+   * running a command). Without it the request is refused at once, so the review never waits
+   * on a prompt nobody answers.
+   */
+  onApprovalRequest?: (
+    request: Extract<TypedAgentEvent, { type: 'approval_request' }>['payload']
+  ) => Promise<{ decision: 'approve' | 'reject'; reason?: string }>;
 }): Promise<{
   evaluation: StructuredReviewEvaluation;
   legacyReview: DeliverableReview;
@@ -684,6 +693,23 @@ export async function evaluateWithFormalReview(params: {
               supText += ev.payload.text;
             } else if (ev.type === 'message_complete' && ev.payload.text) {
               supText = ev.payload.text;
+            } else if (ev.type === 'approval_request') {
+              const request = ev.payload;
+              const adapter = params.supervisorAdapter;
+              if (!adapter) continue;
+              void (async () => {
+                const answer = params.onApprovalRequest
+                  ? await params
+                      .onApprovalRequest(request)
+                      .catch(() => ({ decision: 'reject' as const, reason: 'Falha ao decidir' }))
+                  : {
+                      decision: 'reject' as const,
+                      reason: 'Sem aprovação disponível na revisão: avalie pelo texto da entrega.',
+                    };
+                await adapter
+                  .resolveApproval(request.approvalId, answer.decision, answer.reason)
+                  .catch(() => undefined);
+              })();
             } else if (ev.type === 'error') {
               throw new Error(ev.payload.message);
             }
