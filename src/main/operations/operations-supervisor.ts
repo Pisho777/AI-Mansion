@@ -1848,7 +1848,14 @@ export class OperationsSupervisor {
         ? this.db.org.getAgentProfile(task.assigneeProfileId)?.roleId
         : undefined);
     if (roleId) {
-      for (const p of this.db.org.listAgentProfiles({ roleId })) ids.add(p.id);
+      // Same role is not enough: a channel's team works in its own folder, guide and provider.
+      // Without channel ids the department is the team, so a role-mate from another department
+      // (Canal B's art director for a Canal C storyboard) is never a substitute.
+      const home = this.homeDepartmentOf(task);
+      for (const p of this.db.org.listAgentProfiles({ roleId })) {
+        if (home && p.departmentId && p.departmentId !== home) continue;
+        ids.add(p.id);
+      }
     }
     // Nobody else holds the role: the step's supervisor (the CEO / Orquestrador Geral or the
     // department head in the delegation chain) takes the task over before the Master is asked.
@@ -1870,6 +1877,20 @@ export class OperationsSupervisor {
     consider(ids);
     if (out.length === 0) consider(fallbackIds);
     return out;
+  }
+
+  /**
+   * The department that owns the step: the workflow's, else the department of the agent the step
+   * was planned for. task.departmentId is not used first because a reassignment overwrites it.
+   */
+  private homeDepartmentOf(task: Task): string | undefined {
+    const wf = task.workflowId ? this.db.org.getWorkflow(task.workflowId) : null;
+    if (wf?.departmentId) return wf.departmentId;
+    const requested =
+      typeof task.metadata.requestedProfileId === 'string'
+        ? this.db.org.getAgentProfile(task.metadata.requestedProfileId)
+        : null;
+    return requested?.departmentId ?? task.departmentId ?? undefined;
   }
 
   private candidateFor(

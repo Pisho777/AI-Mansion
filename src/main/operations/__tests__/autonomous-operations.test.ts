@@ -470,6 +470,38 @@ describe('Autonomous Operations Manager — testes de aceitação (OPS-AUTO)', (
     expect(broken.calls).toHaveLength(1);
   });
 
+  it('8b. agente de outro canal com o mesmo cargo nunca assume a etapa', async () => {
+    h = await createOpsHarness();
+    const broken = new FakeAgentAdapter('antigravity', 'Quebrado', () => ({
+      throwError: 'connect ECONNREFUSED 127.0.0.1:8642',
+    }));
+    const foreign = new FakeAgentAdapter('hermes', 'Outro canal', () => {
+      write(h!.workspace, 'roteiro/pauta.md', GOOD_PAUTA);
+      return 'ok';
+    });
+    const brokenId = await h.addAgent(broken, 'Quebrado');
+    // Same role, but in another channel's department (Canal B's art director for Canal C).
+    h.registry.registerAdapter(foreign, { id: foreign.id, name: foreign.name, enabled: true });
+    await h.registry.checkAdapterHealth(foreign.id);
+    const otherDept = h.org.saveDepartment({ name: 'Outro Canal' });
+    h.org.saveAgentProfile({
+      name: 'Diretor do outro canal',
+      departmentId: otherDept.id,
+      roleId: h.roleId,
+      providerAdapterId: foreign.id,
+    });
+    broken.healthy = false;
+    await h.registry.checkAdapterHealth('antigravity');
+    const run = h.startWorkflow([
+      { key: 'pauta', assigneeProfileId: brokenId, contract: PAUTA_CONTRACT },
+    ]);
+    await new Promise(r => setTimeout(r, 1_100)); // > stalePendingMs
+    await h.supervisor.tick();
+    await new Promise(r => setTimeout(r, 500));
+    expect(foreign.calls).toHaveLength(0);
+    expect(task(run.taskId('pauta')).assigneeProfileId).toBe(brokenId);
+  });
+
   it('9. dois agentes entregam valores conflitantes → conflito detectado, etapa refeita e consistente', async () => {
     h = await createOpsHarness();
     const pauta = new FakeAgentAdapter('hermes', 'Pauta', () => {
